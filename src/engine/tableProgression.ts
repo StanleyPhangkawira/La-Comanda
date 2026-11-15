@@ -4,10 +4,12 @@ import {
   LevelConfig,
   SeatedCustomer,
   ServerWaypoint,
+  StarDifficulty,
   StepDefinition,
   TableCapacity,
   TableSlot,
 } from '../types/game';
+import { CAMPAIGN_LEVELS } from '../data/curriculum';
 
 export const CUSTOMER_NAMES = [
   'Mateo',
@@ -351,7 +353,8 @@ export function createSeededRng(seed: number): () => number {
 }
 
 export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
-  const n = Math.max(1, Math.min(80, Math.floor(levelNumber)));
+  const maxShift = CAMPAIGN_LEVELS.length;
+  const n = Math.max(1, Math.min(maxShift, Math.floor(levelNumber)));
 
   // World 1 (Lv 1-10): 2 -> 6 tables
   if (n <= 2) return [2, 2];
@@ -407,7 +410,41 @@ export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
   if (n <= 74) return [2, 4, 4, 6, 4, 6, 6];
   if (n <= 76) return [2, 4, 4, 6, 4, 6, 6, 4];
   if (n <= 78) return [4, 4, 4, 6, 4, 6, 6, 4];
-  return [4, 6, 4, 6, 6, 6, 6, 4];
+  if (n <= 80) return [4, 6, 4, 6, 6, 6, 6, 4];
+
+  // World 9 (Lv 81-90): Fresh 6 -> 8 table mix
+  if (n <= 82) return [2, 4, 6, 4, 4, 6];
+  if (n <= 84) return [4, 4, 6, 4, 4, 6, 2];
+  if (n <= 86) return [4, 4, 6, 4, 6, 6, 2];
+  if (n <= 88) return [4, 4, 6, 4, 6, 6, 4, 2];
+  if (n <= 90) return [4, 6, 6, 4, 6, 6, 4, 4];
+
+  // World 10 (Lv 91-100): High-capacity bistro floor
+  if (n <= 92) return [2, 4, 6, 6, 4, 6];
+  if (n <= 94) return [4, 4, 6, 6, 4, 6, 4];
+  if (n <= 96) return [4, 6, 6, 6, 4, 6, 4];
+  if (n <= 98) return [4, 6, 6, 6, 4, 6, 4, 4];
+  if (n <= 100) return [6, 6, 6, 6, 4, 6, 4, 4];
+
+  // World 11 (Lv 101-110): Harbor terrace 6 -> 8 layout
+  if (n <= 102) return [4, 4, 6, 6, 4, 6];
+  if (n <= 104) return [4, 6, 6, 6, 4, 6, 6];
+  if (n <= 106) return [4, 6, 6, 6, 6, 6, 4, 4];
+  if (n <= 108) return [6, 6, 6, 6, 6, 6, 4, 4];
+  if (n <= 110) return [6, 6, 6, 6, 6, 6, 6, 4];
+
+  // World 12 (Lv 111-120): Grand A2 Banquet floor
+  if (n <= 112) return [4, 6, 6, 6, 4, 6, 4];
+  if (n <= 114) return [4, 6, 6, 6, 6, 6, 6, 4];
+  if (n <= 116) return [6, 6, 6, 6, 6, 6, 6, 4];
+  if (n <= 118) return [6, 6, 6, 6, 6, 6, 6, 6];
+  return [6, 6, 6, 6, 6, 6, 6, 6];
+}
+
+export function getTableLayoutForCustomSession(difficulty: StarDifficulty): TableCapacity[] {
+  if (difficulty === 1) return [2, 2, 4, 2];
+  if (difficulty === 2) return [2, 4, 2, 4, 2];
+  return [2, 4, 6, 4, 2];
 }
 
 export function getTableLayoutForLevel(
@@ -418,7 +455,7 @@ export function getTableLayoutForLevel(
     const s = customStepDrill.stepNumber;
     if (s <= 10) return [2, 2, 4, 2];
     if (s <= 20) return [2, 4, 2, 4, 2];
-    if (s <= 30) return [2, 4, 2, 4, 2, 4];
+    if (s <= 35) return [2, 4, 2, 4, 2, 4];
     return [2, 4, 6, 4, 2, 4, 2];
   }
 
@@ -521,41 +558,41 @@ export function buildInitialTableSlots(capacities: TableCapacity[]): TableSlot[]
   ];
 
   const coords5 = [
-    { x: 420, y: 215 },
-    { x: 920, y: 215 },
-    { x: 670, y: 395 },
-    { x: 420, y: 575 },
-    { x: 920, y: 575 },
+    { x: 420, y: 205 },
+    { x: 920, y: 205 },
+    { x: 670, y: 375 },
+    { x: 420, y: 545 },
+    { x: 920, y: 545 },
   ];
 
   const coords6 = [
-    { x: 366, y: 225 },
-    { x: 668, y: 225 },
-    { x: 970, y: 225 },
-    { x: 366, y: 555 },
-    { x: 668, y: 555 },
-    { x: 970, y: 555 },
+    { x: 366, y: 205 },
+    { x: 668, y: 205 },
+    { x: 970, y: 205 },
+    { x: 366, y: 515 },
+    { x: 668, y: 515 },
+    { x: 970, y: 515 },
   ];
 
   const coords7 = [
-    { x: 364, y: 188 },
-    { x: 667, y: 188 },
-    { x: 970, y: 188 },
-    { x: 667, y: 398 },
-    { x: 364, y: 608 },
-    { x: 667, y: 608 },
-    { x: 970, y: 608 },
+    { x: 364, y: 162 },
+    { x: 667, y: 162 },
+    { x: 970, y: 162 },
+    { x: 667, y: 348 },
+    { x: 364, y: 534 },
+    { x: 667, y: 534 },
+    { x: 970, y: 534 },
   ];
 
   const coords8 = [
-    { x: 364, y: 188 },
-    { x: 667, y: 188 },
-    { x: 970, y: 188 },
-    { x: 495, y: 398 },
-    { x: 840, y: 398 },
-    { x: 364, y: 608 },
-    { x: 667, y: 608 },
-    { x: 970, y: 608 },
+    { x: 364, y: 162 },
+    { x: 667, y: 162 },
+    { x: 970, y: 162 },
+    { x: 495, y: 348 },
+    { x: 840, y: 348 },
+    { x: 364, y: 534 },
+    { x: 667, y: 534 },
+    { x: 970, y: 534 },
   ];
 
   const coords =
@@ -586,12 +623,19 @@ export function buildInitialTableSlots(capacities: TableCapacity[]): TableSlot[]
   }));
 }
 
-interface ObstacleRect {
+export interface ObstacleRect {
   left: number;
   right: number;
   top: number;
   bottom: number;
 }
+
+export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
+  left: 520,
+  right: 850,
+  top: 640,
+  bottom: 726,
+};
 
 function getTableObstacleRect(sl: TableSlot): ObstacleRect {
   const halfW = sl.capacity === 6 ? 142 : sl.capacity === 4 ? 140 : 132;
@@ -648,9 +692,10 @@ export function getTableServiceAnchor(
   fromX: number,
   fromY: number,
   targetSlot: TableSlot,
-  allSlots: TableSlot[]
+  allSlots: TableSlot[],
+  extraObstacles: ObstacleRect[] = []
 ): { x: number; y: number } {
-  const obstacles = allSlots.map(getTableObstacleRect);
+  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
   const rect = getTableObstacleRect(targetSlot);
   const pad = 12;
 
@@ -723,12 +768,13 @@ export function computeOrthogonalPath(
   fromY: number,
   toX: number,
   toY: number,
-  slots: TableSlot[]
+  slots: TableSlot[],
+  extraObstacles: ObstacleRect[] = []
 ): ServerWaypoint[] {
   const EPS = 2;
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
-  const obstacles = slots.map(getTableObstacleRect);
+  const obstacles = [...slots.map(getTableObstacleRect), ...extraObstacles];
 
   // 1. Direct straight line
   if (

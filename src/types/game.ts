@@ -18,14 +18,33 @@ export type VocabDomain =
 
 export type VocabWordType = 'noun' | 'verb' | 'adjective' | 'phrase';
 
+export type NounSemanticTag =
+  | 'physical'
+  | 'edible'
+  | 'drinkable'
+  | 'time_unit'
+  | 'calendar'
+  | 'currency'
+  | 'weather'
+  | 'body_part'
+  | 'clothing'
+  | 'transport'
+  | 'abstract'
+  | 'place'
+  | 'material'
+  | 'furniture'
+  | 'tech'
+  | 'nature'
+  | 'study_work';
+
 export interface VocabItem {
   id: string;
   headword: string;
   english: string;
   wordType: VocabWordType;
   domain: VocabDomain;
-  world: number; // 1..8
-  unlockShift: number; // 1..80
+  world: number;
+  unlockShift: number;
   gender?: Gender;
   partOfSpeechLabel: string;
   exampleEs: string;
@@ -42,6 +61,9 @@ export interface NounEntry {
   englishSg: string;
   englishPl: string;
   category: 'food' | 'drink' | 'kitchen' | 'person' | 'place' | 'object';
+  singularArticle?: 'el' | 'la';
+  invariablePlural?: boolean;
+  semanticTags?: NounSemanticTag[];
   domain?: VocabDomain;
   world?: number;
   unlockShift?: number;
@@ -58,6 +80,8 @@ export interface AdjectiveEntry {
   english: string;
   copula: 'ser' | 'estar' | 'both';
   applicableCategories: Array<NounEntry['category']>;
+  invariableGender?: boolean;
+  supportsComparative?: boolean;
   domain?: VocabDomain;
   world?: number;
   unlockShift?: number;
@@ -86,10 +110,23 @@ export interface VerbEntry {
   englishInf: string;
   englishGerund: string;
   englishPast: string;
-  type: 'ar' | 'er' | 'ir' | 'stem_e_ie' | 'stem_o_ue' | 'irregular' | 'reflexive';
+  type:
+    | 'ar'
+    | 'er'
+    | 'ir'
+    | 'stem_e_ie'
+    | 'stem_o_ue'
+    | 'stem_e_i'
+    | 'stem_u_ue'
+    | 'irregular'
+    | 'reflexive';
   gerund: string;
   participle: string;
   isIrregularParticiple?: boolean;
+  futureStem?: string;
+  preteriteRule?: 'car_gar_zar' | 'car' | 'gar' | 'zar' | 'i_to_y' | 'sandal_e_i' | 'sandal_o_u';
+  impersonal3sgOnly?: boolean;
+  isReflexive?: boolean;
   present: Record<VerbPerson, string>;
   preterite: Record<VerbPerson, string>;
   imperfect: Record<VerbPerson, string>;
@@ -186,6 +223,8 @@ export interface TicketQuestion {
   isWordTranslation?: boolean;
   /** Target language expected in typing mode ('es' default, 'en' for ES->EN Almanac drills) */
   answerLanguage?: 'es' | 'en';
+  /** Stable concept key for deduplicating procedural variants in wrongQuestions */
+  conceptKey?: string;
 }
 
 export type TableCapacity = 2 | 4 | 6;
@@ -238,6 +277,7 @@ export interface CustomerParty {
   phaseTimerSec: number;
   phaseTotalSec?: number;
   happyTimerSec?: number;
+  annoyedTimerSec?: number;
   hearts: number;
   maxHearts: number;
   secondsUntilHeartLoss: number;
@@ -268,6 +308,8 @@ export interface CookingTicket {
   id: string;
   slotIndex: number;
   tableNumber: number;
+  targetType?: 'TABLE' | 'PACKAGING';
+  phoneOrderId?: string;
   partyId: string;
   partyNumber: number;
   dishName: string;
@@ -281,6 +323,43 @@ export interface CookingTicket {
   tipsValue: number;
 }
 
+export type PhoneCallStage = 'RINGING' | 'ANSWERED' | 'COOKING' | 'READY_ON_PASS';
+
+export interface ActivePhoneCall {
+  id: string;
+  callerName: string;
+  colorId: BistroColor;
+  weightTier: CustomerWeightTier;
+  question: TicketQuestion;
+  stage: PhoneCallStage;
+  hearts: number;
+  maxHearts: number;
+  secondsUntilHeartLoss: number;
+  unansweredRingTimerSec: number;
+  ringSoundCooldownSec: number;
+  hadWrongAnswer: boolean;
+}
+
+export interface PackagingOrderState {
+  id: string;
+  callerName: string;
+  dishName: string;
+  colorId: BistroColor;
+  dishSeed: number;
+  timerSec: number;
+  totalSec: number;
+  payoutAmount: number;
+  tipsAmount: number;
+}
+
+export interface PhonePayoutPopup {
+  id: string;
+  amount: number;
+  tips: number;
+  timerSec: number;
+  isAngry?: boolean;
+}
+
 export type ServerTask =
   | { type: 'ORDER'; slotIndex: number }
   | { type: 'PHOTO'; slotIndex: number }
@@ -291,7 +370,9 @@ export type ServerTask =
   | { type: 'DRINK_TABLE'; slotIndex: number }
   | { type: 'USE_PODIUM' }
   | { type: 'SERVE_DESSERT'; slotIndex: number }
-  | { type: 'FIX_ELECTRICITY' };
+  | { type: 'FIX_ELECTRICITY' }
+  | { type: 'ANSWER_PHONE'; phoneOrderId: string }
+  | { type: 'SERVE_PACKAGING' };
 
 export interface ServerWaypoint {
   x: number;
@@ -330,7 +411,7 @@ export interface ChefWorkerState {
 
 export interface StepDefinition {
   stepNumber: number;
-  sector: number; // 1..8
+  sector: number;
   sectorName: string;
   title: string;
   shortTag: string;
@@ -347,12 +428,12 @@ export interface WorldConfig {
   title: string;
   subtitle: string;
   domainFocus: string;
-  requiredTotalStars: number; // 60% of previous worlds' stars (0, 18, 36, 54, 72, 90, 108, 126)
+  requiredTotalStars: number;
 }
 
 export interface LevelConfig {
-  levelNumber: number; // 1..80
-  sector: number; // World 1..8
+  levelNumber: number;
+  sector: number;
   type: LevelType;
   title: string;
   subtitle: string;
@@ -368,13 +449,14 @@ export type PracticeFilterMode = 'MIXED' | 'CHOICE_ONLY' | 'WRITING_CLOZE';
 export type AlmanacDrillInputMode = 'CHOICE_ONLY' | 'WRITING_CLOZE' | 'MIXED';
 
 export interface TopicDefinition {
-  topicNumber: number; // 1..40
-  sector: number; // 1..8
+  topicNumber: number;
+  sector: number;
   sectorName: string;
   title: string;
   shortTag: string;
   situation: string;
   domains: VocabDomain[];
+  matchSemanticTags?: NounSemanticTag[];
   vocabIds: string[];
   sampleDialogues: Array<{ es: string; en: string }>;
 }
@@ -384,11 +466,13 @@ export type CustomPracticeSession =
       kind: 'TOPIC';
       topic: TopicDefinition;
       difficulty: StarDifficulty;
+      inputMode: PracticeFilterMode;
     }
   | {
       kind: 'RECIPE';
       step: StepDefinition;
       difficulty: StarDifficulty;
+      inputMode: PracticeFilterMode;
     }
   | {
       kind: 'ALMANAC';

@@ -1,10 +1,12 @@
 import React from 'react';
-import { StepDefinition, VocabItem } from '../types/game';
-import { BookOpen, Sparkles, Check } from 'lucide-react';
+import { StepDefinition, TopicDefinition, VocabItem } from '../types/game';
+import { BookOpen, Sparkles, Check, MessageSquare } from 'lucide-react';
 
 interface TutorialRecipeModalProps {
   step: StepDefinition | null;
+  topic?: TopicDefinition | null;
   vocabItems?: VocabItem[];
+  almanacTitle?: string | null;
   shiftTitle: string;
   isPreShift: boolean;
   onCloseAndStart: () => void;
@@ -12,34 +14,46 @@ interface TutorialRecipeModalProps {
 
 export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
   step,
+  topic = null,
   vocabItems = [],
+  almanacTitle = null,
   shiftTitle,
   isPreShift,
   onCloseAndStart,
 }) => {
   const hasVocabPack = vocabItems.length > 0;
-  const headerTitle = hasVocabPack && !step
+  const headerTitle = almanacTitle
+    ? almanacTitle
+    : topic
+    ? topic.title
+    : hasVocabPack && !step
     ? 'New Word Pack'
     : step
     ? step.title
     : 'Shift Guide';
 
-  const shortBadge = step ? step.shortTag : `${vocabItems.length} Words`;
+  const shortBadge = almanacTitle
+    ? 'ES ↔ EN'
+    : topic
+    ? topic.shortTag
+    : step
+    ? step.shortTag
+    : `${vocabItems.length} Words`;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="max-w-xl w-full rounded-[32px] cozy-slab-plum p-3 animate-customer-pop">
-        {/* Inner Parchment Recipe Card */}
+        {/* Inner Parchment Reference Card */}
         <div className="cozy-slab-cream rounded-[24px] p-5 sm:p-7 flex flex-col gap-4 text-[#2A1824] max-h-[86vh] overflow-y-auto">
-          {/* Top Recipe Header */}
+          {/* Top Header */}
           <div className="flex items-center justify-between gap-3 border-b-2 border-dashed border-[#DFCEB2] pb-3.5">
             <div className="flex items-center gap-2.5">
               <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_4px_0_#9A571A,inset_0_2px_0_rgba(255,255,255,0.65)] flex items-center justify-center shrink-0">
-                <BookOpen className="w-6 h-6" />
+                {topic ? <MessageSquare className="w-6 h-6" /> : <BookOpen className="w-6 h-6" />}
               </div>
               <div>
                 <span className="text-xs font-display font-bold uppercase tracking-wider text-[#9A571A]">
-                  {isPreShift ? 'Shift Briefing' : 'Chef’s Reference'} · {shiftTitle}
+                  {isPreShift ? 'Shift Briefing' : 'Quick Reference'} · {shiftTitle}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-display font-bold text-[#2A1B12] leading-tight">
                   {headerTitle}
@@ -52,17 +66,48 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
             </div>
           </div>
 
-          {/* New Words Pack Preview (if Vocab Shift or shift introduces words) */}
+          {/* Situational Topic View */}
+          {topic && (
+            <>
+              <div className="p-3.5 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] text-sm font-semibold text-[#4A3020] leading-relaxed">
+                {topic.situation}
+              </div>
+
+              {topic.sampleDialogues.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#7C5338]">
+                    <MessageSquare className="w-4 h-4 text-[#2E856E]" />
+                    <span>Sample Phrases</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {topic.sampleDialogues.map((dlg, idx) => (
+                      <div
+                        key={idx}
+                        className="px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-[#FFFFFF] to-[#F7F0E3] shadow-[0_4px_0_#D6C5A7,inset_0_1.5px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                      >
+                        <span className="text-base font-extrabold text-[#163A2E]">{dlg.es}</span>
+                        <span className="text-sm font-semibold text-[#7C5338]">{dlg.en}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Vocabulary Deck Preview (Campaign Word Pack, Topic Words, or Almanac Deck) */}
           {hasVocabPack && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#7C5338]">
                   <Sparkles className="w-4 h-4 text-[#D97706]" />
-                  <span>New Words to Collect ({vocabItems.length})</span>
+                  <span>
+                    {topic || almanacTitle ? `Key Words (${vocabItems.length})` : `New Words to Collect (${vocabItems.length})`}
+                  </span>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {vocabItems.slice(0, 12).map((item) => (
+                {vocabItems.map((item) => (
                   <div
                     key={item.id}
                     className="px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-[#FEF7DC] to-[#FDEAA8] shadow-[0_4px_0_#D8A656,inset_0_1.5px_0_rgba(255,255,255,0.85)] flex items-center justify-between gap-2"
@@ -84,8 +129,8 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
             </div>
           )}
 
-          {/* Core Grammar Explanation (when this shift teaches a Grammar Step) */}
-          {step && (
+          {/* Core Grammar Explanation (Recipe Book / Campaign Grammar Shift) */}
+          {step && !topic && (
             <>
               <div className="space-y-2">
                 <p className="text-base font-bold text-[#3D2618] leading-snug">
@@ -114,12 +159,6 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
                 </div>
               </div>
             </>
-          )}
-
-          {!step && (
-            <div className="p-3.5 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] text-sm font-semibold text-[#4A3020] leading-relaxed">
-              Review these new Spanish words before opening service. Completing orders automatically saves new words into your Almanac.
-            </div>
           )}
 
           {/* Big Tactile Confirm Button */}

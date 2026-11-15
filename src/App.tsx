@@ -10,17 +10,21 @@ import {
   WORLDS,
   getDifficultyProfile,
 } from './data/curriculum';
+import { CURRICULUM_TOPICS } from './data/topics';
 import {
   VOCAB_BY_ID,
   getVocabItemsForShift,
   extractVocabItemsFromText,
 } from './data/vocabCatalog';
 import {
+  generateAlmanacTranslationQuestion,
   generateQuestionForLevel,
   generateQuestionForStep,
+  generateQuestionForTopic,
   validateSpanishAnswer,
 } from './engine/questionGenerator';
 import {
+  buildPracticeWeightDeck,
   buildShiftWeightDeck,
   createShiftSessionTracker,
   ShiftSessionTracker,
@@ -30,10 +34,13 @@ import {
   ARCHETYPE_RULES,
   BISTRO_COLOR_THEMES,
   CUSTOMER_NAMES,
+  ObstacleRect,
+  TAKEOUT_STATIONS_OBSTACLE,
   computeLevelFloorDiff,
   computeOrthogonalPath,
   createInitialSeatedSlots,
   createSeededRng,
+  getTableLayoutForCustomSession,
   getTableLayoutForLevel,
   getTableServiceAnchor,
   buildInitialTableSlots,
@@ -55,15 +62,19 @@ import {
   removeWrongQuestion,
 } from './utils/progressStorage';
 import {
+  ActivePhoneCall,
   BistroColor,
   BistroUpgradeId,
   ChainActionType,
   ChefWorkerState,
   CookingTicket,
+  CustomPracticeSession,
   CustomerParty,
   CustomerWeightTier,
   GameScreen,
   LevelConfig,
+  PackagingOrderState,
+  PhonePayoutPopup,
   PlayerProgressState,
   PracticeFilterMode,
   SeatMatchPopup,
@@ -74,6 +85,7 @@ import {
   StepDefinition,
   TableSlot,
   TicketQuestion,
+  TopicDefinition,
   VocabItem,
 } from './types/game';
 import { CampaignView } from './components/CampaignModal';
@@ -111,6 +123,8 @@ import {
   Star,
   Coins,
   Trophy,
+  Phone,
+  Eye,
 } from 'lucide-react';
 
 const ACCENT_CHARS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'];
@@ -154,8 +168,14 @@ interface FloorSimState {
   podiumActiveSec: number;
   electricityOutage: boolean;
   electricityTriggered: boolean;
-  electricityElapsedSec: number;
-  electricityTriggerAtSec: number;
+  electricityTriggerParty: number;
+  electricityTriggerDelaySec: number;
+  totalTableParties: number;
+  pendingPhoneCalls: number;
+  phoneTriggerMilestones: Array<{ afterParty: number; delaySec: number }>;
+  activePhoneCall: ActivePhoneCall | null;
+  packagingSlot: PackagingOrderState | null;
+  phonePayoutPopup: PhonePayoutPopup | null;
   passSlots: Array<CookingTicket | null>;
   server: ServerWorkerState;
   chef: ChefWorkerState;
@@ -180,6 +200,11 @@ const CHEF_AISLE_X = 1304;
 const CHEF_PLACE_X = 1278;
 const PASS_DROP_Y = [291, 371, 451, 531] as const;
 const PHOTO_SNAP_WAIT_SEC = 1.0;
+const PACKAGING_WRAP_SECONDS = 1.6;
+const PHONE_RING_ANNOYANCE_INTERVAL_SEC = 10.0;
+const PHONE_RING_SOUND_INTERVAL_SEC = 3.2;
+const ANNOYED_FACE_DURATION_SEC = 1.8;
+const REVEAL_ANSWER_COST = 1000;
 
 function createInitialPassSlots(): Array<CookingTicket | null> {
   return [null, null, null, null];
@@ -233,8 +258,40 @@ function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
       return b.type === 'DRINK_WAITING' && a.partyId === b.partyId;
     case 'USE_PODIUM':
     case 'FIX_ELECTRICITY':
+    case 'SERVE_PACKAGING':
       return true;
+    case 'ANSWER_PHONE':
+      return b.type === 'ANSWER_PHONE' && a.phoneOrderId === b.phoneOrderId;
   }
+}
+
+function checkQuestionHasUncollectedWord(
+  question: TicketQuestion,
+  discoveredWordIds: string[]
+): boolean {
+  const discoveredSet = new Set(discoveredWordIds);
+  const candidateIds = new Set<string>(question.featuredWordIds || []);
+  for (const item of extractVocabItemsFromText(question.spanishPrompt)) {
+    candidateIds.add(item.id);
+  }
+  for (const item of extractVocabItemsFromText(question.correctAnswer)) {
+    candidateIds.add(item.id);
+  }
+  if (question.messageBlanks) {
+    for (const blank of question.messageBlanks) {
+      for (const item of extractVocabItemsFromText(blank.correctAnswer)) {
+        candidateIds.add(item.id);
+      }
+    }
+  }
+  if (question.messageSegments) {
+    for (const seg of question.messageSegments) {
+      for (const item of extractVocabItemsFromText(seg)) {
+        candidateIds.add(item.id);
+      }
+    }
+  }
+  return Array.from(candidateIds).some((id) => !discoveredSet.has(id));
 }
 
 function computeServerWaypoints(
@@ -242,7 +299,8 @@ function computeServerWaypoints(
   fromY: number,
   destX: number,
   destY: number,
-  slots: TableSlot[]
+  slots: TableSlot[],
+  extraObstacles: ObstacleRect[] = []
 ) {
   const prefix: Array<{ x: number; y: number }> = [];
   let startX = fromX;
@@ -253,11 +311,18 @@ function computeServerWaypoints(
   }
 
   if (destX > 1136) {
-    const core = computeOrthogonalPath(startX, startY, FLOOR_COORDS.PASS_WALK_X, destY, slots);
+    const core = computeOrthogonalPath(
+      startX,
+      startY,
+      FLOOR_COORDS.PASS_WALK_X,
+      destY,
+      slots,
+      extraObstacles
+    );
     return [...prefix, ...core, { x: destX, y: destY }];
   }
 
-  const core = computeOrthogonalPath(startX, startY, destX, destY, slots);
+  const core = computeOrthogonalPath(startX, startY, destX, destY, slots, extraObstacles);
   return [...prefix, ...core];
 }
 
@@ -274,7 +339,7 @@ export default function App() {
     progress.preferredDifficulty
   );
   const [activeHeartIntervalSec, setActiveHeartIntervalSec] = useState<number>(18);
-  const [customStepDrill, setCustomStepDrill] = useState<StepDefinition | null>(null);
+  const [customSession, setCustomSession] = useState<CustomPracticeSession | null>(null);
 
   const [shiftStatus, setShiftStatus] = useState<'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER'>(
     'PLAYING'
@@ -296,8 +361,14 @@ export default function App() {
     podiumActiveSec: 0,
     electricityOutage: false,
     electricityTriggered: false,
-    electricityElapsedSec: 0,
-    electricityTriggerAtSec: 18,
+    electricityTriggerParty: 1,
+    electricityTriggerDelaySec: 4,
+    totalTableParties: 0,
+    pendingPhoneCalls: 0,
+    phoneTriggerMilestones: [],
+    activePhoneCall: null,
+    packagingSlot: null,
+    phonePayoutPopup: null,
     passSlots: createInitialPassSlots(),
     server: createInitialServer(),
     chef: createInitialChef(),
@@ -363,6 +434,9 @@ export default function App() {
     type: 'SUCCESS' | 'ERROR' | 'SOFT_ACCENT';
     message: string;
     ruleExplanation?: string;
+    revealAnswerText?: string;
+    revealed?: boolean;
+    isFreeReveal?: boolean;
   } | null>(null);
 
   const clozeInputRef = useRef<HTMLInputElement | null>(null);
@@ -412,47 +486,88 @@ export default function App() {
     [progress.upgrades]
   );
 
-  const effectiveLevelConfig: LevelConfig = useMemo(
-    () =>
-      customStepDrill
-        ? {
-            levelNumber: customStepDrill.stepNumber,
-            sector: customStepDrill.sector,
-            type: 'Grammar',
-            title: customStepDrill.title,
-            subtitle: customStepDrill.summary,
-            primaryStep: customStepDrill.stepNumber,
-            legacySteps: [],
-            vocabFocusShift: null,
-            targetOrders: 10,
-            baseSpawnIntervalMs: 5600,
-          }
-        : currentLevel,
-    [customStepDrill, currentLevel]
+  const buildEffectiveConfig = useCallback(
+    (levelToUse: LevelConfig, sessionToUse: CustomPracticeSession | null): LevelConfig => {
+      if (!sessionToUse) return levelToUse;
+      const customTargetOrders =
+        sessionToUse.difficulty === 1 ? 8 : sessionToUse.difficulty === 2 ? 10 : 12;
+      if (sessionToUse.kind === 'TOPIC') {
+        return {
+          levelNumber: sessionToUse.topic.topicNumber,
+          sector: sessionToUse.topic.sector,
+          type: 'Vocab',
+          title: sessionToUse.topic.title,
+          subtitle: sessionToUse.topic.situation,
+          primaryStep: null,
+          legacySteps: [],
+          vocabFocusShift: null,
+          targetOrders: customTargetOrders,
+          baseSpawnIntervalMs: 5600,
+        };
+      }
+      if (sessionToUse.kind === 'RECIPE') {
+        return {
+          levelNumber: sessionToUse.step.stepNumber,
+          sector: sessionToUse.step.sector,
+          type: 'Grammar',
+          title: sessionToUse.step.title,
+          subtitle: sessionToUse.step.summary,
+          primaryStep: sessionToUse.step.stepNumber,
+          legacySteps: [],
+          vocabFocusShift: null,
+          targetOrders: customTargetOrders,
+          baseSpawnIntervalMs: 5600,
+        };
+      }
+      return {
+        levelNumber: 1,
+        sector: 1,
+        type: 'Vocab',
+        title: sessionToUse.title,
+        subtitle: sessionToUse.subtitle,
+        primaryStep: null,
+        legacySteps: [],
+        vocabFocusShift: null,
+        targetOrders: customTargetOrders,
+        baseSpawnIntervalMs: 5200,
+      };
+    },
+    []
   );
 
-  const shiftProfile = useMemo(
-    () => getDifficultyProfile(effectiveLevelConfig, selectedDifficulty),
-    [effectiveLevelConfig, selectedDifficulty]
+  const effectiveLevelConfig: LevelConfig = useMemo(
+    () => buildEffectiveConfig(currentLevel, customSession),
+    [buildEffectiveConfig, currentLevel, customSession]
   );
+
+  const shiftProfile = useMemo(() => {
+    const base = getDifficultyProfile(effectiveLevelConfig, selectedDifficulty);
+    if (!customSession) return base;
+    const customOrders = effectiveLevelConfig.targetOrders;
+    return {
+      ...base,
+      targetOrders: customOrders,
+      targetWeight: customOrders * 3,
+      estimatedMinGuests: customOrders,
+      estimatedMaxGuests: customOrders,
+      goalScore: Math.round(customOrders * 260),
+      expertScore: Math.round(customOrders * 430),
+    };
+  }, [effectiveLevelConfig, selectedDifficulty, customSession]);
+
   const currentFloorDiff = useMemo(
-    () => (customStepDrill ? null : computeLevelFloorDiff(currentLevel.levelNumber)),
-    [customStepDrill, currentLevel.levelNumber]
+    () => (customSession ? null : computeLevelFloorDiff(currentLevel.levelNumber)),
+    [customSession, currentLevel.levelNumber]
   );
   const hasDrinkCooler =
-    upgradeEffects.coolerUnlockedFromStart ||
-    (customStepDrill ? customStepDrill.stepNumber >= 11 : currentLevel.levelNumber >= 11);
-  const hasElectricityPanel = !customStepDrill && currentLevel.levelNumber >= 5;
-  const hasPodium = !customStepDrill && currentLevel.levelNumber >= 26;
-  const hasDessertStand = !customStepDrill && currentLevel.levelNumber >= 41;
+    upgradeEffects.coolerUnlockedFromStart || (!customSession && currentLevel.levelNumber >= 11);
+  const hasElectricityPanel = !customSession && currentLevel.levelNumber >= 5;
+  const hasPhoneOrders = !customSession && currentLevel.levelNumber >= 7;
+  const hasPodium = !customSession && currentLevel.levelNumber >= 26;
+  const hasDessertStand = !customSession && currentLevel.levelNumber >= 41;
 
   const pickStepForTicket = useCallback(
-    (
-      levelToUse: LevelConfig,
-      stepDrillToUse: StepDefinition | null,
-      rng: () => number
-    ): number => {
-      if (stepDrillToUse) return stepDrillToUse.stepNumber;
+    (levelToUse: LevelConfig, rng: () => number): number => {
       const { primaryStep, legacySteps } = levelToUse;
       if (primaryStep && legacySteps.length === 0) return primaryStep;
       if (!primaryStep && legacySteps.length > 0) {
@@ -470,16 +585,25 @@ export default function App() {
     (
       spec: PendingPartySpec,
       levelToUse: LevelConfig,
-      stepDrillToUse: StepDefinition | null,
+      sessionToUse: CustomPracticeSession | null,
       heartIntervalSec: number,
       rng: () => number
     ): CustomerParty => {
       const partyNum = partyCounterRef.current;
       partyCounterRef.current += 1;
       const baseVariant = Math.floor(rng() * 8);
-      const isCritic = Boolean(spec.isCritic);
-      const archetype = isCritic ? 'CRITIC' : pickArchetypeForParty(levelToUse.levelNumber, rng);
-      const customerColors = pickPartyCustomerColors(spec.size, levelToUse.levelNumber, rng);
+      const isCritic = !sessionToUse && Boolean(spec.isCritic);
+      const archetype = sessionToUse
+        ? 'REGULAR'
+        : isCritic
+        ? 'CRITIC'
+        : pickArchetypeForParty(levelToUse.levelNumber, rng);
+      const colorPoolLevel = sessionToUse
+        ? sessionToUse.difficulty === 3
+          ? 25
+          : 1
+        : levelToUse.levelNumber;
+      const customerColors = pickPartyCustomerColors(spec.size, colorPoolLevel, rng);
       const colorId = customerColors[0] ?? 'CORAL';
 
       const tableCtx: TableGenerationContext = {
@@ -492,7 +616,36 @@ export default function App() {
       let question: TicketQuestion;
       let criticSourceWrongId: string | undefined;
 
-      if (isCritic && wrongQuestionsRef.current.length > 0) {
+      if (sessionToUse) {
+        if (sessionToUse.kind === 'TOPIC') {
+          question = generateQuestionForTopic(
+            sessionToUse.topic,
+            sessionToUse.inputMode,
+            discoveredIdsRef.current,
+            shiftTrackerRef.current || undefined,
+            tableCtx,
+            wrongQuestionsRef.current
+          );
+        } else if (sessionToUse.kind === 'RECIPE') {
+          question = generateQuestionForStep(
+            sessionToUse.step.stepNumber,
+            sessionToUse.inputMode,
+            Math.max(20, sessionToUse.step.stepNumber * 2),
+            CAMPAIGN_LEVELS.length,
+            shiftTrackerRef.current || undefined,
+            tableCtx,
+            undefined,
+            wrongQuestionsRef.current,
+            discoveredIdsRef.current
+          );
+        } else {
+          question = generateAlmanacTranslationQuestion(
+            sessionToUse.wordIds,
+            sessionToUse.inputMode,
+            shiftTrackerRef.current || undefined
+          );
+        }
+      } else if (isCritic && wrongQuestionsRef.current.length > 0) {
         const pool = wrongQuestionsRef.current;
         const pickedWrong = pool[Math.floor(rng() * pool.length)];
         criticSourceWrongId = pickedWrong.id;
@@ -503,7 +656,7 @@ export default function App() {
       } else if (isCritic && levelToUse.levelNumber > 1) {
         const earlierIdx = Math.floor(rng() * Math.max(1, levelToUse.levelNumber - 1));
         const reviewLevel = CAMPAIGN_LEVELS[earlierIdx] ?? levelToUse;
-        const reviewStepId = pickStepForTicket(reviewLevel, null, rng);
+        const reviewStepId = pickStepForTicket(reviewLevel, rng);
         question = generateQuestionForLevel(
           reviewLevel,
           reviewStepId,
@@ -511,32 +664,24 @@ export default function App() {
           discoveredIdsRef.current,
           undefined,
           tableCtx,
-          3
+          3,
+          wrongQuestionsRef.current
         );
       } else {
-        const stepId = pickStepForTicket(levelToUse, stepDrillToUse, rng);
-        question =
-          stepDrillToUse && spec.weightTier !== 1
-            ? generateQuestionForStep(
-                stepDrillToUse.stepNumber,
-                practiceFilter,
-                stepDrillToUse.stepNumber * 2,
-                80,
-                shiftTrackerRef.current || undefined,
-                tableCtx
-              )
-            : generateQuestionForLevel(
-                levelToUse,
-                stepId,
-                practiceFilter,
-                discoveredIdsRef.current,
-                shiftTrackerRef.current || undefined,
-                tableCtx,
-                spec.weightTier
-              );
+        const stepId = pickStepForTicket(levelToUse, rng);
+        question = generateQuestionForLevel(
+          levelToUse,
+          stepId,
+          practiceFilter,
+          discoveredIdsRef.current,
+          shiftTrackerRef.current || undefined,
+          tableCtx,
+          spec.weightTier,
+          wrongQuestionsRef.current
+        );
       }
 
-      const wantsDessert = !stepDrillToUse && levelToUse.levelNumber >= 41 && rng() < 0.2;
+      const wantsDessert = !sessionToUse && levelToUse.levelNumber >= 41 && rng() < 0.2;
 
       const customers: SeatedCustomer[] = Array.from({ length: spec.size }, (_, cIdx) => ({
         id: `cust_${partyNum}_${cIdx}_${Math.random().toString(36).slice(2, 6)}`,
@@ -574,51 +719,94 @@ export default function App() {
     [pickStepForTicket, practiceFilter]
   );
 
-  // Start or Restart a Shift
+  const createIncomingPhoneCall = useCallback(
+    (
+      levelToUse: LevelConfig,
+      heartIntervalSec: number,
+      rng: () => number
+    ): ActivePhoneCall => {
+      const stepId = pickStepForTicket(levelToUse, rng);
+      const weightTier: CustomerWeightTier = rng() < 0.35 ? 5 : 3;
+      const question = generateQuestionForLevel(
+        levelToUse,
+        stepId,
+        practiceFilter,
+        discoveredIdsRef.current,
+        shiftTrackerRef.current || undefined,
+        {
+          seatIndex: 0,
+          partySize: 1,
+          tableModesSoFar: [],
+          tableHasMessageNote: weightTier === 5,
+        },
+        weightTier,
+        wrongQuestionsRef.current
+      );
+      const callerName = CUSTOMER_NAMES[Math.floor(rng() * CUSTOMER_NAMES.length)];
+      const colors: BistroColor[] = ['CORAL', 'TEAL', 'GOLD', 'PLUM', 'GREEN'];
+      const colorId = colors[Math.floor(rng() * colors.length)];
+      return {
+        id: `phone_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        callerName,
+        stage: 'RINGING',
+        question: {
+          ...question,
+          tableLabel: 'Phone To-Go',
+        },
+        colorId,
+        weightTier,
+        hearts: 5,
+        maxHearts: 5,
+        secondsUntilHeartLoss: heartIntervalSec * 2,
+        unansweredRingTimerSec: 0,
+        ringSoundCooldownSec: 0,
+        hadWrongAnswer: false,
+      };
+    },
+    [pickStepForTicket, practiceFilter]
+  );
+
+  // Start or Restart a Shift (Campaign or Exclusive Custom Practice)
   const startNewShift = useCallback(
     (
       levelToRun: LevelConfig = currentLevel,
-      stepDrill: StepDefinition | null = customStepDrill,
+      sessionToRun: CustomPracticeSession | null = customSession,
       difficulty: StarDifficulty = selectedDifficulty
     ) => {
       const effects = getUpgradeEffects(progress.upgrades);
-      const effConfig: LevelConfig = stepDrill
-        ? {
-            levelNumber: stepDrill.stepNumber,
-            sector: stepDrill.sector,
-            type: 'Grammar',
-            title: stepDrill.title,
-            subtitle: stepDrill.summary,
-            primaryStep: stepDrill.stepNumber,
-            legacySteps: [],
-            vocabFocusShift: null,
-            targetOrders: 10,
-            baseSpawnIntervalMs: 5600,
-          }
-        : levelToRun;
+      const effConfig = buildEffectiveConfig(levelToRun, sessionToRun);
 
       const profile = getDifficultyProfile(effConfig, difficulty);
       const heartInterval = profile.heartLossSeconds + effects.extraHeartIntervalSec;
       setSelectedDifficulty(difficulty);
       setActiveHeartIntervalSec(heartInterval);
 
-      const seed =
-        (stepDrill ? stepDrill.stepNumber * 997 : levelToRun.levelNumber * 1337) +
-        difficulty * 31;
+      const seed = sessionToRun
+        ? sessionToRun.kind === 'TOPIC'
+          ? sessionToRun.topic.topicNumber * 1009 + difficulty * 31
+          : sessionToRun.kind === 'RECIPE'
+          ? sessionToRun.step.stepNumber * 997 + difficulty * 31
+          : sessionToRun.wordIds.length * 433 + difficulty * 31
+        : levelToRun.levelNumber * 1337 + difficulty * 31;
       const rng = createSeededRng(seed);
       rngRef.current = rng;
       partyCounterRef.current = 1;
       prevAngryCountRef.current = 0;
       victoryRecordedRef.current = false;
 
-      const layout = getTableLayoutForLevel(levelToRun, stepDrill);
+      const layout = sessionToRun
+        ? getTableLayoutForCustomSession(difficulty)
+        : getTableLayoutForLevel(levelToRun, null);
       const initialSlots = buildInitialTableSlots(layout);
-      const weightDeck = buildShiftWeightDeck(effConfig, profile.targetWeight, rng);
+      const weightDeck = sessionToRun
+        ? buildPracticeWeightDeck(effConfig.targetOrders)
+        : buildShiftWeightDeck(effConfig, profile.targetWeight, rng);
       shiftTrackerRef.current = createShiftSessionTracker(
         effConfig,
         weightDeck.length,
-        stepDrill,
-        profile.targetWeight
+        sessionToRun?.kind === 'RECIPE' ? sessionToRun.step : null,
+        sessionToRun ? weightDeck.length * 3 : profile.targetWeight,
+        sessionToRun
       );
       const partySizes = buildDailyPartySizeQueue(weightDeck.length, layout, rng);
       const allPending: PendingPartySpec[] = partySizes.map((size, idx) => ({
@@ -626,8 +814,8 @@ export default function App() {
         weightTier: weightDeck[idx] ?? 3,
       }));
 
-      // Food Critic (Level 16+): Guaranteed 1 solo critic per shift
-      if (!stepDrill && effConfig.levelNumber >= 16 && allPending.length > 0) {
+      // Food Critic (Campaign Level 16+ only): Guaranteed 1 solo critic per shift
+      if (!sessionToRun && effConfig.levelNumber >= 16 && allPending.length > 0) {
         const sizeOneIndices = allPending
           .map((p, idx) => (p.size === 1 ? idx : -1))
           .filter((idx) => idx !== -1);
@@ -645,14 +833,14 @@ export default function App() {
         };
       }
 
-      // Skip 3s starting pulse on world opener levels (1, 11, 21, 31, 41, 51, 61, 71)
+      // Skip 3s starting pulse on world opener levels and custom practice shifts
       const isWorldOpener = (effConfig.levelNumber - 1) % 10 === 0;
-      const useStartingPeriod = !stepDrill && !isWorldOpener;
+      const useStartingPeriod = !sessionToRun && !isWorldOpener;
       const firstQueue: CustomerParty[] = [];
       let remaining = allPending;
       if (!useStartingPeriod && allPending.length > 0) {
         firstQueue.push(
-          createWaitingParty(allPending[0], effConfig, stepDrill, heartInterval, rng)
+          createWaitingParty(allPending[0], effConfig, sessionToRun, heartInterval, rng)
         );
         remaining = allPending.slice(1);
       }
@@ -662,6 +850,30 @@ export default function App() {
           ? getBalancedPartyIntervalMs(profile.spawnIntervalMs, layout, remaining[0].weightTier) /
             1000
           : 0;
+
+      const totalTableParties = Math.max(1, allPending.length);
+      const avgIntervalSec = profile.spawnIntervalMs / 1000;
+
+      // Electricity (Lv 5+): uniformly pick a random party milestone between #1 and #N + random delay
+      const elecParty = Math.floor(Math.random() * totalTableParties) + 1;
+      const elecDelaySec =
+        (elecParty === 1 ? 0.9 : 0.15) + Math.random() * Math.max(2.5, avgIntervalSec * 0.9);
+
+      // Phone Orders (Lv 7+): 1 or 2 calls uniformly placed across parties #1..#N (never before #1 or after #N)
+      const shiftHasPhoneOrders = !sessionToRun && effConfig.levelNumber >= 7;
+      const phoneCallCount = shiftHasPhoneOrders ? (Math.random() < 0.5 ? 1 : 2) : 0;
+      const partyIndices = Array.from({ length: totalTableParties }, (_, idx) => idx + 1);
+      for (let i = partyIndices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [partyIndices[i], partyIndices[j]] = [partyIndices[j], partyIndices[i]];
+      }
+      const chosenPhoneParties = partyIndices.slice(0, phoneCallCount).sort((a, b) => a - b);
+      const phoneMilestones = chosenPhoneParties.map((afterParty) => ({
+        afterParty,
+        delaySec:
+          (afterParty === 1 ? 0.9 : 0.15) +
+          Math.random() * Math.max(2.0, avgIntervalSec * 0.85),
+      }));
 
       const nextFloor: FloorSimState = {
         slots: initialSlots,
@@ -677,8 +889,14 @@ export default function App() {
         podiumActiveSec: 0,
         electricityOutage: false,
         electricityTriggered: false,
-        electricityElapsedSec: 0,
-        electricityTriggerAtSec: 24 + Math.random() * 34,
+        electricityTriggerParty: elecParty,
+        electricityTriggerDelaySec: elecDelaySec,
+        totalTableParties,
+        pendingPhoneCalls: phoneCallCount,
+        phoneTriggerMilestones: phoneMilestones,
+        activePhoneCall: null,
+        packagingSlot: null,
+        phonePayoutPopup: null,
         passSlots: createInitialPassSlots(),
         server: createInitialServer(),
         chef: createInitialChef(),
@@ -689,6 +907,7 @@ export default function App() {
       commitFloorState(nextFloor);
 
       setSelectedSlotIndex(null);
+      setIsPhoneMenuOpen(false);
       setSelectedWaitingPartyId(null);
       setSelectedTrayId(null);
       setIsDrinkArmed(false);
@@ -698,7 +917,7 @@ export default function App() {
       setCapturedAlmanacItems([]);
       setSessionNewWordsCount(0);
       setCustomersServed(0);
-      setDailyTotalParties(weightDeck.length);
+      setDailyTotalParties(weightDeck.length + phoneCallCount);
       setScore(0);
       setShiftTipsEarned(0);
       scoreRef.current = 0;
@@ -719,26 +938,33 @@ export default function App() {
       setCurrentOst(pickedOst);
 
       const shiftVocabPack =
-        !stepDrill && levelToRun.vocabFocusShift
+        !sessionToRun && levelToRun.vocabFocusShift
           ? getVocabItemsForShift(levelToRun.vocabFocusShift)
           : [];
-      const hasNewConcept = Boolean(
-        stepDrill || levelToRun.primaryStep !== null || shiftVocabPack.length > 0
-      );
+      const hasNewConcept = sessionToRun
+        ? sessionToRun.kind !== 'ALMANAC'
+        : Boolean(levelToRun.primaryStep !== null || shiftVocabPack.length > 0);
       setIsPreShiftTutorial(true);
       setIsTutorialOpen(hasNewConcept);
     },
     [
       currentLevel,
-      customStepDrill,
+      customSession,
       selectedDifficulty,
       progress.upgrades,
+      buildEffectiveConfig,
       commitFloorState,
       createWaitingParty,
     ]
   );
 
-  // Active table & question inside Slide-Out Menu Book
+  // Active table / phone & question inside Slide-Out Menu Book
+  const [isPhoneMenuOpen, setIsPhoneMenuOpen] = useState<boolean>(false);
+  const isPhoneMenuOpenRef = useRef<boolean>(false);
+  useEffect(() => {
+    isPhoneMenuOpenRef.current = isPhoneMenuOpen;
+  }, [isPhoneMenuOpen]);
+
   const activeSlot = selectedSlotIndex !== null ? floorState.slots[selectedSlotIndex] : null;
   const activeParty =
     activeSlot?.state === 'OCCUPIED' &&
@@ -747,8 +973,23 @@ export default function App() {
     activeSlot.party.orderStatus === 'WAITING_ORDER'
       ? activeSlot.party
       : null;
-  const activeTicketQuestion = activeParty?.question || null;
-  const isMenuOpen = Boolean(activeParty && activeTicketQuestion);
+  const activePhoneQuestion =
+    isPhoneMenuOpen && floorState.activePhoneCall?.stage === 'ANSWERED'
+      ? floorState.activePhoneCall.question
+      : null;
+  const activeMenuSource: 'TABLE' | 'PHONE' | null =
+    activeParty && activeParty.question
+      ? 'TABLE'
+      : activePhoneQuestion
+      ? 'PHONE'
+      : null;
+  const activeTicketQuestion =
+    activeMenuSource === 'TABLE'
+      ? activeParty?.question || null
+      : activeMenuSource === 'PHONE'
+      ? activePhoneQuestion
+      : null;
+  const isMenuOpen = Boolean(activeMenuSource && activeTicketQuestion);
   const isMenuOpenRef = useRef<boolean>(isMenuOpen);
   const selectedSlotIndexRef = useRef<number | null>(selectedSlotIndex);
   useEffect(() => {
@@ -971,7 +1212,13 @@ export default function App() {
       const ticket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
       const heldTicket = prev.server.heldTrays.find((t) => t.id === ticketId);
       const targetTicket = ticket || heldTicket;
-      if (!targetTicket || targetTicket.slotIndex !== slotIndex) return;
+      if (
+        !targetTicket ||
+        targetTicket.targetType === 'PACKAGING' ||
+        targetTicket.slotIndex !== slotIndex
+      ) {
+        return;
+      }
 
       soundFX.playUiClick();
       setSelectedTrayId(null);
@@ -986,6 +1233,83 @@ export default function App() {
     },
     [enqueueServerTasks]
   );
+
+  // Drag ready TO-GO tray onto Packaging Table
+  const handleDragServePackaging = useCallback(
+    (ticketId: string) => {
+      const prev = floorStateRef.current;
+      if (prev.packagingSlot) return;
+      const passIdx = prev.passSlots.findIndex(
+        (t) => t !== null && t.id === ticketId && t.ready && t.targetType === 'PACKAGING'
+      );
+      const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
+      const heldTicket = prev.server.heldTrays.find(
+        (t) => t.id === ticketId && t.targetType === 'PACKAGING'
+      );
+      if (!passTicket && !heldTicket) return;
+
+      soundFX.playUiClick();
+      setSelectedTrayId(null);
+      if (passTicket) {
+        enqueueServerTasks([
+          { type: 'PICKUP_TRAY', ticketId: passTicket.id, passSlotIndex: passIdx },
+          { type: 'SERVE_PACKAGING' },
+        ]);
+      } else {
+        enqueueServerTasks([{ type: 'SERVE_PACKAGING' }]);
+      }
+    },
+    [enqueueServerTasks]
+  );
+
+  // Answer ringing phone (or reopen active call Menu Book)
+  const handleClickPhone = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    const call = prev.activePhoneCall;
+    if (!call || (call.stage !== 'RINGING' && call.stage !== 'ANSWERED')) return;
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'ANSWER_PHONE', phoneOrderId: call.id }]);
+  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+
+  // Click Packaging Table to deliver held or ready TO-GO tray
+  const handleClickPackagingTable = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (prev.packagingSlot) return;
+
+    const heldToGo = prev.server.heldTrays.find((t) => t.targetType === 'PACKAGING');
+    if (heldToGo) {
+      soundFX.playUiClick();
+      setSelectedTrayId(null);
+      enqueueServerTasks([{ type: 'SERVE_PACKAGING' }]);
+      return;
+    }
+
+    const passIdx = prev.passSlots.findIndex(
+      (t) => t !== null && t.ready && t.targetType === 'PACKAGING'
+    );
+    const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
+    if (!passTicket) return;
+
+    const pickupAlreadyQueued =
+      (prev.server.activeTask?.type === 'PICKUP_TRAY' &&
+        prev.server.activeTask.ticketId === passTicket.id) ||
+      prev.server.taskQueue.some(
+        (t) => t.type === 'PICKUP_TRAY' && t.ticketId === passTicket.id
+      );
+
+    soundFX.playUiClick();
+    setSelectedTrayId(null);
+    if (pickupAlreadyQueued) {
+      enqueueServerTasks([{ type: 'SERVE_PACKAGING' }]);
+    } else {
+      enqueueServerTasks([
+        { type: 'PICKUP_TRAY', ticketId: passTicket.id, passSlotIndex: passIdx },
+        { type: 'SERVE_PACKAGING' },
+      ]);
+    }
+  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
 
   // Select or queue Ready Tray pickup on Pass Counter
   const handleSelectReadyTray = useCallback(
@@ -1163,7 +1487,7 @@ export default function App() {
             createWaitingParty(
               firstSpec,
               effectiveLevelConfig,
-              customStepDrill,
+              customSession,
               activeHeartIntervalSec,
               rngRef.current
             ),
@@ -1199,21 +1523,31 @@ export default function App() {
       const menuOpenNow = isMenuOpenRef.current;
       let nextOutage = prev.electricityOutage;
       let nextTriggered = prev.electricityTriggered;
-      const nextElectricityElapsed = prev.electricityElapsedSec + dt;
+      let nextElectricityDelaySec = prev.electricityTriggerDelaySec;
       const soundEvents: Array<() => void> = [];
 
-      // Trigger Electricity Issue at least once per level (Lv 5+)
+      // Trigger Electricity Issue at a random moment between the 1st and last customer (Lv 5+)
       if (hasElectricityPanel && !nextTriggered && !nextOutage) {
-        const occupiedCount = prev.slots.filter((s) => s.state === 'OCCUPIED').length;
-        const shouldForceNow =
-          prev.pendingParties.length === 0 &&
-          prev.waitingQueue.length === 0 &&
-          occupiedCount === 1 &&
-          nextElectricityElapsed >= 16;
-        if (nextElectricityElapsed >= prev.electricityTriggerAtSec || shouldForceNow) {
-          nextOutage = true;
-          nextTriggered = true;
-          soundEvents.push(() => soundFX.playPowerOutage());
+        const spawnedPartiesPrev = Math.max(0, prev.totalTableParties - prev.pendingParties.length);
+        const occupiedPrev = prev.slots.filter((s) => s.state === 'OCCUPIED' && s.party);
+        const hasLiveCustomersPrev =
+          prev.pendingParties.length > 0 || prev.waitingQueue.length > 0 || occupiedPrev.length > 0;
+
+        if (hasLiveCustomersPrev && spawnedPartiesPrev >= prev.electricityTriggerParty) {
+          nextElectricityDelaySec -= dt;
+          const isFinalTableClosing =
+            prev.pendingParties.length === 0 &&
+            prev.waitingQueue.length === 0 &&
+            occupiedPrev.length === 1 &&
+            (occupiedPrev[0].party?.phase === 'CELEBRATING_PAYMENT' ||
+              occupiedPrev[0].party?.phase === 'WAITING_DESSERT' ||
+              (occupiedPrev[0].party?.phase === 'EATING' &&
+                (occupiedPrev[0].party?.phaseTimerSec ?? 99) <= 1.2));
+          if (nextElectricityDelaySec <= 0 || isFinalTableClosing) {
+            nextOutage = true;
+            nextTriggered = true;
+            soundEvents.push(() => soundFX.playPowerOutage());
+          }
         }
       }
 
@@ -1227,6 +1561,12 @@ export default function App() {
       let nextWaiting = [...prev.waitingQueue];
       let nextPending = [...prev.pendingParties];
       let nextSpawnTimer = prev.spawnTimerSec;
+      let nextPendingPhoneCalls = prev.pendingPhoneCalls;
+      const nextPhoneMilestones = prev.phoneTriggerMilestones.map((m) => ({ ...m }));
+      let skippedPhoneCalls = 0;
+      let nextPhoneCall = prev.activePhoneCall ? { ...prev.activePhoneCall } : null;
+      let nextPackagingSlot = prev.packagingSlot ? { ...prev.packagingSlot } : null;
+      let nextPhonePayoutPopup = prev.phonePayoutPopup ? { ...prev.phonePayoutPopup } : null;
       const nextPassSlots: Array<CookingTicket | null> = prev.passSlots.map((t) =>
         t ? { ...t } : null
       );
@@ -1254,10 +1594,12 @@ export default function App() {
         cameraFlashSec: Math.max(0, prev.server.cameraFlashSec - dt),
       };
 
+      const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [TAKEOUT_STATIONS_OBSTACLE] : [];
       let scoreDelta = 0;
       let tipsDelta = 0;
       let servedDelta = 0;
       let openMenuSlot: number | null = null;
+      let openPhoneMenu = false;
       let openWiringModal = false;
       let popupInfo: TablePopupBadge | null = null;
 
@@ -1310,7 +1652,7 @@ export default function App() {
           const spawned = createWaitingParty(
             nextSpec,
             effectiveLevelConfig,
-            customStepDrill,
+            customSession,
             activeHeartIntervalSec,
             rngRef.current
           );
@@ -1431,15 +1773,23 @@ export default function App() {
               nextPassSlots[targetSlot] = placedTicket;
               nextChef.bellGlowSec = 1.4;
               soundEvents.push(() => soundFX.playKitchenReady());
-              const slot = nextSlots[placedTicket.slotIndex];
-              if (slot?.state === 'OCCUPIED' && slot.party?.id === placedTicket.partyId) {
-                nextSlots[placedTicket.slotIndex] = {
-                  ...slot,
-                  party: {
-                    ...slot.party,
-                    orderStatus: 'READY_ON_PASS',
-                  },
-                };
+              if (
+                placedTicket.targetType === 'PACKAGING' &&
+                nextPhoneCall &&
+                nextPhoneCall.id === placedTicket.phoneOrderId
+              ) {
+                nextPhoneCall.stage = 'READY_ON_PASS';
+              } else {
+                const slot = nextSlots[placedTicket.slotIndex];
+                if (slot?.state === 'OCCUPIED' && slot.party?.id === placedTicket.partyId) {
+                  nextSlots[placedTicket.slotIndex] = {
+                    ...slot,
+                    party: {
+                      ...slot.party,
+                      orderStatus: 'READY_ON_PASS',
+                    },
+                  };
+                }
               }
               nextChef.carryingOrder = null;
               nextChef.targetPassSlot = null;
@@ -1473,11 +1823,193 @@ export default function App() {
         }
       }
 
-      // 4. Tick Seated Tables (Seat match popups, Archetypes, Tourist photos, Eating -> 1s Happy Payment -> Dirty)
+      // 3b. Tick Telephone Takeout Orders, Hidden 10s Ring Penalty & Packaging Table Animation
+      if (nextPhonePayoutPopup) {
+        const remPopup = nextPhonePayoutPopup.timerSec - dt;
+        nextPhonePayoutPopup =
+          remPopup > 0 ? { ...nextPhonePayoutPopup, timerSec: remPopup } : null;
+      }
+
+      if (hasPhoneOrders && nextPendingPhoneCalls > 0 && !nextPhoneCall && !nextPackagingSlot && !nextOutage) {
+        const spawnedPartiesNow = Math.max(0, prev.totalTableParties - nextPending.length);
+        const occupiedNow = nextSlots.filter((s) => s.state === 'OCCUPIED' && s.party);
+        const hasLiveDineIn =
+          nextPending.length > 0 || nextWaiting.length > 0 || occupiedNow.length > 0;
+
+        if (!hasLiveDineIn) {
+          // Never initiate a new phone call after the last dine-in customer has departed
+          skippedPhoneCalls = nextPendingPhoneCalls;
+          nextPendingPhoneCalls = 0;
+          nextPhoneMilestones.length = 0;
+        } else {
+          const milestone = nextPhoneMilestones[0];
+          if (milestone && spawnedPartiesNow >= milestone.afterParty) {
+            milestone.delaySec -= spawnDt;
+            const lastParty = occupiedNow[0]?.party;
+            const isLastCustomerClosing =
+              nextPending.length === 0 &&
+              nextWaiting.length === 0 &&
+              occupiedNow.length <= 1 &&
+              (!lastParty ||
+                lastParty.phase === 'CELEBRATING_PAYMENT' ||
+                lastParty.phase === 'WAITING_DESSERT' ||
+                (lastParty.phase === 'EATING' && lastParty.phaseTimerSec <= 1.5));
+            if (isLastCustomerClosing) {
+              milestone.delaySec = 0;
+            }
+            if (milestone.delaySec <= 0) {
+              nextPhoneMilestones.shift();
+              nextPendingPhoneCalls -= 1;
+              nextPhoneCall = createIncomingPhoneCall(
+                effectiveLevelConfig,
+                activeHeartIntervalSec,
+                rngRef.current
+              );
+              soundEvents.push(() => soundFX.playPhoneRing());
+            }
+          }
+        }
+      }
+
+      let triggerRingAnnoyance = false;
+      if (nextPhoneCall && nextPhoneCall.stage === 'RINGING' && !nextOutage) {
+        const prevRingPhase = Math.floor(
+          nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC
+        );
+        nextPhoneCall.ringSoundCooldownSec += dt;
+        if (
+          Math.floor(nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC) >
+          prevRingPhase
+        ) {
+          soundEvents.push(() => soundFX.playPhoneRing());
+        }
+
+        nextPhoneCall.unansweredRingTimerSec += slowPatienceDt;
+        if (nextPhoneCall.unansweredRingTimerSec >= PHONE_RING_ANNOYANCE_INTERVAL_SEC) {
+          nextPhoneCall.unansweredRingTimerSec -= PHONE_RING_ANNOYANCE_INTERVAL_SEC;
+          triggerRingAnnoyance = true;
+        }
+      }
+
+      if (nextPhoneCall && !nextOutage) {
+        const phoneMenuBlocking =
+          isPhoneMenuOpenRef.current && nextPhoneCall.stage === 'ANSWERED';
+        const phoneDrainDt = phoneMenuBlocking ? 0 : menuOpenNow ? dt * 0.4 : dt;
+        nextPhoneCall.secondsUntilHeartLoss -= phoneDrainDt;
+        if (nextPhoneCall.secondsUntilHeartLoss <= 0) {
+          nextPhoneCall.hearts -= 1;
+          nextPhoneCall.secondsUntilHeartLoss += activeHeartIntervalSec * 2;
+        }
+        if (nextPhoneCall.hearts <= 0) {
+          const deadPhoneId = nextPhoneCall.id;
+          nextAngry += 1;
+          nextPhoneCall = null;
+          nextPhonePayoutPopup = {
+            id: `phone-hangup-${deadPhoneId}`,
+            amount: -1,
+            tips: 0,
+            timerSec: 1.0,
+            isAngry: true,
+          };
+          soundEvents.push(() => soundFX.playPhoneHangup());
+          for (let pIdx = 0; pIdx < nextPassSlots.length; pIdx++) {
+            if (nextPassSlots[pIdx]?.phoneOrderId === deadPhoneId) {
+              nextPassSlots[pIdx] = null;
+            }
+          }
+          nextChef.orderQueue = nextChef.orderQueue.filter((t) => t.phoneOrderId !== deadPhoneId);
+          if (nextChef.activeOrder?.phoneOrderId === deadPhoneId) {
+            nextChef.activeOrder = null;
+            nextChef.dishName = null;
+            nextChef.state = 'IDLE';
+          }
+          if (nextChef.carryingOrder?.phoneOrderId === deadPhoneId) {
+            nextChef.carryingOrder = null;
+            nextChef.targetPassSlot = null;
+            nextChef.dishName = null;
+            nextChef.state = 'WALKING_TO_STOVE';
+          }
+          nextServer.heldTrays = nextServer.heldTrays.filter(
+            (t) => t.phoneOrderId !== deadPhoneId
+          );
+        }
+      }
+
+      if (nextPackagingSlot) {
+        nextPackagingSlot.timerSec -= dt;
+        if (nextPackagingSlot.timerSec <= 0) {
+          scoreDelta += nextPackagingSlot.payoutAmount;
+          tipsDelta += nextPackagingSlot.tipsAmount;
+          servedDelta += 1;
+          nextPhonePayoutPopup = {
+            id: `phone-pay-${nextPackagingSlot.id}`,
+            amount: nextPackagingSlot.payoutAmount,
+            tips: nextPackagingSlot.tipsAmount,
+            timerSec: 1.15,
+          };
+          nextPackagingSlot = null;
+          soundEvents.push(() => soundFX.playPackagingComplete());
+        }
+      }
+
+      if (triggerRingAnnoyance) {
+        const hasSittingGuests = nextSlots.some(
+          (s) => s.state === 'OCCUPIED' && s.party && s.party.phase !== 'CELEBRATING_PAYMENT'
+        );
+        if (hasSittingGuests) {
+          soundEvents.push(() => soundFX.playRingAnnoyance());
+        }
+      }
+
+      // 4. Tick Seated Tables (Seat match popups, Annoyance reactions, Archetypes, Tourist photos, Eating -> 1s Happy Payment -> Dirty)
       nextSlots = nextSlots.map((slot) => {
         if (slot.state !== 'OCCUPIED' || !slot.party) return slot;
         let party = slot.party;
         const arch = ARCHETYPE_RULES[party.archetype];
+
+        if (party.annoyedTimerSec && party.annoyedTimerSec > 0) {
+          const nextAnnoyed = party.annoyedTimerSec - dt;
+          party = {
+            ...party,
+            annoyedTimerSec: nextAnnoyed > 0 ? nextAnnoyed : undefined,
+          };
+        }
+
+        if (triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
+          const isEatingPhase = party.phase === 'EATING' || party.phase === 'EATING_DESSERT';
+          const reducedHearts = party.hearts - 1;
+          if (!isEatingPhase && reducedHearts <= 0) {
+            nextAngry += 1;
+            for (let pIdx = 0; pIdx < nextPassSlots.length; pIdx++) {
+              if (nextPassSlots[pIdx]?.partyId === party.id) {
+                nextPassSlots[pIdx] = null;
+              }
+            }
+            nextChef.orderQueue = nextChef.orderQueue.filter((t) => t.partyId !== party.id);
+            if (nextChef.activeOrder?.partyId === party.id) {
+              nextChef.activeOrder = null;
+              nextChef.dishName = null;
+              nextChef.state = 'IDLE';
+            }
+            if (nextChef.carryingOrder?.partyId === party.id) {
+              nextChef.carryingOrder = null;
+              nextChef.targetPassSlot = null;
+              nextChef.dishName = null;
+              nextChef.state = 'WALKING_TO_STOVE';
+            }
+            nextServer.heldTrays = nextServer.heldTrays.filter((t) => t.partyId !== party.id);
+            return {
+              ...slot,
+              state: 'EMPTY' as const,
+              party: null,
+            };
+          }
+          party = {
+            ...party,
+            hearts: Math.max(1, reducedHearts),
+            annoyedTimerSec: ANNOYED_FACE_DURATION_SEC,
+          };
+        }
 
         // Tick per-seat Happy match popups
         if (party.seatMatchPopups) {
@@ -1782,6 +2314,19 @@ export default function App() {
           }
           case 'FIX_ELECTRICITY':
             return hasElectricityPanel && nextOutage;
+          case 'ANSWER_PHONE':
+            return Boolean(
+              hasPhoneOrders &&
+                nextPhoneCall &&
+                nextPhoneCall.id === task.phoneOrderId &&
+                (nextPhoneCall.stage === 'RINGING' || nextPhoneCall.stage === 'ANSWERED')
+            );
+          case 'SERVE_PACKAGING':
+            return Boolean(
+              hasPhoneOrders &&
+                !nextPackagingSlot &&
+                nextServer.heldTrays.some((t) => t.targetType === 'PACKAGING')
+            );
         }
       };
 
@@ -1806,6 +2351,12 @@ export default function App() {
         if (task.type === 'FIX_ELECTRICITY') {
           return { x: FLOOR_COORDS.PANEL_WALK_X, y: FLOOR_COORDS.PANEL_WALK_Y };
         }
+        if (task.type === 'ANSWER_PHONE') {
+          return { x: FLOOR_COORDS.PHONE_WALK_X, y: FLOOR_COORDS.PHONE_WALK_Y };
+        }
+        if (task.type === 'SERVE_PACKAGING') {
+          return { x: FLOOR_COORDS.PACKAGING_WALK_X, y: FLOOR_COORDS.PACKAGING_WALK_Y };
+        }
         if (
           task.type === 'ORDER' ||
           task.type === 'PHOTO' ||
@@ -1816,7 +2367,13 @@ export default function App() {
         ) {
           const targetSlot = nextSlots[task.slotIndex];
           if (!targetSlot) return { x: nextServer.x, y: nextServer.y };
-          return getTableServiceAnchor(nextServer.x, nextServer.y, targetSlot, nextSlots);
+          return getTableServiceAnchor(
+            nextServer.x,
+            nextServer.y,
+            targetSlot,
+            nextSlots,
+            extraObstacles
+          );
         }
         if (task.type === 'PICKUP_TRAY') {
           const actualIdx = nextPassSlots.findIndex((t) => t !== null && t.id === task.ticketId);
@@ -1848,7 +2405,8 @@ export default function App() {
             nextServer.y,
             dest.x,
             dest.y,
-            nextSlots
+            nextSlots,
+            extraObstacles
           );
         }
       }
@@ -1956,6 +2514,8 @@ export default function App() {
             if (pickingUpDrinkNow || pickingUpDessertNow || task.type === 'PICKUP_TRAY' || task.type === 'FIX_ELECTRICITY') {
               nextServer.direction = 'right';
               nextServer.facing = 'right';
+            } else if (task.type === 'ANSWER_PHONE' || task.type === 'SERVE_PACKAGING') {
+              nextServer.direction = 'down';
             } else if ('slotIndex' in task) {
               const targetSl = nextSlots[task.slotIndex];
               if (targetSl) {
@@ -1995,7 +2555,7 @@ export default function App() {
               nextServer.activeTask = null;
             } else if (task.type === 'SERVE_TRAY') {
               const trayIdx = nextServer.heldTrays.findIndex(
-                (t) => t.slotIndex === task.slotIndex
+                (t) => t.slotIndex === task.slotIndex && t.targetType !== 'PACKAGING'
               );
               const slot = nextSlots[task.slotIndex];
               if (trayIdx !== -1 && slot?.state === 'OCCUPIED' && slot.party) {
@@ -2067,7 +2627,8 @@ export default function App() {
                     nextServer.y,
                     dest.x,
                     dest.y,
-                    nextSlots
+                    nextSlots,
+                    extraObstacles
                   );
                 } else {
                   nextServer.carryingDrink = false;
@@ -2096,7 +2657,8 @@ export default function App() {
                     nextServer.y,
                     dest.x,
                     dest.y,
-                    nextSlots
+                    nextSlots,
+                    extraObstacles
                   );
                 } else {
                   nextServer.carryingDrink = false;
@@ -2139,7 +2701,8 @@ export default function App() {
                     nextServer.y,
                     dest.x,
                     dest.y,
-                    nextSlots
+                    nextSlots,
+                    extraObstacles
                   );
                 } else {
                   nextServer.carryingDessert = false;
@@ -2173,6 +2736,41 @@ export default function App() {
             } else if (task.type === 'FIX_ELECTRICITY') {
               openWiringModal = true;
               nextServer.activeTask = null;
+            } else if (task.type === 'ANSWER_PHONE') {
+              if (nextPhoneCall && nextPhoneCall.id === task.phoneOrderId) {
+                if (nextPhoneCall.stage === 'RINGING') {
+                  nextPhoneCall.stage = 'ANSWERED';
+                  soundEvents.push(() => soundFX.playPhonePickup());
+                } else {
+                  soundEvents.push(() => soundFX.playMenuOpen());
+                }
+                openPhoneMenu = true;
+              }
+              nextServer.activeTask = null;
+            } else if (task.type === 'SERVE_PACKAGING') {
+              const trayIdx = nextServer.heldTrays.findIndex(
+                (t) => t.targetType === 'PACKAGING'
+              );
+              if (trayIdx !== -1 && !nextPackagingSlot) {
+                const [tray] = nextServer.heldTrays.splice(trayIdx, 1);
+                const phoneScore = tray.pointsValue + 160;
+                const phoneTips = Math.round(tray.tipsValue * upgradeEffects.tipMultiplier * 1.15);
+                nextPackagingSlot = {
+                  id: tray.id,
+                  callerName: nextPhoneCall?.callerName ?? 'Phone To-Go',
+                  dishName: tray.dishName,
+                  colorId: tray.colorId,
+                  dishSeed: tray.dishSeed,
+                  timerSec: PACKAGING_WRAP_SECONDS,
+                  totalSec: PACKAGING_WRAP_SECONDS,
+                  payoutAmount: phoneScore,
+                  tipsAmount: phoneTips,
+                };
+                advanceChain('SERVE');
+                soundEvents.push(() => soundFX.playPackagingWrap());
+                nextPhoneCall = null;
+              }
+              nextServer.activeTask = null;
             }
           }
         }
@@ -2192,8 +2790,14 @@ export default function App() {
         podiumActiveSec: nextPodiumActiveSec,
         electricityOutage: nextOutage,
         electricityTriggered: nextTriggered,
-        electricityElapsedSec: nextElectricityElapsed,
-        electricityTriggerAtSec: prev.electricityTriggerAtSec,
+        electricityTriggerParty: prev.electricityTriggerParty,
+        electricityTriggerDelaySec: nextElectricityDelaySec,
+        totalTableParties: prev.totalTableParties,
+        pendingPhoneCalls: nextPendingPhoneCalls,
+        phoneTriggerMilestones: nextPhoneMilestones,
+        activePhoneCall: nextPhoneCall,
+        packagingSlot: nextPackagingSlot,
+        phonePayoutPopup: nextPhonePayoutPopup,
         passSlots: nextPassSlots,
         server: nextServer,
         chef: nextChef,
@@ -2207,7 +2811,17 @@ export default function App() {
       if (scoreDelta > 0) setScore((s) => s + scoreDelta);
       if (tipsDelta > 0) setShiftTipsEarned((t) => t + tipsDelta);
       if (servedDelta > 0) setCustomersServed((c) => c + servedDelta);
-      if (openMenuSlot !== null) setSelectedSlotIndex(openMenuSlot);
+      if (skippedPhoneCalls > 0) {
+        setDailyTotalParties((d) => Math.max(0, d - skippedPhoneCalls));
+      }
+      if (openMenuSlot !== null) {
+        setIsPhoneMenuOpen(false);
+        setSelectedSlotIndex(openMenuSlot);
+      }
+      if (openPhoneMenu) {
+        setSelectedSlotIndex(null);
+        setIsPhoneMenuOpen(true);
+      }
       if (openWiringModal) setIsWiringModalOpen(true);
       if (popupInfo) showTablePopup(popupInfo.slotIdx, popupInfo.icon, popupInfo.value, popupInfo.color);
 
@@ -2229,11 +2843,13 @@ export default function App() {
     hasDrinkCooler,
     hasPodium,
     hasElectricityPanel,
+    hasPhoneOrders,
     upgradeEffects,
     effectiveLevelConfig,
-    customStepDrill,
+    customSession,
     shiftProfile.spawnIntervalMs,
     createWaitingParty,
+    createIncomingPhoneCall,
     commitFloorState,
     showTablePopup,
   ]);
@@ -2250,6 +2866,7 @@ export default function App() {
 
     if (floorState.angryDepartures >= 3) {
       setSelectedSlotIndex(null);
+      setIsPhoneMenuOpen(false);
       setShiftStatus('GAME_OVER');
       return;
     }
@@ -2265,19 +2882,28 @@ export default function App() {
       }
     }
 
-    // Victory Check: All parties arrived, seated, fed, and no trays left to deliver!
+    if (isPhoneMenuOpen && floorState.activePhoneCall?.stage !== 'ANSWERED') {
+      setIsPhoneMenuOpen(false);
+    }
+
+    // Victory Check: All parties & phone takeout orders completed, and no trays left!
     const anyOccupied = floorState.slots.some((s) => s.state === 'OCCUPIED');
     const allPassSlotsEmpty = floorState.passSlots.every((t) => t === null);
     const chefClear =
       !floorState.chef.activeOrder &&
       !floorState.chef.carryingOrder &&
       floorState.chef.orderQueue.length === 0;
+    const phoneClear =
+      floorState.pendingPhoneCalls === 0 &&
+      !floorState.activePhoneCall &&
+      !floorState.packagingSlot;
     if (
       floorState.pendingParties.length === 0 &&
       floorState.waitingQueue.length === 0 &&
       !anyOccupied &&
       allPassSlotsEmpty &&
       chefClear &&
+      phoneClear &&
       floorState.server.heldTrays.length === 0 &&
       floorState.angryDepartures < 3 &&
       !victoryRecordedRef.current
@@ -2285,13 +2911,14 @@ export default function App() {
       victoryRecordedRef.current = true;
       soundFX.playShiftVictory();
       setSelectedSlotIndex(null);
+      setIsPhoneMenuOpen(false);
       setShiftStatus('VICTORY');
 
       const finalScore = scoreRef.current;
       const finalTips = tipsEarnedRef.current;
       const achievedExpert = finalScore >= shiftProfile.expertScore;
 
-      if (!customStepDrill) {
+      if (!customSession) {
         setProgress((prev) =>
           recordShiftClear(
             prev,
@@ -2312,7 +2939,8 @@ export default function App() {
     shiftStatus,
     floorState,
     selectedSlotIndex,
-    customStepDrill,
+    isPhoneMenuOpen,
+    customSession,
     currentLevel.levelNumber,
     selectedDifficulty,
     shiftProfile.expertScore,
@@ -2328,7 +2956,13 @@ export default function App() {
     if (activeTicketQuestion?.inputMode === 'CLOZE' && isMenuOpen && !isTutorialOpen) {
       setTimeout(() => clozeInputRef.current?.focus(), 60);
     }
-  }, [selectedSlotIndex, activeTicketQuestion?.inputMode, isMenuOpen, isTutorialOpen]);
+  }, [
+    selectedSlotIndex,
+    isPhoneMenuOpen,
+    activeTicketQuestion?.inputMode,
+    isMenuOpen,
+    isTutorialOpen,
+  ]);
 
   // Helper: collect newly encountered words into Almanac
   const captureWordsFromQuestion = useCallback((question: TicketQuestion) => {
@@ -2437,29 +3071,127 @@ export default function App() {
     [combo, upgradeEffects.cookDurationSec, captureWordsFromQuestion, commitFloorState, showTablePopup]
   );
 
-  // Submit Answer in Slide-Out Menu Book (with Businessman wrong-answer heart penalty!)
+  // Send Phone Takeout Order to Chef & Pass!
+  const finalizePhoneOrder = useCallback(
+    (question: TicketQuestion, call: ActivePhoneCall) => {
+      soundFX.playOrderBell(combo);
+
+      const prev = floorStateRef.current;
+      const nextChainCount =
+        prev.actionChain.type === 'ORDER' ? prev.actionChain.count + 1 : 1;
+      const weightBonus = call.weightTier === 5 ? 1.65 : 1.0;
+      const orderPoints =
+        Math.round(120 * combo * weightBonus) +
+        (nextChainCount >= 2 ? 25 * nextChainCount : 0);
+      const dishPoints = Math.round(150 * weightBonus);
+      const baseDishTips = call.weightTier === 5 ? 40 : 28;
+
+      if (nextChainCount >= 2) {
+        soundFX.playActionChain(nextChainCount);
+      }
+
+      const nextCombo = Math.min(4, combo + 1);
+      setScore((s) => s + orderPoints);
+      setCombo(nextCombo);
+      setMaxCombo((m) => Math.max(m, nextCombo));
+      captureWordsFromQuestion(question);
+
+      const ticket: CookingTicket = {
+        id: `tkt_phone_${call.id}_${Date.now().toString(36)}`,
+        slotIndex: -1,
+        tableNumber: 0,
+        targetType: 'PACKAGING',
+        phoneOrderId: call.id,
+        partyId: call.id,
+        partyNumber: 0,
+        dishName: question.dishName,
+        colorId: call.colorId,
+        archetype: 'REGULAR',
+        dishSeed: 7,
+        remainingCookSec: upgradeEffects.cookDurationSec,
+        totalCookSec: upgradeEffects.cookDurationSec,
+        ready: false,
+        pointsValue: dishPoints,
+        tipsValue: baseDishTips,
+      };
+
+      commitFloorState({
+        ...prev,
+        activePhoneCall:
+          prev.activePhoneCall && prev.activePhoneCall.id === call.id
+            ? {
+                ...prev.activePhoneCall,
+                stage: 'COOKING',
+                secondsUntilHeartLoss:
+                  prev.activePhoneCall.secondsUntilHeartLoss + SERVICE_BONUS_SECONDS,
+              }
+            : prev.activePhoneCall,
+        chef: {
+          ...prev.chef,
+          orderQueue: [...prev.chef.orderQueue, ticket],
+        },
+        actionChain: {
+          type: 'ORDER',
+          count: nextChainCount,
+          visibleSec: nextChainCount >= 2 ? 1.85 : 0,
+        },
+      });
+
+      setIsPhoneMenuOpen(false);
+    },
+    [combo, upgradeEffects.cookDurationSec, captureWordsFromQuestion, commitFloorState]
+  );
+
+  // Reveal Wrong Answer (Free if uncollected Almanac word exists, otherwise $1,000 shift score)
+  const handleRevealWrongAnswer = useCallback(() => {
+    if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
+    if (!feedbackBanner.isFreeReveal) {
+      if (scoreRef.current < REVEAL_ANSWER_COST) return;
+      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+      setScore(scoreRef.current);
+    }
+    soundFX.playRevealAnswer();
+    setFeedbackBanner((prev) => (prev ? { ...prev, revealed: true } : prev));
+  }, [feedbackBanner]);
+
+  // Submit Answer in Slide-Out Menu Book (Table OR Phone To-Go, with gated answer reveal!)
   const handleAnswerSubmit = useCallback(
     (submittedAnswer: string, choiceIdx?: number) => {
       if (isPenaltyLocked || shiftStatus !== 'PLAYING' || isTutorialOpen) return;
-      if (selectedSlotIndex === null || !activeSlot || !activeParty) return;
+
+      const isTableSource =
+        activeMenuSource === 'TABLE' && selectedSlotIndex !== null && activeSlot && activeParty;
+      const isPhoneSource =
+        activeMenuSource === 'PHONE' && floorState.activePhoneCall?.stage === 'ANSWERED';
+      if (!isTableSource && !isPhoneSource) return;
 
       if (typeof choiceIdx === 'number') {
         setPressedChoiceIdx(choiceIdx);
         setTimeout(() => setPressedChoiceIdx(null), 150);
       }
 
-      const { question } = activeParty;
-      const arch = ARCHETYPE_RULES[activeParty.archetype];
+      const question = isTableSource
+        ? activeParty!.question
+        : floorState.activePhoneCall!.question;
+      const arch = isTableSource ? ARCHETYPE_RULES[activeParty!.archetype] : null;
+      const isFreeReveal = checkQuestionHasUncollectedWord(
+        question,
+        discoveredIdsRef.current
+      );
 
-      const applyWrongAnswerPenalty = (msg: string, rule: string) => {
+      const applyWrongAnswerPenalty = (
+        shortMsg: string,
+        revealAnswerText: string,
+        rule: string
+      ) => {
         soundFX.playWrongPenalty();
         setIsPenaltyLocked(true);
         setCombo(1);
         setProgress((prevProg) => recordWrongQuestion(prevProg, question));
 
-        if (arch.wrongAnswerCostsHeart) {
+        if (isTableSource && arch?.wrongAnswerCostsHeart) {
           const prev = floorStateRef.current;
-          const slot = prev.slots[selectedSlotIndex];
+          const slot = prev.slots[selectedSlotIndex!];
           if (slot?.state === 'OCCUPIED' && slot.party) {
             const newHearts = slot.party.hearts - 1;
             if (newHearts <= 0) {
@@ -2490,17 +3222,31 @@ export default function App() {
                   : s
               );
               commitFloorState({ ...prev, slots: nextSlots });
-              showTablePopup(selectedSlotIndex, 'heart', '-1', 'heart');
+              showTablePopup(selectedSlotIndex!, 'heart', '-1', 'heart');
             }
           }
         }
 
         setFeedbackBanner({
           type: 'ERROR',
-          message: arch.wrongAnswerCostsHeart ? `${msg} (-1 ♥ ${arch.label})` : msg,
+          message:
+            isTableSource && arch?.wrongAnswerCostsHeart
+              ? `${shortMsg} (-1 ♥ ${arch.label})`
+              : shortMsg,
           ruleExplanation: rule,
+          revealAnswerText,
+          revealed: false,
+          isFreeReveal,
         });
-        setTimeout(() => setIsPenaltyLocked(false), 1000);
+        setTimeout(() => {
+          setIsPenaltyLocked(false);
+          if (question.inputMode === 'CLOZE') {
+            setTimeout(() => {
+              clozeInputRef.current?.focus();
+              clozeInputRef.current?.select();
+            }, 20);
+          }
+        }, 1000);
       };
 
       // Multi-blank MESSAGE_CLOZE sequential handler
@@ -2519,12 +3265,15 @@ export default function App() {
           if (activeBlankIdx + 1 < question.messageBlanks.length) {
             soundFX.playTicketSpawn();
             setActiveBlankIdx((prev) => prev + 1);
-          } else {
-            finalizePartyOrder(question, selectedSlotIndex, activeParty);
+          } else if (isTableSource) {
+            finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
+          } else if (floorState.activePhoneCall) {
+            finalizePhoneOrder(question, floorState.activePhoneCall);
           }
         } else {
           applyWrongAnswerPenalty(
-            `Oops! Blank [${activeBlankIdx + 1}] is "${currentBlank.correctAnswer}"`,
+            `Blank [${activeBlankIdx + 1}] incorrect`,
+            `Blank [${activeBlankIdx + 1}]: "${currentBlank.correctAnswer}"`,
             currentBlank.explanation
           );
         }
@@ -2533,11 +3282,16 @@ export default function App() {
 
       const validation = validateSpanishAnswer(submittedAnswer, question);
       if (validation.isCorrect) {
-        finalizePartyOrder(question, selectedSlotIndex, activeParty);
+        if (isTableSource) {
+          finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
+        } else if (floorState.activePhoneCall) {
+          finalizePhoneOrder(question, floorState.activePhoneCall);
+        }
       } else {
         const accentNote = validation.strictAccentError ? 'Watch the accent mark! ' : '';
         applyWrongAnswerPenalty(
-          `Oops! ${accentNote}Answer: "${question.correctAnswer}"`,
+          accentNote ? 'Watch the accent mark!' : 'Not quite right!',
+          `Answer: "${question.correctAnswer}"`,
           question.explanation
         );
       }
@@ -2546,12 +3300,15 @@ export default function App() {
       isPenaltyLocked,
       shiftStatus,
       isTutorialOpen,
+      activeMenuSource,
       selectedSlotIndex,
       activeSlot,
       activeParty,
+      floorState.activePhoneCall,
       activeBlankIdx,
       filledBlanks,
       finalizePartyOrder,
+      finalizePhoneOrder,
       commitFloorState,
       showTablePopup,
     ]
@@ -2580,24 +3337,47 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING' || isTutorialOpen) return;
+      if (screen !== 'PLAYING') return;
 
-      if (e.key === 'Escape' && isMenuOpen) {
-        e.preventDefault();
-        setSelectedSlotIndex(null);
+      if (isTutorialOpen) {
+        if (e.key === 'Escape' || (e.key === 'Enter' && isPreShiftTutorial)) {
+          e.preventDefault();
+          setIsTutorialOpen(false);
+        }
         return;
       }
 
-      if (!activeTicketQuestion || isPenaltyLocked || !isMenuOpen) return;
+      if (e.key === 'Escape') {
+        if (isMenuOpen) {
+          e.preventDefault();
+          soundFX.playMenuClose();
+          setSelectedSlotIndex(null);
+          setIsPhoneMenuOpen(false);
+          return;
+        }
+        if (shiftStatus === 'PLAYING' || shiftStatus === 'PAUSED') {
+          e.preventDefault();
+          setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
+          return;
+        }
+      }
+
+      if (shiftStatus !== 'PLAYING' || !activeTicketQuestion || isPenaltyLocked || !isMenuOpen) {
+        return;
+      }
 
       const activeTag = document.activeElement?.tagName.toLowerCase();
       if (activeTag === 'input' || activeTag === 'textarea') return;
+
+      const keyUpper = e.key.toUpperCase();
+      const choiceIdx = ['A', 'B', 'C', 'D'].indexOf(keyUpper) !== -1
+        ? ['A', 'B', 'C', 'D'].indexOf(keyUpper)
+        : ['1', '2', '3', '4'].indexOf(e.key);
 
       if (
         activeTicketQuestion.inputMode === 'BINARY_TOGGLE' ||
         activeTicketQuestion.inputMode === 'FOUR_CHOICE'
       ) {
-        const choiceIdx = ['A', 'B', 'C', 'D'].indexOf(e.key.toUpperCase());
         if (
           choiceIdx !== -1 &&
           activeTicketQuestion.choices &&
@@ -2610,7 +3390,6 @@ export default function App() {
         activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
         activeTicketQuestion.messageBlanks?.[activeBlankIdx]
       ) {
-        const choiceIdx = ['A', 'B', 'C', 'D'].indexOf(e.key.toUpperCase());
         const blankChoices = activeTicketQuestion.messageBlanks[activeBlankIdx].choices;
         if (choiceIdx !== -1 && blankChoices[choiceIdx]) {
           e.preventDefault();
@@ -2625,6 +3404,7 @@ export default function App() {
     screen,
     shiftStatus,
     isTutorialOpen,
+    isPreShiftTutorial,
     isMenuOpen,
     activeTicketQuestion,
     activeBlankIdx,
@@ -2648,16 +3428,34 @@ export default function App() {
     setProgress((prev) => purchaseUpgrade(prev, upgradeId));
   };
 
-  const tutorialStep: StepDefinition | null = customStepDrill
-    ? customStepDrill
+  const tutorialStep: StepDefinition | null = customSession
+    ? customSession.kind === 'RECIPE'
+      ? customSession.step
+      : null
     : currentLevel.primaryStep
     ? CURRICULUM_STEPS.find((s) => s.stepNumber === currentLevel.primaryStep) || null
     : null;
 
-  const tutorialVocabItems: VocabItem[] =
-    !customStepDrill && currentLevel.vocabFocusShift
-      ? getVocabItemsForShift(currentLevel.vocabFocusShift)
-      : [];
+  const tutorialTopic: TopicDefinition | null =
+    customSession?.kind === 'TOPIC' ? customSession.topic : null;
+
+  const tutorialVocabItems: VocabItem[] = useMemo(() => {
+    if (customSession?.kind === 'TOPIC') {
+      return customSession.topic.vocabIds
+        .map((id) => VOCAB_BY_ID[id])
+        .filter((v): v is VocabItem => Boolean(v));
+    }
+    if (customSession?.kind === 'ALMANAC') {
+      return customSession.wordIds
+        .slice(0, 24)
+        .map((id) => VOCAB_BY_ID[id])
+        .filter((v): v is VocabItem => Boolean(v));
+    }
+    if (!customSession && currentLevel.vocabFocusShift) {
+      return getVocabItemsForShift(currentLevel.vocabFocusShift);
+    }
+    return [];
+  }, [customSession, currentLevel.vocabFocusShift]);
 
   const coolerCooldownProgress = hasDrinkCooler
     ? floorState.coolerReady
@@ -2691,13 +3489,20 @@ export default function App() {
     activeTicketQuestion?.inputMode === 'MESSAGE_CLOZE' ||
     activeTicketQuestion?.inputMode === 'SCRAMBLE';
 
+  // Never leak answers inside HighlightableSpanishText during 1-to-1 translation / ES->EN typing prompts!
+  const disableInlineHints =
+    isMultipleChoiceTicket ||
+    Boolean(activeTicketQuestion?.isWordTranslation) ||
+    activeTicketQuestion?.answerLanguage === 'en' ||
+    Boolean(activeTicketQuestion?.hideHintsOnChoices && activeTicketQuestion?.inputMode !== 'CLOZE');
+
   const renderSpanishSentence = (sentence: string) => {
     if (!sentence.includes('___')) {
       return (
         <HighlightableSpanishText
           text={sentence}
           discoveredWordIds={progress.discoveredWordIds}
-          disableHints={isMultipleChoiceTicket}
+          disableHints={disableInlineHints}
         />
       );
     }
@@ -2707,7 +3512,7 @@ export default function App() {
         <HighlightableSpanishText
           text={parts[0]}
           discoveredWordIds={progress.discoveredWordIds}
-          disableHints={isMultipleChoiceTicket}
+          disableHints={disableInlineHints}
         />
         <span className="inline-block min-w-[88px] px-3 py-0.5 mx-1 rounded-xl bg-[#F7BA55]/30 border-b-4 border-[#C97544] text-[#2A1824] font-mono text-center">
           {activeTicketQuestion?.inputMode === 'CLOZE' && clozeInput ? clozeInput : '____'}
@@ -2715,7 +3520,7 @@ export default function App() {
         <HighlightableSpanishText
           text={parts.slice(1).join('___')}
           discoveredWordIds={progress.discoveredWordIds}
-          disableHints={isMultipleChoiceTicket}
+          disableHints={disableInlineHints}
         />
       </>
     );
@@ -2777,7 +3582,7 @@ export default function App() {
           selectedDifficulty={selectedDifficulty}
           onSelectDifficulty={setSelectedDifficulty}
           onStartPlayableShift={() => {
-            setCustomStepDrill(null);
+            setCustomSession(null);
             setCurrentLevel(playableLevel);
             startNewShift(playableLevel, null, selectedDifficulty);
           }}
@@ -2788,6 +3593,15 @@ export default function App() {
             setProgress(fresh);
             setCurrentLevel(CAMPAIGN_LEVELS[0]);
             setSelectedDifficulty(1);
+          }}
+          onImportProgress={(imported) => {
+            setProgress(imported);
+            const targetIdx = Math.max(
+              0,
+              Math.min(CAMPAIGN_LEVELS.length - 1, imported.lastShiftNumber - 1)
+            );
+            setCurrentLevel(CAMPAIGN_LEVELS[targetIdx]);
+            setSelectedDifficulty(imported.preferredDifficulty);
           }}
           isMusicMuted={isMusicMuted}
           isSfxMuted={isSfxMuted}
@@ -2829,13 +3643,41 @@ export default function App() {
           onBack={() => setScreen('MAIN_MENU')}
           onOpenShop={() => setIsShopOpen(true)}
           onSelectLevel={(lvl, difficulty) => {
-            setCustomStepDrill(null);
+            setCustomSession(null);
             setCurrentLevel(lvl);
             startNewShift(lvl, null, difficulty);
           }}
-          onSelectStepDrill={(step, difficulty) => {
-            setCustomStepDrill(step);
-            startNewShift(currentLevel, step, difficulty);
+          onSelectTopicDrill={(topic, difficulty, inputMode) => {
+            const nextSession: CustomPracticeSession = {
+              kind: 'TOPIC',
+              topic,
+              difficulty,
+              inputMode,
+            };
+            setCustomSession(nextSession);
+            startNewShift(currentLevel, nextSession, difficulty);
+          }}
+          onSelectStepDrill={(step, difficulty, inputMode) => {
+            const nextSession: CustomPracticeSession = {
+              kind: 'RECIPE',
+              step,
+              difficulty,
+              inputMode,
+            };
+            setCustomSession(nextSession);
+            startNewShift(currentLevel, nextSession, difficulty);
+          }}
+          onStartAlmanacDrill={(wordIds, inputMode, difficulty, title, subtitle) => {
+            const nextSession: CustomPracticeSession = {
+              kind: 'ALMANAC',
+              title,
+              subtitle,
+              wordIds,
+              inputMode,
+              difficulty,
+            };
+            setCustomSession(nextSession);
+            startNewShift(currentLevel, nextSession, difficulty);
           }}
         />
         {isShopOpen && (
@@ -2860,17 +3702,39 @@ export default function App() {
     100,
     Math.round((score / Math.max(1, shiftProfile.expertScore)) * 100)
   );
+  const customReturnScreen: GameScreen =
+    customSession?.kind === 'TOPIC'
+      ? 'STEPS'
+      : customSession?.kind === 'RECIPE'
+      ? 'CODEX'
+      : customSession?.kind === 'ALMANAC'
+      ? 'ALMANAC'
+      : 'CAMPAIGN';
+  const customReturnLabel =
+    customSession?.kind === 'TOPIC'
+      ? `Back to ${CURRICULUM_TOPICS.length} Topics`
+      : customSession?.kind === 'RECIPE'
+      ? 'Back to Recipe Book'
+      : customSession?.kind === 'ALMANAC'
+      ? 'Back to Almanac'
+      : 'Service Map';
 
   return (
     <div className="h-[100dvh] w-screen overflow-hidden bg-[#3D2432] text-[#2A1824] relative select-none">
-      {/* PRE-SHIFT OR QUICK-PEEK TUTORIAL RECIPE / WORD PACK MODAL */}
+      {/* PRE-SHIFT OR QUICK-PEEK TUTORIAL RECIPE / TOPIC / ALMANAC MODAL */}
       {isTutorialOpen && (
         <TutorialRecipeModal
           step={tutorialStep}
+          topic={tutorialTopic}
           vocabItems={tutorialVocabItems}
+          almanacTitle={customSession?.kind === 'ALMANAC' ? customSession.title : null}
           shiftTitle={
-            customStepDrill
-              ? `Topic ${customStepDrill.stepNumber}`
+            customSession
+              ? customSession.kind === 'TOPIC'
+                ? `Topic ${customSession.topic.topicNumber}`
+                : customSession.kind === 'RECIPE'
+                ? `Recipe #${customSession.step.stepNumber}`
+                : 'Almanac Practice'
               : `Shift ${currentLevel.levelNumber}`
           }
           isPreShift={isPreShiftTutorial}
@@ -2909,7 +3773,9 @@ export default function App() {
         <IsometricCafeFloor
           worldNumber={effectiveLevelConfig.sector}
           levelNumber={effectiveLevelConfig.levelNumber}
-          hasMoreCustomers={floorState.pendingParties.length > 0}
+          hasMoreCustomers={
+            floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
+          }
           slots={floorState.slots}
           waitingQueue={floorState.waitingQueue}
           selectedSlotIndex={selectedSlotIndex}
@@ -2948,6 +3814,13 @@ export default function App() {
           hasElectricityPanel={hasElectricityPanel}
           electricityOutage={floorState.electricityOutage}
           onClickElectricityPanel={handleClickElectricityPanel}
+          hasPhoneOrders={hasPhoneOrders}
+          activePhoneCall={floorState.activePhoneCall}
+          packagingSlot={floorState.packagingSlot}
+          phonePayoutPopup={floorState.phonePayoutPopup}
+          onClickPhone={handleClickPhone}
+          onClickPackagingTable={handleClickPackagingTable}
+          onDragServePackaging={handleDragServePackaging}
           recentlyServedSlot={recentlyServedSlot}
           startingPeriodSec={floorState.startingPeriodSec}
           floorDiff={currentFloorDiff}
@@ -2967,12 +3840,14 @@ export default function App() {
           <div className="flex items-center gap-2 w-full justify-between">
             <span
               className={`px-2 py-0.5 rounded-md text-[#FFFDF7] font-display font-extrabold text-[10px] tracking-wider leading-none ${
-                floorState.pendingParties.length > 0
+                floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
                   ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] shadow-[0_2px_0_#154236,inset_0_1px_0_rgba(255,255,255,0.3)]'
                   : 'bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_2px_0_#881337,inset_0_1px_0_rgba(255,255,255,0.3)]'
               }`}
             >
-              {floorState.pendingParties.length > 0 ? 'OPEN' : 'CLOSED'}
+              {floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
+                ? 'OPEN'
+                : 'CLOSED'}
             </span>
             <span className="font-mono font-extrabold text-xs text-[#FFFDF7] tabular-nums leading-none">
               {customersServed}/{dailyTotalParties}
@@ -3066,8 +3941,12 @@ export default function App() {
           </button>
 
           <div className="font-display font-extrabold text-[10px] uppercase tracking-wider text-[#FDE68A] tabular-nums leading-tight">
-            {customStepDrill
-              ? `TOPIC ${customStepDrill.stepNumber}`
+            {customSession
+              ? customSession.kind === 'TOPIC'
+                ? `TOPIC ${customSession.topic.topicNumber} · ${selectedDifficulty}★`
+                : customSession.kind === 'RECIPE'
+                ? `RECIPE #${customSession.step.stepNumber} · ${selectedDifficulty}★`
+                : `ALMANAC · ${selectedDifficulty}★`
               : `SHIFT ${currentLevel.levelNumber} · ${selectedDifficulty}★`}
           </div>
         </div>
@@ -3086,49 +3965,79 @@ export default function App() {
           }`}
         >
           <div className="flex-1 cozy-slab-cream rounded-[22px] p-5 flex flex-col justify-between overflow-y-auto">
-            {activeParty && activeTicketQuestion && selectedSlotIndex !== null && leadCustomer && (
+            {activeTicketQuestion &&
+              ((activeMenuSource === 'TABLE' &&
+                activeParty &&
+                selectedSlotIndex !== null &&
+                leadCustomer) ||
+                (activeMenuSource === 'PHONE' && floorState.activePhoneCall)) && (
               <>
                 {/* Menu Header */}
                 <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-[#DFCEB2]">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-11 h-11 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0">
-                      <svg viewBox="-20 -30 40 44" className="w-9 h-9">
-                        <VoxelCustomerSVG
-                          x={0}
-                          y={5}
-                          variant={leadCustomer.avatarVariant}
-                          archetype={activeParty.archetype}
-                          facing="right"
-                          served={false}
-                          isCurrentTarget={true}
-                          seatIndex={0}
-                          size="mini"
-                          isAngry={activeParty.hearts <= 1}
-                          colorId={activeParty.colorId}
-                        />
-                      </svg>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-display font-bold text-lg text-[#2A1824] leading-none">
-                          Table {selectedSlotIndex + 1} · {activeParty.size}p
-                        </span>
-                        {partyTheme && (
-                          <svg viewBox="-12 -12 24 24" className="w-5 h-5">
-                            <BistroSuitEmblemSVG colorId={activeParty.colorId} size={0.95} />
-                          </svg>
-                        )}
+                  {activeMenuSource === 'TABLE' &&
+                  activeParty &&
+                  selectedSlotIndex !== null &&
+                  leadCustomer ? (
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-11 h-11 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0">
+                        <svg viewBox="-20 -30 40 44" className="w-9 h-9">
+                          <VoxelCustomerSVG
+                            x={0}
+                            y={5}
+                            variant={leadCustomer.avatarVariant}
+                            archetype={activeParty.archetype}
+                            facing="right"
+                            served={false}
+                            isCurrentTarget={true}
+                            seatIndex={0}
+                            size="mini"
+                            isAngry={activeParty.hearts <= 1}
+                            colorId={activeParty.colorId}
+                          />
+                        </svg>
                       </div>
-                      <div className="font-display font-bold text-xs text-[#694656] mt-1">
-                        {activeArchetypeSpec?.label} · {activeTicketQuestion.dishName}
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-display font-bold text-lg text-[#2A1824] leading-none">
+                            Table {selectedSlotIndex + 1} · {activeParty.size}p
+                          </span>
+                          {partyTheme && (
+                            <svg viewBox="-12 -12 24 24" className="w-5 h-5">
+                              <BistroSuitEmblemSVG colorId={activeParty.colorId} size={0.95} />
+                            </svg>
+                          )}
+                        </div>
+                        <div className="font-display font-bold text-xs text-[#694656] mt-1">
+                          {activeArchetypeSpec?.label} · {activeTicketQuestion.dishName}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-11 h-11 rounded-2xl bg-[#E7F8F3] shadow-[inset_0_2px_4px_rgba(20,61,51,0.14)] flex items-center justify-center shrink-0">
+                        <Phone className="w-5 h-5 text-[#143D33]" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-display font-bold text-lg text-[#2A1824] leading-none">
+                            Phone Takeout
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#14B8A6] text-white font-mono text-[10px] font-extrabold">
+                            TO-GO
+                          </span>
+                        </div>
+                        <div className="font-display font-bold text-xs text-[#694656] mt-1">
+                          {floorState.activePhoneCall?.callerName} · {activeTicketQuestion.dishName}
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   <button
                     onClick={() => {
                       soundFX.playMenuClose();
                       setSelectedSlotIndex(null);
+                      setIsPhoneMenuOpen(false);
                     }}
                     className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] flex items-center justify-center cursor-pointer transition-all"
                     title="Close Menu Book"
@@ -3139,20 +4048,20 @@ export default function App() {
                 </div>
 
                 {/* Archetype Special Banner for Businessman or Food Critic */}
-                {activeParty.isCritic ? (
+                {activeMenuSource === 'TABLE' && activeParty?.isCritic ? (
                   <div className="mt-2 px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF08A] to-[#FACC15] shadow-[0_3px_0_#A16207] text-xs font-display font-bold text-[#422006] text-center">
                     Food Critic · 2× Tips · {activeParty.criticSourceWrongId ? 'Past Mistake Review' : 'Review Test'}
                   </div>
-                ) : activeArchetypeSpec?.wrongAnswerCostsHeart ? (
+                ) : activeMenuSource === 'TABLE' && activeArchetypeSpec?.wrongAnswerCostsHeart ? (
                   <div className="mt-2 px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_3px_0_#D8A656] text-xs font-display font-bold text-amber-950 text-center">
                     Businessman: +25% Tips · Wrong answer costs 1 ♥
                   </div>
                 ) : null}
 
-                {/* Error / Explanation Feedback Banner */}
+                {/* Error / Gated Answer Reveal Feedback Banner */}
                 {feedbackBanner && (
                   <div
-                    className={`mt-3 rounded-2xl px-4 py-2.5 flex flex-col gap-1 text-sm ${
+                    className={`mt-3 rounded-2xl px-4 py-2.5 flex flex-col gap-1.5 text-sm ${
                       feedbackBanner.type === 'SUCCESS'
                         ? 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#78C8BE]'
                         : feedbackBanner.type === 'SOFT_ACCENT'
@@ -3160,17 +4069,47 @@ export default function App() {
                         : 'bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-950 shadow-[0_3px_0_#CF8A97]'
                     }`}
                   >
-                    <div className="flex items-center gap-2 font-display font-bold">
-                      {feedbackBanner.type === 'SUCCESS' ? (
-                        <Check className="w-4 h-4 text-[#2E856E] shrink-0" />
-                      ) : (
-                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-display font-bold">
+                        {feedbackBanner.type === 'SUCCESS' ? (
+                          <Check className="w-4 h-4 text-[#2E856E] shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                        )}
+                        <span>{feedbackBanner.message}</span>
+                      </div>
+
+                      {feedbackBanner.type === 'ERROR' && !feedbackBanner.revealed && (
+                        <button
+                          type="button"
+                          onClick={handleRevealWrongAnswer}
+                          disabled={!feedbackBanner.isFreeReveal && score < REVEAL_ANSWER_COST}
+                          className={`px-2.5 py-1 rounded-xl font-display font-extrabold text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
+                            feedbackBanner.isFreeReveal
+                              ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white shadow-[0_2px_0_#154236]'
+                              : 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
+                          }`}
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>
+                            {feedbackBanner.isFreeReveal ? 'Reveal · FREE' : 'Reveal · $1,000'}
+                          </span>
+                        </button>
                       )}
-                      <span>{feedbackBanner.message}</span>
                     </div>
-                    {feedbackBanner.ruleExplanation && (
-                      <div className="text-xs font-semibold text-[#4B303D] pl-6">
-                        {feedbackBanner.ruleExplanation}
+
+                    {(feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) && (
+                      <div className="pl-6 space-y-0.5">
+                        {feedbackBanner.revealAnswerText && (
+                          <div className="text-xs font-display font-extrabold text-[#2A1824]">
+                            {feedbackBanner.revealAnswerText}
+                          </div>
+                        )}
+                        {feedbackBanner.ruleExplanation && (
+                          <div className="text-xs font-semibold text-[#4B303D]">
+                            {feedbackBanner.ruleExplanation}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -3203,20 +4142,21 @@ export default function App() {
 
                   {/* Input Controls */}
                   <div className="space-y-3">
-                    {activeTicketQuestion.inputMode === 'CLOZE' && (
-                      <div className="flex flex-wrap items-center justify-center gap-1.5 bg-[#F2E7D4] px-3 py-2 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
-                        {ACCENT_CHARS.map((ch) => (
-                          <button
-                            key={ch}
-                            type="button"
-                            onClick={() => handleInsertAccent(ch)}
-                            className="min-w-[34px] h-8 px-2 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] hover:from-[#FDE68A] hover:to-[#F7BA55] text-[#2A1824] font-mono text-sm font-bold shadow-[0_3px_0_#BEA986,inset_0_1px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] active:shadow-[0_1px_0_#BEA986] transition-all cursor-pointer"
-                          >
-                            {ch}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    {activeTicketQuestion.inputMode === 'CLOZE' &&
+                      activeTicketQuestion.answerLanguage !== 'en' && (
+                        <div className="flex flex-wrap items-center justify-center gap-1.5 bg-[#F2E7D4] px-3 py-2 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
+                          {ACCENT_CHARS.map((ch) => (
+                            <button
+                              key={ch}
+                              type="button"
+                              onClick={() => handleInsertAccent(ch)}
+                              className="min-w-[34px] h-8 px-2 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] hover:from-[#FDE68A] hover:to-[#F7BA55] text-[#2A1824] font-mono text-sm font-bold shadow-[0_3px_0_#BEA986,inset_0_1px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] active:shadow-[0_1px_0_#BEA986] transition-all cursor-pointer"
+                            >
+                              {ch}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                     {(activeTicketQuestion.inputMode === 'BINARY_TOGGLE' ||
                       activeTicketQuestion.inputMode === 'FOUR_CHOICE' ||
@@ -3358,7 +4298,11 @@ export default function App() {
                           disabled={isPenaltyLocked}
                           value={clozeInput}
                           onChange={(e) => setClozeInput(e.target.value)}
-                          placeholder="Type Spanish answer..."
+                          placeholder={
+                            activeTicketQuestion.answerLanguage === 'en'
+                              ? 'Type English translation...'
+                              : 'Type Spanish answer...'
+                          }
                           className="w-full px-4 py-3.5 rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
                         />
                         <button
@@ -3400,8 +4344,12 @@ export default function App() {
               <div>
                 <h3 className="text-3xl font-display font-bold text-[#2A1824]">Café Paused</h3>
                 <p className="text-xs font-display font-bold text-[#694656] mt-1">
-                  {customStepDrill
-                    ? `Topic ${customStepDrill.stepNumber}: ${customStepDrill.title}`
+                  {customSession
+                    ? customSession.kind === 'TOPIC'
+                      ? `Topic ${customSession.topic.topicNumber}: ${customSession.topic.title}`
+                      : customSession.kind === 'RECIPE'
+                      ? `Recipe #${customSession.step.stepNumber}: ${customSession.step.title}`
+                      : customSession.title
                     : `Shift ${currentLevel.levelNumber}: ${currentLevel.title}`}
                 </p>
               </div>
@@ -3465,16 +4413,16 @@ export default function App() {
                 </button>
                 <div className="grid grid-cols-2 gap-3">
                   <button
-                    onClick={() => startNewShift(currentLevel, customStepDrill, selectedDifficulty)}
+                    onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
                     className="py-2.5 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-sm shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all cursor-pointer"
                   >
                     Restart Shift
                   </button>
                   <button
-                    onClick={() => setScreen('MAIN_MENU')}
+                    onClick={() => setScreen(customSession ? customReturnScreen : 'MAIN_MENU')}
                     className="py-2.5 rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-sm shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
                   >
-                    Main Menu
+                    {customSession ? customReturnLabel : 'Main Menu'}
                   </button>
                 </div>
               </div>
@@ -3512,8 +4460,12 @@ export default function App() {
                   )}
                 </div>
                 <h3 className="text-3xl font-display font-bold text-[#2A1824] mt-1">
-                  {customStepDrill
-                    ? `${customStepDrill.title} Cleared!`
+                  {customSession
+                    ? customSession.kind === 'TOPIC'
+                      ? `${customSession.topic.title} Cleared!`
+                      : customSession.kind === 'RECIPE'
+                      ? `${customSession.step.title} Cleared!`
+                      : `${customSession.title} Cleared!`
                     : `Shift ${currentLevel.levelNumber} Complete!`}
                 </h3>
               </div>
@@ -3549,8 +4501,8 @@ export default function App() {
               </div>
 
               <div className="flex flex-col gap-3">
-                {!customStepDrill &&
-                  currentLevel.levelNumber < 80 &&
+                {!customSession &&
+                  currentLevel.levelNumber < CAMPAIGN_LEVELS.length &&
                   (() => {
                     const nextLvl = CAMPAIGN_LEVELS[currentLevel.levelNumber];
                     const nextWorldUnlocked = isWorldUnlocked(
@@ -3590,18 +4542,18 @@ export default function App() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <button
-                    onClick={() => startNewShift(currentLevel, customStepDrill, selectedDifficulty)}
+                    onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
                     className="py-3 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-sm shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>Replay</span>
+                    <span>{customSession ? 'Practice Again' : 'Replay'}</span>
                   </button>
                   <button
-                    onClick={() => setScreen('ALMANAC')}
+                    onClick={() => setScreen(customSession ? customReturnScreen : 'ALMANAC')}
                     className="py-3 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-sm shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
-                    <span>Almanac</span>
+                    <span>{customSession ? customReturnLabel : 'Almanac'}</span>
                   </button>
                 </div>
 
@@ -3639,12 +4591,20 @@ export default function App() {
 
               <div className="flex flex-col gap-3">
                 <button
-                  onClick={() => startNewShift(currentLevel, customStepDrill, selectedDifficulty)}
+                  onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
                   className="w-full py-4 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-lg shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-5 h-5" />
                   <span>Try Shift Again</span>
                 </button>
+                {customSession && (
+                  <button
+                    onClick={() => setScreen(customReturnScreen)}
+                    className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-base shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all cursor-pointer"
+                  >
+                    {customReturnLabel}
+                  </button>
+                )}
                 <button
                   onClick={() => setScreen('MAIN_MENU')}
                   className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-base shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"

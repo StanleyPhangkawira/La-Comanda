@@ -1,10 +1,13 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
+  ActivePhoneCall,
   BistroColor,
   ChainActionType,
   ChefWorkerState,
   CookingTicket,
   CustomerParty,
+  PackagingOrderState,
+  PhonePayoutPopup,
   SeatedCustomer,
   ServerTask,
   ServerWorkerState,
@@ -30,6 +33,8 @@ import {
   DiningFloorArtSVG,
   HostCarpetArtSVG,
   HostLecternSVG,
+  PackagingTableSVG,
+  PhoneStationSVG,
   WorldPlanterArtSVG,
   WorldWindowArtSVG,
 } from './WorldDecorSVGs';
@@ -85,6 +90,13 @@ interface BistroFloorProps {
   hasElectricityPanel?: boolean;
   electricityOutage?: boolean;
   onClickElectricityPanel?: () => void;
+  hasPhoneOrders?: boolean;
+  activePhoneCall?: ActivePhoneCall | null;
+  packagingSlot?: PackagingOrderState | null;
+  phonePayoutPopup?: PhonePayoutPopup | null;
+  onClickPhone?: () => void;
+  onClickPackagingTable?: () => void;
+  onDragServePackaging?: (ticketId: string) => void;
   recentlyServedSlot: TablePopupBadge | null;
   startingPeriodSec?: number;
   floorDiff?: LevelFloorDiffSummary | null;
@@ -143,6 +155,14 @@ export const FLOOR_COORDS = {
   PANEL_Y: 682,
   PANEL_WALK_X: 1336,
   PANEL_WALK_Y: 682,
+  PACKAGING_X: 605,
+  PACKAGING_Y: 674,
+  PACKAGING_WALK_X: 605,
+  PACKAGING_WALK_Y: 626,
+  PHONE_X: 775,
+  PHONE_Y: 674,
+  PHONE_WALK_X: 775,
+  PHONE_WALK_Y: 626,
 };
 
 const PASS_SLOT_Y = [265, 345, 425, 505];
@@ -727,6 +747,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   hasElectricityPanel = false,
   electricityOutage = false,
   onClickElectricityPanel,
+  hasPhoneOrders = false,
+  activePhoneCall = null,
+  packagingSlot = null,
+  phonePayoutPopup = null,
+  onClickPhone,
+  onClickPackagingTable,
+  onDragServePackaging,
   recentlyServedSlot,
   startingPeriodSec = 0,
   floorDiff = null,
@@ -751,6 +778,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
 
   const getDropTargetAt = useCallback(
     (svgX: number, svgY: number) => {
+      if (
+        hasPhoneOrders &&
+        Math.abs(svgX - FLOOR_COORDS.PACKAGING_X) <= 78 &&
+        Math.abs(svgY - FLOOR_COORDS.PACKAGING_Y) <= 52
+      ) {
+        return { kind: 'PACKAGING' as const };
+      }
       for (const slot of slots) {
         const halfW = slot.capacity === 6 ? 150 : slot.capacity === 4 ? 146 : 132;
         const halfH = slot.capacity === 6 ? 90 : slot.capacity === 4 ? 82 : 64;
@@ -766,7 +800,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
       }
       return null;
     },
-    [slots, waitingQueue]
+    [hasPhoneOrders, slots, waitingQueue]
   );
 
   useEffect(() => {
@@ -872,7 +906,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           onGiveDessert?.(hit.slot.slotIndex);
         }
       } else if (dragState.type === 'TRAY' && hit?.kind === 'TABLE') {
-        onDragServeTray(dragState.ticket.id, hit.slot.slotIndex);
+        if (dragState.ticket.targetType !== 'PACKAGING') {
+          onDragServeTray(dragState.ticket.id, hit.slot.slotIndex);
+        }
+      } else if (dragState.type === 'TRAY' && hit?.kind === 'PACKAGING') {
+        if (dragState.ticket.targetType === 'PACKAGING') {
+          onDragServePackaging?.(dragState.ticket.id);
+        }
       }
 
       setDragState(null);
@@ -896,6 +936,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     onGiveDrink,
     onGiveDessert,
     onDragServeTray,
+    onDragServePackaging,
   ]);
 
   const startPartyPointerDown = (e: React.PointerEvent, party: CustomerParty) => {
@@ -1057,6 +1098,12 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     if (t.type === 'FIX_ELECTRICITY') {
       return { x: FLOOR_COORDS.PANEL_X - 18, y: FLOOR_COORDS.PANEL_Y - 34 };
     }
+    if (t.type === 'ANSWER_PHONE') {
+      return { x: FLOOR_COORDS.PHONE_X, y: FLOOR_COORDS.PHONE_Y - 32 };
+    }
+    if (t.type === 'SERVE_PACKAGING') {
+      return { x: FLOOR_COORDS.PACKAGING_X, y: FLOOR_COORDS.PACKAGING_Y - 32 };
+    }
     const qIdx = waitingQueue.findIndex((p) => p.id === t.partyId);
     return {
       x: FLOOR_COORDS.WAITING_X + 46,
@@ -1186,6 +1233,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             <stop offset="100%" stopColor="#FDE68A" stopOpacity="0" />
           </linearGradient>
 
+          {/* Lower Pickup Window Upward Sunbeam Gradient */}
+          <linearGradient id="bottomWindowSunbeamGrad" x1="50%" y1="100%" x2="35%" y2="0%">
+            <stop offset="0%" stopColor="#FFFBEB" stopOpacity="0.36" />
+            <stop offset="50%" stopColor="#FEF3C7" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="#FDE68A" stopOpacity="0" />
+          </linearGradient>
+
           {/* Ambient Top-Down Golden Color Grading Over Floor */}
           <linearGradient id="diningAmbientLight" x1="20%" y1="0%" x2="85%" y2="100%">
             <stop offset="0%" stopColor="#FFF7D6" stopOpacity="0.14" />
@@ -1265,6 +1319,30 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             />
           </g>
         ))}
+
+        {/* Invisible Lower Pickup Window Sunbeams Streaming Up Below Packaging Table (Level 7+) */}
+        {hasPhoneOrders && !showingPrevLayout && (
+          <g clipPath="url(#diningFloorClip)" pointerEvents="none">
+            <polygon
+              points="515,798 710,798 638,615 462,615"
+              fill="url(#bottomWindowSunbeamGrad)"
+            />
+            <polygon
+              points="548,798 672,798 618,645 508,645"
+              fill="url(#bottomWindowSunbeamGrad)"
+              opacity="0.7"
+            />
+            <rect
+              x="530"
+              y="792"
+              width="162"
+              height="6"
+              rx="3"
+              fill="#FEF08A"
+              fillOpacity="0.48"
+            />
+          </g>
+        )}
 
         {/* Lineless Wall Brass Sconces & Decorative Wall Plates (Upgraded at Lv 5+) */}
         {[222, 512, 807, 1085].map((sx, idx) => (
@@ -1515,22 +1593,38 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                       <circle cx="3" cy="0" r="1.8" fill="#6AA84F" />
                     </g>
 
-                    {/* Table Number Badge */}
-                    <g transform="translate(22, -1)">
-                      <circle cx="0" cy="2" r="13" fill={theme?.darkHex || '#1C1018'} />
-                      <circle cx="0" cy="0" r="13" fill={theme?.clothHex || '#4B303D'} />
-                      <text
-                        x="0"
-                        y="5"
-                        textAnchor="middle"
-                        fill="#FFFDF7"
-                        fontSize="14.5"
-                        fontWeight="800"
-                        fontFamily="JetBrains Mono, monospace"
-                      >
-                        {ticket.tableNumber}
-                      </text>
-                    </g>
+                    {/* Table Number / TO-GO Badge */}
+                    {(() => {
+                      const isToGo =
+                        ticket.targetType === 'PACKAGING' || ticket.tableNumber === 0;
+                      return (
+                        <g transform="translate(22, -1)">
+                          <circle
+                            cx="0"
+                            cy="2"
+                            r="13"
+                            fill={isToGo ? '#0F766E' : theme?.darkHex || '#1C1018'}
+                          />
+                          <circle
+                            cx="0"
+                            cy="0"
+                            r="13"
+                            fill={isToGo ? '#14B8A6' : theme?.clothHex || '#4B303D'}
+                          />
+                          <text
+                            x="0"
+                            y={isToGo ? '4' : '5'}
+                            textAnchor="middle"
+                            fill="#FFFDF7"
+                            fontSize={isToGo ? '11.5' : '14.5'}
+                            fontWeight="800"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {isToGo ? 'TO' : ticket.tableNumber}
+                          </text>
+                        </g>
+                      );
+                    })()}
 
                     {/* Compact Ready Check Pip */}
                     <g transform="translate(33, -14)">
@@ -2007,6 +2101,9 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                             seatIndex={sIdx + idx * 6}
                             scaleMult={isSix ? 1.14 : 1.24}
                             isAngry={isAngry}
+                            isAnnoyed={Boolean(
+                              party.annoyedTimerSec && party.annoyedTimerSec > 0
+                            )}
                             isHappy={isSeatMatchHappy || isCelebratingPayment}
                             colorId={customer.colorId}
                             phase={party.phase}
@@ -2499,9 +2596,107 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             ),
           });
 
+          // 8b. Bottom-Center Packaging Table & Telephone Takeout Station (Shift 7+)
+          if (hasPhoneOrders && !showingPrevLayout) {
+            const hasHeldToGo = server.heldTrays.some((t) => t.targetType === 'PACKAGING');
+            const isDraggingToGo =
+              dragState?.type === 'TRAY' && dragState.ticket.targetType === 'PACKAGING';
+            const isSelectedToGo =
+              selectedTrayId !== null &&
+              passSlots.some((t) => t && t.id === selectedTrayId && t.targetType === 'PACKAGING');
+            const isValidPackagingTarget = hasHeldToGo || isDraggingToGo || isSelectedToGo;
+            const isHoveredPackagingTarget = isDraggingToGo && hoveredHit?.kind === 'PACKAGING';
+
+            depthItems.push({
+              key: 'packaging-station',
+              sortY: FLOOR_COORDS.PACKAGING_Y + 26,
+              node: (
+                <PackagingTableSVG
+                  key="packaging-station"
+                  x={FLOOR_COORDS.PACKAGING_X}
+                  y={FLOOR_COORDS.PACKAGING_Y}
+                  worldTheme={worldTheme}
+                  packagingSlot={packagingSlot}
+                  isValidTarget={isValidPackagingTarget}
+                  isHoveredTarget={isHoveredPackagingTarget}
+                  onClick={onClickPackagingTable}
+                />
+              ),
+            });
+
+            depthItems.push({
+              key: 'phone-station',
+              sortY: FLOOR_COORDS.PHONE_Y + 26,
+              node: (
+                <PhoneStationSVG
+                  key="phone-station"
+                  x={FLOOR_COORDS.PHONE_X}
+                  y={FLOOR_COORDS.PHONE_Y}
+                  worldTheme={worldTheme}
+                  stage={activePhoneCall?.stage ?? null}
+                  onClick={onClickPhone}
+                />
+              ),
+            });
+          }
+
           depthItems.sort((a, b) => a.sortY - b.sortY);
           return depthItems.map((item) => item.node);
         })()}
+
+        {/* 8c. Phone Caller Patience Hearts Bar & Takeout Payout / Angry Popups */}
+        {hasPhoneOrders && !showingPrevLayout && activePhoneCall && (
+          <PatienceHeartsBarSVG
+            x={FLOOR_COORDS.PHONE_X}
+            y={FLOOR_COORDS.PHONE_Y + 34}
+            hearts={activePhoneCall.hearts}
+            compact
+          />
+        )}
+        {hasPhoneOrders && !showingPrevLayout && phonePayoutPopup && phonePayoutPopup.timerSec > 0 && (
+          <g
+            transform={`translate(${
+              phonePayoutPopup.amount > 0 ? FLOOR_COORDS.PACKAGING_X : FLOOR_COORDS.PHONE_X
+            }, ${FLOOR_COORDS.PACKAGING_Y - 50})`}
+            pointerEvents="none"
+          >
+            <g className="animate-payment-float">
+              {phonePayoutPopup.amount > 0 ? (
+                <>
+                  <rect x="-46" y="-14" width="92" height="34" rx="17" fill="#166534" />
+                  <rect x="-46" y="-17" width="92" height="34" rx="17" fill="#34D399" />
+                  <text
+                    x="0"
+                    y="6"
+                    textAnchor="middle"
+                    fill="#052E16"
+                    fontSize="19"
+                    fontWeight="900"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    +${phonePayoutPopup.amount}
+                  </text>
+                </>
+              ) : (
+                <>
+                  <rect x="-24" y="-14" width="48" height="32" rx="16" fill="#881337" />
+                  <rect x="-24" y="-17" width="48" height="32" rx="16" fill="#F43F5E" />
+                  <text
+                    x="0"
+                    y="5"
+                    textAnchor="middle"
+                    fill="#FFFDF7"
+                    fontSize="18"
+                    fontWeight="900"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    ✕
+                  </text>
+                </>
+              )}
+            </g>
+          </g>
+        )}
 
         {/* 6. LINELESS 2.5D CHECKMARK TICKS ON QUEUED DESTINATIONS */}
         {allQueuedTasks.length > 0 && (
@@ -2656,7 +2851,11 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
               cy="2.5"
               rx="22"
               ry="14"
-              fill={BISTRO_COLOR_THEMES[dragState.ticket.colorId].trimHex}
+              fill={
+                dragState.ticket.targetType === 'PACKAGING'
+                  ? '#0F766E'
+                  : BISTRO_COLOR_THEMES[dragState.ticket.colorId].trimHex
+              }
             />
             <ellipse cx="0" cy="0" rx="22" ry="14" fill="#FFFDF7" />
             <text
@@ -2668,7 +2867,9 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
               fontWeight="800"
               fontFamily="JetBrains Mono, monospace"
             >
-              {dragState.ticket.tableNumber}
+              {dragState.ticket.targetType === 'PACKAGING' || dragState.ticket.tableNumber === 0
+                ? 'TO'
+                : dragState.ticket.tableNumber}
             </text>
           </g>
         )}

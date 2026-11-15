@@ -1,7 +1,8 @@
 import { BistroUpgradeId, PlayerProgressState, StarDifficulty, TicketQuestion } from '../types/game';
-import { WORLDS } from '../data/curriculum';
+import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
 
 const STORAGE_KEY = 'la_comanda_progress_v1';
+const MAX_CAMPAIGN_SHIFT = CAMPAIGN_LEVELS.length;
 
 export const DEFAULT_UPGRADES: Record<BistroUpgradeId, number> = {
   espresso_pass: 0,
@@ -104,107 +105,150 @@ export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
   wrongQuestions: [],
 };
 
+export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
+  if (!rawInput || typeof rawInput !== 'object') return DEFAULT_PROGRESS_STATE;
+  const parsed = rawInput as Partial<PlayerProgressState>;
+
+  const cleanStars: Record<number, StarDifficulty> = {};
+  if (parsed.starsByShift && typeof parsed.starsByShift === 'object') {
+    for (const [key, val] of Object.entries(parsed.starsByShift)) {
+      const shiftNum = Number(key);
+      if (
+        Number.isInteger(shiftNum) &&
+        shiftNum >= 1 &&
+        shiftNum <= MAX_CAMPAIGN_SHIFT &&
+        (val === 1 || val === 2 || val === 3)
+      ) {
+        cleanStars[shiftNum] = val;
+      }
+    }
+  }
+
+  const cleanScores: Record<number, number> = {};
+  if (parsed.bestScoresByShift && typeof parsed.bestScoresByShift === 'object') {
+    for (const [key, val] of Object.entries(parsed.bestScoresByShift)) {
+      const shiftNum = Number(key);
+      if (
+        Number.isInteger(shiftNum) &&
+        shiftNum >= 1 &&
+        shiftNum <= MAX_CAMPAIGN_SHIFT &&
+        typeof val === 'number' &&
+        val >= 0
+      ) {
+        cleanScores[shiftNum] = Math.floor(val);
+      }
+    }
+  }
+
+  const cleanExpert = Array.isArray(parsed.expertShifts)
+    ? Array.from(
+        new Set(
+          parsed.expertShifts.filter(
+            (n): n is number =>
+              typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_CAMPAIGN_SHIFT
+          )
+        )
+      )
+    : [];
+
+  const cleanWords = Array.isArray(parsed.discoveredWordIds)
+    ? Array.from(
+        new Set(parsed.discoveredWordIds.filter((id): id is string => typeof id === 'string'))
+      )
+    : [];
+
+  const lastShift =
+    typeof parsed.lastShiftNumber === 'number' &&
+    parsed.lastShiftNumber >= 1 &&
+    parsed.lastShiftNumber <= MAX_CAMPAIGN_SHIFT
+      ? Math.floor(parsed.lastShiftNumber)
+      : 1;
+
+  const prefDiff: StarDifficulty =
+    parsed.preferredDifficulty === 2 || parsed.preferredDifficulty === 3
+      ? parsed.preferredDifficulty
+      : 1;
+
+  const cleanUpgrades: Record<BistroUpgradeId, number> = { ...DEFAULT_UPGRADES };
+  if (parsed.upgrades && typeof parsed.upgrades === 'object') {
+    for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
+      const rawLv = parsed.upgrades[key];
+      if (typeof rawLv === 'number' && Number.isFinite(rawLv)) {
+        cleanUpgrades[key] = Math.min(3, Math.max(0, Math.floor(rawLv)));
+      }
+    }
+  }
+
+  const cleanWrongQuestions: TicketQuestion[] = Array.isArray(parsed.wrongQuestions)
+    ? parsed.wrongQuestions.filter(
+        (q): q is TicketQuestion =>
+          Boolean(q) &&
+          typeof q === 'object' &&
+          typeof q.id === 'string' &&
+          typeof q.spanishPrompt === 'string' &&
+          typeof q.correctAnswer === 'string'
+      )
+    : [];
+
+  return {
+    version: 2,
+    starsByShift: cleanStars,
+    discoveredWordIds: cleanWords,
+    lastShiftNumber: lastShift,
+    preferredDifficulty: prefDiff,
+    tips: typeof parsed.tips === 'number' && parsed.tips >= 0 ? Math.floor(parsed.tips) : 0,
+    bestScoresByShift: cleanScores,
+    expertShifts: cleanExpert,
+    upgrades: cleanUpgrades,
+    wrongQuestions: cleanWrongQuestions,
+  };
+}
+
 export function loadProgressState(): PlayerProgressState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PROGRESS_STATE;
-    const parsed = JSON.parse(raw) as Partial<PlayerProgressState>;
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_PROGRESS_STATE;
-
-    const cleanStars: Record<number, StarDifficulty> = {};
-    if (parsed.starsByShift && typeof parsed.starsByShift === 'object') {
-      for (const [key, val] of Object.entries(parsed.starsByShift)) {
-        const shiftNum = Number(key);
-        if (
-          Number.isInteger(shiftNum) &&
-          shiftNum >= 1 &&
-          shiftNum <= 80 &&
-          (val === 1 || val === 2 || val === 3)
-        ) {
-          cleanStars[shiftNum] = val;
-        }
-      }
-    }
-
-    const cleanScores: Record<number, number> = {};
-    if (parsed.bestScoresByShift && typeof parsed.bestScoresByShift === 'object') {
-      for (const [key, val] of Object.entries(parsed.bestScoresByShift)) {
-        const shiftNum = Number(key);
-        if (
-          Number.isInteger(shiftNum) &&
-          shiftNum >= 1 &&
-          shiftNum <= 80 &&
-          typeof val === 'number' &&
-          val >= 0
-        ) {
-          cleanScores[shiftNum] = Math.floor(val);
-        }
-      }
-    }
-
-    const cleanExpert = Array.isArray(parsed.expertShifts)
-      ? Array.from(
-          new Set(
-            parsed.expertShifts.filter(
-              (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 80
-            )
-          )
-        )
-      : [];
-
-    const cleanWords = Array.isArray(parsed.discoveredWordIds)
-      ? Array.from(
-          new Set(parsed.discoveredWordIds.filter((id): id is string => typeof id === 'string'))
-        )
-      : [];
-
-    const lastShift =
-      typeof parsed.lastShiftNumber === 'number' &&
-      parsed.lastShiftNumber >= 1 &&
-      parsed.lastShiftNumber <= 80
-        ? Math.floor(parsed.lastShiftNumber)
-        : 1;
-
-    const prefDiff: StarDifficulty =
-      parsed.preferredDifficulty === 2 || parsed.preferredDifficulty === 3
-        ? parsed.preferredDifficulty
-        : 1;
-
-    const cleanUpgrades: Record<BistroUpgradeId, number> = { ...DEFAULT_UPGRADES };
-    if (parsed.upgrades && typeof parsed.upgrades === 'object') {
-      for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
-        const rawLv = parsed.upgrades[key];
-        if (typeof rawLv === 'number' && Number.isFinite(rawLv)) {
-          cleanUpgrades[key] = Math.min(3, Math.max(0, Math.floor(rawLv)));
-        }
-      }
-    }
-
-    const cleanWrongQuestions: TicketQuestion[] = Array.isArray(parsed.wrongQuestions)
-      ? parsed.wrongQuestions.filter(
-          (q): q is TicketQuestion =>
-            Boolean(q) &&
-            typeof q === 'object' &&
-            typeof q.id === 'string' &&
-            typeof q.spanishPrompt === 'string' &&
-            typeof q.correctAnswer === 'string'
-        )
-      : [];
-
-    return {
-      version: 2,
-      starsByShift: cleanStars,
-      discoveredWordIds: cleanWords,
-      lastShiftNumber: lastShift,
-      preferredDifficulty: prefDiff,
-      tips: typeof parsed.tips === 'number' && parsed.tips >= 0 ? Math.floor(parsed.tips) : 0,
-      bestScoresByShift: cleanScores,
-      expertShifts: cleanExpert,
-      upgrades: cleanUpgrades,
-      wrongQuestions: cleanWrongQuestions,
-    };
+    return sanitizeProgressState(JSON.parse(raw));
   } catch {
     return DEFAULT_PROGRESS_STATE;
+  }
+}
+
+export function exportProgressJson(state: PlayerProgressState): string {
+  return JSON.stringify(
+    {
+      app: 'la_comanda',
+      exportedAt: new Date().toISOString(),
+      progress: state,
+    },
+    null,
+    2
+  );
+}
+
+export function importProgressJson(
+  jsonText: string
+): { ok: true; state: PlayerProgressState } | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'Invalid JSON object.' };
+    }
+    const candidate =
+      parsed.app === 'la_comanda' && parsed.progress && typeof parsed.progress === 'object'
+        ? parsed.progress
+        : parsed;
+    if (
+      typeof (candidate as Record<string, unknown>).starsByShift !== 'object' &&
+      !Array.isArray((candidate as Record<string, unknown>).discoveredWordIds)
+    ) {
+      return { ok: false, error: 'Missing La Comanda progress fields.' };
+    }
+    const sanitized = sanitizeProgressState(candidate);
+    saveProgressState(sanitized);
+    return { ok: true, state: sanitized };
+  } catch {
+    return { ok: false, error: 'Could not parse JSON backup file.' };
   }
 }
 
@@ -300,7 +344,7 @@ export function recordShiftClear(
     expertShifts: mergedExpert,
     tips: prev.tips + Math.max(0, Math.floor(tipsEarned)),
     discoveredWordIds: mergedWords,
-    lastShiftNumber: Math.min(80, Math.max(prev.lastShiftNumber, shiftNumber + 1)),
+    lastShiftNumber: Math.min(MAX_CAMPAIGN_SHIFT, Math.max(prev.lastShiftNumber, shiftNumber + 1)),
     preferredDifficulty: earnedDifficulty,
   };
   saveProgressState(next);
@@ -367,9 +411,11 @@ export function recordWrongQuestion(
   question: TicketQuestion
 ): PlayerProgressState {
   const fingerprint = `${question.spanishPrompt.trim().toLowerCase()}|${question.correctAnswer.trim().toLowerCase()}`;
+  const conceptKey = question.conceptKey?.trim().toLowerCase();
   const alreadyStored = prev.wrongQuestions.some(
     (q) =>
       q.id === question.id ||
+      (conceptKey && q.conceptKey?.trim().toLowerCase() === conceptKey) ||
       `${q.spanishPrompt.trim().toLowerCase()}|${q.correctAnswer.trim().toLowerCase()}` ===
         fingerprint
   );

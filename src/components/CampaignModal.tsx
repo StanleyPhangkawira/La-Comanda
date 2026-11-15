@@ -5,10 +5,18 @@ import {
   WORLDS,
   getDifficultyProfile,
 } from '../data/curriculum';
+import { CURRICULUM_TOPICS } from '../data/topics';
 import { ALMANAC_CATALOG } from '../data/vocabCatalog';
 import { getTableLayoutForLevel } from '../engine/tableProgression';
 import { getTotalStars, getWorldStars, isWorldUnlocked } from '../utils/progressStorage';
-import { LevelConfig, StarDifficulty, StepDefinition } from '../types/game';
+import {
+  AlmanacDrillInputMode,
+  LevelConfig,
+  PracticeFilterMode,
+  StarDifficulty,
+  StepDefinition,
+  TopicDefinition,
+} from '../types/game';
 import { AlmanacView } from './AlmanacView';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { soundFX } from '../utils/sound';
@@ -29,6 +37,9 @@ import {
   Crown,
   Trophy,
   ShoppingBag,
+  MessageSquare,
+  Search,
+  RotateCcw,
 } from 'lucide-react';
 
 interface CampaignSelectorProps {
@@ -40,7 +51,23 @@ interface CampaignSelectorProps {
   currentLevelNumber: number;
   preferredDifficulty: StarDifficulty;
   onSelectLevel: (level: LevelConfig, difficulty: StarDifficulty) => void;
-  onSelectStepDrill: (step: StepDefinition, difficulty: StarDifficulty) => void;
+  onSelectTopicDrill: (
+    topic: TopicDefinition,
+    difficulty: StarDifficulty,
+    inputMode: PracticeFilterMode
+  ) => void;
+  onSelectStepDrill: (
+    step: StepDefinition,
+    difficulty: StarDifficulty,
+    inputMode: PracticeFilterMode
+  ) => void;
+  onStartAlmanacDrill: (
+    wordIds: string[],
+    inputMode: AlmanacDrillInputMode,
+    difficulty: StarDifficulty,
+    title: string,
+    subtitle: string
+  ) => void;
   onOpenShop: () => void;
   activeTab: 'CAMPAIGN' | 'STEPS' | 'ALMANAC' | 'CODEX';
   setActiveTab: (tab: 'CAMPAIGN' | 'STEPS' | 'ALMANAC' | 'CODEX') => void;
@@ -84,20 +111,28 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
   currentLevelNumber,
   preferredDifficulty,
   onSelectLevel,
+  onSelectTopicDrill,
   onSelectStepDrill,
+  onStartAlmanacDrill,
   onOpenShop,
   activeTab,
   setActiveTab,
   onBack,
 }) => {
-  const initialWorld = Math.min(8, Math.max(1, Math.ceil(currentLevelNumber / 10)));
+  const initialWorld = Math.min(WORLDS.length, Math.max(1, Math.ceil(currentLevelNumber / 10)));
   const [selectedSector, setSelectedSector] = useState<number>(initialWorld);
   const [topicWorldFilter, setTopicWorldFilter] = useState<number | 'ALL'>(initialWorld);
+  const [practiceSearchQuery, setPracticeSearchQuery] = useState<string>('');
+  const [practiceInputMode, setPracticeInputMode] = useState<PracticeFilterMode>('MIXED');
   const [selectedNodeShift, setSelectedNodeShift] = useState<number>(currentLevelNumber);
   const [chosenDifficulty, setChosenDifficulty] = useState<StarDifficulty>(preferredDifficulty);
 
-  // Pending difficulty picker modal state for 40 Topics / Recipe Book drills
-  const [pendingStepTarget, setPendingStepTarget] = useState<StepDefinition | null>(null);
+  // Pending setup modal state for 40 Topics / Recipe Book exclusive practice
+  const [pendingPracticeTarget, setPendingPracticeTarget] = useState<
+    | { kind: 'TOPIC'; topic: TopicDefinition }
+    | { kind: 'RECIPE'; step: StepDefinition }
+    | null
+  >(null);
 
   const totalStars = getTotalStars(starsByShift);
   const maxStars = CAMPAIGN_LEVELS.length * 3;
@@ -135,10 +170,34 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
   const inspectedSmallTables = inspectedLayout.filter((c) => c === 2).length;
   const inspectedProfile = getDifficultyProfile(inspectedLevel, chosenDifficulty);
 
-  const filteredSteps =
-    topicWorldFilter === 'ALL'
-      ? CURRICULUM_STEPS
-      : CURRICULUM_STEPS.filter((s) => s.sector === topicWorldFilter);
+  const filteredTopics = useMemo(() => {
+    const q = practiceSearchQuery.trim().toLowerCase();
+    return CURRICULUM_TOPICS.filter((t) => {
+      if (topicWorldFilter !== 'ALL' && t.sector !== topicWorldFilter) return false;
+      if (!q) return true;
+      return (
+        t.title.toLowerCase().includes(q) ||
+        t.shortTag.toLowerCase().includes(q) ||
+        t.situation.toLowerCase().includes(q) ||
+        String(t.topicNumber) === q
+      );
+    });
+  }, [topicWorldFilter, practiceSearchQuery]);
+
+  const filteredSteps = useMemo(() => {
+    const q = practiceSearchQuery.trim().toLowerCase();
+    return CURRICULUM_STEPS.filter((s) => {
+      if (topicWorldFilter !== 'ALL' && s.sector !== topicWorldFilter) return false;
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.shortTag.toLowerCase().includes(q) ||
+        s.summary.toLowerCase().includes(q) ||
+        s.grammarRule.toLowerCase().includes(q) ||
+        String(s.stepNumber) === q
+      );
+    });
+  }, [topicWorldFilter, practiceSearchQuery]);
 
   const renderShiftTypeLabel = (type: LevelConfig['type']) => {
     switch (type) {
@@ -193,25 +252,34 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
 
   return (
     <div className="min-h-screen bg-[#2A1824] text-[#FFFDF7] px-4 sm:px-8 py-5">
-      {/* DIFFICULTY PICKER MODAL FOR PRACTICE TOPICS / RECIPE BOOK */}
-      {pendingStepTarget && (
+      {/* PRACTICE SETUP MODAL FOR 40 TOPICS / GRAMMAR RECIPES */}
+      {pendingPracticeTarget && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="max-w-lg w-full cozy-slab-plum rounded-[32px] p-3 animate-customer-pop">
             <div className="cozy-slab-cream rounded-[24px] p-6 text-[#2A1824] space-y-4">
               <div className="flex items-start justify-between gap-3 border-b-2 border-dashed border-[#DFCEB2] pb-3">
                 <div>
                   <span className="text-xs font-display font-bold uppercase tracking-wider text-[#9A571A]">
-                    Practice Difficulty
+                    {pendingPracticeTarget.kind === 'TOPIC'
+                      ? 'Topic Practice · Exclusive'
+                      : 'Grammar Recipe · Exclusive'}
                   </span>
-                  <h2 className="text-2xl font-display font-bold text-[#2A1824]">
-                    Topic {pendingStepTarget.stepNumber}: {pendingStepTarget.title}
+                  <h2 className="text-2xl font-display font-bold text-[#2A1824] leading-tight">
+                    {pendingPracticeTarget.kind === 'TOPIC'
+                      ? `Topic ${pendingPracticeTarget.topic.topicNumber}: ${pendingPracticeTarget.topic.title}`
+                      : `Recipe #${pendingPracticeTarget.step.stepNumber}: ${pendingPracticeTarget.step.title}`}
                   </h2>
+                  <p className="text-xs font-semibold text-[#694656] mt-1">
+                    {pendingPracticeTarget.kind === 'TOPIC'
+                      ? pendingPracticeTarget.topic.situation
+                      : pendingPracticeTarget.step.summary}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     soundFX.playUiBack();
-                    setPendingStepTarget(null);
+                    setPendingPracticeTarget(null);
                   }}
                   className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_2px_0_#BEA986] flex items-center justify-center cursor-pointer shrink-0 transition-all"
                   aria-label="Close difficulty picker"
@@ -220,21 +288,49 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                 </button>
               </div>
 
+              {/* Question Style Selector */}
+              <div className="flex items-center justify-between gap-3 bg-[#F4EBD9] px-3.5 py-2.5 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
+                <span className="text-xs font-display font-bold uppercase tracking-wider text-[#694656]">
+                  Question Style
+                </span>
+                <div className="flex items-center gap-1 bg-[#E8DBC5] p-1 rounded-xl">
+                  {(
+                    [
+                      { id: 'MIXED', label: 'Mixed' },
+                      { id: 'CHOICE_ONLY', label: 'Choices' },
+                      { id: 'WRITING_CLOZE', label: 'Typing' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playUiClick();
+                        setPracticeInputMode(opt.id);
+                      }}
+                      className={`px-3 py-1 rounded-lg font-display font-bold text-xs transition-all cursor-pointer ${
+                        practiceInputMode === opt.id
+                          ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_2px_0_#24131D]'
+                          : 'text-[#3D2432] hover:bg-[#DFCEB2]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="space-y-3">
                 {([1, 2, 3] as StarDifficulty[]).map((diff) => {
-                  const baseLevel: LevelConfig = {
-                    levelNumber: pendingStepTarget.stepNumber,
-                    sector: pendingStepTarget.sector,
-                    type: 'Grammar',
-                    title: pendingStepTarget.title,
-                    subtitle: pendingStepTarget.summary,
-                    primaryStep: pendingStepTarget.stepNumber,
-                    legacySteps: [],
-                    vocabFocusShift: null,
-                    targetOrders: 10,
-                    baseSpawnIntervalMs: 5600,
-                  };
-                  const profile = getDifficultyProfile(baseLevel, diff);
+                  const tableCount = diff === 1 ? 8 : diff === 2 ? 10 : 12;
+                  const label =
+                    diff === 1 ? '1★ Relaxed' : diff === 2 ? '2★ Busy' : '3★ Peak Rush';
+                  const desc =
+                    diff === 1
+                      ? 'Comfortable pace · Ideal for focus'
+                      : diff === 2
+                      ? 'Brisk café rhythm'
+                      : 'Fast service challenge';
 
                   return (
                     <button
@@ -242,8 +338,20 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                       type="button"
                       onClick={() => {
                         soundFX.playUiNode();
-                        onSelectStepDrill(pendingStepTarget, diff);
-                        setPendingStepTarget(null);
+                        if (pendingPracticeTarget.kind === 'TOPIC') {
+                          onSelectTopicDrill(
+                            pendingPracticeTarget.topic,
+                            diff,
+                            practiceInputMode
+                          );
+                        } else {
+                          onSelectStepDrill(
+                            pendingPracticeTarget.step,
+                            diff,
+                            practiceInputMode
+                          );
+                        }
+                        setPendingPracticeTarget(null);
                       }}
                       className={`w-full p-4 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:translate-y-[3px] ${
                         diff === 1
@@ -260,10 +368,10 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                               <Star key={idx} className="w-4 h-4 fill-[#F7BA55] text-[#B45309]" />
                             ))}
                           </span>
-                          <span className="font-display font-bold text-lg">{profile.label}</span>
+                          <span className="font-display font-bold text-lg">{label}</span>
                         </div>
                         <div className="text-xs font-semibold opacity-85 mt-0.5">
-                          ~{profile.estimatedMinGuests}–{profile.estimatedMaxGuests} Tables · {profile.description}
+                          {tableCount} Tables · {desc}
                         </div>
                       </div>
                       <Play className="w-5 h-5 fill-current shrink-0" />
@@ -296,10 +404,10 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                 {activeTab === 'CAMPAIGN'
                   ? 'Bistro Service Map'
                   : activeTab === 'STEPS'
-                  ? 'Practice Topics (40 Steps)'
+                  ? `${CURRICULUM_TOPICS.length} Conversation Topics`
                   : activeTab === 'ALMANAC'
                   ? 'Word Almanac'
-                  : 'Chef’s Recipe Book'}
+                  : 'Chef’s Recipe Book · Grammar'}
               </h1>
               <div className="text-xs font-mono font-semibold text-[#E8D8C0] mt-0.5 tabular-nums">
                 Stars: {totalStars} / {maxStars} ★ · Tips: {tips.toLocaleString()} · Almanac: {discoveredWordIds.length} /{' '}
@@ -327,7 +435,7 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                 [
                   { id: 'CAMPAIGN', label: 'Service Map' },
                   { id: 'ALMANAC', label: 'Almanac' },
-                  { id: 'STEPS', label: '40 Topics' },
+                  { id: 'STEPS', label: `${CURRICULUM_TOPICS.length} Topics` },
                   { id: 'CODEX', label: 'Recipe Book' },
                 ] as const
               ).map((tab) => (
@@ -356,6 +464,8 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
           <AlmanacView
             discoveredWordIds={discoveredWordIds}
             unlockedWorlds={unlockedWorlds}
+            preferredDifficulty={preferredDifficulty}
+            onStartAlmanacDrill={onStartAlmanacDrill}
           />
         ) : activeTab === 'CAMPAIGN' ? (
           /* ============================================================================
@@ -422,10 +532,10 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
                     </div>
                     <button
                       type="button"
-                      disabled={selectedSector >= 8}
+                      disabled={selectedSector >= WORLDS.length}
                       onClick={() => {
                         soundFX.playUiClick();
-                        setSelectedSector((s) => Math.min(8, s + 1));
+                        setSelectedSector((s) => Math.min(WORLDS.length, s + 1));
                       }}
                       className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EAE0CC] hover:from-[#FDE68A] hover:to-[#F7BA55] disabled:opacity-35 text-[#2A1824] shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] flex items-center justify-center cursor-pointer disabled:cursor-not-allowed shrink-0 transition-all"
                       aria-label="Next World"
@@ -805,128 +915,211 @@ export const CampaignView: React.FC<CampaignSelectorProps> = ({
           </div>
         ) : (
           /* ============================================================================
-             40 PRACTICE TOPICS & RECIPE BOOK TABS
+             40 CONVERSATION TOPICS & CHEF'S GRAMMAR RECIPE BOOK
              ============================================================================ */
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  setTopicWorldFilter('ALL');
-                }}
-                className={`px-3.5 py-2 rounded-2xl font-display font-bold text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all cursor-pointer active:translate-y-[2px] ${
-                  topicWorldFilter === 'ALL'
-                    ? 'bg-gradient-to-b from-[#FFFDF7] to-[#F3E7D3] text-[#2A1824] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.9)]'
-                    : 'bg-gradient-to-b from-[#563747] to-[#412735] text-[#E8D8C0] hover:brightness-110 shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.12)]'
-                }`}
-              >
-                All Worlds
-              </button>
-              {WORLDS.map((w) => (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={w.worldNumber}
                   type="button"
                   onClick={() => {
                     soundFX.playUiClick();
-                    setTopicWorldFilter(w.worldNumber);
+                    setTopicWorldFilter('ALL');
                   }}
                   className={`px-3.5 py-2 rounded-2xl font-display font-bold text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all cursor-pointer active:translate-y-[2px] ${
-                    topicWorldFilter === w.worldNumber
+                    topicWorldFilter === 'ALL'
                       ? 'bg-gradient-to-b from-[#FFFDF7] to-[#F3E7D3] text-[#2A1824] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.9)]'
                       : 'bg-gradient-to-b from-[#563747] to-[#412735] text-[#E8D8C0] hover:brightness-110 shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.12)]'
                   }`}
                 >
-                  World {w.worldNumber}
+                  All Worlds
                 </button>
-              ))}
+                {WORLDS.map((w) => (
+                  <button
+                    key={w.worldNumber}
+                    type="button"
+                    onClick={() => {
+                      soundFX.playUiClick();
+                      setTopicWorldFilter(w.worldNumber);
+                    }}
+                    className={`px-3.5 py-2 rounded-2xl font-display font-bold text-xs sm:text-sm whitespace-nowrap shrink-0 transition-all cursor-pointer active:translate-y-[2px] ${
+                      topicWorldFilter === w.worldNumber
+                        ? 'bg-gradient-to-b from-[#FFFDF7] to-[#F3E7D3] text-[#2A1824] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.9)]'
+                        : 'bg-gradient-to-b from-[#563747] to-[#412735] text-[#E8D8C0] hover:brightness-110 shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.12)]'
+                    }`}
+                  >
+                    World {w.worldNumber}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative min-w-[210px] w-full sm:w-64">
+                <Search className="w-4 h-4 text-[#E8D8C0]/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={practiceSearchQuery}
+                  onChange={(e) => setPracticeSearchQuery(e.target.value)}
+                  placeholder={activeTab === 'STEPS' ? 'Filter topics...' : 'Filter grammar rules...'}
+                  className="w-full pl-9 pr-8 py-2 rounded-2xl bg-[#3D2432] border border-[#5E3E4D] text-sm font-semibold text-[#FFFDF7] placeholder:text-[#E8D8C0]/55 focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
+                />
+                {practiceSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setPracticeSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E8D8C0]/70 hover:text-white cursor-pointer"
+                    aria-label="Clear filter"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {activeTab === 'STEPS' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredSteps.map((step) => (
-                  <div
-                    key={step.stepNumber}
-                    className="rounded-3xl p-5 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-4"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold text-[#694656]">
-                        <span>
-                          Topic {step.stepNumber} · {step.sectorName}
-                        </span>
-                        <span className="text-[#9A571A]">{step.shortTag}</span>
-                      </div>
-                      <h3 className="text-xl font-display font-bold text-[#2A1824] mt-2">
-                        {step.title}
-                      </h3>
-                      <p className="text-sm font-semibold text-[#5E3E4D] mt-1">{step.summary}</p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-3 border-t-2 border-dashed border-[#DFCEB2]">
-                      <span className="text-xs font-display font-bold text-[#694656]">
-                        Practice Shift · 10+ Guests
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundFX.playUiClick();
-                          setPendingStepTarget(step);
-                        }}
-                        className="px-4 py-2 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-sm shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Play className="w-4 h-4 fill-current" />
-                        <span>Practice</span>
-                      </button>
-                    </div>
+              filteredTopics.length === 0 ? (
+                <div className="rounded-3xl p-10 cozy-slab-cream text-center text-[#5E3E4D] space-y-3">
+                  <div className="font-display font-bold text-lg text-[#2A1824]">
+                    No topics match "{practiceSearchQuery}"
                   </div>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playUiClick();
+                      setTopicWorldFilter('ALL');
+                      setPracticeSearchQuery('');
+                    }}
+                    className="px-4 py-2 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] font-display font-bold text-xs shadow-[0_3px_0_#9A571A] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Show All Topics</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredTopics.map((topic) => (
+                    <div
+                      key={topic.topicNumber}
+                      className="rounded-3xl p-5 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-3.5"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs font-mono font-bold text-[#694656]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-[#2E856E]" />
+                            Topic {topic.topicNumber} · {topic.sectorName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#EFE4D1] text-[#9A571A]">
+                            {topic.shortTag}
+                          </span>
+                        </div>
+                        <h3 className="text-xl font-display font-bold text-[#2A1824]">
+                          {topic.title}
+                        </h3>
+                        <p className="text-sm font-semibold text-[#5E3E4D]">{topic.situation}</p>
+                        {topic.sampleDialogues[0] && (
+                          <div className="px-3.5 py-2 rounded-xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.07)] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <span className="font-extrabold text-[#163A2E]">
+                              “{topic.sampleDialogues[0].es}”
+                            </span>
+                            <span className="font-semibold text-[#694656]">
+                              {topic.sampleDialogues[0].en}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t-2 border-dashed border-[#DFCEB2]">
+                        <span className="text-xs font-mono font-bold text-[#694656]">
+                          {topic.vocabIds.length} Words · Topic-Only Shift
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFX.playUiClick();
+                            setPendingPracticeTarget({ kind: 'TOPIC', topic });
+                          }}
+                          className="px-4 py-2 rounded-2xl bg-gradient-to-b from-[#39A086] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-sm shadow-[0_4px_0_#17473B,inset_0_1.5px_0_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#17473B] active:translate-y-[3px] transition-all flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Play className="w-4 h-4 fill-current" />
+                          <span>Practice Topic</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
             )}
 
             {activeTab === 'CODEX' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredSteps.map((step) => (
-                  <div
-                    key={step.stepNumber}
-                    className="rounded-3xl p-6 cozy-slab-cream text-[#2A1824] space-y-3"
-                  >
-                    <div className="flex items-center justify-between text-xs font-mono font-bold">
-                      <span className="uppercase tracking-wider text-[#9A571A]">
-                        Recipe #{step.stepNumber}
-                      </span>
-                      <span className="text-[#523443]">{step.shortTag}</span>
-                    </div>
-                    <h3 className="text-xl font-display font-bold text-[#2A1824]">{step.title}</h3>
-                    <p className="text-sm font-medium text-[#3D2432] bg-[#F4EBD9] p-3.5 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
-                      {step.grammarRule}
-                    </p>
-                    <div className="space-y-2 pt-1">
-                      {step.examples.map((ex, i) => (
-                        <div
-                          key={i}
-                          className="px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-[#FFFFFF] to-[#F7F0E3] shadow-[0_3px_0_#D6C5A7,inset_0_1.5px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-sm"
-                        >
-                          <span className="font-extrabold text-[#163A2E]">{ex.es}</span>
-                          <span className="font-semibold text-[#5E3E4D]">{ex.en}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="pt-2 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundFX.playUiClick();
-                          setPendingStepTarget(step);
-                        }}
-                        className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#5A3A4A] to-[#412836] hover:brightness-110 text-[#FDE68A] font-display font-bold text-xs shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.14)] active:translate-y-[2px] active:shadow-[0_2px_0_#24131D] flex items-center gap-1.5 cursor-pointer transition-all"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Practice This Recipe</span>
-                      </button>
-                    </div>
+              filteredSteps.length === 0 ? (
+                <div className="rounded-3xl p-10 cozy-slab-cream text-center text-[#5E3E4D] space-y-3">
+                  <div className="font-display font-bold text-lg text-[#2A1824]">
+                    No recipes match "{practiceSearchQuery}"
                   </div>
-                ))}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playUiClick();
+                      setTopicWorldFilter('ALL');
+                      setPracticeSearchQuery('');
+                    }}
+                    className="px-4 py-2 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] font-display font-bold text-xs shadow-[0_3px_0_#9A571A] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Show All Recipes</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {filteredSteps.map((step) => (
+                    <div
+                      key={step.stepNumber}
+                      className="rounded-3xl p-6 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-3"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between text-xs font-mono font-bold">
+                          <span className="uppercase tracking-wider text-[#9A571A]">
+                            Grammar Recipe #{step.stepNumber}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-lg bg-[#EFE4D1] text-[#523443]">
+                            {step.shortTag}
+                          </span>
+                        </div>
+                        <h3 className="text-xl font-display font-bold text-[#2A1824]">{step.title}</h3>
+                        <p className="text-sm font-medium text-[#3D2432] bg-[#F4EBD9] p-3.5 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
+                          {step.grammarRule}
+                        </p>
+                        <div className="space-y-2 pt-1">
+                          {step.examples.map((ex, i) => (
+                            <div
+                              key={i}
+                              className="px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-[#FFFFFF] to-[#F7F0E3] shadow-[0_3px_0_#D6C5A7,inset_0_1.5px_0_rgba(255,255,255,0.95)] flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-sm"
+                            >
+                              <span className="font-extrabold text-[#163A2E]">{ex.es}</span>
+                              <span className="font-semibold text-[#5E3E4D]">{ex.en}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="pt-2 flex items-center justify-between border-t-2 border-dashed border-[#DFCEB2]">
+                        <span className="text-xs font-mono font-bold text-[#694656]">
+                          Grammar-Only Shift
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFX.playUiClick();
+                            setPendingPracticeTarget({ kind: 'RECIPE', step });
+                          }}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-b from-[#5A3A4A] to-[#412836] hover:brightness-110 text-[#FDE68A] font-display font-bold text-xs shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.14)] active:translate-y-[2px] active:shadow-[0_2px_0_#24131D] flex items-center gap-1.5 cursor-pointer transition-all"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Practice Grammar</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
             )}
           </>
         )}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { WorldThemePalette } from '../data/worldThemes';
+import { PackagingOrderState, PhoneCallStage } from '../types/game';
 
 /**
  * Detailed Chilled Sangria / Citrus Spritz Tumbler
@@ -663,6 +664,153 @@ export const DiningFloorArtSVG: React.FC<{
       );
     }
 
+    // WORLD 9: Amber Night-Market Plaza
+    if (w === 9) {
+      if (!isFloorUpgraded) {
+        return (
+          <g>
+            <defs>
+              <pattern id="w9-cobble-base" width="84" height="64" patternUnits="userSpaceOnUse">
+                <rect width="84" height="64" fill="#B5844E" />
+                <rect x="2" y="2" width="38" height="28" rx="6" fill="#F2D8B3" />
+                <rect x="44" y="2" width="38" height="28" rx="6" fill="#C79B63" />
+                <rect x="20" y="34" width="42" height="28" rx="6" fill="#F2D8B3" />
+                <rect x="-18" y="34" width="34" height="28" rx="6" fill="#C79B63" />
+                <rect x="66" y="34" width="34" height="28" rx="6" fill="#C79B63" />
+              </pattern>
+            </defs>
+            <rect x="0" y="70" width="1200" height="740" fill="url(#w9-cobble-base)" />
+          </g>
+        );
+      }
+      return (
+        <g>
+          <defs>
+            <pattern id="w9-lantern-up" width="84" height="64" patternUnits="userSpaceOnUse">
+              <rect width="84" height="64" fill="#A6743D" />
+              <polygon points="42,2 82,32 42,62 2,32" fill="#F2D8B3" />
+              <circle cx="42" cy="32" r="8" fill="#EA580C" fillOpacity="0.24" />
+            </pattern>
+          </defs>
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w9-lantern-up)" />
+          <g transform="translate(670, 405)" pointerEvents="none">
+            <ellipse cx="6" cy="9" rx="292" ry="194" fill="#19130D" fillOpacity="0.22" />
+            <ellipse cx="0" cy="0" rx="290" ry="192" fill="#7C2D12" />
+            <ellipse cx="0" cy="0" rx="272" ry="178" fill="#C2410C" />
+            <ellipse cx="0" cy="0" rx="250" ry="162" fill="none" stroke="#FDE68A" strokeOpacity="0.58" strokeWidth="3" strokeDasharray="10 6" />
+            <circle cx="0" cy="0" r="34" fill="#F59E0B" fillOpacity="0.32" />
+          </g>
+        </g>
+      );
+    }
+
+    // WORLD 10: Sierra Timber Chalet
+    if (w === 10) {
+      if (!isFloorUpgraded) {
+        return (
+          <g>
+            <defs>
+              <pattern id="w10-plank-base" width="120" height="48" patternUnits="userSpaceOnUse">
+                <rect width="120" height="48" fill="#9A6C42" />
+                <rect x="1" y="1" width="118" height="22" rx="2" fill="#DFB992" />
+                <rect x="1" y="25" width="58" height="22" rx="2" fill="#C89D72" />
+                <rect x="61" y="25" width="58" height="22" rx="2" fill="#DFB992" />
+              </pattern>
+            </defs>
+            <rect x="0" y="70" width="1200" height="740" fill="url(#w10-plank-base)" />
+          </g>
+        );
+      }
+      return (
+        <g>
+          <defs>
+            <pattern id="w10-parquet-up" width="80" height="80" patternUnits="userSpaceOnUse">
+              <rect width="80" height="80" fill="#B08256" />
+              <rect x="2" y="2" width="36" height="36" fill="#DFB992" />
+              <rect x="42" y="42" width="36" height="36" fill="#DFB992" />
+              <path d="M 4 20 L 36 20 M 44 60 L 76 60" stroke="#785535" strokeOpacity="0.2" strokeWidth="1.5" />
+            </pattern>
+          </defs>
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w10-parquet-up)" />
+          <g transform="translate(670, 405)" pointerEvents="none">
+            <rect x="-284" y="-184" width="568" height="368" rx="28" fill="#064E3B" />
+            <rect x="-268" y="-168" width="536" height="336" rx="20" fill="#047857" stroke="#FEF3C7" strokeOpacity="0.6" strokeWidth="3" />
+            <ellipse cx="0" cy="0" rx="88" ry="56" fill="#10B981" fillOpacity="0.28" />
+          </g>
+        </g>
+      );
+    }
+
+    // WORLD 11: San Sebastián Harbor Terrace
+    if (w === 11) {
+      if (!isFloorUpgraded) {
+        return (
+          <g>
+            <defs>
+              <pattern id="w11-terrazzo-base" width="76" height="76" patternUnits="userSpaceOnUse">
+                <rect width="76" height="76" fill="#BCCCD8" />
+                <rect x="2" y="2" width="72" height="72" rx="6" fill="#F1F6FA" />
+                <polygon points="38,14 62,38 38,62 14,38" fill="#D9E4EC" />
+              </pattern>
+            </defs>
+            <rect x="0" y="70" width="1200" height="740" fill="url(#w11-terrazzo-base)" />
+          </g>
+        );
+      }
+      return (
+        <g>
+          <defs>
+            <pattern id="w11-compass-up" width="88" height="88" patternUnits="userSpaceOnUse">
+              <rect width="88" height="88" fill="#D9E4EC" />
+              <polygon points="44,4 84,44 44,84 4,44" fill="#F1F6FA" stroke="#93C5FD" strokeWidth="1.2" />
+              <circle cx="44" cy="44" r="5" fill="#3B82F6" fillOpacity="0.25" />
+            </pattern>
+          </defs>
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w11-compass-up)" />
+          <g transform="translate(670, 405)" pointerEvents="none">
+            <ellipse cx="0" cy="0" rx="288" ry="188" fill="#312E81" />
+            <ellipse cx="0" cy="0" rx="270" ry="174" fill="#4338CA" />
+            <ellipse cx="0" cy="0" rx="250" ry="158" fill="none" stroke="#E0E7FF" strokeOpacity="0.65" strokeWidth="3" strokeDasharray="12 6" />
+          </g>
+        </g>
+      );
+    }
+
+    // WORLD 12: Gran Plaza Real Salón (and World 8 fallback)
+    if (w === 12) {
+      if (!isFloorUpgraded) {
+        return (
+          <g>
+            <defs>
+              <pattern id="w12-plaza-base" width="88" height="68" patternUnits="userSpaceOnUse">
+                <rect width="88" height="68" fill="#FFF8EB" />
+                <polygon points="44,0 88,34 44,68 0,34" fill="#DAC6A4" />
+                <circle cx="44" cy="34" r="4" fill="#C026D3" fillOpacity="0.18" />
+              </pattern>
+            </defs>
+            <rect x="0" y="70" width="1200" height="740" fill="url(#w12-plaza-base)" />
+          </g>
+        );
+      }
+      return (
+        <g>
+          <defs>
+            <pattern id="w12-imperial-up" width="88" height="68" patternUnits="userSpaceOnUse">
+              <rect width="88" height="68" fill="#FFF8EB" />
+              <polygon points="44,2 86,34 44,66 2,34" fill="#DAC6A4" stroke="#FACC15" strokeOpacity="0.55" strokeWidth="1.6" />
+              <path d="M 44 21 L 47 31 L 57 34 L 47 37 L 44 47 L 41 37 L 31 34 L 41 31 Z" fill="#A21CAF" fillOpacity="0.35" />
+            </pattern>
+          </defs>
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w12-imperial-up)" />
+          <g transform="translate(670, 405)" pointerEvents="none">
+            <rect x="-300" y="-195" width="600" height="390" rx="26" fill="#701A75" />
+            <rect x="-284" y="-179" width="568" height="358" rx="18" fill="#A21CAF" stroke="#FEF08A" strokeOpacity="0.78" strokeWidth="3.5" />
+            <path d="M 0 -54 L 14 -14 L 54 0 L 14 14 L 0 54 L -14 14 L -54 0 L -14 -14 Z" fill="#FEF08A" fillOpacity="0.4" />
+          </g>
+        </g>
+      );
+    }
+
     // WORLD 8: Gran Gala Rooftop Bistro
     if (!isFloorUpgraded) {
       return (
@@ -1188,7 +1336,57 @@ export const HostCarpetArtSVG: React.FC<{
       );
     }
 
-    // WORLD 8: Baroque Royal Gala Scroll Carpet with Gold Corner Finials
+    // WORLD 9: Lantern-Arch Terracotta Runner
+    if (w === 9) {
+      const w9Path =
+        'M 36 86 L 188 86 Q 208 130 198 190 Q 210 260 198 330 Q 210 405 198 480 Q 210 555 198 625 Q 208 690 186 728 L 38 728 Q 16 690 26 625 Q 14 555 26 480 Q 14 405 26 330 Q 14 260 26 190 Q 16 130 36 86 Z';
+      return (
+        <g>
+          <path d={w9Path} fill="#19130D" fillOpacity="0.24" transform="translate(4, 5)" />
+          <path d={w9Path} fill={worldTheme.carpetBorder} />
+          <path d={w9Path} transform="translate(112, 407) scale(0.92, 0.97) translate(-112, -407)" fill={worldTheme.carpetOuter} />
+          <path d={w9Path} transform="translate(112, 407) scale(0.84, 0.94) translate(-112, -407)" fill={worldTheme.carpetInner} />
+          {isCarpetUpgraded && slotCenters.map((cy, i) => (
+            <circle key={i} cx="112" cy={cy} r="14" fill="none" stroke="#FDE68A" strokeOpacity="0.55" strokeWidth="2.4" />
+          ))}
+          {highlightUpgrade && <path d={w9Path} fill="none" stroke="#FDE047" strokeWidth="5" />}
+        </g>
+      );
+    }
+
+    // WORLD 10: Sierra Pine Chevron Runner
+    if (w === 10) {
+      return (
+        <g>
+          <rect x="20" y="88" width="184" height="638" rx="18" fill="#121B1A" fillOpacity="0.24" transform="translate(4, 5)" />
+          <rect x="20" y="88" width="184" height="638" rx="18" fill={worldTheme.carpetBorder} />
+          <rect x="28" y="96" width="168" height="622" rx="14" fill={worldTheme.carpetOuter} />
+          <rect x="36" y="104" width="152" height="606" rx="10" fill={worldTheme.carpetInner} />
+          {isCarpetUpgraded && slotCenters.map((cy, i) => (
+            <polygon key={i} points={`112,${cy - 18} 136,${cy} 112,${cy + 18} 88,${cy}`} fill="#FEF3C7" fillOpacity="0.26" />
+          ))}
+          {highlightUpgrade && <rect x="20" y="88" width="184" height="638" rx="18" fill="none" stroke="#FDE047" strokeWidth="5" />}
+        </g>
+      );
+    }
+
+    // WORLD 11: Harbor Wave Runner
+    if (w === 11) {
+      return (
+        <g>
+          <rect x="20" y="88" width="184" height="638" rx="88" fill="#0D1726" fillOpacity="0.24" transform="translate(4, 5)" />
+          <rect x="20" y="88" width="184" height="638" rx="88" fill={worldTheme.carpetBorder} />
+          <rect x="28" y="96" width="168" height="622" rx="80" fill={worldTheme.carpetOuter} />
+          <rect x="36" y="104" width="152" height="606" rx="72" fill={worldTheme.carpetInner} />
+          {isCarpetUpgraded && slotCenters.map((cy, i) => (
+            <path key={i} d={`M 54 ${cy} Q 83 ${cy - 10} 112 ${cy} T 170 ${cy}`} fill="none" stroke="#E0E7FF" strokeOpacity="0.55" strokeWidth="2.8" />
+          ))}
+          {highlightUpgrade && <rect x="20" y="88" width="184" height="638" rx="88" fill="none" stroke="#FDE047" strokeWidth="5" />}
+        </g>
+      );
+    }
+
+    // WORLD 8 & 12: Baroque Royal Gala Scroll Carpet with Gold Corner Finials
     const galaPath =
       'M 12 82 Q 112 96 212 82 Q 198 124 202 220 L 200 598 Q 198 692 210 732 Q 112 716 12 732 Q 24 692 24 598 L 24 220 Q 26 124 12 82 Z';
     return (
@@ -1963,3 +2161,496 @@ export const BistroEntranceDoorSVG: React.FC<{
     </g>
   </g>
 );
+
+/**
+ * Vintage Lineless 2.5D Bistro Rotary Telephone & Order Counter (Campaign Shift 7+)
+ */
+export const PhoneStationSVG: React.FC<{
+  x: number;
+  y: number;
+  worldTheme: WorldThemePalette;
+  stage: PhoneCallStage | null;
+  onClick?: () => void;
+}> = ({ x, y, worldTheme, stage, onClick }) => {
+  const isRinging = stage === 'RINGING';
+  const isOnLine = stage === 'ANSWERED';
+  const isCooking = stage === 'COOKING';
+  const isReady = stage === 'READY_ON_PASS';
+  const isInteractive = isRinging || isOnLine;
+
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      onClick={() => isInteractive && onClick?.()}
+      className={isInteractive ? 'cursor-pointer' : ''}
+    >
+      {/* Directional 45° Cast Floor Shadow */}
+      <ellipse cx="8" cy="24" rx="48" ry="15" fill="url(#amberCastShadowGrad)" pointerEvents="none" />
+      <ellipse cx="3" cy="20" rx="44" ry="13" fill="url(#softFloorEllipseShadow)" pointerEvents="none" />
+
+      {/* Ringing / Active Floor Halo */}
+      {isRinging && (
+        <rect
+          x="-54"
+          y="-32"
+          width="108"
+          height="62"
+          rx="20"
+          fill="#F43F5E"
+          fillOpacity="0.24"
+          stroke="#FB7185"
+          strokeWidth="3.2"
+          className="animate-drink-pulse"
+          pointerEvents="none"
+        />
+      )}
+      {isOnLine && (
+        <rect
+          x="-54"
+          y="-32"
+          width="108"
+          height="62"
+          rx="20"
+          fill="#38BDF8"
+          fillOpacity="0.22"
+          stroke="#7DD3FC"
+          strokeWidth="2.8"
+          pointerEvents="none"
+        />
+      )}
+
+      {/* Walnut Desk Side Depth + Bevelled Tabletop */}
+      <rect x="-46" y="-14" width="92" height="40" rx="12" fill={worldTheme.tableSide} />
+      <rect x="-46" y="-22" width="92" height="38" rx="12" fill={worldTheme.tableTop} />
+      <rect x="-40" y="-20" width="80" height="4" rx="2" fill="#FFFDF7" fillOpacity="0.24" />
+      {/* Brass Front Foot Trim */}
+      <rect x="-36" y="20" width="72" height="3.2" rx="1.6" fill="#F7BA55" fillOpacity="0.85" />
+      {/* Recessed Velvet Desk Blotter */}
+      <rect x="-38" y="-15" width="76" height="26" rx="7" fill={worldTheme.clothShadow} fillOpacity="0.55" />
+      <rect x="-36" y="-15" width="72" height="23" rx="6" fill="#3D2432" fillOpacity="0.82" />
+
+      {/* Right-Side Order Notepad & Wooden Bistro Pencil */}
+      <g transform="translate(21, -4) rotate(5)">
+        <rect x="-12" y="-10" width="24" height="22" rx="3" fill="#BEA986" />
+        <rect x="-12" y="-12" width="24" height="21" rx="3" fill="#FFFDF7" />
+        <rect x="-12" y="-12" width="24" height="4.5" rx="2" fill="#9E472D" />
+        <rect x="-8" y="-4" width="16" height="1.8" rx="0.9" fill="#CBD5E1" />
+        <rect x="-8" y="0.5" width="13" height="1.8" rx="0.9" fill="#CBD5E1" />
+        <rect x="-8" y="5" width="15" height="1.8" rx="0.9" fill="#CBD5E1" />
+        {/* Brass Clip & Striped Pencil */}
+        <rect x="-5" y="-13.5" width="10" height="3" rx="1.4" fill="#F7BA55" />
+        <g transform="translate(15, 0) rotate(-18)">
+          <rect x="-1.6" y="-11" width="3.2" height="18" rx="1" fill="#F59E0B" />
+          <rect x="-1.6" y="-11" width="3.2" height="3" rx="1" fill="#FB7185" />
+          <polygon points="-1.6,7 1.6,7 0,10.5" fill="#FDE68A" />
+        </g>
+      </g>
+
+      {/* Vintage 2.5D Bakelite Rotary Bistro Telephone (Left-Center) */}
+      <g transform="translate(-14, -11)">
+        {/* Coiled Handset Cord */}
+        <path
+          d="M -18 4 C -26 4 -26 -2 -20 -4 C -26 -6 -25 -12 -18 -13 C -23 -15 -22 -20 -15 -20"
+          fill="none"
+          stroke="#2A1824"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+        />
+
+        {/* Animated Phone Rig (Jitters when RINGING) */}
+        <g className={isRinging ? 'animate-phone-ring' : ''}>
+          {/* Extruded Bakelite Housing Base */}
+          <rect x="-20" y="-4" width="40" height="22" rx="7" fill="#2A1824" />
+          <rect x="-20" y="-8" width="40" height="21" rx="7" fill="#5A2A3E" />
+          {/* Sloped Upper Console Face */}
+          <polygon points="-17,-8 17,-8 20,7 -20,7" fill="#7D3E58" />
+          <rect x="-14" y="-12" width="28" height="10" rx="4" fill="#693349" />
+          <rect x="-11" y="-11" width="22" height="2.4" rx="1.2" fill="#FFFDF7" fillOpacity="0.22" />
+
+          {/* Twin Brass Bell Domes + Striker Hammer */}
+          <g transform="translate(0, -14)">
+            <ellipse cx="-11" cy="2" rx="6.2" ry="4.6" fill="#B45309" />
+            <ellipse cx="-11" cy="0.5" rx="6" ry="4.4" fill="#F7BA55" />
+            <ellipse cx="-12.2" cy="-0.8" rx="2.4" ry="1.3" fill="#FFFBEB" fillOpacity="0.65" />
+
+            <ellipse cx="11" cy="2" rx="6.2" ry="4.6" fill="#B45309" />
+            <ellipse cx="11" cy="0.5" rx="6" ry="4.4" fill="#F7BA55" />
+            <ellipse cx="9.8" cy="-0.8" rx="2.4" ry="1.3" fill="#FFFBEB" fillOpacity="0.65" />
+
+            <rect x="-1.2" y="-2" width="2.4" height="5" rx="1" fill="#CBD5E1" />
+            <circle cx="0" cy="-2.6" r="2.2" fill="#FDE68A" />
+          </g>
+
+          {/* Rotary Dial Bezel + Finger Holes */}
+          <g transform="translate(0, 1.5)">
+            <circle cx="0" cy="1.2" r="8.6" fill="#2A1824" />
+            <circle cx="0" cy="0" r="8.4" fill="#F7BA55" />
+            <circle cx="0" cy="0" r="6.4" fill="#FFFDF7" />
+            <circle cx="0" cy="0" r="2.6" fill="#693349" />
+            {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+              const rad = (deg * Math.PI) / 180;
+              return (
+                <circle
+                  key={deg}
+                  cx={Math.cos(rad) * 4.5}
+                  cy={Math.sin(rad) * 4.5}
+                  r="1.05"
+                  fill="#3D2432"
+                />
+              );
+            })}
+            {/* Brass Finger Stop */}
+            <path d="M 4 3.5 L 7.5 6" stroke="#B45309" strokeWidth="1.7" strokeLinecap="round" />
+          </g>
+
+          {/* Brass Cradle Forks */}
+          <rect x="-11" y="-17" width="3.5" height="6" rx="1.4" fill="#F7BA55" />
+          <rect x="7.5" y="-17" width="3.5" height="6" rx="1.4" fill="#F7BA55" />
+
+          {/* Handset Receiver (Lifts slightly when answering/on line) */}
+          <g transform={isOnLine ? 'translate(0, -5) rotate(-8)' : 'translate(0, 0)'}>
+            <rect x="-18" y="-21" width="36" height="6.5" rx="3.2" fill="#24121D" />
+            <rect x="-18" y="-23" width="36" height="6" rx="3" fill="#462232" />
+            <rect x="-21" y="-22" width="9" height="8" rx="3.8" fill="#321723" />
+            <rect x="-21" y="-24" width="9" height="6.8" rx="3.4" fill="#5A2A3E" />
+            <rect x="12" y="-22" width="9" height="8" rx="3.8" fill="#321723" />
+            <rect x="12" y="-24" width="9" height="6.8" rx="3.4" fill="#5A2A3E" />
+            <rect x="-12" y="-22" width="24" height="1.8" rx="0.9" fill="#FFFDF7" fillOpacity="0.24" />
+          </g>
+        </g>
+
+        {/* Status Indicator Lamp on Front Corner */}
+        <circle cx="-13" cy="6" r="2.8" fill="#1E141C" />
+        <circle
+          cx="-13"
+          cy="5.6"
+          r="2"
+          fill={
+            isRinging
+              ? '#F43F5E'
+              : isOnLine || isCooking
+              ? '#F7BA55'
+              : isReady
+              ? '#34D399'
+              : '#64748B'
+          }
+        />
+
+        {/* Expanding Acoustic Soundwaves When Ringing */}
+        {isRinging && (
+          <g transform="translate(0, -18)" className="animate-ring-waves" pointerEvents="none">
+            <path d="M -20 -6 Q -27 0 -20 6" fill="none" stroke="#FB7185" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M -26 -10 Q -35 0 -26 10" fill="none" stroke="#FDE047" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M 20 -6 Q 27 0 20 6" fill="none" stroke="#FB7185" strokeWidth="2.6" strokeLinecap="round" />
+            <path d="M 26 -10 Q 35 0 26 10" fill="none" stroke="#FDE047" strokeWidth="2.2" strokeLinecap="round" />
+          </g>
+        )}
+      </g>
+
+      {/* Wordless Floating Call / Status Bubbles */}
+      {isRinging && (
+        <g transform="translate(0, -54)" pointerEvents="none">
+          <g className="animate-float-bubble">
+            <rect x="-25" y="-14" width="50" height="30" rx="14" fill="#9F1239" />
+            <path d="M -6 14 L 0 21 L 6 14 Z" fill="#9F1239" />
+            <rect x="-25" y="-17" width="50" height="30" rx="14" fill="#FFFDF7" />
+            <path d="M -6 11 L 0 18 L 6 11 Z" fill="#FFFDF7" />
+            {/* Crisp Phone Receiver Icon */}
+            <path
+              d="M -7 -7 C -9 -5 -8 1 -3 5 C 1 9 7 10 9 8 L 6 4 L 3 5 C 1 4 -2 1 -3 -1 L -2 -4 Z"
+              fill="#E11D48"
+              transform="translate(-1, -2)"
+            />
+            <circle cx="9" cy="-6" r="2.4" fill="#F59E0B" />
+          </g>
+        </g>
+      )}
+
+      {isCooking && (
+        <g transform="translate(0, -48)" pointerEvents="none">
+          <rect x="-28" y="-12" width="56" height="26" rx="13" fill="#26141F" />
+          <rect x="-28" y="-15" width="56" height="26" rx="13" fill="#4B303D" />
+          <g transform="translate(-11, -1)">
+            <rect x="-6.5" y="-4.5" width="13" height="8" rx="2.5" fill="#F7BA55" />
+            <rect x="-8.5" y="-3.5" width="17" height="2" rx="1" fill="#FDE68A" />
+          </g>
+          <circle cx="12" cy="-2" r="9.5" fill="#14B8A6" />
+          <text
+            x="12"
+            y="1.5"
+            textAnchor="middle"
+            fill="#FFFDF7"
+            fontSize="9.5"
+            fontWeight="900"
+            fontFamily="JetBrains Mono, monospace"
+          >
+            TO
+          </text>
+        </g>
+      )}
+
+      {isReady && (
+        <g transform="translate(0, -50)" pointerEvents="none">
+          <g className="animate-float-bubble">
+            <rect x="-30" y="-12" width="60" height="28" rx="14" fill="#166534" />
+            <rect x="-30" y="-15" width="60" height="28" rx="14" fill="#34D399" />
+            <rect x="-18" y="-7" width="15" height="12" rx="3" fill="#064E3B" />
+            <path d="M -14 -7 A 3.5 3.5 0 0 1 -7 -7" fill="none" stroke="#064E3B" strokeWidth="2" />
+            <text
+              x="12"
+              y="3"
+              textAnchor="middle"
+              fill="#064E3B"
+              fontSize="11"
+              fontWeight="900"
+              fontFamily="JetBrains Mono, monospace"
+            >
+              TO
+            </text>
+          </g>
+        </g>
+      )}
+    </g>
+  );
+};
+
+/**
+ * Lineless 2.5D Butcher-Block Packaging Counter & Animated Kraft Box Wrapping Station
+ */
+export const PackagingTableSVG: React.FC<{
+  x: number;
+  y: number;
+  worldTheme: WorldThemePalette;
+  packagingSlot: PackagingOrderState | null;
+  isValidTarget?: boolean;
+  isHoveredTarget?: boolean;
+  onClick?: () => void;
+}> = ({
+  x,
+  y,
+  worldTheme,
+  packagingSlot,
+  isValidTarget = false,
+  isHoveredTarget = false,
+  onClick,
+}) => {
+  const progress = packagingSlot
+    ? Math.min(1, Math.max(0, 1 - packagingSlot.timerSec / Math.max(0.1, packagingSlot.totalSec)))
+    : 0;
+
+  // Multi-stage box wrap interpolation (0..0.35 fill -> 0.35..0.65 close flaps -> 0.65..0.85 seal & ribbon -> 0.85..1 slide out bottom window)
+  const flapFold = Math.min(1, Math.max(0, (progress - 0.15) / 0.4));
+  const twineProgress = Math.min(1, Math.max(0, (progress - 0.42) / 0.25));
+  const sealScale = progress >= 0.65 ? Math.min(1.12, ((progress - 0.65) / 0.16) * 1.12) : 0;
+  const slideOutY = progress >= 0.82 ? ((progress - 0.82) / 0.18) * 58 : 0;
+  const slideOpacity = progress >= 0.9 ? Math.max(0, 1 - (progress - 0.9) / 0.1) : 1;
+
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      onClick={() => isValidTarget && onClick?.()}
+      className={isValidTarget ? 'cursor-pointer' : ''}
+    >
+      {/* Subtle Golden Sill Light Hinting at Lower Pickup Window Below Packaging Table */}
+      <ellipse
+        cx="0"
+        cy="34"
+        rx="58"
+        ry="10"
+        fill="#FEF08A"
+        fillOpacity="0.22"
+        pointerEvents="none"
+      />
+      <rect
+        x="-42"
+        y="30"
+        width="84"
+        height="4.5"
+        rx="2.2"
+        fill="#FDE68A"
+        fillOpacity="0.52"
+        pointerEvents="none"
+      />
+
+      {/* Directional 45° Cast Floor Shadow */}
+      <ellipse cx="10" cy="24" rx="64" ry="17" fill="url(#amberCastShadowGrad)" pointerEvents="none" />
+      <ellipse cx="3" cy="20" rx="58" ry="14" fill="url(#softFloorEllipseShadow)" pointerEvents="none" />
+
+      {/* Target Highlight Halo When TO-GO Tray Held / Dragged / Selected */}
+      {isValidTarget && (
+        <rect
+          x="-68"
+          y="-32"
+          width="136"
+          height="64"
+          rx="20"
+          fill={isHoveredTarget ? '#F7BA55' : '#34D399'}
+          fillOpacity={isHoveredTarget ? 0.34 : 0.2}
+          stroke={isHoveredTarget ? '#FDE68A' : '#34D399'}
+          strokeWidth={isHoveredTarget ? 4 : 2.8}
+          strokeDasharray={isHoveredTarget ? 'none' : '8 5'}
+          pointerEvents="none"
+        />
+      )}
+
+      {/* Walnut Cabinet Body & Thick Maple Butcher-Block Top */}
+      <rect x="-60" y="-12" width="120" height="40" rx="13" fill={worldTheme.tableSide} />
+      <rect x="-60" y="-22" width="120" height="38" rx="13" fill={worldTheme.tableTop} />
+      {/* Raised Warm Cream Butcher-Block Slab */}
+      <rect x="-54" y="-20" width="108" height="30" rx="9" fill="#D5B890" />
+      <rect x="-54" y="-23" width="108" height="29" rx="9" fill="#F2DEC0" />
+      <rect x="-46" y="-21.5" width="92" height="3.2" rx="1.6" fill="#FFFBEB" fillOpacity="0.55" />
+      {/* Subtle Slatted Wood Grain Lines */}
+      <line x1="-46" y1="-13" x2="46" y2="-13" stroke="#DFC49D" strokeWidth="1.2" />
+      <line x1="-46" y1="-4" x2="46" y2="-4" stroke="#DFC49D" strokeWidth="1.2" />
+
+      {/* Left Prop Cluster: Stack of Flat Kraft Takeout Boxes & Baker's Twine Spool */}
+      <g transform="translate(-40, -10)">
+        <rect x="-10" y="-6" width="20" height="15" rx="2.5" fill="#B87A3D" />
+        <rect x="-10" y="-8.5" width="20" height="14" rx="2.5" fill="#D99B58" />
+        <rect x="-9" y="-11" width="18" height="13" rx="2.5" fill="#EAC18D" />
+        {/* Spool of Cream & Crimson Baker's Twine */}
+        <g transform="translate(3, 8)">
+          <ellipse cx="0" cy="3.5" rx="5.5" ry="2.5" fill="#8D4B28" />
+          <rect x="-4.5" y="-3" width="9" height="6.5" rx="2" fill="#FFFDF7" />
+          <line x1="-4.5" y1="-0.5" x2="4.5" y2="-0.5" stroke="#E11D48" strokeWidth="1.2" />
+          <ellipse cx="0" cy="-3.5" rx="5.5" ry="2.2" fill="#C97544" />
+        </g>
+      </g>
+
+      {/* Right Prop Cluster: Teal Metal Tape Dispenser & Bistro Stamp Pad */}
+      <g transform="translate(41, -10)">
+        <rect x="-8" y="-3" width="17" height="12" rx="3.5" fill="#17473B" />
+        <rect x="-8" y="-5.5" width="17" height="11" rx="3.5" fill="#2E856E" />
+        <circle cx="-1" cy="-5" r="5" fill="#FDE68A" />
+        <circle cx="-1" cy="-5" r="2.2" fill="#2E856E" />
+        <polygon points="5,-5 9,-5 9,1 6,1" fill="#CBD5E1" />
+        {/* Crimson Bistro Ink Stamp Pad */}
+        <g transform="translate(0, 10)">
+          <rect x="-7" y="-2" width="14" height="6" rx="2" fill="#4B303D" />
+          <rect x="-5.5" y="-3" width="11" height="4.5" rx="1.4" fill="#E11D48" />
+        </g>
+      </g>
+
+      {/* Center Butcher-Paper Wrapping Mat */}
+      <rect x="-24" y="-19" width="48" height="24" rx="5" fill="#FFFDF7" />
+      <rect x="-21" y="-16" width="42" height="18" rx="3.5" fill="#F7EFE2" />
+
+      {/* Target Helper Arrow When Server Should Deliver TO-GO Tray */}
+      {isValidTarget && !packagingSlot && (
+        <g transform="translate(0, -38)" pointerEvents="none">
+          <g className="animate-float-bubble">
+            <ellipse cx="0" cy="4" rx="16" ry="7" fill="#0F766E" />
+            <ellipse cx="0" cy="1" rx="16" ry="7" fill="#5EEAD4" />
+            <path d="M -8 1 L 0 9 L 8 1 Z" fill="#14B8A6" />
+          </g>
+        </g>
+      )}
+
+      {/* Multi-Stage Animated Takeout Box Packaging & Window Exit */}
+      {packagingSlot && (
+        <g transform={`translate(0, ${-8 + slideOutY})`} opacity={slideOpacity} pointerEvents="none">
+          {/* Box Floor Shadow */}
+          <ellipse cx="2" cy="11" rx="18" ry="6.5" fill="#24121D" fillOpacity="0.24" />
+
+          {/* Open / Folding Kraft Box Base */}
+          <rect x="-15" y="-6" width="30" height="17" rx="4" fill="#9A5D2A" />
+          <rect x="-15" y="-10" width="30" height="16" rx="4" fill="#D99B58" />
+          <rect x="-12" y="-8" width="24" height="11" rx="2.5" fill="#F5D3A1" />
+
+          {/* Cooked Dish Settling Inside Box Before Flaps Close */}
+          {flapFold < 0.85 && (
+            <g opacity={1 - flapFold * 0.85}>
+              <ellipse cx="0" cy="-2.5" rx="8.5" ry="4.5" fill="#E9973E" />
+              <circle cx="-3" cy="-3.5" r="2" fill="#D94E4E" />
+              <circle cx="3" cy="-2" r="1.8" fill="#6AA84F" />
+              <circle cx="0" cy="-4.2" r="1.4" fill="#FDE68A" />
+            </g>
+          )}
+
+          {/* Left & Right Folding Flaps */}
+          <rect
+            x={-15 + flapFold * 1}
+            y="-10"
+            width={flapFold < 0.5 ? 7 : 15}
+            height="16"
+            rx="3"
+            fill="#E3AA6B"
+            opacity={flapFold > 0.05 ? 1 : 0}
+          />
+          <rect
+            x={15 - (flapFold < 0.5 ? 7 : 15)}
+            y="-10"
+            width={flapFold < 0.5 ? 7 : 15}
+            height="16"
+            rx="3"
+            fill="#EAC18D"
+            opacity={flapFold > 0.05 ? 1 : 0}
+          />
+
+          {/* Closed Lid Seam & Top Specular Edge */}
+          {flapFold >= 0.85 && (
+            <g>
+              <rect x="-15" y="-11" width="30" height="16" rx="4" fill="#EBBF86" />
+              <line x1="-13" y1="-3" x2="13" y2="-3" stroke="#BA7D3E" strokeWidth="1.4" />
+            </g>
+          )}
+
+          {/* Baker's Twine Cross-Ribbon Wrapping */}
+          {twineProgress > 0 && (
+            <g>
+              <rect
+                x="-15"
+                y="-4.5"
+                width={30 * twineProgress}
+                height="2.8"
+                rx="1.2"
+                fill="#FFFDF7"
+              />
+              <rect
+                x="-1.4"
+                y="-11"
+                width="2.8"
+                height={16 * twineProgress}
+                rx="1.2"
+                fill="#FFFDF7"
+              />
+            </g>
+          )}
+
+          {/* Carry Handle & Crimson-Gold Bistro Seal Pop */}
+          {sealScale > 0 && (
+            <g transform={`translate(0, -3) scale(${sealScale})`}>
+              <path
+                d="M -6 -8 A 6 5.5 0 0 1 6 -8"
+                fill="none"
+                stroke="#9A5D2A"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+              <circle cx="0" cy="0.8" r="5" fill="#9F1239" />
+              <circle cx="0" cy="0" r="5" fill="#E11D48" />
+              <circle cx="0" cy="0" r="2.2" fill="#FDE68A" />
+            </g>
+          )}
+
+          {/* Progress Ring Indicator */}
+          {progress < 0.84 && (
+            <g transform="translate(0, -24)">
+              <rect x="-18" y="-3" width="36" height="6" rx="3" fill="#2A1824" />
+              <rect
+                x="-16.5"
+                y="-1.8"
+                width={Math.max(4, progress * 33)}
+                height="3.6"
+                rx="1.8"
+                fill="#34D399"
+              />
+            </g>
+          )}
+        </g>
+      )}
+    </g>
+  );
+};
+

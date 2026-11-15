@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, GameScreen } from '../types/game';
-import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
+import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
+import { CURRICULUM_TOPICS } from '../data/topics';
 import { ALMANAC_CATALOG } from '../data/vocabCatalog';
-import { getTotalStars, getWorldStars, isWorldUnlocked } from '../utils/progressStorage';
+import {
+  exportProgressJson,
+  getTotalStars,
+  getWorldStars,
+  importProgressJson,
+  isWorldUnlocked,
+} from '../utils/progressStorage';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { soundFX } from '../utils/sound';
 import {
@@ -19,6 +26,8 @@ import {
   RotateCcw,
   Coins,
   ShoppingBag,
+  Download,
+  Upload,
 } from 'lucide-react';
 
 interface MainMenuViewProps {
@@ -30,6 +39,7 @@ interface MainMenuViewProps {
   onOpenShop: () => void;
   onNavigate: (screen: Exclude<GameScreen, 'MAIN_MENU' | 'PLAYING'>) => void;
   onResetProgress: () => void;
+  onImportProgress: (imported: PlayerProgressState) => void;
   isMusicMuted: boolean;
   isSfxMuted: boolean;
   onToggleMusicMute: () => void;
@@ -45,12 +55,51 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   onOpenShop,
   onNavigate,
   onResetProgress,
+  onImportProgress,
   isMusicMuted,
   isSfxMuted,
   onToggleMusicMute,
   onToggleSfxMute,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleExportBackup = () => {
+    const json = exportProgressJson(progress);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `la-comanda-backup-${dateStamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setBackupFeedback({ ok: true, text: 'Backup exported!' });
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const result = importProgressJson(content);
+      if (result.ok) {
+        onImportProgress(result.state);
+        setBackupFeedback({ ok: true, text: 'Progress restored from backup!' });
+      } else {
+        setBackupFeedback({ ok: false, text: result.error });
+      }
+    };
+    reader.onerror = () => {
+      setBackupFeedback({ ok: false, text: 'Could not read selected file.' });
+    };
+    reader.readAsText(file);
+  };
 
   const totalStars = getTotalStars(progress.starsByShift);
   const maxStars = CAMPAIGN_LEVELS.length * 3;
@@ -297,7 +346,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
               {/* Title + Clean Unboxed Metadata */}
               <div className="space-y-2">
                 <div className="text-xs font-display font-bold uppercase tracking-wider text-[#8C5B38]">
-                  Everyday Spanish · CEFR A2 · 8 Worlds · 80 Shifts
+                  Everyday Spanish · CEFR A2 · {WORLDS.length} Worlds · {CAMPAIGN_LEVELS.length} Shifts
                 </div>
                 <h1 className="text-4xl sm:text-5xl font-display font-bold text-[#2A1824] tracking-tight leading-none text-balance">
                   La Comanda
@@ -423,19 +472,19 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-display font-bold uppercase tracking-wider text-[#9A571A]">
-                        Campaign Board · 8 Worlds
+                        Campaign Board · {WORLDS.length} Worlds
                       </div>
                       <h2 className="text-xl font-display font-bold text-[#2A1824] leading-tight">
-                        80-Shift Service Map
+                        {CAMPAIGN_LEVELS.length}-Shift Service Map
                       </h2>
                     </div>
                   </div>
                   <ChevronRight className="w-6 h-6 text-[#9A571A] group-hover:translate-x-1 transition-transform shrink-0" />
                 </div>
 
-                {/* Mini 8-World Progress Dots Preview */}
+                {/* Mini World Progress Dots Preview */}
                 <div className="pt-2.5 border-t-2 border-dashed border-[#E4C998] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {WORLDS.map((w) => {
                       const unlocked = isWorldUnlocked(w.worldNumber, progress.starsByShift);
                       const isCurr = w.worldNumber === activeWorld.worldNumber;
@@ -518,9 +567,9 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                   <div className="text-left">
                     <div className="flex items-center gap-1.5 font-display font-bold text-base leading-tight">
                       <Sparkles className="w-4 h-4 text-[#C97544] shrink-0" />
-                      <span>40 Topics</span>
+                      <span>{CURRICULUM_TOPICS.length} Topics</span>
                     </div>
-                    <div className="text-xs font-semibold text-[#694656] mt-0.5">Targeted drills</div>
+                    <div className="text-xs font-semibold text-[#694656] mt-0.5">Real-life situations</div>
                   </div>
                 </button>
 
@@ -537,7 +586,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                       <BookOpen className="w-4 h-4 text-[#2E856E] shrink-0" />
                       <span>Recipes</span>
                     </div>
-                    <div className="text-xs font-semibold text-[#694656] mt-0.5">40 grammar guides</div>
+                    <div className="text-xs font-semibold text-[#694656] mt-0.5">{CURRICULUM_STEPS.length} grammar guides</div>
                   </div>
                 </button>
               </div>
@@ -548,13 +597,48 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
 
       {/* Quiet Footer */}
       <footer className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pb-5 pt-2 flex flex-wrap items-center justify-between gap-3 text-xs font-display font-bold text-[#C8B28E]">
-        <div className="flex items-center gap-2">
-          <span>Shifts Cleared: {clearedCount} / 80</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Shifts Cleared: {clearedCount} / {CAMPAIGN_LEVELS.length}</span>
           <span aria-hidden="true">·</span>
           <span>Music: Bossa Town, Quaint Bistro & Wooden Inn (CC0)</span>
         </div>
 
-        <div>
+        <div className="flex flex-wrap items-center gap-4">
+          {backupFeedback && (
+            <span className={backupFeedback.ok ? 'text-[#83D6CB]' : 'text-rose-300'}>
+              {backupFeedback.text}
+            </span>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleImportFileChange}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playUiClick();
+              handleExportBackup();
+            }}
+            className="inline-flex items-center gap-1 hover:text-[#FDE68A] underline cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export Backup</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playUiClick();
+              fileInputRef.current?.click();
+            }}
+            className="inline-flex items-center gap-1 hover:text-[#FDE68A] underline cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import Backup</span>
+          </button>
+
           {!confirmingReset ? (
             <button
               type="button"

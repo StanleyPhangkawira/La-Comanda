@@ -470,6 +470,143 @@ class SoundEngine {
       this.playSfx('seasoning', 1.28, 0.6);
     }, 65);
   }
+
+  private audioCtx: AudioContext | null = null;
+
+  private getAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined' || this.isMuted || this.isSfxMuted) return null;
+    if (!this.audioCtx) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        this.audioCtx = new Ctx();
+      }
+    }
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
+    return this.audioCtx;
+  }
+
+  private playTone(
+    freq: number,
+    durationSec: number,
+    options: {
+      type?: OscillatorType;
+      gain?: number;
+      delaySec?: number;
+      freqEnd?: number;
+    } = {}
+  ) {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + (options.delaySec ?? 0);
+    const osc = ctx.createOscillator();
+    const gainNode = ctx.createGain();
+    osc.type = options.type ?? 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    if (options.freqEnd) {
+      osc.frequency.exponentialRampToValueAtTime(options.freqEnd, now + durationSec);
+    }
+    const peakGain = options.gain ?? 0.14;
+    gainNode.gain.setValueAtTime(0.001, now);
+    gainNode.gain.exponentialRampToValueAtTime(peakGain, now + 0.014);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+    osc.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.02);
+  }
+
+  private playFilteredNoise(durationSec: number, filterHz: number, gain: number = 0.12, delaySec: number = 0) {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = filterHz;
+    filter.Q.value = 1.6;
+
+    const gainNode = ctx.createGain();
+    const now = ctx.currentTime + delaySec;
+    gainNode.gain.setValueAtTime(0.001, now);
+    gainNode.gain.exponentialRampToValueAtTime(gain, now + 0.02);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+
+    src.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + durationSec + 0.02);
+  }
+
+  /** Classic vintage rotary bistro phone double-bell ring */
+  public playPhoneRing() {
+    if (this.isMuted || this.isSfxMuted) return;
+    // Rapid alternating dual-bell chime burst x2
+    for (let burst = 0; burst < 2; burst++) {
+      const baseDelay = burst * 0.34;
+      for (let pulse = 0; pulse < 5; pulse++) {
+        this.playTone(pulse % 2 === 0 ? 1318 : 1568, 0.055, {
+          type: 'triangle',
+          gain: 0.11,
+          delaySec: baseDelay + pulse * 0.048,
+        });
+      }
+    }
+  }
+
+  /** Receiver lifted & line answered */
+  public playPhonePickup() {
+    this.playSfx('uiClick', 1.18, 0.75);
+    this.playTone(520, 0.06, { type: 'sine', gain: 0.12, delaySec: 0.02, freqEnd: 680 });
+    this.playTone(784, 0.09, { type: 'triangle', gain: 0.1, delaySec: 0.08 });
+  }
+
+  /** Caller hung up angry (ran out of hearts) */
+  public playPhoneHangup() {
+    this.playSfx('angryStrike', 0.96, 0.9);
+    this.playTone(440, 0.14, { type: 'sawtooth', gain: 0.09, delaySec: 0.02, freqEnd: 260 });
+    this.playTone(260, 0.2, { type: 'sawtooth', gain: 0.08, delaySec: 0.17, freqEnd: 170 });
+  }
+
+  /** Hidden 10s ring annoyance strike on seated guests */
+  public playRingAnnoyance() {
+    this.playTone(392, 0.09, { type: 'triangle', gain: 0.1, freqEnd: 311 });
+    this.playTone(349, 0.11, { type: 'triangle', gain: 0.09, delaySec: 0.09, freqEnd: 261 });
+  }
+
+  /** Food placed on Packaging Table -> crisp kraft paper fold & seal pop */
+  public playPackagingWrap() {
+    this.playSfx('platePut1', 1.08, 0.72);
+    this.playFilteredNoise(0.16, 1850, 0.14, 0.04);
+    this.playFilteredNoise(0.14, 2400, 0.11, 0.35);
+    this.playTone(460, 0.07, { type: 'sine', gain: 0.11, delaySec: 0.65, freqEnd: 690 });
+  }
+
+  /** Boxed takeout handed out invisible window -> bright cash payout chime */
+  public playPackagingComplete() {
+    this.playFilteredNoise(0.11, 1400, 0.08, 0);
+    this.playCashTip();
+    this.playTone(880, 0.1, { type: 'triangle', gain: 0.1, delaySec: 0.04 });
+    this.playTone(1174, 0.14, { type: 'triangle', gain: 0.1, delaySec: 0.11 });
+  }
+
+  /** Answer reveal sparkle cue */
+  public playRevealAnswer() {
+    this.playSfx('uiNode', 1.2, 0.75);
+    this.playTone(659, 0.08, { type: 'sine', gain: 0.1, delaySec: 0.02 });
+    this.playTone(987, 0.14, { type: 'sine', gain: 0.11, delaySec: 0.09 });
+  }
 }
 
 export const soundFX = new SoundEngine();

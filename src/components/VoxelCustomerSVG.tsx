@@ -20,6 +20,7 @@ interface VoxelCustomerSVGProps {
   size?: 'normal' | 'mini';
   scaleMult?: number;
   isAngry?: boolean;
+  isAnnoyed?: boolean;
   isHappy?: boolean;
   colorId?: BistroColor;
   phase?: PartyPhase;
@@ -178,6 +179,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   size = 'normal',
   scaleMult = 1,
   isAngry = false,
+  isAnnoyed = false,
   isHappy = false,
   colorId,
   phase,
@@ -188,6 +190,8 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   const scale = (size === 'mini' ? 0.85 : 1.18) * scaleMult;
   const showHappy = isHappy || phase === 'CELEBRATING_PAYMENT';
   const showAngry = isAngry && !served && !showHappy;
+  const showAnnoyed = isAnnoyed && !showHappy && !showAngry;
+  const hasTenseFace = showAngry || showAnnoyed;
   const isReading = !showHappy && phase === 'READING_MENU';
   const isEating =
     !showHappy && (phase === 'EATING' || phase === 'EATING_DESSERT' || (served && !phase));
@@ -255,7 +259,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
           className={
             showHappy
               ? 'animate-happy-jump'
-              : showAngry
+              : hasTenseFace
               ? 'animate-angry-jitter'
               : 'animate-voxel-bob'
           }
@@ -370,18 +374,18 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
             <ellipse
               cx="-7.8"
               cy="3.4"
-              rx={showAngry ? 3.2 : 2.5}
-              ry={showAngry ? 1.8 : 1.5}
-              fill={showAngry ? '#E11D48' : baseStyle.cheek}
-              opacity={showAngry ? 0.85 : 0.72}
+              rx={hasTenseFace ? 3.2 : 2.5}
+              ry={hasTenseFace ? 1.8 : 1.5}
+              fill={hasTenseFace ? '#E11D48' : baseStyle.cheek}
+              opacity={hasTenseFace ? 0.85 : 0.72}
             />
             <ellipse
               cx="7.8"
               cy="3.4"
-              rx={showAngry ? 3.2 : 2.5}
-              ry={showAngry ? 1.8 : 1.5}
-              fill={showAngry ? '#E11D48' : baseStyle.cheek}
-              opacity={showAngry ? 0.85 : 0.72}
+              rx={hasTenseFace ? 3.2 : 2.5}
+              ry={hasTenseFace ? 1.8 : 1.5}
+              fill={hasTenseFace ? '#E11D48' : baseStyle.cheek}
+              opacity={hasTenseFace ? 0.85 : 0.72}
             />
             {baseStyle.hasFreckles && (
               <g fill="#B86B4B" opacity="0.58">
@@ -401,7 +405,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
             </g>
 
             {/* Eyebrows */}
-            {showAngry ? (
+            {hasTenseFace ? (
               <>
                 <line x1="-8.5" y1="-5.8" x2="-3" y2="-3.6" stroke={EYE_INK} strokeWidth="2.1" strokeLinecap="round" />
                 <line x1="8.5" y1="-5.8" x2="3" y2="-3.6" stroke={EYE_INK} strokeWidth="2.1" strokeLinecap="round" />
@@ -415,7 +419,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
 
             {/* Mouth */}
             <path
-              d={showAngry ? 'M -3.5 6.8 Q 0 4 3.5 6.8' : 'M -3.6 4.8 Q 0 7.6 3.6 4.8'}
+              d={hasTenseFace ? 'M -3.5 6.8 Q 0 4 3.5 6.8' : 'M -3.6 4.8 Q 0 7.6 3.6 4.8'}
               fill="none"
               stroke={EYE_INK}
               strokeWidth="1.9"
@@ -546,13 +550,19 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               </g>
             )}
 
-          {/* Angry Puff */}
+          {/* Angry Puff or Ring-Annoyed Cross-Vein Mark */}
           {showAngry && (
             <g transform="translate(13, -36)">
               <g className="animate-angry-particle">
                 <circle cx="0" cy="0" r="4.5" fill="#F43F5E" />
                 <circle cx="4" cy="-3" r="3" fill="#FB7185" />
               </g>
+            </g>
+          )}
+          {showAnnoyed && (
+            <g transform="translate(12, -35)" className="animate-annoyed-tick">
+              <circle cx="0" cy="0" r="7.5" fill="#FFF1F2" />
+              <path d="M -4 -1.5 Q -1.2 -1.2 -1.5 -4 M 4 -1.5 Q 1.2 -1.2 1.5 -4 M -4 1.5 Q -1.2 1.2 -1.5 4 M 4 1.5 Q 1.2 1.2 1.5 4" fill="none" stroke="#E11D48" strokeWidth="1.9" strokeLinecap="round" />
             </g>
           )}
         </g>
@@ -583,7 +593,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
           className={
             showHappy
               ? 'animate-happy-jump'
-              : showAngry
+              : hasTenseFace
               ? 'animate-angry-jitter'
               : isEating || isReading
               ? ''
@@ -777,8 +787,13 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
                 </g>
               )}
 
-              {/* Eye Gaze: Happy arcs when celebrating or eating, downward when reading, blink otherwise */}
-              {showHappy || isEating ? (
+              {/* Eye Gaze: Annoyed open glare when flinching, Happy arcs when celebrating/eating, downward reading, blink otherwise */}
+              {showAnnoyed ? (
+                <g>
+                  <rect x="4.5" y="-2.6" width="3.8" height="4.2" rx="1.4" fill={EYE_INK} />
+                  <circle cx="6.8" cy="-1.3" r="0.95" fill="#FFFFFF" />
+                </g>
+              ) : showHappy || isEating ? (
                 <path
                   d="M 4 -1.2 Q 6.5 -4.4 9 -1.2"
                   fill="none"
@@ -799,8 +814,8 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               )}
 
               {/* Eyebrow */}
-              {showAngry ? (
-                <line x1="3" y1="-6" x2="10" y2="-3.6" stroke={EYE_INK} strokeWidth="2.1" strokeLinecap="round" />
+              {hasTenseFace ? (
+                <line x1="3" y1="-6.2" x2="10.2" y2="-3.4" stroke={EYE_INK} strokeWidth="2.2" strokeLinecap="round" />
               ) : (
                 <rect
                   x="3.6"
@@ -816,14 +831,14 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               <ellipse
                 cx="2.6"
                 cy="3.8"
-                rx={showAngry ? 3.2 : 2.3}
-                ry={showAngry ? 1.8 : 1.4}
-                fill={showAngry ? '#E11D48' : baseStyle.cheek}
-                opacity={showAngry ? 0.85 : 0.72}
+                rx={hasTenseFace ? 3.2 : 2.3}
+                ry={hasTenseFace ? 1.8 : 1.4}
+                fill={hasTenseFace ? '#E11D48' : baseStyle.cheek}
+                opacity={hasTenseFace ? 0.85 : 0.72}
               />
 
-              {/* Mouth (Two-layer animated chewing when Eating!) */}
-              {isEating ? (
+              {/* Mouth (Brief visible frown when annoyed, chewing when eating, normal smile/frown otherwise) */}
+              {isEating && !showAnnoyed ? (
                 <g transform="translate(8.4, 5.8)">
                   <ellipse
                     cx="0"
@@ -836,10 +851,10 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
                 </g>
               ) : (
                 <path
-                  d={showAngry ? 'M 6 7.4 Q 8.8 5 11 7.4' : 'M 6.5 5.4 Q 9 7.2 11 5.4'}
+                  d={hasTenseFace ? 'M 6 7.4 Q 8.8 4.8 11.2 7.4' : 'M 6.5 5.4 Q 9 7.2 11 5.4'}
                   fill="none"
                   stroke={EYE_INK}
-                  strokeWidth="1.8"
+                  strokeWidth="1.9"
                   strokeLinecap="round"
                 />
               )}
@@ -932,6 +947,18 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               </g>
             </g>
           )}
+          {showAnnoyed && (
+            <g transform="translate(9, -36)" className="animate-annoyed-tick">
+              <circle cx="0" cy="0" r="7.5" fill="#FFF1F2" />
+              <path
+                d="M -4 -1.5 Q -1.2 -1.2 -1.5 -4 M 4 -1.5 Q 1.2 -1.2 1.5 -4 M -4 1.5 Q -1.2 1.2 -1.5 4 M 4 1.5 Q 1.2 1.2 1.5 4"
+                fill="none"
+                stroke="#E11D48"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
         </g>
       </g>
     </g>
@@ -969,14 +996,28 @@ export const ServerWorkerSVG: React.FC<{
       {heldTrays.map((tray, idx) => {
         const theme = BISTRO_COLOR_THEMES[tray.colorId];
         const ty = tyBase - idx * 14;
+        const isToGo = tray.targetType === 'PACKAGING' || tray.tableNumber === 0;
         return (
           <g key={tray.id} transform={`translate(${tx}, ${ty})`}>
-            <ellipse cx="0" cy="4.2" rx="15" ry="5.5" fill={theme.trimHex} />
-            <ellipse cx="0" cy="2" rx="15" ry="5.5" fill={theme.clothHex} />
-            <ellipse cx="0" cy="1.2" rx="10.2" ry="4" fill="#FFFDF7" />
-            <ellipse cx="0" cy="0" rx="5.5" ry="2.6" fill="#E9973E" />
-            <circle cx="-2" cy="-0.5" r="1.3" fill="#D94E4E" />
-            <circle cx="2" cy="0.2" r="1.2" fill="#6AA84F" />
+            {isToGo ? (
+              <>
+                <rect x="-13" y="-1" width="26" height="8.5" rx="3.2" fill="#9A5D2A" />
+                <rect x="-13" y="-3.5" width="26" height="8" rx="3.2" fill="#E3AA6B" />
+                <rect x="-10" y="-2.2" width="20" height="5" rx="2" fill="#FFFDF7" />
+                <ellipse cx="0" cy="-1.2" rx="5.5" ry="2.4" fill="#E9973E" />
+                <circle cx="-2" cy="-1.6" r="1.2" fill="#D94E4E" />
+                <circle cx="2.2" cy="-1" r="1.1" fill="#6AA84F" />
+              </>
+            ) : (
+              <>
+                <ellipse cx="0" cy="4.2" rx="15" ry="5.5" fill={theme.trimHex} />
+                <ellipse cx="0" cy="2" rx="15" ry="5.5" fill={theme.clothHex} />
+                <ellipse cx="0" cy="1.2" rx="10.2" ry="4" fill="#FFFDF7" />
+                <ellipse cx="0" cy="0" rx="5.5" ry="2.6" fill="#E9973E" />
+                <circle cx="-2" cy="-0.5" r="1.3" fill="#D94E4E" />
+                <circle cx="2" cy="0.2" r="1.2" fill="#6AA84F" />
+              </>
+            )}
           </g>
         );
       })}
@@ -1005,21 +1046,22 @@ export const ServerWorkerSVG: React.FC<{
     !isTakingPhoto &&
     heldTrays.map((tray, idx) => {
       const theme = BISTRO_COLOR_THEMES[tray.colorId];
+      const isToGo = tray.targetType === 'PACKAGING' || tray.tableNumber === 0;
       const ty = byBase - idx * 14;
       return (
         <g key={`lbl-${tray.id}`} transform={`translate(${bx}, ${ty})`}>
-          <circle cx="0" cy="1.8" r="8.5" fill={theme.trimHex} />
-          <circle cx="0" cy="0" r="8.5" fill={theme.clothHex} />
+          <circle cx="0" cy="1.8" r="8.5" fill={isToGo ? '#0F766E' : theme.trimHex} />
+          <circle cx="0" cy="0" r="8.5" fill={isToGo ? '#14B8A6' : theme.clothHex} />
           <text
             x="0"
-            y="3.5"
+            y={isToGo ? '3' : '3.5'}
             textAnchor="middle"
             fill="#FFFDF7"
-            fontSize="10"
+            fontSize={isToGo ? '8.5' : '10'}
             fontWeight="800"
             fontFamily="JetBrains Mono, monospace"
           >
-            {tray.tableNumber}
+            {isToGo ? 'TO' : tray.tableNumber}
           </text>
         </g>
       );
@@ -1235,14 +1277,28 @@ export const ChefWorkerSVG: React.FC<{
   const renderCarriedPlate = (tx: number, ty: number) => {
     if (!carryingOrder) return null;
     const theme = BISTRO_COLOR_THEMES[carryingOrder.colorId];
+    const isToGo = carryingOrder.targetType === 'PACKAGING' || carryingOrder.tableNumber === 0;
     return (
       <g transform={`translate(${tx}, ${ty})`}>
-        <ellipse cx="0" cy="4" rx="15" ry="5.5" fill={theme.trimHex} />
-        <ellipse cx="0" cy="1.8" rx="15" ry="5.5" fill={theme.clothHex} />
-        <ellipse cx="0" cy="1" rx="10.2" ry="4" fill="#FFFDF7" />
-        <ellipse cx="0" cy="-0.2" rx="5.5" ry="2.6" fill="#E9973E" />
-        <circle cx="-2" cy="-0.7" r="1.3" fill="#D94E4E" />
-        <circle cx="2" cy="0" r="1.2" fill="#6AA84F" />
+        {isToGo ? (
+          <>
+            <rect x="-13" y="-1" width="26" height="8" rx="3.2" fill="#9A5D2A" />
+            <rect x="-13" y="-3.5" width="26" height="7.5" rx="3.2" fill="#E3AA6B" />
+            <rect x="-10" y="-2.2" width="20" height="4.8" rx="2" fill="#FFFDF7" />
+            <ellipse cx="0" cy="-1.2" rx="5.5" ry="2.4" fill="#E9973E" />
+            <circle cx="-2" cy="-1.6" r="1.2" fill="#D94E4E" />
+            <circle cx="2" cy="-1" r="1.1" fill="#6AA84F" />
+          </>
+        ) : (
+          <>
+            <ellipse cx="0" cy="4" rx="15" ry="5.5" fill={theme.trimHex} />
+            <ellipse cx="0" cy="1.8" rx="15" ry="5.5" fill={theme.clothHex} />
+            <ellipse cx="0" cy="1" rx="10.2" ry="4" fill="#FFFDF7" />
+            <ellipse cx="0" cy="-0.2" rx="5.5" ry="2.6" fill="#E9973E" />
+            <circle cx="-2" cy="-0.7" r="1.3" fill="#D94E4E" />
+            <circle cx="2" cy="0" r="1.2" fill="#6AA84F" />
+          </>
+        )}
       </g>
     );
   };
@@ -1250,20 +1306,21 @@ export const ChefWorkerSVG: React.FC<{
   const renderCarriedBadge = (bx: number, by: number) => {
     if (!carryingOrder) return null;
     const theme = BISTRO_COLOR_THEMES[carryingOrder.colorId];
+    const isToGo = carryingOrder.targetType === 'PACKAGING' || carryingOrder.tableNumber === 0;
     return (
       <g transform={`translate(${bx}, ${by})`}>
-        <circle cx="0" cy="1.8" r="8.5" fill={theme.trimHex} />
-        <circle cx="0" cy="0" r="8.5" fill={theme.clothHex} />
+        <circle cx="0" cy="1.8" r="8.5" fill={isToGo ? '#0F766E' : theme.trimHex} />
+        <circle cx="0" cy="0" r="8.5" fill={isToGo ? '#14B8A6' : theme.clothHex} />
         <text
           x="0"
-          y="3.5"
+          y={isToGo ? '3' : '3.5'}
           textAnchor="middle"
           fill="#FFFDF7"
-          fontSize="10"
+          fontSize={isToGo ? '8.5' : '10'}
           fontWeight="800"
           fontFamily="JetBrains Mono, monospace"
         >
-          {carryingOrder.tableNumber}
+          {isToGo ? 'TO' : carryingOrder.tableNumber}
         </text>
       </g>
     );

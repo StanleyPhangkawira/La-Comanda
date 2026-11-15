@@ -1,6 +1,8 @@
 import { ALL_VERBS } from '../data/vocabCatalog';
+import { WORLDS } from '../data/curriculum';
 import { MessageBlankSpec, TicketQuestion, VerbPerson } from '../types/game';
 import { drawNextScenarioId, ShiftSessionTracker } from './shiftSession';
+import { buildProceduralNarrativeScenario } from './narrativeEngine';
 
 export interface ModularMessageResult {
   frameId: string;
@@ -1029,7 +1031,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w3_weekly_routine',
-    minWorld: 3,
+    minWorld: 6,
     build: () => {
       const day = pick([
         { es: 'Los lunes', en: 'On Mondays' },
@@ -1108,7 +1110,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w3_evening_study',
-    minWorld: 3,
+    minWorld: 6,
     build: () => {
       return {
         title: 'Evening Study Plan',
@@ -1143,7 +1145,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w4_gift_note',
-    minWorld: 4,
+    minWorld: 7,
     build: () => {
       const item = pick([
         { es: 'esta camisa azul', en: 'this blue shirt', isPl: false, comp: 'más barata que la chaqueta' },
@@ -1180,7 +1182,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w4_boutique_exchange',
-    minWorld: 4,
+    minWorld: 5,
     build: () => {
       return {
         title: 'Boutique Exchange Slip',
@@ -1215,7 +1217,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w5_travel_weather',
-    minWorld: 5,
+    minWorld: 4,
     build: () => {
       const weather = pick([
         { es: 'llueve', en: 'it is raining', wrong: ['hace sol', 'nieva', 'lloviendo'] },
@@ -1255,7 +1257,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w5_airport_rush',
-    minWorld: 5,
+    minWorld: 4,
     build: () => {
       return {
         title: 'Airport Check-In Text',
@@ -1290,7 +1292,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w6_party_invite',
-    minWorld: 6,
+    minWorld: 7,
     build: () => {
       return {
         title: 'Party & Coffee Invite',
@@ -1321,7 +1323,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w6_office_handoff',
-    minWorld: 6,
+    minWorld: 7,
     build: () => {
       const doc = pick([
         { es: 'el horario', dop: 'lo' },
@@ -1361,7 +1363,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w7_sick_note',
-    minWorld: 7,
+    minWorld: 8,
     build: () => {
       const part = pick([
         { es: 'la cabeza', en: 'head', isPl: false },
@@ -1398,7 +1400,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w7_weekend_recap',
-    minWorld: 7,
+    minWorld: 8,
     build: () => {
       return {
         title: 'Weekend Story Text',
@@ -1433,7 +1435,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   // =========================================================================
   {
     id: 'w8_childhood_gift',
-    minWorld: 8,
+    minWorld: 11,
     build: () => {
       const gift = pick([
         { es: 'un regalo', dop: 'lo' },
@@ -1470,7 +1472,7 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   },
   {
     id: 'w8_rainy_opening',
-    minWorld: 8,
+    minWorld: 9,
     build: () => {
       return {
         title: 'Story of the Rainy Shift',
@@ -1499,10 +1501,323 @@ const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
       };
     },
   },
+
+  // =========================================================================
+  // WORLD 9+ SCENARIOS (DATES, CLOCK TIME, INTERROGATIVES, TENER IDIOMS)
+  // =========================================================================
+  {
+    id: 'w9_reservation_call',
+    minWorld: 3,
+    build: () => {
+      const month = pick([
+        { es: 'mayo', en: 'May' },
+        { es: 'septiembre', en: 'September' },
+        { es: 'noviembre', en: 'November' },
+      ]);
+      const time = pick([
+        { es: 'las ocho y media', en: '8:30', wrong: ['la ocho y media', 'las ocho menos media', 'son ocho y media'] },
+        { es: 'las nueve menos cuarto', en: '8:45 (quarter to nine)', wrong: ['las nueve y cuarto', 'la nueve menos cuarto', 'nueve menos cuarto'] },
+      ]);
+      return {
+        title: 'Dinner Reservation Note',
+        englishPrompt: `Complete the call note: "When is the dinner? On the fifteenth of ${month.en} at ${time.en}. Are you all in a hurry or hungry right now?"`,
+        messageSegments: [
+          '¿',
+          ` es la cena? Es el quince de ${month.es} a `,
+          '. Ahora tenemos mucha ',
+          '; ¡pidamos algo!',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['Cuándo', 'Cuando', 'Dónde', 'Cuánto']),
+            correctAnswer: 'Cuándo',
+            explanation: 'Question word "when?" always carries a written accent: "Cuándo".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle([time.es, ...time.wrong]),
+            correctAnswer: time.es,
+            explanation: `Clock time "${time.en}" uses "las" → "${time.es}".`,
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['hambre', 'frío', 'miedo', 'razón']),
+            correctAnswer: 'hambre',
+            explanation: '"Tener mucha hambre" means "to be very hungry" (matching "¡pidamos algo!").',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'w9_hotel_concierge',
+    minWorld: 5,
+    build: () => {
+      return {
+        title: 'Concierge Question Slip',
+        englishPrompt: 'Complete the message: "Which museum do you want to visit first, and why are you sleepy already?"',
+        messageSegments: [
+          '¿',
+          ' museo quieres visitar primero? El ',
+          ' día vamos al museo del Prado. ¿Por ',
+          ' tienes sueño tan temprano?',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['Qué', 'Cuál', 'Quién', 'Dónde']),
+            correctAnswer: 'Qué',
+            explanation: 'Before a noun ("museo"), "which / what" uses "Qué".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['primer', 'primero', 'primera', 'tres']),
+            correctAnswer: 'primer',
+            explanation: '"Primero" shortens to "primer" before a masculine singular noun ("primer día").',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['qué', 'que', 'cuál', 'quién']),
+            correctAnswer: 'qué',
+            explanation: '"Why?" in a question is two words with an accent: "¿Por qué?".',
+          },
+        ],
+      };
+    },
+  },
+
+  // =========================================================================
+  // WORLD 10+ SCENARIOS (PREPOSITIONS, E->I/U->UE, PRETERITE SPELLING)
+  // =========================================================================
+  {
+    id: 'w10_lost_keys_desk',
+    minWorld: 9,
+    build: () => {
+      return {
+        title: 'Lost Keys at the Cafe',
+        englishPrompt: 'Complete the note: "Yesterday I looked for my keys underneath the sofa. Then I asked the waiter and played music with my friends."',
+        messageSegments: [
+          'Ayer ',
+          ' mis llaves ',
+          ' del sofá, pero no estaban allí. Luego le ',
+          ' ayuda al camarero.',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['busqué', 'buscé', 'busco', 'buscaba']),
+            correctAnswer: 'busqué',
+            explanation: '-car verbs change c → qu in the yo preterite: "busqué".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['debajo', 'entre', 'sobre', 'hacia']),
+            correctAnswer: 'debajo',
+            explanation: '"Underneath" uses "debajo de".',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['pedí', 'pidió', 'pido', 'pedía']),
+            correctAnswer: 'pedí',
+            explanation: '"Pedir" for "yo" in the preterite is regular "pedí" (no sandal change in yo).',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'w10_rainy_soccer',
+    minWorld: 9,
+    build: () => {
+      return {
+        title: 'Weekend Sports & Rain',
+        englishPrompt: 'Complete the note: "Last night the students read the schedule, and today they are playing soccer in front of the school."',
+        messageSegments: [
+          'Anoche los estudiantes ',
+          ' el horario de la escuela. Hoy ellos ',
+          ' al fútbol ',
+          ' de la escuela nueva.',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['leyeron', 'leieron', 'leían', 'leen']),
+            correctAnswer: 'leyeron',
+            explanation: '3rd-person plural preterite of "leer" changes i → y: "leyeron".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['juegan', 'jugan', 'jugaron', 'jugamos']),
+            correctAnswer: 'juegan',
+            explanation: '"Jugar" (u → ue) for "ellos" in the present is "juegan".',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['delante', 'entre', 'sobre', 'hasta']),
+            correctAnswer: 'delante',
+            explanation: '"In front of" uses "delante de".',
+          },
+        ],
+      };
+    },
+  },
+
+  // =========================================================================
+  // WORLD 11+ SCENARIOS (FUTURE, CONDITIONAL, NEGATIVE COMMANDS, CONMIGO)
+  // =========================================================================
+  {
+    id: 'w11_polite_booking',
+    minWorld: 11,
+    build: () => {
+      return {
+        title: 'Weekend Booking Request',
+        englishPrompt: 'Complete the message: "Would you like to come with me tomorrow? I will make dinner early; please do not tell anyone yet!"',
+        messageSegments: [
+          '¿Te ',
+          ' cenar ',
+          ' mañana en casa? Yo haré la cena temprano; por favor, ¡no se lo ',
+          ' a nadie todavía!',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['gustaría', 'gusta', 'gustará', 'gustó']),
+            correctAnswer: 'gustaría',
+            explanation: 'Polite "would you like?" is "¿Te gustaría...?".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['conmigo', 'con yo', 'contigo', 'para mí']),
+            correctAnswer: 'conmigo',
+            explanation: '"With me" is always one word: "conmigo".',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['digas', 'dices', 'di', 'dirás']),
+            correctAnswer: 'digas',
+            explanation: 'Negative tú command of "decir" uses subjunctive: "no ... digas".',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'w11_birthday_gift',
+    minWorld: 10,
+    build: () => {
+      return {
+        title: 'Best Cake in the City',
+        englishPrompt: 'Complete the note: "This bakery is very famous, and its chocolate cake is the best in the city! Tomorrow we will bring two boxes."',
+        messageSegments: [
+          'Esta pastelería es ',
+          ' famosa, y su pastel es ',
+          ' de toda la ciudad. Mañana nosotros ',
+          ' dos cajas a la fiesta.',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['muy', 'mucho', 'mucha', 'más']),
+            correctAnswer: 'muy',
+            explanation: 'Before adjectives ("famosa"), always use "muy".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['el mejor', 'el más bueno', 'mejor que', 'la mejor']),
+            correctAnswer: 'el mejor',
+            explanation: 'Superlative "the best" for masculine "el pastel" is "el mejor".',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['llevaremos', 'llevamos', 'llevábamos', 'llevaríamos']),
+            correctAnswer: 'llevaremos',
+            explanation: 'Simple Future for "nosotros" is "llevaremos".',
+          },
+        ],
+      };
+    },
+  },
+
+  // =========================================================================
+  // WORLD 12 SCENARIOS (PERIPHRASES, RELATIVE PRONOUNS, A2 SYNTHESIS)
+  // =========================================================================
+  {
+    id: 'w12_cafe_story',
+    minWorld: 11,
+    build: () => {
+      return {
+        title: 'Returning to Our Favorite Café',
+        englishPrompt: 'Complete the note: "I just arrived at the café where we met last year! My friend who lives nearby is going to visit again tomorrow."',
+        messageSegments: [
+          '',
+          ' llegar al café ',
+          ' comimos el año pasado. Mi amiga, ',
+          ' vive cerca de aquí, volverá a visitarnos mañana.',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['Acabo de', 'Vuelvo a', 'Empiezo a', 'Dejo de']),
+            correctAnswer: 'Acabo de',
+            explanation: '"Acabar de + infinitive" expresses "have just done something".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['donde', 'quien', 'cuando', 'cual']),
+            correctAnswer: 'donde',
+            explanation: 'Relative pronoun for a location ("el café") is "donde".',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['quien', 'donde', 'cuyo', 'como']),
+            correctAnswer: 'quien',
+            explanation: 'After a comma referring to a person ("mi amiga"), "who" is "quien" (or "que").',
+          },
+        ],
+      };
+    },
+  },
+  {
+    id: 'w12_new_habit',
+    minWorld: 11,
+    build: () => {
+      return {
+        title: 'Healthy Routine Update',
+        englishPrompt: 'Complete the message: "Last month I stopped drinking too much coffee and started walking in the park that is near my office."',
+        messageSegments: [
+          'El mes pasado ',
+          ' tomar demasiado café y ',
+          ' caminar todos los días por el parque ',
+          ' está delante de mi oficina.',
+        ],
+        messageBlanks: [
+          {
+            id: 'b1',
+            choices: shuffle(['dejé de', 'acabé de', 'volví a', 'tengo que']),
+            correctAnswer: 'dejé de',
+            explanation: '"Dejar de + infinitive" means "to stop / quit doing something".',
+          },
+          {
+            id: 'b2',
+            choices: shuffle(['empecé a', 'empecé de', 'acabo de', 'vuelvo']),
+            correctAnswer: 'empecé a',
+            explanation: '"Empezar a + infinitive" means "to start doing something" (preterite yo: "empecé").',
+          },
+          {
+            id: 'b3',
+            choices: shuffle(['que', 'quien', 'cuál', 'cómo']),
+            correctAnswer: 'que',
+            explanation: 'Restrictive relative clause referring to a thing ("el parque") uses "que".',
+          },
+        ],
+      };
+    },
+  },
 ];
 
 export function getEligibleScenarioIdsForWorld(worldNumber: number): string[] {
-  const targetWorld = Math.max(2, Math.min(8, worldNumber));
+  const targetWorld = Math.max(2, Math.min(WORLDS.length, worldNumber));
   return SCENARIO_BLUEPRINTS.filter(
     (s) => s.minWorld <= targetWorld && (s.maxWorld === undefined || s.maxWorld >= targetWorld)
   ).map((s) => s.id);
@@ -1511,24 +1826,67 @@ export function getEligibleScenarioIdsForWorld(worldNumber: number): string[] {
 export function buildModularMessageCloze(
   shiftNumber: number,
   worldNumber: number,
-  tracker?: ShiftSessionTracker
+  tracker?: ShiftSessionTracker,
+  evenAcrossWorlds: boolean = false,
+  discoveredWordIds: string[] = [],
+  wrongQuestions: TicketQuestion[] = []
 ): {
   frameId: string;
   question: Omit<TicketQuestion, 'featuredWordIds'>;
 } {
-  const targetWorld = Math.max(2, Math.min(8, worldNumber));
+  const targetWorld = Math.max(2, Math.min(WORLDS.length, worldNumber));
   const eligible = SCENARIO_BLUEPRINTS.filter(
     (s) => s.minWorld <= targetWorld && (s.maxWorld === undefined || s.maxWorld >= targetWorld)
   );
 
-  // In Worlds 3+, give a gentle 45% preference to unused scenarios created specifically for world >= 3,
-  // while freely drawing from the 28+ unused World 2+ scenarios so there are ALWAYS >= 28 unique notes.
-  const unusedWorldSpecific = eligible
-    .filter((s) => s.minWorld === targetWorld && (!tracker || !tracker.usedFrameIds.has(s.id)))
-    .map((s) => s.id);
+  const unusedEligible = tracker
+    ? eligible.filter((s) => !tracker.usedFrameIds.has(s.id))
+    : eligible;
+
+  // Blend procedural NarrativeContext scenarios (~38% of draws or whenever static blueprints for this shift are exhausted)
+  const useProcedural =
+    unusedEligible.length === 0 || (!evenAcrossWorlds && Math.random() < 0.38);
+
+  if (useProcedural) {
+    const proc = buildProceduralNarrativeScenario(
+      targetWorld,
+      tracker,
+      discoveredWordIds,
+      wrongQuestions
+    );
+    const zones = ['MESA', 'MESA', 'BARRA', 'TERRAZA'];
+    const tableLabel = `${pick(zones)} ${String(Math.floor(Math.random() * 14) + 1).padStart(2, '0')}`;
+    return {
+      frameId: proc.frameId,
+      question: {
+        id: `qm_${shiftNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        stepId: 40,
+        stepTitle: `Mini-Note · ${proc.title}`,
+        inputMode: 'MESSAGE_CLOZE',
+        tableLabel,
+        dishName: proc.title,
+        englishPrompt: proc.englishPrompt,
+        spanishPrompt: proc.messageSegments.join(' ___ '),
+        messageSegments: proc.messageSegments,
+        messageBlanks: proc.messageBlanks,
+        correctAnswer: proc.messageBlanks.map((b) => b.correctAnswer).join(' / '),
+        explanation:
+          proc.messageBlanks[0]?.explanation ||
+          'Read all sentences together to match tense and agreement.',
+      },
+    };
+  }
+
+  // In Worlds 3+, give preference to unused scenarios created specifically for the active world,
+  // unless evenAcrossWorlds is set (e.g. Recipe #40 practice) where all scenarios rotate evenly.
+  const unusedWorldSpecific = !evenAcrossWorlds
+    ? eligible
+        .filter((s) => s.minWorld === targetWorld && (!tracker || !tracker.usedFrameIds.has(s.id)))
+        .map((s) => s.id)
+    : [];
 
   const chosenId =
-    unusedWorldSpecific.length > 0 && Math.random() < 0.5
+    unusedWorldSpecific.length > 0 && Math.random() < 0.55
       ? pick(unusedWorldSpecific)
       : drawNextScenarioId(
           eligible.map((s) => s.id),

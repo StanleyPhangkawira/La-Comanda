@@ -1,4 +1,5 @@
 import {
+  CustomPracticeSession,
   CustomerWeightTier,
   InputMode,
   LevelConfig,
@@ -124,23 +125,34 @@ export function buildShiftWeightDeck(
   return shuffled;
 }
 
+export function buildPracticeWeightDeck(targetOrders: number): CustomerWeightTier[] {
+  const safeCount = Math.max(4, Math.round(targetOrders));
+  return Array.from({ length: safeCount }, () => 3 as CustomerWeightTier);
+}
+
 export function createShiftSessionTracker(
   level: LevelConfig,
   targetOrders: number,
   stepDrill: StepDefinition | null = null,
-  targetWeight: number = targetOrders * 3
+  targetWeight: number = targetOrders * 3,
+  customSession: CustomPracticeSession | null = null
 ): ShiftSessionTracker {
-  const focusIds =
-    !stepDrill && level.vocabFocusShift
-      ? getVocabItemsForShift(level.vocabFocusShift).map((item) => item.id)
-      : [];
+  let focusIds: string[] = [];
+  if (customSession?.kind === 'TOPIC') {
+    focusIds = [...customSession.topic.vocabIds];
+  } else if (customSession?.kind === 'ALMANAC') {
+    focusIds = [...customSession.wordIds];
+  } else if (!stepDrill && !customSession && level.vocabFocusShift) {
+    focusIds = getVocabItemsForShift(level.vocabFocusShift).map((item) => item.id);
+  }
 
-  const isMessageShift = !stepDrill && level.type === 'Message';
-  const isVocabShift = !stepDrill && level.type === 'Vocab';
+  const isCustom = Boolean(stepDrill || customSession);
+  const isMessageShift = !isCustom && level.type === 'Message';
+  const isVocabShift = !isCustom && level.type === 'Vocab';
 
   const maxMessageNotesInShift = isMessageShift
     ? Math.max(1, Math.min(5, Math.round(targetOrders * 0.35)))
-    : level.type === 'Boss' && level.sector >= 2
+    : !isCustom && level.type === 'Boss' && level.sector >= 2
     ? 2
     : 0;
 

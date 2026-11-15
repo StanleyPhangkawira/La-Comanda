@@ -609,6 +609,53 @@
   transform-origin: center;
 }
 
+@keyframes phoneRingShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(-1.6px, -1.5px) rotate(-6deg); }
+  24% { transform: translate(1.6px, -1.2px) rotate(6deg); }
+  36% { transform: translate(-1.4px, -1.6px) rotate(-5deg); }
+  48% { transform: translate(1.4px, -1px) rotate(5deg); }
+  60% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes ringWaveExpand {
+  0% {
+    opacity: 0.92;
+    transform: scale(0.76);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes annoyedTickPop {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(0, -2.5px) scale(1.18);
+  }
+}
+
+.animate-phone-ring {
+  animation: phoneRingShake 0.75s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-ring-waves {
+  animation: ringWaveExpand 1.15s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-annoyed-tick {
+  animation: annoyedTickPop 0.42s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-almanac-book,
   .animate-word-jump,
@@ -630,7 +677,10 @@
   .animate-happy-arm,
   .animate-happy-arm-front,
   .animate-payment-float,
-  .animate-spark-flicker {
+  .animate-spark-flicker,
+  .animate-phone-ring,
+  .animate-ring-waves,
+  .animate-annoyed-tick {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
