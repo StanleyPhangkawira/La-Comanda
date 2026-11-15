@@ -1,0 +1,6 @@
+{
+  "name": "The Pass (La Comanda) — Arcade Spanish A2",
+  "description": "Beginner-friendly Spanish CEFR A2 reading and writing order management game across a 40-step curriculum and 80 campaign shifts in 8 worlds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
