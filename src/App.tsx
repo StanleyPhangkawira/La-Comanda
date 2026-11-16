@@ -15,6 +15,7 @@ import {
   VOCAB_BY_ID,
   getVocabItemsForShift,
   extractVocabItemsFromText,
+  expandSuppressedVocabIds,
 } from './data/vocabCatalog';
 import {
   generateAlmanacTranslationQuestion,
@@ -37,7 +38,6 @@ import {
   ObstacleRect,
   TAKEOUT_STATIONS_OBSTACLE,
   computeLevelFloorDiff,
-  computeOrthogonalPath,
   createInitialSeatedSlots,
   createSeededRng,
   getTableLayoutForCustomSession,
@@ -48,7 +48,49 @@ import {
   getBalancedPartyIntervalMs,
   pickArchetypeForParty,
   pickPartyCustomerColors,
+  resolveWalkableFloorPoint,
 } from './engine/tableProgression';
+import {
+  FloatingTipPopup,
+  createAlertFloatingPopup,
+  createBadgeFloatingPopup,
+  createCheckoutFloatingPopup,
+  createSeatMatchFloatingPopup,
+  tickFloatingPopups,
+} from './engine/floatingPopups';
+import {
+  PendingPartySpec,
+  FloorSimState,
+  READ_MENU_SECONDS,
+  STARTING_PERIOD_SECONDS,
+  CELEBRATING_PAYMENT_SECONDS,
+  DESSERT_EATING_SECONDS,
+  PODIUM_RECHARGE_SEC,
+  PODIUM_USE_SEC,
+  SERVICE_BONUS_SECONDS,
+  MAX_WAITING_QUEUE,
+  SERVER_SPEED_PX_PER_SEC,
+  CHEF_SPEED_PX_PER_SEC,
+  CHEF_STOVE_X,
+  CHEF_STOVE_Y,
+  CHEF_AISLE_X,
+  CHEF_PLACE_X,
+  PASS_DROP_Y,
+  PHOTO_SNAP_WAIT_SEC,
+  BUS_CLEAN_SECONDS,
+  PACKAGING_WRAP_SECONDS,
+  PHONE_RING_ANNOYANCE_INTERVAL_SEC,
+  PHONE_RING_SOUND_INTERVAL_SEC,
+  ANNOYED_FACE_DURATION_SEC,
+  createInitialPassSlots,
+  createInitialChef,
+  createInitialServer,
+  isSameServerTask,
+  computeServerWaypoints,
+  resolveStationWalkDestination,
+  resolveStationArrivalFacing,
+} from './engine/floorSimHelpers';
+import { getGrammarShiftFeaturedVerbs } from './engine/verbShiftCards';
 import {
   loadProgressState,
   resetProgressState,
@@ -73,8 +115,6 @@ import {
   CustomerWeightTier,
   GameScreen,
   LevelConfig,
-  PackagingOrderState,
-  PhonePayoutPopup,
   PlayerProgressState,
   PracticeFilterMode,
   SeatMatchPopup,
@@ -95,7 +135,7 @@ import {
   DrinkTarget,
   FLOOR_COORDS,
   IsometricCafeFloor,
-  TablePopupBadge,
+  getSeatOffsetsForCapacity,
 } from './components/IsometricCafeFloor';
 import { BistroShopModal } from './components/BistroShopModal';
 import { TutorialRecipeModal } from './components/TutorialRecipeModal';
@@ -103,6 +143,8 @@ import { VoxelCustomerSVG } from './components/VoxelCustomerSVG';
 import { HighlightableSpanishText } from './components/HighlightableSpanishText';
 import { AlmanacCaptureOverlay } from './components/AlmanacCaptureOverlay';
 import { ElectricityWiringModal } from './components/ElectricityWiringModal';
+import { PowerOutageOverlay, PanelScreenAnchor } from './components/PowerOutageOverlay';
+import { AudioVolumeControl } from './components/AudioVolumeControl';
 import { soundFX, OstTrackInfo } from './utils/sound';
 import {
   Flame,
@@ -111,9 +153,6 @@ import {
   RotateCcw,
   Pause,
   Play,
-  Volume2,
-  VolumeX,
-  Music,
   ChevronRight,
   Award,
   XCircle,
@@ -125,6 +164,7 @@ import {
   Trophy,
   Phone,
   Eye,
+  Sparkles,
 } from 'lucide-react';
 
 const ACCENT_CHARS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'];
@@ -148,122 +188,7 @@ const PASTEL_BUTTON_STYLES = [
   },
 ];
 
-interface PendingPartySpec {
-  size: number;
-  weightTier: CustomerWeightTier;
-  isCritic?: boolean;
-}
-
-interface FloorSimState {
-  slots: TableSlot[];
-  waitingQueue: CustomerParty[];
-  pendingParties: PendingPartySpec[];
-  spawnTimerSec: number;
-  startingPeriodSec: number;
-  angryDepartures: number;
-  coolerReady: boolean;
-  coolerCooldownSec: number;
-  podiumReady: boolean;
-  podiumCooldownSec: number;
-  podiumActiveSec: number;
-  electricityOutage: boolean;
-  electricityTriggered: boolean;
-  electricityTriggerParty: number;
-  electricityTriggerDelaySec: number;
-  totalTableParties: number;
-  pendingPhoneCalls: number;
-  phoneTriggerMilestones: Array<{ afterParty: number; delaySec: number }>;
-  activePhoneCall: ActivePhoneCall | null;
-  packagingSlot: PackagingOrderState | null;
-  phonePayoutPopup: PhonePayoutPopup | null;
-  passSlots: Array<CookingTicket | null>;
-  server: ServerWorkerState;
-  chef: ChefWorkerState;
-  actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
-  lastSeatColor: BistroColor | null;
-  colorChainCount: number;
-}
-
-const READ_MENU_SECONDS = 5.7;
-const STARTING_PERIOD_SECONDS = 3.0;
-const CELEBRATING_PAYMENT_SECONDS = 1.0;
-const DESSERT_EATING_SECONDS = 2.6;
-const PODIUM_RECHARGE_SEC = 28.0;
-const PODIUM_USE_SEC = 7.0;
-const SERVICE_BONUS_SECONDS = 28;
-const MAX_WAITING_QUEUE = 4;
-const SERVER_SPEED_PX_PER_SEC = 720;
-const CHEF_SPEED_PX_PER_SEC = 380;
-const CHEF_STOVE_X = FLOOR_COORDS.CHEF_X;
-const CHEF_STOVE_Y = FLOOR_COORDS.CHEF_Y;
-const CHEF_AISLE_X = 1304;
-const CHEF_PLACE_X = 1278;
-const PASS_DROP_Y = [291, 371, 451, 531] as const;
-const PHOTO_SNAP_WAIT_SEC = 1.0;
-const PACKAGING_WRAP_SECONDS = 1.6;
-const PHONE_RING_ANNOYANCE_INTERVAL_SEC = 10.0;
-const PHONE_RING_SOUND_INTERVAL_SEC = 3.2;
-const ANNOYED_FACE_DURATION_SEC = 1.8;
 const REVEAL_ANSWER_COST = 1000;
-
-function createInitialPassSlots(): Array<CookingTicket | null> {
-  return [null, null, null, null];
-}
-
-function createInitialChef(): ChefWorkerState {
-  return {
-    state: 'IDLE',
-    x: CHEF_STOVE_X,
-    y: CHEF_STOVE_Y,
-    direction: 'down',
-    dishName: null,
-    bellGlowSec: 0,
-    activeOrder: null,
-    carryingOrder: null,
-    targetPassSlot: null,
-    orderQueue: [],
-  };
-}
-
-function createInitialServer(): ServerWorkerState {
-  return {
-    x: 1118,
-    y: 390,
-    facing: 'left',
-    direction: 'left',
-    heldTrays: [],
-    carryingDrink: false,
-    carryingDessert: false,
-    activeTask: null,
-    waypoints: [],
-    taskWaitSec: 0,
-    taskQueue: [],
-    cameraFlashSec: 0,
-  };
-}
-
-function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
-  if (a.type !== b.type) return false;
-  switch (a.type) {
-    case 'ORDER':
-    case 'PHOTO':
-    case 'SERVE_TRAY':
-    case 'BUS':
-    case 'DRINK_TABLE':
-    case 'SERVE_DESSERT':
-      return 'slotIndex' in b && a.slotIndex === b.slotIndex;
-    case 'PICKUP_TRAY':
-      return b.type === 'PICKUP_TRAY' && a.ticketId === b.ticketId;
-    case 'DRINK_WAITING':
-      return b.type === 'DRINK_WAITING' && a.partyId === b.partyId;
-    case 'USE_PODIUM':
-    case 'FIX_ELECTRICITY':
-    case 'SERVE_PACKAGING':
-      return true;
-    case 'ANSWER_PHONE':
-      return b.type === 'ANSWER_PHONE' && a.phoneOrderId === b.phoneOrderId;
-  }
-}
 
 function checkQuestionHasUncollectedWord(
   question: TicketQuestion,
@@ -294,36 +219,9 @@ function checkQuestionHasUncollectedWord(
   return Array.from(candidateIds).some((id) => !discoveredSet.has(id));
 }
 
-function computeServerWaypoints(
-  fromX: number,
-  fromY: number,
-  destX: number,
-  destY: number,
-  slots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
-) {
-  const prefix: Array<{ x: number; y: number }> = [];
-  let startX = fromX;
-  const startY = fromY;
-  if (fromX > 1136) {
-    startX = FLOOR_COORDS.PASS_WALK_X;
-    prefix.push({ x: startX, y: startY });
-  }
-
-  if (destX > 1136) {
-    const core = computeOrthogonalPath(
-      startX,
-      startY,
-      FLOOR_COORDS.PASS_WALK_X,
-      destY,
-      slots,
-      extraObstacles
-    );
-    return [...prefix, ...core, { x: destX, y: destY }];
-  }
-
-  const core = computeOrthogonalPath(startX, startY, destX, destY, slots, extraObstacles);
-  return [...prefix, ...core];
+function getTableBadgeCoords(slot: TableSlot): { x: number; y: number } {
+  const th = slot.capacity === 6 ? 136 : slot.capacity >= 4 ? 116 : 76;
+  return { x: slot.x, y: slot.y - th / 2 - 38 };
 }
 
 export default function App() {
@@ -368,7 +266,8 @@ export default function App() {
     phoneTriggerMilestones: [],
     activePhoneCall: null,
     packagingSlot: null,
-    phonePayoutPopup: null,
+    floatingPopups: [],
+    floorTapRing: null,
     passSlots: createInitialPassSlots(),
     server: createInitialServer(),
     chef: createInitialChef(),
@@ -385,28 +284,11 @@ export default function App() {
 
   // Floor click/selection helpers
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
-  const [selectedWaitingPartyId, setSelectedWaitingPartyId] = useState<string | null>(null);
   const [selectedTrayId, setSelectedTrayId] = useState<string | null>(null);
   const [isDrinkArmed, setIsDrinkArmed] = useState<boolean>(false);
   const [isDessertArmed, setIsDessertArmed] = useState<boolean>(false);
   const [isWiringModalOpen, setIsWiringModalOpen] = useState<boolean>(false);
-
-  const [recentlyServedSlot, setRecentlyServedSlot] = useState<TablePopupBadge | null>(null);
-  const popupTimeoutRef = useRef<number | null>(null);
-
-  const showTablePopup = useCallback(
-    (
-      slotIdx: number,
-      icon: TablePopupBadge['icon'],
-      value: string,
-      color: TablePopupBadge['color'] = 'green'
-    ) => {
-      setRecentlyServedSlot({ slotIdx, icon, value, color });
-      if (popupTimeoutRef.current) window.clearTimeout(popupTimeoutRef.current);
-      popupTimeoutRef.current = window.setTimeout(() => setRecentlyServedSlot(null), 950);
-    },
-    []
-  );
+  const [panelAnchor, setPanelAnchor] = useState<PanelScreenAnchor | null>(null);
 
   // Almanac & Metrics
   const [capturedAlmanacItems, setCapturedAlmanacItems] = useState<VocabItem[]>([]);
@@ -421,6 +303,8 @@ export default function App() {
   const [practiceFilter] = useState<PracticeFilterMode>('MIXED');
   const [isMusicMuted, setIsMusicMuted] = useState<boolean>(() => soundFX.isMusicMuted);
   const [isSfxMuted, setIsSfxMuted] = useState<boolean>(() => soundFX.isSfxMuted);
+  const [musicVolume, setMusicVolume] = useState<number>(() => soundFX.musicVolume);
+  const [sfxVolume, setSfxVolume] = useState<number>(() => soundFX.sfxVolume);
   const [currentOst, setCurrentOst] = useState<OstTrackInfo | null>(null);
 
   // Menu Input State
@@ -847,8 +731,13 @@ export default function App() {
 
       const nextIntervalSec =
         remaining.length > 0
-          ? getBalancedPartyIntervalMs(profile.spawnIntervalMs, layout, remaining[0].weightTier) /
-            1000
+          ? getBalancedPartyIntervalMs(profile.spawnIntervalMs, layout, remaining[0].weightTier, {
+              levelNumber: effConfig.levelNumber,
+              difficulty,
+              levelType: effConfig.type,
+              hasPhoneOrders: !sessionToRun && effConfig.levelNumber >= 7,
+              hasDessertStand: !sessionToRun && effConfig.levelNumber >= 41,
+            }) / 1000
           : 0;
 
       const totalTableParties = Math.max(1, allPending.length);
@@ -896,7 +785,8 @@ export default function App() {
         phoneTriggerMilestones: phoneMilestones,
         activePhoneCall: null,
         packagingSlot: null,
-        phonePayoutPopup: null,
+        floatingPopups: [],
+        floorTapRing: null,
         passSlots: createInitialPassSlots(),
         server: createInitialServer(),
         chef: createInitialChef(),
@@ -908,12 +798,10 @@ export default function App() {
 
       setSelectedSlotIndex(null);
       setIsPhoneMenuOpen(false);
-      setSelectedWaitingPartyId(null);
       setSelectedTrayId(null);
       setIsDrinkArmed(false);
       setIsDessertArmed(false);
       setIsWiringModalOpen(false);
-      setRecentlyServedSlot(null);
       setCapturedAlmanacItems([]);
       setSessionNewWordsCount(0);
       setCustomersServed(0);
@@ -992,22 +880,34 @@ export default function App() {
   const isMenuOpen = Boolean(activeMenuSource && activeTicketQuestion);
   const isMenuOpenRef = useRef<boolean>(isMenuOpen);
   const selectedSlotIndexRef = useRef<number | null>(selectedSlotIndex);
+  const isWiringModalOpenRef = useRef<boolean>(isWiringModalOpen);
   useEffect(() => {
     isMenuOpenRef.current = isMenuOpen;
   }, [isMenuOpen]);
   useEffect(() => {
     selectedSlotIndexRef.current = selectedSlotIndex;
   }, [selectedSlotIndex]);
+  useEffect(() => {
+    isWiringModalOpenRef.current = isWiringModalOpen;
+  }, [isWiringModalOpen]);
 
   // Enqueue Server task helper
   const enqueueServerTasks = useCallback(
     (newTasks: ServerTask[]) => {
       const prev = floorStateRef.current;
-      const queueCopy = [...prev.server.taskQueue];
+      const isIdleWalk = (t: ServerTask | null | undefined) =>
+        t?.type === 'MOVE_TO' || t?.type === 'WALK_STATION';
+      const cancelIdleMove =
+        newTasks.length > 0 && isIdleWalk(prev.server.activeTask);
+      const queueCopy: ServerTask[] = prev.server.taskQueue.filter(
+        (t) => !isIdleWalk(t)
+      );
       for (const task of newTasks) {
         if (queueCopy.length >= 6) break;
         const alreadyQueued =
-          (prev.server.activeTask && isSameServerTask(prev.server.activeTask, task)) ||
+          (!cancelIdleMove &&
+            prev.server.activeTask &&
+            isSameServerTask(prev.server.activeTask, task)) ||
           queueCopy.some((t) => isSameServerTask(t, task));
         if (!alreadyQueued) {
           queueCopy.push(task);
@@ -1017,6 +917,8 @@ export default function App() {
         ...prev,
         server: {
           ...prev.server,
+          activeTask: cancelIdleMove ? null : prev.server.activeTask,
+          waypoints: cancelIdleMove ? [] : prev.server.waypoints,
           taskQueue: queueCopy,
         },
       });
@@ -1029,6 +931,10 @@ export default function App() {
     (partyId: string, slotIndex: number, overrideSlots?: Array<SeatedCustomer | null>) => {
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       const party = prev.waitingQueue.find((p) => p.id === partyId);
       const slot = prev.slots[slotIndex];
       if (!party || !slot || slot.state !== 'EMPTY' || slot.capacity < party.size) return;
@@ -1038,6 +944,7 @@ export default function App() {
           ? overrideSlots
           : createInitialSeatedSlots(party.customers, slot.capacity);
       const arch = ARCHETYPE_RULES[party.archetype];
+      const seats = getSeatOffsetsForCapacity(slot.capacity);
 
       const prevStreaks =
         slot.seatStreaks && slot.seatStreaks.length === slot.capacity
@@ -1050,6 +957,7 @@ export default function App() {
         { length: slot.capacity },
         () => null
       );
+      const newFloatingPopups: FloatingTipPopup[] = [];
 
       let matchedSeats = 0;
       let firstMatchedColor: BistroColor | null = null;
@@ -1079,6 +987,18 @@ export default function App() {
             colorId: cust.colorId,
             timerSec: 1.05,
           };
+          const seat = seats[sIdx];
+          if (seat) {
+            newFloatingPopups.push(
+              createSeatMatchFloatingPopup(
+                slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+                slot.y + seat.y - 58,
+                100,
+                nextStreak,
+                cust.colorId
+              )
+            );
+          }
         } else {
           // Empty chair or different color resets streak to 1x (not displayed on chair)
           nextSeatStreaks[sIdx] = 1;
@@ -1109,7 +1029,6 @@ export default function App() {
       }
 
       soundFX.playSeatGuests();
-      setSelectedWaitingPartyId(null);
 
       const orderedCustomers = finalSlots.filter((c): c is SeatedCustomer => c !== null);
       const nextSlots = prev.slots.map((s) =>
@@ -1142,6 +1061,7 @@ export default function App() {
         ...prev,
         slots: nextSlots,
         waitingQueue: prev.waitingQueue.filter((p) => p.id !== partyId),
+        floatingPopups: [...prev.floatingPopups, ...newFloatingPopups],
         lastSeatColor: nextLastSeatColor,
         colorChainCount: nextColorChain,
       });
@@ -1157,6 +1077,10 @@ export default function App() {
     (target: DrinkTarget) => {
       if (!hasDrinkCooler) return;
       const prev = floorStateRef.current;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       if (!prev.coolerReady && !prev.server.carryingDrink) return;
       soundFX.playUiClick();
       setIsDrinkArmed(false);
@@ -1169,14 +1093,21 @@ export default function App() {
     [hasDrinkCooler, enqueueServerTasks]
   );
 
-  // Queue Host Podium (+1 heart to waiting queue after 7s use, 28s recharge)
+  // Queue Host Podium (+1 heart to waiting queue after 7s use, 28s recharge) or walk there
   const handleUsePodium = useCallback(() => {
     if (!hasPodium) return;
     const prev = floorStateRef.current;
     if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
-    if (!prev.podiumReady || prev.podiumActiveSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
     soundFX.playUiClick();
-    enqueueServerTasks([{ type: 'USE_PODIUM' }]);
+    if (prev.podiumReady && prev.podiumActiveSec <= 0) {
+      enqueueServerTasks([{ type: 'USE_PODIUM' }]);
+    } else {
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PODIUM' }]);
+    }
   }, [hasPodium, shiftStatus, isTutorialOpen, enqueueServerTasks]);
 
   // Queue Dessert Delivery (Lv41+)
@@ -1185,6 +1116,10 @@ export default function App() {
       if (!hasDessertStand) return;
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       const slot = prev.slots[slotIndex];
       if (!slot || slot.state !== 'OCCUPIED' || slot.party?.phase !== 'WAITING_DESSERT') return;
       soundFX.playUiClick();
@@ -1194,20 +1129,38 @@ export default function App() {
     [hasDessertStand, shiftStatus, isTutorialOpen, enqueueServerTasks]
   );
 
-  // Queue Electricity Breaker Fix (Lv5+)
+  // Queue Electricity Breaker Fix (Lv5+) or walk to panel
   const handleClickElectricityPanel = useCallback(() => {
     if (!hasElectricityPanel) return;
     const prev = floorStateRef.current;
     if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
-    if (!prev.electricityOutage) return;
     soundFX.playUiClick();
-    enqueueServerTasks([{ type: 'FIX_ELECTRICITY' }]);
-  }, [hasElectricityPanel, shiftStatus, isTutorialOpen, enqueueServerTasks]);
+    if (prev.electricityOutage) {
+      const fixTask: ServerTask = { type: 'FIX_ELECTRICITY' };
+      if (prev.server.activeTask?.type === 'FIX_ELECTRICITY') return;
+      commitFloorState({
+        ...prev,
+        server: {
+          ...prev.server,
+          activeTask: null,
+          waypoints: [],
+          taskWaitSec: 0,
+          taskQueue: [fixTask],
+        },
+      });
+    } else {
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PANEL' }]);
+    }
+  }, [hasElectricityPanel, shiftStatus, isTutorialOpen, commitFloorState, enqueueServerTasks]);
 
   // Drag ready tray directly onto its matching table
   const handleDragServeTray = useCallback(
     (ticketId: string, slotIndex: number) => {
       const prev = floorStateRef.current;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       const passIdx = prev.passSlots.findIndex((t) => t !== null && t.id === ticketId && t.ready);
       const ticket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
       const heldTicket = prev.server.heldTrays.find((t) => t.id === ticketId);
@@ -1238,6 +1191,10 @@ export default function App() {
   const handleDragServePackaging = useCallback(
     (ticketId: string) => {
       const prev = floorStateRef.current;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       if (prev.packagingSlot) return;
       const passIdx = prev.passSlots.findIndex(
         (t) => t !== null && t.id === ticketId && t.ready && t.targetType === 'PACKAGING'
@@ -1262,21 +1219,36 @@ export default function App() {
     [enqueueServerTasks]
   );
 
-  // Answer ringing phone (or reopen active call Menu Book)
+  // Answer ringing phone (or reopen active call Menu Book), or walk to phone desk
   const handleClickPhone = useCallback(() => {
     const prev = floorStateRef.current;
     if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
-    const call = prev.activePhoneCall;
-    if (!call || (call.stage !== 'RINGING' && call.stage !== 'ANSWERED')) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
     soundFX.playUiClick();
-    enqueueServerTasks([{ type: 'ANSWER_PHONE', phoneOrderId: call.id }]);
+    const call = prev.activePhoneCall;
+    if (call && (call.stage === 'RINGING' || call.stage === 'ANSWERED')) {
+      enqueueServerTasks([{ type: 'ANSWER_PHONE', phoneOrderId: call.id }]);
+    } else {
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PHONE' }]);
+    }
   }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
 
-  // Click Packaging Table to deliver held or ready TO-GO tray
+  // Click Packaging Table to deliver held/ready TO-GO tray, or walk to packaging counter
   const handleClickPackagingTable = useCallback(() => {
     const prev = floorStateRef.current;
     if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
-    if (prev.packagingSlot) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    if (prev.packagingSlot) {
+      soundFX.playUiClick();
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PACKAGING' }]);
+      return;
+    }
 
     const heldToGo = prev.server.heldTrays.find((t) => t.targetType === 'PACKAGING');
     if (heldToGo) {
@@ -1290,7 +1262,11 @@ export default function App() {
       (t) => t !== null && t.ready && t.targetType === 'PACKAGING'
     );
     const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
-    if (!passTicket) return;
+    if (!passTicket) {
+      soundFX.playUiClick();
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PACKAGING' }]);
+      return;
+    }
 
     const pickupAlreadyQueued =
       (prev.server.activeTask?.type === 'PICKUP_TRAY' &&
@@ -1311,7 +1287,7 @@ export default function App() {
     }
   }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
 
-  // Select or queue Ready Tray pickup on Pass Counter
+  // Select or queue Ready Tray pickup on Pass Counter (or walk to counter when hands full)
   const handleSelectReadyTray = useCallback(
     (ticketId: string | null) => {
       if (!ticketId) {
@@ -1319,38 +1295,90 @@ export default function App() {
         return;
       }
       const prev = floorStateRef.current;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       const passIdx = prev.passSlots.findIndex((t) => t !== null && t.id === ticketId && t.ready);
       const ticket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
       if (!ticket) return;
       const queuedPickups = prev.server.taskQueue.filter((t) => t.type === 'PICKUP_TRAY').length;
       const activePickup = prev.server.activeTask?.type === 'PICKUP_TRAY' ? 1 : 0;
+      soundFX.playUiClick();
       if (prev.server.heldTrays.length + queuedPickups + activePickup < 2) {
-        soundFX.playUiClick();
         setSelectedTrayId(ticketId);
         enqueueServerTasks([{ type: 'PICKUP_TRAY', ticketId, passSlotIndex: passIdx }]);
+      } else {
+        enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PASS', passSlotIndex: passIdx }]);
       }
     },
     [enqueueServerTasks]
   );
+
+  // Click empty/cooking pass slot or pass counter slab to walk directly there (or pick up if ready)
+  const handleClickPassSlot = useCallback(
+    (passSlotIndex: number) => {
+      const prev = floorStateRef.current;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
+      soundFX.playUiClick();
+      const ticket = passSlotIndex >= 0 ? prev.passSlots[passSlotIndex] ?? null : null;
+      const queuedPickups = prev.server.taskQueue.filter((t) => t.type === 'PICKUP_TRAY').length;
+      const activePickup = prev.server.activeTask?.type === 'PICKUP_TRAY' ? 1 : 0;
+      if (ticket?.ready && prev.server.heldTrays.length + queuedPickups + activePickup < 2) {
+        setSelectedTrayId(ticket.id);
+        enqueueServerTasks([{ type: 'PICKUP_TRAY', ticketId: ticket.id, passSlotIndex }]);
+      } else {
+        enqueueServerTasks([
+          {
+            type: 'WALK_STATION',
+            stationKind: 'PASS',
+            passSlotIndex: passSlotIndex >= 0 ? passSlotIndex : undefined,
+          },
+        ]);
+      }
+    },
+    [shiftStatus, isTutorialOpen, enqueueServerTasks]
+  );
+
+  const handleClickCoolerStation = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'COOLER' }]);
+  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+
+  const handleClickDessertStation = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'DESSERT' }]);
+  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
 
   // Unified Table Click Handler
   const handleClickTable = useCallback(
     (slotIndex: number) => {
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
       const slot = prev.slots[slotIndex];
       if (!slot) return;
 
-      // 1. If a waiting party is selected and table is EMPTY & fits -> Seat immediately!
-      if (selectedWaitingPartyId && slot.state === 'EMPTY') {
-        const party = prev.waitingQueue.find((p) => p.id === selectedWaitingPartyId);
-        if (party && slot.capacity >= party.size) {
-          handleSeatPartyImmediate(party.id, slotIndex);
-          return;
-        }
-      }
-
-      // 2. If Drink is armed and table is occupied (not eating/celebrating) -> Serve drink!
+      // 1. If Drink is armed and table is occupied (not eating/celebrating) -> Serve drink!
       if (
         isDrinkArmed &&
         slot.state === 'OCCUPIED' &&
@@ -1363,94 +1391,144 @@ export default function App() {
         return;
       }
 
-      // 3. Dirty table -> Queue BUS!
+      // 2. Dirty table -> Queue BUS!
       if (slot.state === 'DIRTY') {
         soundFX.playUiClick();
         enqueueServerTasks([{ type: 'BUS', slotIndex }]);
         return;
       }
 
-      if (slot.state !== 'OCCUPIED' || !slot.party) return;
-      const party = slot.party;
+      if (slot.state === 'OCCUPIED' && slot.party) {
+        const party = slot.party;
 
-      // 3b. Waiting for Dessert -> Serve dessert!
-      if (party.phase === 'WAITING_DESSERT' && (isDessertArmed || hasDessertStand)) {
-        handleGiveDessert(slotIndex);
-        return;
-      }
+        // 3. Waiting for Dessert -> Serve dessert!
+        if (party.phase === 'WAITING_DESSERT' && (isDessertArmed || hasDessertStand)) {
+          handleGiveDessert(slotIndex);
+          return;
+        }
 
-      // 4. Tourist asking for Photo -> prioritize PHOTO if not already queued
-      const photoAlreadyQueued =
-        (prev.server.activeTask?.type === 'PHOTO' && prev.server.activeTask.slotIndex === slotIndex) ||
-        prev.server.taskQueue.some((t) => t.type === 'PHOTO' && t.slotIndex === slotIndex);
-      if (party.photoPending && !photoAlreadyQueued) {
-        soundFX.playUiClick();
-        enqueueServerTasks([{ type: 'PHOTO', slotIndex }]);
-        return;
-      }
+        // 4. Tourist asking for Photo -> prioritize PHOTO if not already queued
+        const photoAlreadyQueued =
+          (prev.server.activeTask?.type === 'PHOTO' && prev.server.activeTask.slotIndex === slotIndex) ||
+          prev.server.taskQueue.some((t) => t.type === 'PHOTO' && t.slotIndex === slotIndex);
+        if (party.photoPending && !photoAlreadyQueued) {
+          soundFX.playUiClick();
+          enqueueServerTasks([{ type: 'PHOTO', slotIndex }]);
+          return;
+        }
 
-      // 5. Food Ready on Pass or Held by Server -> Queue pickup (if needed) + SERVE_TRAY
-      if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'READY_ON_PASS') {
-        const isHeld = prev.server.heldTrays.some((t) => t.slotIndex === slotIndex);
-        const passIdx = prev.passSlots.findIndex(
-          (t) => t !== null && t.slotIndex === slotIndex && t.ready
-        );
-        const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
-        const pickupAlreadyQueued =
-          (prev.server.activeTask?.type === 'PICKUP_TRAY' &&
-            passTicket &&
-            prev.server.activeTask.ticketId === passTicket.id) ||
-          prev.server.taskQueue.some(
-            (t) => t.type === 'PICKUP_TRAY' && passTicket && t.ticketId === passTicket.id
+        // 5. Food Ready on Pass or Held by Server -> Queue pickup (if needed) + SERVE_TRAY
+        if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'READY_ON_PASS') {
+          const isHeld = prev.server.heldTrays.some((t) => t.slotIndex === slotIndex);
+          const passIdx = prev.passSlots.findIndex(
+            (t) => t !== null && t.slotIndex === slotIndex && t.ready
           );
+          const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
+          const pickupAlreadyQueued =
+            (prev.server.activeTask?.type === 'PICKUP_TRAY' &&
+              passTicket &&
+              prev.server.activeTask.ticketId === passTicket.id) ||
+            prev.server.taskQueue.some(
+              (t) => t.type === 'PICKUP_TRAY' && passTicket && t.ticketId === passTicket.id
+            );
 
-        setSelectedTrayId(null);
-        if (isHeld || pickupAlreadyQueued) {
-          soundFX.playUiClick();
-          enqueueServerTasks([{ type: 'SERVE_TRAY', slotIndex }]);
-          return;
+          setSelectedTrayId(null);
+          if (isHeld || pickupAlreadyQueued) {
+            soundFX.playUiClick();
+            enqueueServerTasks([{ type: 'SERVE_TRAY', slotIndex }]);
+            return;
+          }
+          if (passTicket) {
+            soundFX.playUiClick();
+            enqueueServerTasks([
+              { type: 'PICKUP_TRAY', ticketId: passTicket.id, passSlotIndex: passIdx },
+              { type: 'SERVE_TRAY', slotIndex },
+            ]);
+            return;
+          }
         }
-        if (passTicket) {
+
+        // 6. Ready to Order -> Queue ORDER (Server walks over orthogonally and opens Menu Book!)
+        if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER') {
           soundFX.playUiClick();
-          enqueueServerTasks([
-            { type: 'PICKUP_TRAY', ticketId: passTicket.id, passSlotIndex: passIdx },
-            { type: 'SERVE_TRAY', slotIndex },
-          ]);
+          enqueueServerTasks([{ type: 'ORDER', slotIndex }]);
           return;
         }
       }
 
-      // 6. Ready to Order -> Queue ORDER (Server walks over orthogonally and opens Menu Book!)
-      if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER') {
-        soundFX.playUiClick();
-        enqueueServerTasks([{ type: 'ORDER', slotIndex }]);
-      }
+      // 7. Table currently needs nothing or is empty -> walk directly to its interaction spot
+      soundFX.playUiClick();
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'TABLE', slotIndex }]);
     },
     [
       shiftStatus,
       isTutorialOpen,
-      selectedWaitingPartyId,
       isDrinkArmed,
       isDessertArmed,
       hasDessertStand,
-      handleSeatPartyImmediate,
       handleGiveDrink,
       handleGiveDessert,
       enqueueServerTasks,
     ]
   );
 
-  // Select waiting party (or deliver drink to them if armed)
-  const handleSelectWaitingParty = useCallback(
-    (partyId: string | null) => {
-      if (isDrinkArmed && partyId) {
-        handleGiveDrink({ kind: 'WAITING', partyId });
-        return;
+  // Open Floor Click-to-Move Handler
+  const handleClickFloor = useCallback(
+    (svgX: number, svgY: number) => {
+      const prev = floorStateRef.current;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+
+      const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [TAKEOUT_STATIONS_OBSTACLE] : [];
+      const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles);
+      if (!dest) return;
+
+      soundFX.playUiClick();
+      const nextRing = {
+        id: `tap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        x: dest.x,
+        y: dest.y,
+        elapsedSec: 0,
+        durationSec: 0.55,
+      };
+      const moveTask: ServerTask = { type: 'MOVE_TO', x: dest.x, y: dest.y };
+
+      if (!prev.server.activeTask || prev.server.activeTask.type === 'MOVE_TO') {
+        const waypoints = computeServerWaypoints(
+          prev.server.x,
+          prev.server.y,
+          dest.x,
+          dest.y,
+          prev.slots,
+          extraObstacles
+        );
+        commitFloorState({
+          ...prev,
+          floorTapRing: nextRing,
+          server: {
+            ...prev.server,
+            activeTask: moveTask,
+            waypoints,
+            taskWaitSec: 0,
+          },
+        });
+      } else {
+        const queueCopy: ServerTask[] = prev.server.taskQueue.filter(
+          (t) => t.type !== 'MOVE_TO'
+        );
+        if (queueCopy.length < 6) {
+          queueCopy.push(moveTask);
+        }
+        commitFloorState({
+          ...prev,
+          floorTapRing: nextRing,
+          server: {
+            ...prev.server,
+            taskQueue: queueCopy,
+          },
+        });
       }
-      if (partyId) soundFX.playUiClick();
-      setSelectedWaitingPartyId(partyId);
     },
-    [isDrinkArmed, handleGiveDrink]
+    [shiftStatus, isTutorialOpen, hasPhoneOrders, commitFloorState]
   );
 
   // ============================================================================
@@ -1511,6 +1589,8 @@ export default function App() {
           waitingQueue: nextWaitingSP,
           pendingParties: nextPendingSP,
           spawnTimerSec: nextSpawnTimerSP,
+          floatingPopups: [],
+          floorTapRing: null,
         });
         if (spawnedStartParty) soundFX.playGuestArrive();
 
@@ -1521,9 +1601,11 @@ export default function App() {
       }
 
       const menuOpenNow = isMenuOpenRef.current;
+      const wiringModalNow = isWiringModalOpenRef.current;
       let nextOutage = prev.electricityOutage;
       let nextTriggered = prev.electricityTriggered;
       let nextElectricityDelaySec = prev.electricityTriggerDelaySec;
+      let outageJustStarted = false;
       const soundEvents: Array<() => void> = [];
 
       // Trigger Electricity Issue at a random moment between the 1st and last customer (Lv 5+)
@@ -1546,14 +1628,22 @@ export default function App() {
           if (nextElectricityDelaySec <= 0 || isFinalTableClosing) {
             nextOutage = true;
             nextTriggered = true;
+            outageJustStarted = true;
             soundEvents.push(() => soundFX.playPowerOutage());
           }
         }
       }
 
-      // Freeze customer patience & spawns while dining room is dimmed during an Electricity Issue
-      const slowPatienceDt = nextOutage ? 0 : menuOpenNow ? dt * 0.4 : dt;
+      // During an Electricity Outage, patience drains actively to force immediate resolution while appliances & eating stall!
+      const slowPatienceDt = nextOutage
+        ? wiringModalNow
+          ? dt * 0.55
+          : dt * 1.25
+        : menuOpenNow
+        ? dt * 0.4
+        : dt;
       const spawnDt = nextOutage ? 0 : menuOpenNow ? dt * 0.55 : dt;
+      const activeDeviceDt = nextOutage ? 0 : dt;
       const serverDt = dt;
 
       let nextAngry = prev.angryDepartures;
@@ -1566,7 +1656,11 @@ export default function App() {
       let skippedPhoneCalls = 0;
       let nextPhoneCall = prev.activePhoneCall ? { ...prev.activePhoneCall } : null;
       let nextPackagingSlot = prev.packagingSlot ? { ...prev.packagingSlot } : null;
-      let nextPhonePayoutPopup = prev.phonePayoutPopup ? { ...prev.phonePayoutPopup } : null;
+      const nextFloatingPopups = tickFloatingPopups(prev.floatingPopups, dt);
+      const nextFloorTapRing =
+        prev.floorTapRing && prev.floorTapRing.elapsedSec + dt < prev.floorTapRing.durationSec
+          ? { ...prev.floorTapRing, elapsedSec: prev.floorTapRing.elapsedSec + dt }
+          : null;
       const nextPassSlots: Array<CookingTicket | null> = prev.passSlots.map((t) =>
         t ? { ...t } : null
       );
@@ -1601,7 +1695,6 @@ export default function App() {
       let openMenuSlot: number | null = null;
       let openPhoneMenu = false;
       let openWiringModal = false;
-      let popupInfo: TablePopupBadge | null = null;
 
       const advanceChain = (type: ChainActionType) => {
         const nextCount = nextActionChain.type === type ? nextActionChain.count + 1 : 1;
@@ -1665,7 +1758,14 @@ export default function App() {
               getBalancedPartyIntervalMs(
                 shiftProfile.spawnIntervalMs,
                 caps,
-                nextPending[0].weightTier
+                nextPending[0].weightTier,
+                {
+                  levelNumber: effectiveLevelConfig.levelNumber,
+                  difficulty: selectedDifficulty,
+                  levelType: effectiveLevelConfig.type,
+                  hasPhoneOrders,
+                  hasDessertStand,
+                }
               ) / 1000;
           }
         }
@@ -1697,7 +1797,7 @@ export default function App() {
         nextChef.y = CHEF_STOVE_Y;
         nextChef.direction = 'down';
         const hasOpenSlot = nextPassSlots.some((s) => s === null);
-        if (hasOpenSlot && nextChef.orderQueue.length > 0) {
+        if (!nextOutage && hasOpenSlot && nextChef.orderQueue.length > 0) {
           const nextOrder = nextChef.orderQueue.shift()!;
           nextChef.activeOrder = nextOrder;
           nextChef.dishName = nextOrder.dishName;
@@ -1715,7 +1815,7 @@ export default function App() {
         } else {
           nextChef.activeOrder.remainingCookSec = Math.max(
             0,
-            nextChef.activeOrder.remainingCookSec - dt
+            nextChef.activeOrder.remainingCookSec - activeDeviceDt
           );
           if (nextChef.activeOrder.remainingCookSec <= 0) {
             const dropIdx = nextPassSlots.findIndex((s) => s === null);
@@ -1824,11 +1924,6 @@ export default function App() {
       }
 
       // 3b. Tick Telephone Takeout Orders, Hidden 10s Ring Penalty & Packaging Table Animation
-      if (nextPhonePayoutPopup) {
-        const remPopup = nextPhonePayoutPopup.timerSec - dt;
-        nextPhonePayoutPopup =
-          remPopup > 0 ? { ...nextPhonePayoutPopup, timerSec: remPopup } : null;
-      }
 
       if (hasPhoneOrders && nextPendingPhoneCalls > 0 && !nextPhoneCall && !nextPackagingSlot && !nextOutage) {
         const spawnedPartiesNow = Math.max(0, prev.totalTableParties - nextPending.length);
@@ -1872,16 +1967,18 @@ export default function App() {
       }
 
       let triggerRingAnnoyance = false;
-      if (nextPhoneCall && nextPhoneCall.stage === 'RINGING' && !nextOutage) {
-        const prevRingPhase = Math.floor(
-          nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC
-        );
-        nextPhoneCall.ringSoundCooldownSec += dt;
-        if (
-          Math.floor(nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC) >
-          prevRingPhase
-        ) {
-          soundEvents.push(() => soundFX.playPhoneRing());
+      if (nextPhoneCall && nextPhoneCall.stage === 'RINGING') {
+        if (!nextOutage) {
+          const prevRingPhase = Math.floor(
+            nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC
+          );
+          nextPhoneCall.ringSoundCooldownSec += dt;
+          if (
+            Math.floor(nextPhoneCall.ringSoundCooldownSec / PHONE_RING_SOUND_INTERVAL_SEC) >
+            prevRingPhase
+          ) {
+            soundEvents.push(() => soundFX.playPhoneRing());
+          }
         }
 
         nextPhoneCall.unansweredRingTimerSec += slowPatienceDt;
@@ -1891,10 +1988,18 @@ export default function App() {
         }
       }
 
-      if (nextPhoneCall && !nextOutage) {
+      if (nextPhoneCall) {
         const phoneMenuBlocking =
           isPhoneMenuOpenRef.current && nextPhoneCall.stage === 'ANSWERED';
-        const phoneDrainDt = phoneMenuBlocking ? 0 : menuOpenNow ? dt * 0.4 : dt;
+        const phoneDrainDt = nextOutage
+          ? wiringModalNow
+            ? dt * 0.45
+            : dt * 0.9
+          : phoneMenuBlocking
+          ? 0
+          : menuOpenNow
+          ? dt * 0.4
+          : dt;
         nextPhoneCall.secondsUntilHeartLoss -= phoneDrainDt;
         if (nextPhoneCall.secondsUntilHeartLoss <= 0) {
           nextPhoneCall.hearts -= 1;
@@ -1904,13 +2009,9 @@ export default function App() {
           const deadPhoneId = nextPhoneCall.id;
           nextAngry += 1;
           nextPhoneCall = null;
-          nextPhonePayoutPopup = {
-            id: `phone-hangup-${deadPhoneId}`,
-            amount: -1,
-            tips: 0,
-            timerSec: 1.0,
-            isAngry: true,
-          };
+          nextFloatingPopups.push(
+            createAlertFloatingPopup(FLOOR_COORDS.PHONE_X, FLOOR_COORDS.PHONE_Y - 50, '✕')
+          );
           soundEvents.push(() => soundFX.playPhoneHangup());
           for (let pIdx = 0; pIdx < nextPassSlots.length; pIdx++) {
             if (nextPassSlots[pIdx]?.phoneOrderId === deadPhoneId) {
@@ -1936,17 +2037,18 @@ export default function App() {
       }
 
       if (nextPackagingSlot) {
-        nextPackagingSlot.timerSec -= dt;
+        nextPackagingSlot.timerSec -= activeDeviceDt;
         if (nextPackagingSlot.timerSec <= 0) {
           scoreDelta += nextPackagingSlot.payoutAmount;
           tipsDelta += nextPackagingSlot.tipsAmount;
           servedDelta += 1;
-          nextPhonePayoutPopup = {
-            id: `phone-pay-${nextPackagingSlot.id}`,
-            amount: nextPackagingSlot.payoutAmount,
-            tips: nextPackagingSlot.tipsAmount,
-            timerSec: 1.15,
-          };
+          nextFloatingPopups.push(
+            createCheckoutFloatingPopup(
+              FLOOR_COORDS.PACKAGING_X,
+              FLOOR_COORDS.PACKAGING_Y - 50,
+              nextPackagingSlot.payoutAmount
+            )
+          );
           nextPackagingSlot = null;
           soundEvents.push(() => soundFX.playPackagingComplete());
         }
@@ -2121,7 +2223,7 @@ export default function App() {
         }
 
         if (party.phase === 'EATING') {
-          const nextTimer = party.phaseTimerSec - dt;
+          const nextTimer = party.phaseTimerSec - activeDeviceDt;
           if (nextTimer <= 0) {
             if (party.wantsDessert && !party.dessertServed) {
               return {
@@ -2144,6 +2246,20 @@ export default function App() {
             scoreDelta += totalBill;
             tipsDelta += checkoutTips;
             soundEvents.push(() => soundFX.playCashTip());
+
+            const seats = getSeatOffsetsForCapacity(slot.capacity);
+            const seatedList =
+              party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+            seats.forEach((seat, sIdx) => {
+              if (!seatedList[sIdx]) return;
+              nextFloatingPopups.push(
+                createCheckoutFloatingPopup(
+                  slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+                  slot.y + seat.y - 58,
+                  perCust
+                )
+              );
+            });
 
             return {
               ...slot,
@@ -2192,15 +2308,30 @@ export default function App() {
         }
 
         if (party.phase === 'EATING_DESSERT') {
-          const nextTimer = party.phaseTimerSec - dt;
+          const nextTimer = party.phaseTimerSec - activeDeviceDt;
           if (nextTimer <= 0) {
             const perCust = party.perCustomerPayment ?? 85;
+            const finalPerCust = perCust + Math.round(80 / Math.max(1, party.size));
             const totalBill = (party.pendingCheckoutScore ?? perCust * party.size) + 80;
             const dessertTip = Math.round(15 * arch.tipMultiplier * upgradeEffects.tipMultiplier);
             const checkoutTips = (party.pendingCheckoutTips ?? 20) + dessertTip;
             scoreDelta += totalBill;
             tipsDelta += checkoutTips;
             soundEvents.push(() => soundFX.playCashTip());
+
+            const seats = getSeatOffsetsForCapacity(slot.capacity);
+            const seatedList =
+              party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+            seats.forEach((seat, sIdx) => {
+              if (!seatedList[sIdx]) return;
+              nextFloatingPopups.push(
+                createCheckoutFloatingPopup(
+                  slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+                  slot.y + seat.y - 58,
+                  finalPerCust
+                )
+              );
+            });
 
             return {
               ...slot,
@@ -2209,7 +2340,7 @@ export default function App() {
                 phase: 'CELEBRATING_PAYMENT' as const,
                 phaseTimerSec: CELEBRATING_PAYMENT_SECONDS,
                 phaseTotalSec: CELEBRATING_PAYMENT_SECONDS,
-                perCustomerPayment: perCust + Math.round(80 / Math.max(1, party.size)),
+                perCustomerPayment: finalPerCust,
               },
             };
           }
@@ -2223,7 +2354,7 @@ export default function App() {
         }
 
         if (party.phase === 'CELEBRATING_PAYMENT') {
-          const nextTimer = party.phaseTimerSec - dt;
+          const nextTimer = party.phaseTimerSec - activeDeviceDt;
           if (nextTimer <= 0) {
             return {
               ...slot,
@@ -2245,14 +2376,14 @@ export default function App() {
 
       // 5. Tick Drink Cooler & Host Podium Cooldowns
       if (hasDrinkCooler && !nextCoolerReady) {
-        nextCoolerCooldown -= dt;
+        nextCoolerCooldown -= activeDeviceDt;
         if (nextCoolerCooldown <= 0) {
           nextCoolerReady = true;
           nextCoolerCooldown = 0;
         }
       }
       if (hasPodium && !nextPodiumReady && nextPodiumActiveSec <= 0) {
-        nextPodiumCooldown -= dt;
+        nextPodiumCooldown -= activeDeviceDt;
         if (nextPodiumCooldown <= 0) {
           nextPodiumReady = true;
           nextPodiumCooldown = 0;
@@ -2327,6 +2458,10 @@ export default function App() {
                 !nextPackagingSlot &&
                 nextServer.heldTrays.some((t) => t.targetType === 'PACKAGING')
             );
+          case 'MOVE_TO':
+            return true;
+          case 'WALK_STATION':
+            return true;
         }
       };
 
@@ -2335,6 +2470,17 @@ export default function App() {
         carryingDrinkFlag: boolean,
         carryingDessertFlag: boolean
       ): { x: number; y: number } => {
+        if (task.type === 'WALK_STATION') {
+          return resolveStationWalkDestination(
+            task.stationKind,
+            nextServer.x,
+            nextServer.y,
+            nextSlots,
+            extraObstacles,
+            task.slotIndex,
+            task.passSlotIndex
+          );
+        }
         if (task.type === 'DRINK_WAITING' || task.type === 'DRINK_TABLE') {
           if (!carryingDrinkFlag) {
             return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
@@ -2383,10 +2529,13 @@ export default function App() {
             y: PASS_DROP_Y[slotIdx] ?? FLOOR_COORDS.PASS_WALK_Y,
           };
         }
+        if (task.type === 'MOVE_TO') {
+          return { x: task.x, y: task.y };
+        }
         const wIdx = nextWaiting.findIndex((p) => p.id === task.partyId);
         return {
           x: FLOOR_COORDS.WAITING_X + 74,
-          y: FLOOR_COORDS.WAITING_SLOT_Y[wIdx >= 0 ? wIdx : 0] ?? 185,
+          y: FLOOR_COORDS.WAITING_SLOT_Y[wIdx >= 0 ? wIdx : 0] ?? 184,
         };
       };
 
@@ -2450,22 +2599,51 @@ export default function App() {
                     hearts: Math.min(s.party.maxHearts, s.party.hearts + 1),
                   },
                 };
-                popupInfo = {
-                  slotIdx: task.slotIndex,
-                  icon: 'heart',
-                  value: '+1',
-                  color: 'gold',
-                };
+                const badgePt = getTableBadgeCoords(s);
+                nextFloatingPopups.push(
+                  createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1', 'gold')
+                );
               }
             } else if (task.type === 'USE_PODIUM') {
               nextPodiumActiveSec = 0;
               nextPodiumCooldown = PODIUM_RECHARGE_SEC;
-              nextWaiting = nextWaiting.map((p) => ({
-                ...p,
-                hearts: Math.min(p.maxHearts, p.hearts + 1),
-                happyTimerSec: 1.0,
-              }));
+              nextWaiting = nextWaiting.map((p, wIdx) => {
+                const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 664;
+                nextFloatingPopups.push(
+                  createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1', 'heart')
+                );
+                return {
+                  ...p,
+                  hearts: Math.min(p.maxHearts, p.hearts + 1),
+                  happyTimerSec: 1.0,
+                };
+              });
               soundEvents.push(() => soundFX.playPodiumChime());
+            } else if (task.type === 'BUS') {
+              const s = nextSlots[task.slotIndex];
+              if (s?.state === 'DIRTY') {
+                advanceChain('BUS');
+                scoreDelta += 45 + upgradeEffects.busBonusPoints;
+                tipsDelta += Math.round(6 * upgradeEffects.tipMultiplier);
+                soundEvents.push(() => soundFX.playTakeDishes());
+                nextSlots[task.slotIndex] = {
+                  ...s,
+                  state: 'EMPTY',
+                  party: null,
+                };
+                if (upgradeEffects.busBonusPoints > 0) {
+                  const badgePt = getTableBadgeCoords(s);
+                  nextFloatingPopups.push(
+                    createBadgeFloatingPopup(
+                      badgePt.x,
+                      badgePt.y,
+                      'star',
+                      `+${45 + upgradeEffects.busBonusPoints}`,
+                      'green'
+                    )
+                  );
+                }
+              }
             }
             nextServer.activeTask = null;
             nextServer.waypoints = [];
@@ -2511,30 +2689,173 @@ export default function App() {
               task.type === 'SERVE_DESSERT' && !nextServer.carryingDessert;
 
             // Face cleanly toward the counter/table upon arrival
-            if (pickingUpDrinkNow || pickingUpDessertNow || task.type === 'PICKUP_TRAY' || task.type === 'FIX_ELECTRICITY') {
+            if (task.type === 'WALK_STATION') {
+              const arr = resolveStationArrivalFacing(
+                task.stationKind,
+                nextServer.y,
+                nextSlots,
+                task.slotIndex
+              );
+              nextServer.direction = arr.direction;
+              if (arr.facing) nextServer.facing = arr.facing;
+            } else if (pickingUpDrinkNow || pickingUpDessertNow || task.type === 'PICKUP_TRAY' || task.type === 'FIX_ELECTRICITY') {
               nextServer.direction = 'right';
               nextServer.facing = 'right';
             } else if (task.type === 'ANSWER_PHONE' || task.type === 'SERVE_PACKAGING') {
               nextServer.direction = 'down';
-            } else if ('slotIndex' in task) {
+            } else if ('slotIndex' in task && task.slotIndex !== undefined) {
               const targetSl = nextSlots[task.slotIndex];
               if (targetSl) {
-                const dxToTable = targetSl.x - nextServer.x;
-                const dyToTable = targetSl.y - nextServer.y;
-                if (Math.abs(dyToTable) >= Math.abs(dxToTable)) {
-                  nextServer.direction = dyToTable < 0 ? 'up' : 'down';
-                } else {
-                  const dir = dxToTable < 0 ? 'left' : 'right';
-                  nextServer.direction = dir;
-                  nextServer.facing = dir;
-                }
+                nextServer.direction = targetSl.y >= nextServer.y ? 'down' : 'up';
               }
+            } else if (task.type === 'MOVE_TO') {
+              // Keep current arrival facing direction on open floor
             } else {
               nextServer.direction = 'left';
               nextServer.facing = 'left';
             }
 
-            if (task.type === 'ORDER') {
+            if (task.type === 'MOVE_TO') {
+              nextServer.activeTask = null;
+            } else if (task.type === 'WALK_STATION') {
+              // Execute if an actionable task became ready at this station upon arrival; otherwise stay idle facing station
+              if (task.stationKind === 'TABLE' && task.slotIndex !== undefined) {
+                const sIdx = task.slotIndex;
+                const s = nextSlots[sIdx];
+                if (s?.state === 'DIRTY') {
+                  nextServer.activeTask = { type: 'BUS', slotIndex: sIdx };
+                  nextServer.taskWaitSec = BUS_CLEAN_SECONDS;
+                } else if (s?.state === 'OCCUPIED' && s.party) {
+                  if (s.party.photoPending) {
+                    soundEvents.push(() => soundFX.playCameraSnap());
+                    nextServer.activeTask = { type: 'PHOTO', slotIndex: sIdx };
+                    nextServer.taskWaitSec = PHOTO_SNAP_WAIT_SEC;
+                    nextServer.cameraFlashSec = PHOTO_SNAP_WAIT_SEC;
+                  } else {
+                    const heldTrayIdx = nextServer.heldTrays.findIndex(
+                      (t) => t.slotIndex === sIdx && t.targetType !== 'PACKAGING'
+                    );
+                    if (heldTrayIdx !== -1) {
+                      const [tray] = nextServer.heldTrays.splice(heldTrayIdx, 1);
+                      const arch = ARCHETYPE_RULES[s.party.archetype];
+                      const eatDuration = upgradeEffects.eatDurationSec * arch.eatMultiplier;
+                      advanceChain('SERVE');
+                      const dishTips = Math.round(
+                        tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier
+                      );
+                      const perCustomerPay = Math.round(
+                        (75 + (s.party.weightTier === 5 ? 25 : 0)) *
+                          (s.party.hearts >= 4 ? 1.15 : 1.0)
+                      );
+                      const checkoutScore = perCustomerPay * s.party.size;
+                      scoreDelta += tray.pointsValue;
+                      servedDelta += 1;
+                      soundEvents.push(() => soundFX.playUiClick());
+                      nextSlots[sIdx] = {
+                        ...s,
+                        party: {
+                          ...s.party,
+                          orderStatus: 'SERVED',
+                          phase: 'EATING',
+                          phaseTimerSec: eatDuration,
+                          phaseTotalSec: eatDuration,
+                          pendingCheckoutScore: checkoutScore,
+                          pendingCheckoutTips: dishTips,
+                          perCustomerPayment: perCustomerPay,
+                        },
+                      };
+                      nextServer.activeTask = null;
+                    } else if (
+                      s.party.phase === 'READY_TO_ORDER' &&
+                      s.party.orderStatus === 'WAITING_ORDER'
+                    ) {
+                      openMenuSlot = sIdx;
+                      soundEvents.push(() => soundFX.playMenuOpen());
+                      nextServer.activeTask = null;
+                    } else {
+                      nextServer.activeTask = null;
+                    }
+                  }
+                } else {
+                  nextServer.activeTask = null;
+                }
+              } else if (task.stationKind === 'PASS') {
+                const candidateIdx =
+                  task.passSlotIndex !== undefined &&
+                  nextPassSlots[task.passSlotIndex]?.ready
+                    ? task.passSlotIndex
+                    : nextPassSlots.findIndex((t) => t !== null && t.ready);
+                if (
+                  candidateIdx !== -1 &&
+                  nextPassSlots[candidateIdx] &&
+                  nextServer.heldTrays.length < 2
+                ) {
+                  const picked = nextPassSlots[candidateIdx]!;
+                  nextPassSlots[candidateIdx] = null;
+                  nextServer.heldTrays.push(picked);
+                  soundEvents.push(() => soundFX.playTrayPickup());
+                }
+                nextServer.activeTask = null;
+              } else if (task.stationKind === 'PODIUM') {
+                if (hasPodium && nextPodiumReady && nextPodiumActiveSec <= 0) {
+                  nextPodiumReady = false;
+                  nextPodiumActiveSec = PODIUM_USE_SEC;
+                  nextServer.taskWaitSec = PODIUM_USE_SEC;
+                  nextServer.activeTask = { type: 'USE_PODIUM' };
+                  soundEvents.push(() => soundFX.playPodiumStart());
+                } else {
+                  nextServer.activeTask = null;
+                }
+              } else if (task.stationKind === 'PANEL') {
+                if (hasElectricityPanel && nextOutage) {
+                  openWiringModal = true;
+                }
+                nextServer.activeTask = null;
+              } else if (task.stationKind === 'PHONE') {
+                if (
+                  hasPhoneOrders &&
+                  nextPhoneCall &&
+                  (nextPhoneCall.stage === 'RINGING' || nextPhoneCall.stage === 'ANSWERED')
+                ) {
+                  if (nextPhoneCall.stage === 'RINGING') {
+                    nextPhoneCall.stage = 'ANSWERED';
+                    soundEvents.push(() => soundFX.playPhonePickup());
+                  } else {
+                    soundEvents.push(() => soundFX.playMenuOpen());
+                  }
+                  openPhoneMenu = true;
+                }
+                nextServer.activeTask = null;
+              } else if (task.stationKind === 'PACKAGING') {
+                const toGoIdx = nextServer.heldTrays.findIndex(
+                  (t) => t.targetType === 'PACKAGING'
+                );
+                if (hasPhoneOrders && toGoIdx !== -1 && !nextPackagingSlot) {
+                  const [tray] = nextServer.heldTrays.splice(toGoIdx, 1);
+                  const phoneScore = tray.pointsValue + 160;
+                  const phoneTips = Math.round(
+                    tray.tipsValue * upgradeEffects.tipMultiplier * 1.15
+                  );
+                  nextPackagingSlot = {
+                    id: tray.id,
+                    callerName: nextPhoneCall?.callerName ?? 'Phone To-Go',
+                    dishName: tray.dishName,
+                    colorId: tray.colorId,
+                    dishSeed: tray.dishSeed,
+                    timerSec: PACKAGING_WRAP_SECONDS,
+                    totalSec: PACKAGING_WRAP_SECONDS,
+                    payoutAmount: phoneScore,
+                    tipsAmount: phoneTips,
+                  };
+                  advanceChain('SERVE');
+                  soundEvents.push(() => soundFX.playPackagingWrap());
+                  nextPhoneCall = null;
+                }
+                nextServer.activeTask = null;
+              } else {
+                nextServer.activeTask = null;
+              }
+            } else if (task.type === 'ORDER') {
               openMenuSlot = task.slotIndex;
               soundEvents.push(() => soundFX.playMenuOpen());
               nextServer.activeTask = null;
@@ -2595,25 +2916,10 @@ export default function App() {
             } else if (task.type === 'BUS') {
               const slot = nextSlots[task.slotIndex];
               if (slot?.state === 'DIRTY') {
-                advanceChain('BUS');
-                scoreDelta += 45 + upgradeEffects.busBonusPoints;
-                tipsDelta += Math.round(6 * upgradeEffects.tipMultiplier);
-                soundEvents.push(() => soundFX.playTakeDishes());
-                nextSlots[task.slotIndex] = {
-                  ...slot,
-                  state: 'EMPTY',
-                  party: null,
-                };
-                if (upgradeEffects.busBonusPoints > 0) {
-                  popupInfo = {
-                    slotIdx: task.slotIndex,
-                    icon: 'star',
-                    value: `+${45 + upgradeEffects.busBonusPoints}`,
-                    color: 'green',
-                  };
-                }
+                nextServer.taskWaitSec = BUS_CLEAN_SECONDS;
+              } else {
+                nextServer.activeTask = null;
               }
-              nextServer.activeTask = null;
             } else if (task.type === 'DRINK_WAITING') {
               if (!nextServer.carryingDrink) {
                 nextServer.carryingDrink = true;
@@ -2635,9 +2941,16 @@ export default function App() {
                   nextServer.activeTask = null;
                 }
               } else {
+                const wIdx = nextWaiting.findIndex((p) => p.id === task.partyId);
+                if (wIdx >= 0) {
+                  const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 184;
+                  nextFloatingPopups.push(
+                    createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1', 'heart')
+                  );
+                }
                 nextWaiting = nextWaiting.map((p) =>
                   p.id === task.partyId
-                    ? { ...p, hearts: Math.min(p.maxHearts, p.hearts + 1) }
+                    ? { ...p, hearts: Math.min(p.maxHearts, p.hearts + 1), happyTimerSec: 0.9 }
                     : p
                 );
                 nextServer.carryingDrink = false;
@@ -2675,12 +2988,10 @@ export default function App() {
                     },
                   };
                   soundEvents.push(() => soundFX.playDrinkServe());
-                  popupInfo = {
-                    slotIdx: task.slotIndex,
-                    icon: 'heart',
-                    value: '+1',
-                    color: 'heart',
-                  };
+                  const badgePt = getTableBadgeCoords(slot);
+                  nextFloatingPopups.push(
+                    createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1', 'heart')
+                  );
                 }
                 nextServer.carryingDrink = false;
                 nextServer.activeTask = null;
@@ -2723,12 +3034,10 @@ export default function App() {
                     },
                   };
                   soundEvents.push(() => soundFX.playDessertServe());
-                  popupInfo = {
-                    slotIdx: task.slotIndex,
-                    icon: 'heart',
-                    value: '+1',
-                    color: 'gold',
-                  };
+                  const badgePt = getTableBadgeCoords(slot);
+                  nextFloatingPopups.push(
+                    createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1', 'gold')
+                  );
                 }
                 nextServer.carryingDessert = false;
                 nextServer.activeTask = null;
@@ -2797,7 +3106,8 @@ export default function App() {
         phoneTriggerMilestones: nextPhoneMilestones,
         activePhoneCall: nextPhoneCall,
         packagingSlot: nextPackagingSlot,
-        phonePayoutPopup: nextPhonePayoutPopup,
+        floatingPopups: nextFloatingPopups,
+        floorTapRing: nextFloorTapRing,
         passSlots: nextPassSlots,
         server: nextServer,
         chef: nextChef,
@@ -2814,6 +3124,13 @@ export default function App() {
       if (skippedPhoneCalls > 0) {
         setDailyTotalParties((d) => Math.max(0, d - skippedPhoneCalls));
       }
+      if (outageJustStarted) {
+        setSelectedSlotIndex(null);
+        setIsPhoneMenuOpen(false);
+        setSelectedTrayId(null);
+        setIsDrinkArmed(false);
+        setIsDessertArmed(false);
+      }
       if (openMenuSlot !== null) {
         setIsPhoneMenuOpen(false);
         setSelectedSlotIndex(openMenuSlot);
@@ -2823,7 +3140,6 @@ export default function App() {
         setIsPhoneMenuOpen(true);
       }
       if (openWiringModal) setIsWiringModalOpen(true);
-      if (popupInfo) showTablePopup(popupInfo.slotIdx, popupInfo.icon, popupInfo.value, popupInfo.color);
 
       if (!cancelled) {
         rafId = window.requestAnimationFrame(stepSimulation);
@@ -2851,7 +3167,6 @@ export default function App() {
     createWaitingParty,
     createIncomingPhoneCall,
     commitFloorState,
-    showTablePopup,
   ]);
 
   // Monitor angry departures, game over (3 angry sets), victory, and stale Menu Book
@@ -2865,6 +3180,7 @@ export default function App() {
     }
 
     if (floorState.angryDepartures >= 3) {
+      soundFX.playShiftDefeat();
       setSelectedSlotIndex(null);
       setIsPhoneMenuOpen(false);
       setShiftStatus('GAME_OVER');
@@ -2898,6 +3214,7 @@ export default function App() {
       !floorState.activePhoneCall &&
       !floorState.packagingSlot;
     if (
+      !floorState.electricityOutage &&
       floorState.pendingParties.length === 0 &&
       floorState.waitingQueue.length === 0 &&
       !anyOccupied &&
@@ -3051,9 +3368,20 @@ export default function App() {
         };
       });
 
+      const targetSlot = prev.slots.find((s) => s.slotIndex === targetSlotIdx);
+      const badgePt = targetSlot ? getTableBadgeCoords(targetSlot) : { x: 720, y: 360 };
+      const orderPopup = createBadgeFloatingPopup(
+        badgePt.x,
+        badgePt.y,
+        'star',
+        `+${orderPoints}`,
+        'green'
+      );
+
       commitFloorState({
         ...prev,
         slots: nextSlots,
+        floatingPopups: [...prev.floatingPopups, orderPopup],
         chef: {
           ...prev.chef,
           orderQueue: [...prev.chef.orderQueue, ticket],
@@ -3065,10 +3393,9 @@ export default function App() {
         },
       });
 
-      showTablePopup(targetSlotIdx, 'star', `+${orderPoints}`, 'green');
       setSelectedSlotIndex(null);
     },
-    [combo, upgradeEffects.cookDurationSec, captureWordsFromQuestion, commitFloorState, showTablePopup]
+    [combo, upgradeEffects.cookDurationSec, captureWordsFromQuestion, commitFloorState]
   );
 
   // Send Phone Takeout Order to Chef & Pass!
@@ -3117,6 +3444,16 @@ export default function App() {
 
       commitFloorState({
         ...prev,
+        floatingPopups: [
+          ...prev.floatingPopups,
+          createBadgeFloatingPopup(
+            FLOOR_COORDS.PHONE_X,
+            FLOOR_COORDS.PHONE_Y - 50,
+            'star',
+            `+${orderPoints}`,
+            'green'
+          ),
+        ],
         activePhoneCall:
           prev.activePhoneCall && prev.activePhoneCall.id === call.id
             ? {
@@ -3221,8 +3558,15 @@ export default function App() {
                     }
                   : s
               );
-              commitFloorState({ ...prev, slots: nextSlots });
-              showTablePopup(selectedSlotIndex!, 'heart', '-1', 'heart');
+              const badgePt = getTableBadgeCoords(slot);
+              commitFloorState({
+                ...prev,
+                slots: nextSlots,
+                floatingPopups: [
+                  ...prev.floatingPopups,
+                  createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '-1', 'heart'),
+                ],
+              });
             }
           }
         }
@@ -3310,7 +3654,6 @@ export default function App() {
       finalizePartyOrder,
       finalizePhoneOrder,
       commitFloorState,
-      showTablePopup,
     ]
   );
 
@@ -3415,13 +3758,27 @@ export default function App() {
   const toggleMusicMute = () => {
     const next = !isMusicMuted;
     soundFX.setMusicMuted(next);
-    setIsMusicMuted(next);
+    setIsMusicMuted(soundFX.isMusicMuted);
+    setMusicVolume(soundFX.musicVolume);
   };
 
   const toggleSfxMute = () => {
     const next = !isSfxMuted;
     soundFX.setSfxMuted(next);
-    setIsSfxMuted(next);
+    setIsSfxMuted(soundFX.isSfxMuted);
+    setSfxVolume(soundFX.sfxVolume);
+  };
+
+  const handleChangeMusicVolume = (volume: number) => {
+    soundFX.setMusicVolume(volume);
+    setMusicVolume(soundFX.musicVolume);
+    setIsMusicMuted(soundFX.isMusicMuted);
+  };
+
+  const handleChangeSfxVolume = (volume: number) => {
+    soundFX.setSfxVolume(volume);
+    setSfxVolume(soundFX.sfxVolume);
+    setIsSfxMuted(soundFX.isSfxMuted);
   };
 
   const handlePurchaseUpgrade = (upgradeId: BistroUpgradeId) => {
@@ -3451,11 +3808,39 @@ export default function App() {
         .map((id) => VOCAB_BY_ID[id])
         .filter((v): v is VocabItem => Boolean(v));
     }
-    if (!customSession && currentLevel.vocabFocusShift) {
-      return getVocabItemsForShift(currentLevel.vocabFocusShift);
+    const baseItems =
+      !customSession && currentLevel.vocabFocusShift
+        ? getVocabItemsForShift(currentLevel.vocabFocusShift)
+        : [];
+    const featuredVerbs = tutorialStep ? getGrammarShiftFeaturedVerbs(tutorialStep) : [];
+    if (featuredVerbs.length === 0) return baseItems;
+    const seen = new Set(baseItems.map((item) => item.id));
+    return [...baseItems, ...featuredVerbs.filter((v) => !seen.has(v.id))];
+  }, [customSession, currentLevel.vocabFocusShift, tutorialStep]);
+
+  const currentShiftNewWordIds: string[] = useMemo(() => {
+    if (customSession?.kind === 'ALMANAC') return [];
+    const ids = new Set<string>();
+    if (!customSession) {
+      const shiftNum = effectiveLevelConfig.vocabFocusShift ?? effectiveLevelConfig.levelNumber;
+      for (const item of getVocabItemsForShift(shiftNum)) {
+        ids.add(item.id);
+      }
+      if (effectiveLevelConfig.levelNumber !== shiftNum) {
+        for (const item of getVocabItemsForShift(effectiveLevelConfig.levelNumber)) {
+          ids.add(item.id);
+        }
+      }
     }
-    return [];
-  }, [customSession, currentLevel.vocabFocusShift]);
+    for (const item of tutorialVocabItems) {
+      ids.add(item.id);
+    }
+    return Array.from(ids);
+  }, [customSession, effectiveLevelConfig, tutorialVocabItems]);
+
+  const shiftHasNewMaterial =
+    customSession?.kind !== 'ALMANAC' &&
+    Boolean(tutorialStep || tutorialTopic || tutorialVocabItems.length > 0);
 
   const coolerCooldownProgress = hasDrinkCooler
     ? floorState.coolerReady
@@ -3483,26 +3868,62 @@ export default function App() {
         )
     : 0;
 
-  const isMultipleChoiceTicket =
-    activeTicketQuestion?.inputMode === 'BINARY_TOGGLE' ||
-    activeTicketQuestion?.inputMode === 'FOUR_CHOICE' ||
-    activeTicketQuestion?.inputMode === 'MESSAGE_CLOZE' ||
-    activeTicketQuestion?.inputMode === 'SCRAMBLE';
+  // Keep Almanac self-testing spoiler-free; allow new/undiscovered words on shifts since they live in the Shift Guide.
+  const isAlmanacDrill = customSession?.kind === 'ALMANAC';
+  const disableInlineHints = isAlmanacDrill;
 
-  // Never leak answers inside HighlightableSpanishText during 1-to-1 translation / ES->EN typing prompts!
-  const disableInlineHints =
-    isMultipleChoiceTicket ||
-    Boolean(activeTicketQuestion?.isWordTranslation) ||
-    activeTicketQuestion?.answerLanguage === 'en' ||
-    Boolean(activeTicketQuestion?.hideHintsOnChoices && activeTicketQuestion?.inputMode !== 'CLOZE');
+  const isMetaEnglishPrompt = Boolean(
+    activeTicketQuestion &&
+      /^(?:Build |Choose |What does this |Type the English|Type the Spanish article|About\s+")/i.test(
+        activeTicketQuestion.englishPrompt.trim()
+      )
+  );
+  const disableEnglishPromptHints = disableInlineHints || isMetaEnglishPrompt;
+  const hideNounGenderHints = Boolean(
+    activeTicketQuestion && [1, 2, 17, 33].includes(activeTicketQuestion.stepId)
+  );
+
+  const suppressedHintWordIds: string[] = useMemo(() => {
+    if (!activeTicketQuestion) return [];
+    const ids = new Set<string>();
+    for (const item of extractVocabItemsFromText(activeTicketQuestion.correctAnswer)) {
+      ids.add(item.id);
+    }
+    if (activeTicketQuestion.messageBlanks) {
+      for (const blank of activeTicketQuestion.messageBlanks) {
+        for (const item of extractVocabItemsFromText(blank.correctAnswer)) {
+          ids.add(item.id);
+        }
+      }
+    }
+    if (activeTicketQuestion.hideHintsOnChoices && activeTicketQuestion.choices) {
+      for (const choice of activeTicketQuestion.choices) {
+        for (const item of extractVocabItemsFromText(choice)) {
+          ids.add(item.id);
+        }
+      }
+    }
+    return expandSuppressedVocabIds(ids);
+  }, [activeTicketQuestion]);
 
   const renderSpanishSentence = (sentence: string) => {
+    const isWordToSpanishChoice = Boolean(
+      activeTicketQuestion?.isWordTranslation &&
+        /^Choose the Spanish\b/i.test(activeTicketQuestion.englishPrompt.trim())
+    );
+    const promptLang =
+      activeTicketQuestion?.inputMode === 'SCRAMBLE' || isWordToSpanishChoice ? 'en' : 'es';
     if (!sentence.includes('___')) {
       return (
         <HighlightableSpanishText
           text={sentence}
+          language={promptLang}
           discoveredWordIds={progress.discoveredWordIds}
+          shiftNewWordIds={currentShiftNewWordIds}
+          suppressWordIds={suppressedHintWordIds}
           disableHints={disableInlineHints}
+          allowNewWordSpoilers={!isAlmanacDrill}
+          hideGenderHint={hideNounGenderHints}
         />
       );
     }
@@ -3511,16 +3932,26 @@ export default function App() {
       <>
         <HighlightableSpanishText
           text={parts[0]}
+          language={promptLang}
           discoveredWordIds={progress.discoveredWordIds}
+          shiftNewWordIds={currentShiftNewWordIds}
+          suppressWordIds={suppressedHintWordIds}
           disableHints={disableInlineHints}
+          allowNewWordSpoilers={!isAlmanacDrill}
+          hideGenderHint={hideNounGenderHints}
         />
         <span className="inline-block min-w-[88px] px-3 py-0.5 mx-1 rounded-xl bg-[#F7BA55]/30 border-b-4 border-[#C97544] text-[#2A1824] font-mono text-center">
           {activeTicketQuestion?.inputMode === 'CLOZE' && clozeInput ? clozeInput : '____'}
         </span>
         <HighlightableSpanishText
           text={parts.slice(1).join('___')}
+          language={promptLang}
           discoveredWordIds={progress.discoveredWordIds}
+          shiftNewWordIds={currentShiftNewWordIds}
+          suppressWordIds={suppressedHintWordIds}
           disableHints={disableInlineHints}
+          allowNewWordSpoilers={!isAlmanacDrill}
+          hideGenderHint={hideNounGenderHints}
         />
       </>
     );
@@ -3539,8 +3970,13 @@ export default function App() {
             <React.Fragment key={idx}>
               <HighlightableSpanishText
                 text={segment}
+                language="es"
                 discoveredWordIds={progress.discoveredWordIds}
-                disableHints={true}
+                shiftNewWordIds={currentShiftNewWordIds}
+                suppressWordIds={suppressedHintWordIds}
+                disableHints={disableInlineHints}
+                allowNewWordSpoilers={!isAlmanacDrill}
+                hideGenderHint={hideNounGenderHints}
               />
               {blank && (
                 <span
@@ -3605,8 +4041,12 @@ export default function App() {
           }}
           isMusicMuted={isMusicMuted}
           isSfxMuted={isSfxMuted}
+          musicVolume={musicVolume}
+          sfxVolume={sfxVolume}
           onToggleMusicMute={toggleMusicMute}
           onToggleSfxMute={toggleSfxMute}
+          onChangeMusicVolume={handleChangeMusicVolume}
+          onChangeSfxVolume={handleChangeSfxVolume}
         />
         {isShopOpen && (
           <BistroShopModal
@@ -3720,7 +4160,10 @@ export default function App() {
       : 'Service Map';
 
   return (
-    <div className="h-[100dvh] w-screen overflow-hidden bg-[#3D2432] text-[#2A1824] relative select-none">
+    <div
+      className="h-[100dvh] w-screen overflow-hidden bg-[#3D2432] text-[#2A1824] relative select-none"
+      style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
+    >
       {/* PRE-SHIFT OR QUICK-PEEK TUTORIAL RECIPE / TOPIC / ALMANAC MODAL */}
       {isTutorialOpen && (
         <TutorialRecipeModal
@@ -3768,8 +4211,23 @@ export default function App() {
         totalCollected={progress.discoveredWordIds.length}
       />
 
+      {/* FULL-SCREEN PITCH-BLACK OUTAGE + ELECTRIC CURRENT + FLASHLIGHT CURSOR */}
+      <PowerOutageOverlay
+        active={floorState.electricityOutage && shiftStatus === 'PLAYING' && !isTutorialOpen}
+        wiringModalOpen={isWiringModalOpen}
+        panelAnchor={panelAnchor}
+      />
+
       {/* FULL-SCREEN RESTAURANT STAGE (Zero Website Navbar!) */}
-      <main className="w-full h-full flex items-center justify-center relative">
+      <main
+        className="w-full h-full flex items-center justify-center relative touch-none select-none"
+        style={{
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none',
+        }}
+      >
         <IsometricCafeFloor
           worldNumber={effectiveLevelConfig.sector}
           levelNumber={effectiveLevelConfig.levelNumber}
@@ -3779,21 +4237,22 @@ export default function App() {
           slots={floorState.slots}
           waitingQueue={floorState.waitingQueue}
           selectedSlotIndex={selectedSlotIndex}
-          selectedWaitingPartyId={selectedWaitingPartyId}
           selectedTrayId={selectedTrayId}
           isDrinkArmed={isDrinkArmed}
           server={floorState.server}
           chef={floorState.chef}
           passSlots={floorState.passSlots}
           actionChain={floorState.actionChain}
-          onSelectWaitingParty={handleSelectWaitingParty}
           onSelectReadyTray={handleSelectReadyTray}
+          onClickPassSlot={handleClickPassSlot}
           onToggleDrinkArmed={() => {
             soundFX.playUiClick();
             setIsDrinkArmed((prev) => !prev);
           }}
+          onClickCoolerStation={handleClickCoolerStation}
           onSeatPartyImmediate={handleSeatPartyImmediate}
           onClickTable={handleClickTable}
+          onClickFloor={handleClickFloor}
           onDragServeTray={handleDragServeTray}
           hasDrinkCooler={hasDrinkCooler}
           coolerReady={floorState.coolerReady}
@@ -3810,18 +4269,20 @@ export default function App() {
             soundFX.playUiClick();
             setIsDessertArmed((prev) => !prev);
           }}
+          onClickDessertStation={handleClickDessertStation}
           onGiveDessert={handleGiveDessert}
           hasElectricityPanel={hasElectricityPanel}
           electricityOutage={floorState.electricityOutage}
           onClickElectricityPanel={handleClickElectricityPanel}
+          onPanelAnchorChange={setPanelAnchor}
           hasPhoneOrders={hasPhoneOrders}
           activePhoneCall={floorState.activePhoneCall}
           packagingSlot={floorState.packagingSlot}
-          phonePayoutPopup={floorState.phonePayoutPopup}
+          floatingPopups={floorState.floatingPopups}
+          floorTapRing={floorState.floorTapRing}
           onClickPhone={handleClickPhone}
           onClickPackagingTable={handleClickPackagingTable}
           onDragServePackaging={handleDragServePackaging}
-          recentlyServedSlot={recentlyServedSlot}
           startingPeriodSec={floorState.startingPeriodSec}
           floorDiff={currentFloorDiff}
           onSkipStartingPeriod={() => {
@@ -4119,7 +4580,16 @@ export default function App() {
                 <div className="my-auto py-4 space-y-4">
                   <div className="space-y-3 text-center">
                     <p className="text-base sm:text-lg font-bold text-[#4B303D] leading-snug">
-                      {activeTicketQuestion.englishPrompt}
+                      <HighlightableSpanishText
+                        text={activeTicketQuestion.englishPrompt}
+                        language="en"
+                        discoveredWordIds={progress.discoveredWordIds}
+                        shiftNewWordIds={currentShiftNewWordIds}
+                        suppressWordIds={suppressedHintWordIds}
+                        disableHints={disableEnglishPromptHints}
+                        allowNewWordSpoilers={!isAlmanacDrill}
+                        hideGenderHint={hideNounGenderHints}
+                      />
                     </p>
 
                     <div className="py-4 px-4 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-2xl sm:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
@@ -4318,16 +4788,36 @@ export default function App() {
                 </div>
 
                 {/* Menu Footer */}
-                <div className="pt-3 border-t-2 border-dashed border-[#DFCEB2] flex items-center justify-between text-xs font-display font-bold text-[#694656]">
-                  <span>{activeTicketQuestion.stepTitle}</span>
+                <div className="pt-3 border-t-2 border-dashed border-[#DFCEB2] flex items-center justify-between gap-2 text-xs font-display font-bold text-[#694656]">
+                  <span className="truncate">{activeTicketQuestion.stepTitle}</span>
                   <button
+                    type="button"
                     onClick={() => {
+                      soundFX.playUiClick();
                       setIsPreShiftTutorial(false);
                       setIsTutorialOpen(true);
                     }}
-                    className="text-[#2E856E] hover:underline cursor-pointer"
+                    className={`relative shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-display font-bold text-xs transition-all cursor-pointer active:translate-y-[2px] ${
+                      shiftHasNewMaterial
+                        ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_3px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B]'
+                        : 'bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#BEA986]'
+                    }`}
                   >
-                    Shift Guide
+                    <BookOpen
+                      className={`w-3.5 h-3.5 ${
+                        shiftHasNewMaterial ? 'text-[#9A571A]' : 'text-[#5C3A21]'
+                      }`}
+                    />
+                    <span>Shift Guide</span>
+                    {shiftHasNewMaterial && (
+                      <span
+                        className="ml-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
+                        title="New Spanish vocabulary or grammar rule in this shift"
+                      >
+                        <Sparkles className="w-2.5 h-2.5" />
+                        NEW
+                      </span>
+                    )}
                   </button>
                 </div>
               </>
@@ -4359,33 +4849,23 @@ export default function App() {
                 <div className="text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
                   Settings & Utilities
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    onClick={toggleMusicMute}
-                    className={`px-3 py-2 rounded-xl font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all active:translate-y-[2px] ${
-                      isMusicMuted
-                        ? 'bg-gradient-to-b from-[#EFE6D5] to-[#DED0B8] text-[#694656] shadow-[0_3px_0_#BCA98B]'
-                        : 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#469A90]'
-                    }`}
-                  >
-                    <Music className="w-3.5 h-3.5" />
-                    <span>Music: {isMusicMuted ? 'Off' : 'On'}</span>
-                  </button>
-                  <button
-                    onClick={toggleSfxMute}
-                    className={`px-3 py-2 rounded-xl font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all active:translate-y-[2px] ${
-                      isSfxMuted
-                        ? 'bg-gradient-to-b from-[#EFE6D5] to-[#DED0B8] text-[#694656] shadow-[0_3px_0_#BCA98B]'
-                        : 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#469A90]'
-                    }`}
-                  >
-                    {isSfxMuted ? (
-                      <VolumeX className="w-3.5 h-3.5" />
-                    ) : (
-                      <Volume2 className="w-3.5 h-3.5" />
-                    )}
-                    <span>SFX: {isSfxMuted ? 'Off' : 'On'}</span>
-                  </button>
+                <div className="space-y-2">
+                  <AudioVolumeControl
+                    kind="music"
+                    variant="panel"
+                    volume={musicVolume}
+                    isMuted={isMusicMuted}
+                    onToggleMute={toggleMusicMute}
+                    onChangeVolume={handleChangeMusicVolume}
+                  />
+                  <AudioVolumeControl
+                    kind="sfx"
+                    variant="panel"
+                    volume={sfxVolume}
+                    isMuted={isSfxMuted}
+                    onToggleMute={toggleSfxMute}
+                    onChangeVolume={handleChangeSfxVolume}
+                  />
                 </div>
                 {currentOst && (
                   <div className="text-[11px] font-semibold text-[#694656] text-center truncate">

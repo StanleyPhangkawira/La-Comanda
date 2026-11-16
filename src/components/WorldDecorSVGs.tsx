@@ -924,7 +924,7 @@ export const HostCarpetArtSVG: React.FC<{
   highlightUpgrade?: boolean;
 }> = ({ worldTheme, isCarpetUpgraded, highlightUpgrade = false }) => {
   const w = worldTheme.worldNumber;
-  const slotCenters = [194, 322, 450, 578];
+  const slotCenters = [184, 280, 376, 472, 568, 664];
 
   // Pick custom silhouette path per world (border path + inner path)
   const renderCarpetByWorld = () => {
@@ -1083,7 +1083,7 @@ export const HostCarpetArtSVG: React.FC<{
             )}
           </g>
           {/* Gleaming Brass Stair-Rod Divider Bars */}
-          {[257, 387, 517].map((ry) => (
+          {[232, 328, 424, 520, 616].map((ry) => (
             <g key={ry} transform={`translate(112, ${ry})`}>
               <rect x="-86" y="-2.5" width="172" height="5" rx="2.5" fill="#B45309" />
               <rect x="-86" y="-3.5" width="172" height="3.6" rx="1.8" fill="#FDE047" />
@@ -1269,33 +1269,33 @@ export const HostCarpetArtSVG: React.FC<{
 
     // WORLD 7: Overlapping Botanical Stepping-Medallion Carpet (Zero Rectangle!)
     if (w === 7) {
-      const discs = [126, 200, 318, 448, 578, 666];
+      const discs = [118, 184, 280, 376, 472, 568, 664];
       return (
         <g>
           {/* Soft Drop Shadow Under All Overlapping Discs */}
           <g fill="#132018" fillOpacity="0.22" transform="translate(4, 5)">
-            <rect x="86" y="120" width="56" height="550" rx="28" />
+            <rect x="86" y="114" width="56" height="556" rx="28" />
             {discs.map((cy, i) => (
-              <ellipse key={`sh-${i}`} cx="112" cy={cy} rx={i === 0 || i === 5 ? 74 : 92} ry={i === 0 || i === 5 ? 46 : 62} />
+              <ellipse key={`sh-${i}`} cx="112" cy={cy} rx={i === 0 ? 74 : 90} ry={i === 0 ? 40 : 48} />
             ))}
           </g>
           {/* Outer Rose-Moss Border Layer */}
           <g fill={worldTheme.carpetBorder}>
-            <rect x="88" y="120" width="48" height="548" rx="24" />
+            <rect x="88" y="114" width="48" height="554" rx="24" />
             {discs.map((cy, i) => (
-              <ellipse key={`bd-${i}`} cx="112" cy={cy} rx={i === 0 || i === 5 ? 74 : 92} ry={i === 0 || i === 5 ? 46 : 62} />
+              <ellipse key={`bd-${i}`} cx="112" cy={cy} rx={i === 0 ? 74 : 90} ry={i === 0 ? 40 : 48} />
             ))}
           </g>
           {/* Plush Outer & Inner Tufted Discs */}
           <g fill={worldTheme.carpetOuter}>
-            <rect x="94" y="126" width="36" height="536" rx="18" />
+            <rect x="94" y="120" width="36" height="542" rx="18" />
             {discs.map((cy, i) => (
-              <ellipse key={`out-${i}`} cx="112" cy={cy} rx={i === 0 || i === 5 ? 66 : 84} ry={i === 0 || i === 5 ? 39 : 54} />
+              <ellipse key={`out-${i}`} cx="112" cy={cy} rx={i === 0 ? 66 : 82} ry={i === 0 ? 34 : 42} />
             ))}
           </g>
           <g fill={worldTheme.carpetInner}>
             {discs.map((cy, i) => (
-              <ellipse key={`in-${i}`} cx="112" cy={cy} rx={i === 0 || i === 5 ? 56 : 74} ry={i === 0 || i === 5 ? 31 : 45} />
+              <ellipse key={`in-${i}`} cx="112" cy={cy} rx={i === 0 ? 56 : 72} ry={i === 0 ? 27 : 35} />
             ))}
           </g>
           {isCarpetUpgraded && (
@@ -1305,15 +1305,15 @@ export const HostCarpetArtSVG: React.FC<{
                   <ellipse
                     cx="0"
                     cy="0"
-                    rx={i === 0 || i === 5 ? 50 : 68}
-                    ry={i === 0 || i === 5 ? 27 : 40}
+                    rx={i === 0 ? 50 : 66}
+                    ry={i === 0 ? 23 : 31}
                     fill="none"
                     stroke="#FCE7F3"
                     strokeOpacity="0.54"
                     strokeWidth="2.2"
                     strokeDasharray="7 5"
                   />
-                  {i >= 1 && i <= 4 && (
+                  {i >= 1 && (
                     <g fill="#FCE7F3" fillOpacity="0.28">
                       <path d="M 0 -14 C 6 -7 6 0 0 0 C -6 0 -6 -7 0 -14 Z" />
                       <path d="M 14 0 C 7 6 0 6 0 0 C 0 -6 7 -6 14 0 Z" />
@@ -1328,7 +1328,7 @@ export const HostCarpetArtSVG: React.FC<{
           {highlightUpgrade && (
             <g fill="none" stroke="#FDE047" strokeWidth="4.5">
               {discs.map((cy, i) => (
-                <ellipse key={`hl-${i}`} cx="112" cy={cy} rx={i === 0 || i === 5 ? 74 : 92} ry={i === 0 || i === 5 ? 46 : 62} />
+                <ellipse key={`hl-${i}`} cx="112" cy={cy} rx={i === 0 ? 74 : 90} ry={i === 0 ? 40 : 48} />
               ))}
             </g>
           )}
@@ -1960,8 +1960,11 @@ export const HostLecternSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y}) scale(1.06)`}
-      onClick={() => hasPodium && podiumReady && !isUsing && onUsePodium?.()}
-      className={hasPodium && podiumReady && !isUsing ? 'cursor-pointer' : ''}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (hasPodium) onUsePodium?.();
+      }}
+      className={hasPodium ? 'cursor-pointer' : ''}
     >
       {highlightUnlock && (
         <ellipse
@@ -2170,8 +2173,9 @@ export const PhoneStationSVG: React.FC<{
   y: number;
   worldTheme: WorldThemePalette;
   stage: PhoneCallStage | null;
+  highlightUnlock?: boolean;
   onClick?: () => void;
-}> = ({ x, y, worldTheme, stage, onClick }) => {
+}> = ({ x, y, worldTheme, stage, highlightUnlock = false, onClick }) => {
   const isRinging = stage === 'RINGING';
   const isOnLine = stage === 'ANSWERED';
   const isCooking = stage === 'COOKING';
@@ -2181,12 +2185,31 @@ export const PhoneStationSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y})`}
-      onClick={() => isInteractive && onClick?.()}
-      className={isInteractive ? 'cursor-pointer' : ''}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
+      className="cursor-pointer"
     >
       {/* Directional 45° Cast Floor Shadow */}
       <ellipse cx="8" cy="24" rx="48" ry="15" fill="url(#amberCastShadowGrad)" pointerEvents="none" />
       <ellipse cx="3" cy="20" rx="44" ry="13" fill="url(#softFloorEllipseShadow)" pointerEvents="none" />
+
+      {/* Starting-Period Unlock Highlight Aura (Shift 7 only) */}
+      {highlightUnlock && (
+        <rect
+          x="-54"
+          y="-32"
+          width="108"
+          height="62"
+          rx="20"
+          fill="#FDE047"
+          fillOpacity="0.28"
+          stroke="#FDE047"
+          strokeWidth="3.5"
+          pointerEvents="none"
+        />
+      )}
 
       {/* Ringing / Active Floor Halo */}
       {isRinging && (
@@ -2424,6 +2447,7 @@ export const PackagingTableSVG: React.FC<{
   packagingSlot: PackagingOrderState | null;
   isValidTarget?: boolean;
   isHoveredTarget?: boolean;
+  highlightUnlock?: boolean;
   onClick?: () => void;
 }> = ({
   x,
@@ -2432,6 +2456,7 @@ export const PackagingTableSVG: React.FC<{
   packagingSlot,
   isValidTarget = false,
   isHoveredTarget = false,
+  highlightUnlock = false,
   onClick,
 }) => {
   const progress = packagingSlot
@@ -2448,8 +2473,11 @@ export const PackagingTableSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y})`}
-      onClick={() => isValidTarget && onClick?.()}
-      className={isValidTarget ? 'cursor-pointer' : ''}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.();
+      }}
+      className="cursor-pointer"
     >
       {/* Subtle Golden Sill Light Hinting at Lower Pickup Window Below Packaging Table */}
       <ellipse
@@ -2475,6 +2503,22 @@ export const PackagingTableSVG: React.FC<{
       {/* Directional 45° Cast Floor Shadow */}
       <ellipse cx="10" cy="24" rx="64" ry="17" fill="url(#amberCastShadowGrad)" pointerEvents="none" />
       <ellipse cx="3" cy="20" rx="58" ry="14" fill="url(#softFloorEllipseShadow)" pointerEvents="none" />
+
+      {/* Starting-Period Unlock Highlight Aura (Shift 7 only) */}
+      {highlightUnlock && (
+        <rect
+          x="-68"
+          y="-32"
+          width="136"
+          height="64"
+          rx="20"
+          fill="#FDE047"
+          fillOpacity="0.28"
+          stroke="#FDE047"
+          strokeWidth="3.5"
+          pointerEvents="none"
+        />
+      )}
 
       {/* Target Highlight Halo When TO-GO Tray Held / Dragged / Selected */}
       {isValidTarget && (

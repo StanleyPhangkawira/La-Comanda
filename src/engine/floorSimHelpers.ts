@@ -1,0 +1,249 @@
+import { FLOOR_COORDS } from '../components/IsometricCafeFloor';
+import { FloatingTipPopup } from './floatingPopups';
+import {
+  ObstacleRect,
+  computeOrthogonalPath,
+  getTableServiceAnchor,
+} from './tableProgression';
+import {
+  ActivePhoneCall,
+  BistroColor,
+  ChainActionType,
+  ChefWorkerState,
+  CookingTicket,
+  CustomerParty,
+  CustomerWeightTier,
+  FloorTapRing,
+  PackagingOrderState,
+  ServerDirection,
+  ServerTask,
+  ServerWorkerState,
+  StationWalkKind,
+  TableSlot,
+} from '../types/game';
+
+export interface PendingPartySpec {
+  size: number;
+  weightTier: CustomerWeightTier;
+  isCritic?: boolean;
+}
+
+export interface FloorSimState {
+  slots: TableSlot[];
+  waitingQueue: CustomerParty[];
+  pendingParties: PendingPartySpec[];
+  spawnTimerSec: number;
+  startingPeriodSec: number;
+  angryDepartures: number;
+  coolerReady: boolean;
+  coolerCooldownSec: number;
+  podiumReady: boolean;
+  podiumCooldownSec: number;
+  podiumActiveSec: number;
+  electricityOutage: boolean;
+  electricityTriggered: boolean;
+  electricityTriggerParty: number;
+  electricityTriggerDelaySec: number;
+  totalTableParties: number;
+  pendingPhoneCalls: number;
+  phoneTriggerMilestones: Array<{ afterParty: number; delaySec: number }>;
+  activePhoneCall: ActivePhoneCall | null;
+  packagingSlot: PackagingOrderState | null;
+  floatingPopups: FloatingTipPopup[];
+  floorTapRing: FloorTapRing | null;
+  passSlots: Array<CookingTicket | null>;
+  server: ServerWorkerState;
+  chef: ChefWorkerState;
+  actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
+  lastSeatColor: BistroColor | null;
+  colorChainCount: number;
+}
+
+export const READ_MENU_SECONDS = 5.7;
+export const STARTING_PERIOD_SECONDS = 3.0;
+export const CELEBRATING_PAYMENT_SECONDS = 1.0;
+export const DESSERT_EATING_SECONDS = 2.6;
+export const PODIUM_RECHARGE_SEC = 28.0;
+export const PODIUM_USE_SEC = 7.0;
+export const SERVICE_BONUS_SECONDS = 28;
+export const MAX_WAITING_QUEUE = 6;
+export const SERVER_SPEED_PX_PER_SEC = 720;
+export const CHEF_SPEED_PX_PER_SEC = 380;
+export const CHEF_STOVE_X = FLOOR_COORDS.CHEF_X;
+export const CHEF_STOVE_Y = FLOOR_COORDS.CHEF_Y;
+export const CHEF_AISLE_X = 1304;
+export const CHEF_PLACE_X = 1278;
+export const PASS_DROP_Y = [290, 358, 426, 494] as const;
+export const PHOTO_SNAP_WAIT_SEC = 1.0;
+export const BUS_CLEAN_SECONDS = 1.5;
+export const PACKAGING_WRAP_SECONDS = 1.6;
+export const PHONE_RING_ANNOYANCE_INTERVAL_SEC = 10.0;
+export const PHONE_RING_SOUND_INTERVAL_SEC = 3.2;
+export const ANNOYED_FACE_DURATION_SEC = 1.8;
+
+export function createInitialPassSlots(): Array<CookingTicket | null> {
+  return [null, null, null, null];
+}
+
+export function createInitialChef(): ChefWorkerState {
+  return {
+    state: 'IDLE',
+    x: CHEF_STOVE_X,
+    y: CHEF_STOVE_Y,
+    direction: 'down',
+    dishName: null,
+    bellGlowSec: 0,
+    activeOrder: null,
+    carryingOrder: null,
+    targetPassSlot: null,
+    orderQueue: [],
+  };
+}
+
+export function createInitialServer(): ServerWorkerState {
+  return {
+    x: 1118,
+    y: 390,
+    facing: 'left',
+    direction: 'left',
+    heldTrays: [],
+    carryingDrink: false,
+    carryingDessert: false,
+    activeTask: null,
+    waypoints: [],
+    taskWaitSec: 0,
+    taskQueue: [],
+    cameraFlashSec: 0,
+  };
+}
+
+export function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case 'ORDER':
+    case 'PHOTO':
+    case 'SERVE_TRAY':
+    case 'BUS':
+    case 'DRINK_TABLE':
+    case 'SERVE_DESSERT':
+      return 'slotIndex' in b && a.slotIndex === b.slotIndex;
+    case 'PICKUP_TRAY':
+      return b.type === 'PICKUP_TRAY' && a.ticketId === b.ticketId;
+    case 'DRINK_WAITING':
+      return b.type === 'DRINK_WAITING' && a.partyId === b.partyId;
+    case 'USE_PODIUM':
+    case 'FIX_ELECTRICITY':
+    case 'SERVE_PACKAGING':
+      return true;
+    case 'ANSWER_PHONE':
+      return b.type === 'ANSWER_PHONE' && a.phoneOrderId === b.phoneOrderId;
+    case 'MOVE_TO':
+      return b.type === 'MOVE_TO' && a.x === b.x && a.y === b.y;
+    case 'WALK_STATION':
+      return (
+        b.type === 'WALK_STATION' &&
+        a.stationKind === b.stationKind &&
+        a.slotIndex === b.slotIndex &&
+        a.passSlotIndex === b.passSlotIndex
+      );
+  }
+}
+
+export function resolveStationWalkDestination(
+  stationKind: StationWalkKind,
+  fromX: number,
+  fromY: number,
+  slots: TableSlot[],
+  extraObstacles: ObstacleRect[] = [],
+  slotIndex?: number,
+  passSlotIndex?: number
+): { x: number; y: number } {
+  switch (stationKind) {
+    case 'PASS': {
+      const idx =
+        typeof passSlotIndex === 'number'
+          ? Math.max(0, Math.min(PASS_DROP_Y.length - 1, passSlotIndex))
+          : 1;
+      return {
+        x: FLOOR_COORDS.PASS_WALK_X,
+        y: PASS_DROP_Y[idx] ?? FLOOR_COORDS.PASS_WALK_Y,
+      };
+    }
+    case 'PODIUM':
+      return { x: FLOOR_COORDS.PODIUM_WALK_X, y: FLOOR_COORDS.PODIUM_WALK_Y };
+    case 'COOLER':
+      return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
+    case 'DESSERT':
+      return { x: FLOOR_COORDS.DESSERT_WALK_X, y: FLOOR_COORDS.DESSERT_WALK_Y };
+    case 'PHONE':
+      return { x: FLOOR_COORDS.PHONE_WALK_X, y: FLOOR_COORDS.PHONE_WALK_Y };
+    case 'PACKAGING':
+      return { x: FLOOR_COORDS.PACKAGING_WALK_X, y: FLOOR_COORDS.PACKAGING_WALK_Y };
+    case 'PANEL':
+      return { x: FLOOR_COORDS.PANEL_WALK_X, y: FLOOR_COORDS.PANEL_WALK_Y };
+    case 'TABLE': {
+      const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
+      if (!targetSlot) return { x: fromX, y: fromY };
+      return getTableServiceAnchor(fromX, fromY, targetSlot, slots, extraObstacles);
+    }
+  }
+}
+
+export function resolveStationArrivalFacing(
+  stationKind: StationWalkKind,
+  serverY: number,
+  slots: TableSlot[],
+  slotIndex?: number
+): { direction: ServerDirection; facing?: 'left' | 'right' } {
+  switch (stationKind) {
+    case 'PASS':
+    case 'COOLER':
+    case 'DESSERT':
+    case 'PANEL':
+      return { direction: 'right', facing: 'right' };
+    case 'PODIUM':
+      return { direction: 'left', facing: 'left' };
+    case 'PHONE':
+    case 'PACKAGING':
+      return { direction: 'down' };
+    case 'TABLE': {
+      const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
+      if (targetSlot) {
+        return { direction: targetSlot.y >= serverY ? 'down' : 'up' };
+      }
+      return { direction: 'down' };
+    }
+  }
+}
+
+export function computeServerWaypoints(
+  fromX: number,
+  fromY: number,
+  destX: number,
+  destY: number,
+  slots: TableSlot[],
+  extraObstacles: ObstacleRect[] = []
+) {
+  const prefix: Array<{ x: number; y: number }> = [];
+  let startX = fromX;
+  const startY = fromY;
+  if (fromX > 1136) {
+    startX = FLOOR_COORDS.PASS_WALK_X;
+    prefix.push({ x: startX, y: startY });
+  }
+
+  if (destX > 1136) {
+    const core = computeOrthogonalPath(
+      startX,
+      startY,
+      FLOOR_COORDS.PASS_WALK_X,
+      destY,
+      slots,
+      extraObstacles
+    );
+    return [...prefix, ...core, { x: destX, y: destY }];
+  }
+
+  const core = computeOrthogonalPath(startX, startY, destX, destY, slots, extraObstacles);
+  return [...prefix, ...core];
+}

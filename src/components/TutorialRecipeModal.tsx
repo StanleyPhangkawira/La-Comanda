@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StepDefinition, TopicDefinition, VocabItem } from '../types/game';
-import { BookOpen, Sparkles, Check, MessageSquare } from 'lucide-react';
+import { buildSituationalVerbCard } from '../engine/verbShiftCards';
+import { BookOpen, Sparkles, Check, MessageSquare, Zap } from 'lucide-react';
 
 interface TutorialRecipeModalProps {
   step: StepDefinition | null;
@@ -21,6 +22,15 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
   isPreShift,
   onCloseAndStart,
 }) => {
+  const { verbCards, nonVerbItems } = useMemo(() => {
+    const verbs = vocabItems.filter((item) => item.wordType === 'verb');
+    const others = vocabItems.filter((item) => item.wordType !== 'verb');
+    return {
+      verbCards: verbs.map((item) => buildSituationalVerbCard(item, step)),
+      nonVerbItems: others,
+    };
+  }, [vocabItems, step]);
+
   const hasVocabPack = vocabItems.length > 0;
   const headerTitle = almanacTitle
     ? almanacTitle
@@ -95,19 +105,72 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
             </>
           )}
 
-          {/* Vocabulary Deck Preview (Campaign Word Pack, Topic Words, or Almanac Deck) */}
-          {hasVocabPack && (
+          {/* Situational Verb Cards (Speaker / Situation Forms + Brief Usage Cue) */}
+          {verbCards.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#7C5338]">
+                <Zap className="w-4 h-4 text-[#2E856E]" />
+                <span>Verbs in Context ({verbCards.length})</span>
+              </div>
+              <div
+                className={`grid grid-cols-1 ${
+                  verbCards.length > 1 ? 'sm:grid-cols-2' : ''
+                } gap-2.5`}
+              >
+                {verbCards.map((card) => (
+                  <div
+                    key={card.id}
+                    className="p-3 rounded-2xl bg-gradient-to-b from-[#FFFDF7] to-[#F7F0E3] shadow-[0_4px_0_#D6C5A7,inset_0_1.5px_0_rgba(255,255,255,0.95)] flex flex-col gap-2"
+                  >
+                    <div className="flex items-baseline justify-between gap-2 border-b border-dashed border-[#DFCEB2] pb-1.5">
+                      <span className="font-display font-extrabold text-base text-[#2A1B12] leading-tight">
+                        {card.infinitive}
+                      </span>
+                      <span className="text-xs font-bold text-[#2E856E] text-right">
+                        {card.english}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {card.pills.map((pill, pIdx) => (
+                        <span
+                          key={pIdx}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#E7C675] text-xs leading-tight"
+                        >
+                          <span className="text-[10px] font-bold text-[#9A571A]">
+                            {pill.situation}:
+                          </span>
+                          <span className="font-mono font-extrabold text-[#163A2E]">
+                            {pill.form}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <p className="text-[11px] font-semibold text-[#5C3A21] leading-snug">
+                      {card.usageCue}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Non-Verb Vocabulary Deck Preview */}
+          {nonVerbItems.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-display font-bold uppercase tracking-wider text-[#7C5338]">
                   <Sparkles className="w-4 h-4 text-[#D97706]" />
                   <span>
-                    {topic || almanacTitle ? `Key Words (${vocabItems.length})` : `New Words to Collect (${vocabItems.length})`}
+                    {topic || almanacTitle
+                      ? `Key Words (${nonVerbItems.length})`
+                      : `New Words to Collect (${nonVerbItems.length})`}
                   </span>
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {vocabItems.map((item) => (
+                {nonVerbItems.map((item) => (
                   <div
                     key={item.id}
                     className="px-3.5 py-2.5 rounded-xl bg-gradient-to-b from-[#FEF7DC] to-[#FDEAA8] shadow-[0_4px_0_#D8A656,inset_0_1.5px_0_rgba(255,255,255,0.85)] flex items-center justify-between gap-2"

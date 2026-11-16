@@ -360,6 +360,24 @@ export interface PhonePayoutPopup {
   isAngry?: boolean;
 }
 
+export interface FloorTapRing {
+  id: string;
+  x: number;
+  y: number;
+  elapsedSec: number;
+  durationSec: number;
+}
+
+export type StationWalkKind =
+  | 'TABLE'
+  | 'PASS'
+  | 'PODIUM'
+  | 'COOLER'
+  | 'DESSERT'
+  | 'PHONE'
+  | 'PACKAGING'
+  | 'PANEL';
+
 export type ServerTask =
   | { type: 'ORDER'; slotIndex: number }
   | { type: 'PHOTO'; slotIndex: number }
@@ -372,7 +390,14 @@ export type ServerTask =
   | { type: 'SERVE_DESSERT'; slotIndex: number }
   | { type: 'FIX_ELECTRICITY' }
   | { type: 'ANSWER_PHONE'; phoneOrderId: string }
-  | { type: 'SERVE_PACKAGING' };
+  | { type: 'SERVE_PACKAGING' }
+  | { type: 'MOVE_TO'; x: number; y: number }
+  | {
+      type: 'WALK_STATION';
+      stationKind: StationWalkKind;
+      slotIndex?: number;
+      passSlotIndex?: number;
+    };
 
 export interface ServerWaypoint {
   x: number;

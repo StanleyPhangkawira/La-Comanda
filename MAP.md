@@ -78,8 +78,9 @@ Initial 32-step / 40-level game architecture specification for *The Pass (La Com
 ### `/public/assets/aistudio/La_Comanda_Curriculum_Reorder_Specification_e8d4ca70.md` (270 lines)
 Curriculum specification detailing the 120-level / 12-world CEFR A2 reorder, 30-to-110 vocabulary unlock pacing, and synchronization across curriculum and topic tables.
 
-### `/public/assets/aistudio/` (PNG Reference Assets)
+### `/public/assets/aistudio/` (Reference & Audio Assets)
 - `image_21c5e0b7.png`, `image_230bd5d4.png`, `image_25580534.png`, `image_25aa2aa4.png`, `image_25d2ed27.png`, `image_3d6672a2.png`, `image_607929cb.png`, `image_950f003d.png`, `image_ada18126.png`, `image_ba03e533.png`, `image_bcc14dbe.png`, `image_cb3d027d.png`, `image_ce6c5f30.png`, `image_e6cd0b0f.png`: Fourteen static PNG visual reference images stored in `/public/assets/aistudio/`.
+- `hitslab-jazz-restaurant-cafe-626446_8a4ba936.mp3`, `freesound_community-short-jazz-solo-79737_8d75e997.mp3`: Shift victory (`0:21` to end) and shift defeat jazz chimes played via `/src/utils/sound.ts`.
 
 ### `/public/audio/ost/` (Background Music Assets)
 - `atlasaudio-relaxing-jazz-621593.mp3`, `atlasaudio-upbeat-swing-625742.mp3`, `bossa_town.mp3`: Three MP3 soundtrack files loaded and crossfaded during shifts by `OST_TRACKS` in `/src/utils/sound.ts`.
@@ -94,28 +95,26 @@ Curriculum specification detailing the 120-level / 12-world CEFR A2 reorder, 30-
 ### `/src/main.tsx` (6 lines)
 React entry point mounting `<App />` and importing global styles from `./index.css` into `#root`.
 
-### `/src/index.css` (689 lines)
+### `/src/index.css` (989 lines)
 - **`@import "tailwindcss";`, `@theme`, `body`:** Tailwind CSS v4 import, font-family CSS variables, and base document/typography rules.
-- **`@keyframes shakePenalty` – `@keyframes paymentFloat` & animation classes:** Core UI and character keyframes (card/customer pop, error shake, customer walk/wiggle/bob, blink, angry shake, steam rise, fork eating, camera flash, table popups, floating phone) and their `.animate-*` utility classes.
+- **`@keyframes shakePenalty` – `@keyframes hoverHandWave` & animation classes:** Core UI and character keyframes (card/customer pop, error shake, customer walk/wiggle/bob, seated head idle, individual waiting hover hand wave, symmetric server step/idle breathing & arm swing, blink, angry shake, steam rise, fork eating, camera flash, table popups, floating phone) and their `.animate-*` utility classes.
 - **`@keyframes chefCookBob` – `@keyframes burnerGlow` & `.animate-chef-*` / `.animate-pan-*` / `.animate-burner-*` / `.animate-bell-*`:** Kitchen chef walk/stir animations and stove flame/boil/bell pulse classes.
 - **`.cozy-slab-plum`, `.cozy-slab-cream`, `.cozy-parchment`, `.cozy-wood-panel`:** Tactile 2.5D UI slab surface and beveled-shadow utility classes.
-- **`@keyframes almanacBookPop`, `wordJumpToBook`, `sparkFlicker`, `phoneRingShake`, `ringWaveExpand`, `annoyedTickPop`, `@media (prefers-reduced-motion: reduce)`:** Almanac capture flight, electrical spark flicker, telephone ring/annoyance effects, and reduced-motion accessibility overrides.
+- **`@keyframes almanacBookPop`, `wordJumpToBook`, `sparkFlicker`, `electricFlow`, `electricArcA` – `electricArcC`, `phoneRingShake`, `ringWaveExpand`, `annoyedTickPop`, `@media (prefers-reduced-motion: reduce)`:** Almanac capture flight, electrical spark flicker, electric current flow/multi-arc flicker, telephone ring/annoyance effects, and reduced-motion accessibility overrides.
 
-### `/src/App.tsx` (4622 lines)
-- **`ACCENT_CHARS`, `PASTEL_BUTTON_STYLES`:** Spanish special-character toolbar array and four pastel 3D button style presets for Menu Book answer choices.
-- **`PendingPartySpec`, `FloorSimState`, `READ_MENU_SECONDS` – `REVEAL_ANSWER_COST`, `createInitialPassSlots`, `createInitialChef`, `createInitialServer`, `isSameServerTask`:** Floor simulation state contracts, timing/station constants, worker/pass state initializers, and server task deduplication.
-- **`checkQuestionHasUncollectedWord`, `computeServerWaypoints`:** Question Almanac-discovery checker (gating free wrong-answer reveals) and kitchen-to-floor orthogonal waypoint builder wrapping `computeOrthogonalPath`.
-- **`App` state hooks (`progress` – `tipsEarnedRef`, `upgradeEffects`):** Persisted player progress, active screen, level/difficulty, `FloorSimState` ref mirror, floor selections/popups, Almanac/shift counters, Menu Book input/feedback state, audio toggles, and resolved upgrade multipliers.
+### `/src/App.tsx` (5053 lines)
+- **`ACCENT_CHARS`, `PASTEL_BUTTON_STYLES`, `REVEAL_ANSWER_COST`, `checkQuestionHasUncollectedWord`, `getTableBadgeCoords`:** Spanish accent toolbar characters, pastel 3D button palettes, answer-reveal coin cost, undiscovered-word checker, and tabletop floating-badge coordinate helper.
+- **`App` state hooks (`progress` – `tipsEarnedRef`, `upgradeEffects`):** Persisted player progress, active screen, level/difficulty, `FloorSimState` ref mirror, floor selections, Almanac/shift counters, Menu Book input/feedback state, audio toggles, and resolved upgrade multipliers.
 - **`buildEffectiveConfig`, `effectiveLevelConfig`, `shiftProfile`, `currentFloorDiff`, `hasDrinkCooler` – `hasDessertStand`:** Builders unifying Campaign levels with Custom Practice sessions (`TOPIC`, `RECIPE`, `ALMANAC`), starting floor-diff computation, and shift feature flags.
-- **`pickStepForTicket`, `createWaitingParty`, `createIncomingPhoneCall`, `startNewShift`:** Party/phone question routing (Campaign, Critic wrong-question review, Custom Practice) and shift initialization (seeded layout, weight deck, Critic injection, outage/phone milestones, tutorial modal, OST playback).
-- **`isPhoneMenuOpen` – `isMenuOpen`, `enqueueServerTasks`, `handleSeatPartyImmediate`:** Active Menu Book target resolution, bounded server task queuing, immediate guest seating with per-chair `2x–4x` color streaks, and `READING_MENU` setup.
-- **`handleGiveDrink` – `handleSelectWaitingParty`:** Floor interaction callbacks (`handleGiveDrink`, `handleUsePodium`, `handleGiveDessert`, `handleClickElectricityPanel`, `handleDragServeTray`, `handleDragServePackaging`, `handleClickPhone`, `handleClickPackagingTable`, `handleSelectReadyTray`, unified `handleClickTable`, and `handleSelectWaitingParty`).
-- **`stepSimulation` (`useEffect` animation loop):** 60fps `requestAnimationFrame` simulation ticking starting-period previews, Lv.5+ electricity outages, queue patience/spawns, Chef cooking/pass-delivery/stove-return FSM, Lv.7+ phone call lifecycle/ring-annoyance/takeout wrapping, seated table phase transitions, cooldowns, and Server orthogonal waypoint navigation.
-- **Strike/Victory `useEffect` & `captureWordsFromQuestion`:** Game-over strike (`>=3`) and Victory completion monitors, progress persistence (`recordShiftClear`/`addBonusTips`), Menu Book input reset, and Almanac word capture.
-- **`finalizePartyOrder`, `finalizePhoneOrder`, `handleRevealWrongAnswer`, `handleAnswerSubmit`, `handleInsertAccent`, `handleKeyDown`:** Order scoring/combo/Chef-ticket dispatch, gated answer reveals, multi-blank `MESSAGE_CLOZE` and `validateSpanishAnswer` grading (with Businessman heart loss), accent insertion, and keyboard shortcuts.
-- **`toggleMusicMute` – `renderMessageClozeNote`, `currentChoices`:** Audio/upgrade callbacks, tutorial modal data derivation, station cooldown percentages, inline hint suppression (`disableInlineHints`), and Spanish sentence/mini-note blank renderers.
+- **`pickStepForTicket`, `createWaitingParty`, `createIncomingPhoneCall`, `startNewShift`:** Party/phone question routing (Campaign, Critic wrong-question review, Custom Practice) and shift initialization (seeded layout, weight deck, balanced table-count spawn intervals, Critic injection, outage/phone milestones, tutorial modal, OST playback).
+- **`isPhoneMenuOpen` – `isMenuOpen`, `enqueueServerTasks`, `handleSeatPartyImmediate`:** Active Menu Book target resolution, bounded server task queuing (overriding idle `MOVE_TO`/`WALK_STATION` floor walks), immediate guest seating with per-chair `2x–4x` color streaks, floating match popups, and `READING_MENU` setup.
+- **`handleGiveDrink` – `handleClickFloor`:** Unconditional floor/station interaction callbacks (`handleGiveDrink`, `handleUsePodium`, `handleGiveDessert`, `handleClickElectricityPanel` with immediate outage preemption, `handleDragServeTray`, `handleDragServePackaging`, `handleClickPhone`, `handleClickPackagingTable`, `handleSelectReadyTray`, `handleClickPassSlot`, `handleClickCoolerStation`, `handleClickDessertStation`, unified `handleClickTable`, and free-floor click-to-move `handleClickFloor`), blocking non-emergency actions during `electricityOutage`.
+- **`stepSimulation` (`useEffect` animation loop):** 60fps `requestAnimationFrame` simulation ticking starting-period previews, Lv.5+ electricity outages (draining customer/phone patience while stalling appliances/eating until resolved), queue patience/spawns (up to 6 parties), Chef cooking/pass-delivery/stove-return FSM, Lv.7+ phone call lifecycle/ring-annoyance/takeout wrapping, seated table phase transitions, cooldowns, unified `floatingPopups` / `floorTapRing` timers, and Server orthogonal waypoint navigation (including `MOVE_TO` and unconditional `WALK_STATION` arrival dispatch).
+- **Strike/Victory `useEffect` & `captureWordsFromQuestion`:** Game-over strike (`>=3`) and Victory completion monitors (requiring `!floorState.electricityOutage`), progress persistence (`recordShiftClear`/`addBonusTips`), Menu Book input reset, and Almanac word capture.
+- **`finalizePartyOrder`, `finalizePhoneOrder`, `handleRevealWrongAnswer`, `handleAnswerSubmit`, `handleInsertAccent`, `handleKeyDown`:** Order scoring/combo/Chef-ticket dispatch with 1.4s floating order popups, gated answer reveals, multi-blank `MESSAGE_CLOZE` and `validateSpanishAnswer` grading (with Businessman heart loss popup), accent insertion, and keyboard shortcuts.
+- **`toggleMusicMute` – `renderMessageClozeNote`, `currentChoices`:** Audio/upgrade callbacks, tutorial modal data derivation (including featured grammar verbs), station cooldown percentages, anti-spoiler bilingual inline hint suppression (`suppressedHintWordIds`/`expandSuppressedVocabIds`/`disableEnglishPromptHints`/`hideNounGenderHints`), and Spanish/English sentence & mini-note blank renderers.
 - **`screen === 'MAIN_MENU'` & `screen === 'CAMPAIGN' | 'STEPS' | 'ALMANAC' | 'CODEX'` return branches:** Main Menu (`MainMenuView`) and Hub/Map (`CampaignView`) screen render branches paired with `BistroShopModal`.
-- **`App` primary `PLAYING` JSX tree:** Full-screen bistro stage composing `TutorialRecipeModal`, `ElectricityWiringModal`, `AlmanacCaptureOverlay`, `IsometricCafeFloor`, bottom HUD console, slide-out `Table Order Menu Book` drawer (`BINARY_TOGGLE`, `FOUR_CHOICE`, `MESSAGE_CLOZE`, `SCRAMBLE`, `CLOZE`), and Pause/Victory/Game Over overlays.
+- **`App` primary `PLAYING` JSX tree:** Full-screen bistro stage composing `TutorialRecipeModal`, `ElectricityWiringModal`, `PowerOutageOverlay`, `AlmanacCaptureOverlay`, `IsometricCafeFloor`, bottom HUD console, slide-out `Table Order Menu Book` drawer (`BINARY_TOGGLE`, `FOUR_CHOICE`, `MESSAGE_CLOZE`, `SCRAMBLE`, `CLOZE`), and Pause/Victory/Game Over overlays.
 
 ---
 
@@ -141,39 +140,45 @@ Modal shop displaying current Tips balance and rendering level 1–3 upgrade pur
 - **`boardRef`, `leftNodeRefs`, `rightNodeRefs`, `measureCenters`, `attemptConnect`, `buildCablePath`:** `ResizeObserver`-backed terminal coordinates, click/drag match validation (`dragWire`, `matchedIds`, `errorPair`), and cubic Bezier cable path math.
 - **`ElectricityWiringModal` Breaker Panel JSX:** Interactive modal rendering the SVG wire canvas alongside clickable/draggable Spanish left terminals and English right terminals.
 
-### `/src/components/HighlightableSpanishText.tsx` (184 lines)
-Matches multiword phrases and single Spanish words against `ALMANAC_CATALOG`, renders interactive hover/click glossary tooltips on undiscovered tokens, and exports `findUndiscoveredItemsInChoice`.
+### `/src/components/FloatingTipPopupSVG.tsx` (168 lines)
+Unified 60fps SVG renderer (`FloatingTipPopupLayerSVG`) interpolating `SEAT_MATCH`, `CHECKOUT`, `BADGE`, and `ALERT` floating popups with cubic ease-out rise and readability-tuned opacity across 1.4s.
 
-### `/src/components/IsometricCafeFloor.tsx` (2979 lines)
-- **`DrinkTarget`, `TablePopupBadge`, `BistroFloorProps`, `DragState`, `FLOOR_COORDS`, `PASS_SLOT_Y`:** Floor component contracts, drag payload union, and canonical station/pass-slot coordinates.
-- **`PerspectiveTileQuad`, `lerp`, `buildPerspectiveFloorTiles`, `DINING_FLOOR_TILES`, `KITCHEN_FLOOR_TILES`, `getSeatOffsetsForCapacity`, `BistroSuitEmblemSVG`:** Perspective checkerboard floor tile geometry, table chair offset calculator, and bistro suit emblems.
-- **`PatienceHeartsBarSVG`, `AngryParticlesGroup`, `BoothChairSVG`, `ServedDishSVG`, `DirtyTableClutterSVG`, `WaitingPartyFrontClusterSVG`:** Reusable inline SVG table, chair, dish, clutter, patience, and waiting-cluster subcomponents.
-- **`IsometricCafeFloor` drag/input handlers & diff state (`clientToSvgCoords`, `getDropTargetAt`, `startPartyPointerDown` – `startDessertPointerDown`, `getTaskTickCoord`, `didCarpetUpgrade` – `didPanelUnlock`):** Pointer drag-and-drop hit-testing (`PARTY`, `DRINK`, `DESSERT`, `TRAY`), wheel chair rotation, queued task coordinates, and starting-period upgrade diff flags.
-- **`IsometricCafeFloor` static floor & kitchen station JSX (`DiningFloorArtSVG`, `WorldWindowArtSVG`, `HostCarpetArtSVG`, `BistroEntranceDoorSVG`, `HostLecternSVG`):** SVG `<defs>`, back walls, themed dining/kitchen tiles, sizzling stove, 4-slot pass counter, `ChefWorkerSVG`, drink cooler, and dessert stand.
-- **`IsometricCafeFloor` Y-depth-sorted scene & foreground overlays (`WorldPlanterArtSVG`, `ServerWorkerSVG`, `PackagingTableSVG`, `PhoneStationSVG`):** Depth-sorted planters, tables/chairs/customers/dishes, worker sprites, takeout stations, waiting queue clusters, `actionChain` banner, drag ghost layer, and Lv.5+ outage dims.
+### `/src/components/HighlightableSpanishText.tsx` (389 lines)
+Bilingual (`language?: 'es' | 'en'`) phrase/word matcher against `ALMANAC_CATALOG`, prominently highlighting shift-new and undiscovered tokens (and allowing their tooltips even when they match the tested answer if `allowNewWordSpoilers` is enabled, since they appear in the Shift Guide) while keeping already-learned non-spoiler vocabulary subtly dotted-underlined and hoverable/tappable (`shiftNewWordIds`, anti-spoiler `suppressWordIds`, optional `hideGenderHint`), clamping translation tooltip bubbles strictly inside the Menu Book with a top-edge flip fallback, and exporting `findUndiscoveredItemsInChoice` and `HighlightableBilingualText`.
+
+### `/src/components/IsometricCafeFloor.tsx` (3059 lines)
+- **`DrinkTarget`, `BistroFloorProps`, `DragState`, `FLOOR_COORDS`, `PASS_SLOT_Y`:** Floor component contracts, drag payload union, canonical 6-slot waiting queue / 4-slot pass counter coordinates, `onPanelAnchorChange` screen-anchor sync, and unconditional station click callbacks (`onClickPassSlot`, `onClickCoolerStation`, `onClickDessertStation`).
+- **`PerspectiveTileQuad`, `lerp`, `buildPerspectiveFloorTiles`, `DINING_FLOOR_TILES`, `KITCHEN_FLOOR_TILES`, `getSeatOffsetsForCapacity`, `BistroSuitEmblemSVG`:** Perspective checkerboard floor tile geometry, exported table chair offset calculator, and bistro suit emblems.
+- **`PatienceHeartsBarSVG`, `AngryParticlesGroup`, `BoothChairSVG`, `ServedDishSVG`, `DirtyTableClutterSVG`, `getWaitingClusterOffsets`, `WaitingPartyFrontClusterSVG`:** Reusable inline SVG table, chair, dish, clutter, patience, and waiting-cluster subcomponents supporting per-member hover animation.
+- **`IsometricCafeFloor` drag/input handlers & diff state (`clientToSvgCoords`, `getDropTargetAt`, `startPartyPointerDown` – `startDessertPointerDown`, `getTaskTickCoord`, `didCarpetUpgrade` – `didPhoneUnlock`):** Drag-only waiting party hit-testing (blocked during outages), full-slot pass counter hitboxes, open-floor tap routing (`onClickFloor`) with drag-click suppression, wheel chair rotation, queued task coordinates (excluding idle `MOVE_TO`/`WALK_STATION`), and starting-period upgrade/unlock flags (`displayedHasPhoneOrders`/`didPhoneUnlock` scoped so the phone & packaging stations only blink on Shift 7).
+- **`IsometricCafeFloor` static floor & kitchen station JSX (`DiningFloorArtSVG`, `WorldWindowArtSVG`, `HostCarpetArtSVG`, `BistroEntranceDoorSVG`, `HostLecternSVG`):** SVG `<defs>`, back walls, themed dining/kitchen tiles, ground `floorTapRing` indicator, sizzling stove (dimmed during outage), tightened 4-slot pass counter (`PASS_SLOT_Y`) with unconditional click-to-walk, `ChefWorkerSVG`, drink cooler, and dessert stand.
+- **`IsometricCafeFloor` Y-depth-sorted scene & foreground overlays (`WorldPlanterArtSVG`, `ServerWorkerSVG`, `PackagingTableSVG`, `PhoneStationSVG`, `FloatingTipPopupLayerSVG`):** Depth-sorted planters, unconditional click-to-walk tables/chairs/customers/dishes, worker sprites, takeout stations, 6-slot waiting queue clusters with non-overlapping per-customer hover hit zones, `actionChain` banner, drag ghost layer, unified floating popups, and Lv.5+ breaker panel hitbox.
 
 ### `/src/components/MainMenuView.tsx` (684 lines)
 - **`MainMenuViewProps`, `MainMenuView` backup handlers & `paceOptions` (`handleExportBackup`, `handleImportFileChange`):** Progress metrics, JSON backup export/import handlers, and difficulty pace definitions.
 - **`MainMenuView` HUD, centerpiece diorama & navigation JSX:** Top Tips/audio controls bar, left 2.5D bistro counter diorama SVG (embedding `VoxelCustomerSVG`) + pace/play controls, right Hub navigation (`CAMPAIGN`, `SHOP`, `STEPS`, `ALMANAC`, `CODEX`), and footer with two-step `confirmingReset` controls.
 
-### `/src/components/TutorialRecipeModal.tsx` (177 lines)
-Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/examples, `TopicDefinition` situational dialogues, or `VocabItem` word packs with a confirmation button.
+### `/src/components/PowerOutageOverlay.tsx` (325 lines)
+- **`PanelScreenAnchor`, `PowerOutageOverlayProps`, `PowerOutageOverlay`:** Full-screen (`z-[25]`, `pointer-events-none`) pitch-black blackout mask covering the floor and HUD, zero-lag `requestAnimationFrame`-synced cursor flashlight beam cutout + warm tungsten halo, and multi-layered glowing SVG electric current & branching short-circuit arcs anchored at the Breaker Panel.
 
-### `/src/components/VoxelCustomerSVG.tsx` (1503 lines)
+### `/src/components/TutorialRecipeModal.tsx` (219 lines)
+Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/examples, `TopicDefinition` situational dialogues, compact Situational Verb Cards (`buildSituationalVerbCard` showing infinitive/meaning, 2–3 speaker/situation pills, and brief usage cue), and non-verb `VocabItem` word packs.
+
+### `/src/components/VoxelCustomerSVG.tsx` (1562 lines)
 - **`VoxelCustomerSVGProps`, `CharacterStyle`, `CHARACTER_STYLES`, `SHADOW_INK`, `EYE_INK`:** Character/worker prop contracts and 8 avatar skin/hair/palette definitions.
-- **`VoxelCustomerSVG` (`facing === 'front'` branch):** Front-facing waiting-line character renderer with archetype outfits, hairstyles, blinking eyes, and happy/annoyed expressions.
-- **`VoxelCustomerSVG` (`facing !== 'front'` branch):** Seated side-profile renderer using a two-layer animation rig for menu reading, fork eating, waving, and angry/annoyed indicators.
-- **`ServerWorkerSVG`:** 4-directional bistro server sprite rendering carried dish trays, drinks, desserts, table badges, and Tourist camera flashes.
+- **`VoxelCustomerSVG` (`facing === 'front'` branch):** Front-facing waiting-line character renderer with archetype outfits, hairstyles, blinking eyes, individual hover hand-wave (`isHovered`), and happy/annoyed expressions.
+- **`VoxelCustomerSVG` (`facing !== 'front'` branch):** Seated side-profile renderer keeping torso/legs grounded on booth seats while animating subtle idle head movement (`animate-seated-head-idle`), menu reading, fork eating, waving, and angry/annoyed indicators.
+- **`ServerWorkerSVG`:** 4-directional bistro server sprite with symmetrical empty-handed sleeve-capped arms, smooth step/idle-breath animations, cleaning scrub motion, carried dish trays, drinks, desserts, table badges, and Tourist camera flashes.
 - **`ChefWorkerSVG`:** 4-directional kitchen chef sprite rendering spoon-stirring/cooking bob animations and carried plates.
 
-### `/src/components/WorldDecorSVGs.tsx` (2657 lines)
+### `/src/components/WorldDecorSVGs.tsx` (2694 lines)
 - **`ChilledDrinkSVG`, `DessertPlateSVG`, `CriticRosetteSVG`:** Detailed SVG prop sprites for chilled drinks, dessert plates, and Food Critic rosettes.
 - **`DiningFloorArtSVG`:** World-themed dining floor patterns, Lv.7+ upgraded tile inlays, and central rugs across Worlds 1–12.
 - **`HostCarpetArtSVG`:** World-specific waiting-line carpet shapes and Lv.3+ woven decorative motifs.
 - **`WorldWindowArtSVG`:** Back-wall windows/portholes with Lv.5+ architectural upgrades per world.
 - **`WorldPlanterArtSVG`:** Corner botanical plants with Lv.5+ decorative pot upgrades per world.
 - **`HostLecternSVG`, `BistroEntranceDoorSVG`:** Maître d' podium (with active bell aura) and themed entrance doors with OPEN/CLOSED signage.
-- **`PhoneStationSVG`, `PackagingTableSVG`:** Rotary takeout phone station (with call state indicators) and multi-stage kraft takeout wrapping counter.
+- **`PhoneStationSVG`, `PackagingTableSVG`:** Rotary takeout phone station (with call state indicators & unlock highlight) and multi-stage kraft takeout wrapping counter.
 
 ---
 
@@ -195,11 +200,11 @@ Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/
 ### `/src/data/topics.ts` (1194 lines)
 - **`CURRICULUM_TOPICS`:** Array defining all 55 situational conversation topics (`topicNumber`, `sector`, `domains`, `vocabIds`, optional `matchSemanticTags`, and scripted `sampleDialogues`).
 
-### `/src/data/vocabCatalog.ts` (527 lines)
+### `/src/data/vocabCatalog.ts` (818 lines)
 - **`ALL_NOUNS`, `ALL_ADJECTIVES`, `ALL_VERBS`, `ALL_PHRASES`, `DOMAIN_LABELS`:** Merged lexicon arrays combining core and expansion entries plus domain display labels.
 - **`cleanToken`, `buildCatalog`, `ALMANAC_CATALOG`, `VOCAB_BY_ID`:** Catalog builder assembling all Almanac entries (including catalog-only irregular verbs) and ID lookup dictionary.
-- **`FORM_TO_VOCAB_MAP`, `MULTIWORD_PHRASES`, `findVocabItemForToken`, `extractVocabItemsFromText`, `getVocabItemsForShift` – `getUnlockedVerbsUpToShift`:** Surface-form text matcher and shift-progression vocabulary filters.
-- **`SPANISH_SYNONYM_GROUPS`, `SYNONYM_LOOKUP`, `getSpanishSynonyms`, `getEnglishMeaningVariants`, `areVocabItemsEquivalent`, `getTolerantSpanishAnswersForItem`:** Regional Spanish synonym groups and answer equivalence/tolerance utilities.
+- **`FORM_TO_VOCAB_MAP`, `MULTIWORD_PHRASES`, `findVocabItemForToken`, `extractVocabItemsFromText`, `ENGLISH_FORM_TO_VOCAB_MAP`, `ENGLISH_MULTIWORD_PHRASES`, `findVocabItemForEnglishToken`, `getEnglishMultiwordPhrases`, `getVocabItemsForShift` – `getUnlockedVerbsUpToShift`:** Bidirectional Spanish/English surface-form and multiword-phrase matchers plus shift-progression vocabulary filters.
+- **`SPANISH_SYNONYM_GROUPS`, `SYNONYM_LOOKUP`, `getSpanishSynonyms`, `getEnglishMeaningVariants`, `areVocabItemsEquivalent`, `expandSuppressedVocabIds`, `getTolerantSpanishAnswersForItem`:** Regional Spanish synonym groups, answer equivalence/suppression expansion, and tolerance utilities.
 
 ### `/src/data/vocabExpansion.ts` (787 lines)
 - **`EXPANSION_NOUNS`:** Mid- and late-world nouns covering time, money, shopping, weather, body, health, work, hobbies, family, home, and nature.
@@ -224,6 +229,12 @@ Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/
 - **`buildWordTranslationTicket`:** Fast Weight-1 `ES ↔ EN` single-word translation ticket generator.
 - **`escapeRegExp`, `formatPrimaryEnglishForTyping`, `buildTopicTicket`:** Topic Drill ticket generator blending vocabulary frames and topic `sampleDialogues`.
 - **`buildAlmanacTranslationTicket`:** 1-to-1 `ES ↔ EN` Almanac Play Deck drill ticket generator.
+
+### `/src/engine/floatingPopups.ts` (115 lines)
+Defines `FLOATING_TIP_DURATION_SEC` (1.4s), `FloatingTipPopup` contract, builders (`createSeatMatchFloatingPopup`, `createCheckoutFloatingPopup`, `createBadgeFloatingPopup`, `createAlertFloatingPopup`), and `tickFloatingPopups` simulation stepper.
+
+### `/src/engine/floorSimHelpers.ts` (248 lines)
+Defines `PendingPartySpec`, `FloorSimState` (including `floatingPopups` and `floorTapRing`), floor/station timing constants (`READ_MENU_SECONDS`–`ANNOYED_FACE_DURATION_SEC`, `MAX_WAITING_QUEUE = 6`, tightened `PASS_DROP_Y`), initializers (`createInitialPassSlots`, `createInitialChef`, `createInitialServer`), `isSameServerTask`, `computeServerWaypoints`, `resolveStationWalkDestination`, and `resolveStationArrivalFacing`.
 
 ### `/src/engine/messageScenarios.ts` (1922 lines)
 - **`ModularMessageResult`, `ScenarioBlueprint`, `pick`, `shuffle`:** Modular 3-blank Mini-Note contracts and RNG selection utilities.
@@ -257,6 +268,9 @@ Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/
 - **`pickFreshId`, `drawNextShiftVocabId`, `drawNextScenarioId`, `shouldServeMessageNote`:** Non-repeating deck draws and Mini-Note scheduling predicate.
 - **`chooseWeightedInputMode`, `recordGeneratedTicket`:** Table-aware `InputMode` selector and post-generation tracker recorder.
 
+### `/src/engine/spawnPacing.ts` (217 lines)
+Modular customer-spawn pacing and queue-overflow simulator exporting `estimateAverageTableCycleSec`, `getDifficultySpawnIntervalMs`, `computeBalancedSpawnIntervalMs` (scaling arrivals to active table count and turnaround cycle), and `auditShiftPacing`.
+
 ### `/src/engine/spanishHelpers.ts` (654 lines)
 - **`pickRandom`, `shuffleArray`, `capitalize`, `withIndefiniteArticle`, `cleanAdjEnglish`, `getEnglishComparative`, `getEnglishSuperlative`:** General array/string helpers and English comparative/superlative inflection.
 - **`defArt`, `indefArt`, `getDop`, `hasNounTag`, `NON_PHYSICAL_DEFAULT_TAGS`, `isPhysicalNoun`, `isBodyPartNoun`, `getAdjectiveForm`, `getMatchingAdjectives`:** Spanish determiner, DOP, semantic tag, and adjective agreement helpers.
@@ -268,14 +282,17 @@ Pre-shift and in-shift reference modal rendering `StepDefinition` grammar rules/
 ### `/src/engine/spiralSelector.ts` (97 lines)
 Implements `buildWeakConceptIdSet` and `selectSpiralItem` to prioritize unseen Almanac words, failed questions, and current-shift items during content selection.
 
-### `/src/engine/tableProgression.ts` (1064 lines)
+### `/src/engine/tableProgression.ts` (1110 lines)
 - **`CUSTOMER_NAMES`, `BISTRO_COLORS`, `BISTRO_COLOR_THEMES`, `getUnlockedColorsForLevel`:** Guest name pool, bistro color themes, and progression-gated color unlocks.
 - **`ArchetypeRuleSpec`, `ARCHETYPE_RULES`, `getUnlockedArchetypesForLevel`, `pickArchetypeForParty`, `pickPartyCustomerColors`:** Guest archetype rules (`REGULAR`, `BUSINESSMAN`, `TOURIST`, `CRITIC`) and party color assignment.
 - **`createInitialSeatedSlots`, `getClockwiseRing`, `snapPartyToClosestChair`, `rotateSeatedSlotsClockwise`, `rotateSeatedSlotsCounterClockwise`, `rotatePartyCustomers`, `rotatePartyCustomersCounterClockwise`:** Seat-assignment drag-snap and wheel rotation helpers.
 - **`createSeededRng`, `getLayoutForShiftNumber`, `getTableLayoutForCustomSession`, `getTableLayoutForLevel`, `TableDiffEntry`, `LevelFloorDiffSummary`, `countCapacities`, `computeLevelFloorDiff`:** Seeded RNG, deterministic table layouts for Shifts 1–120 and practice modes, and N-1 vs N diff calculator.
 - **`buildInitialTableSlots`:** Dining slot initializer placing 4- and 5-table layouts with pre-colored chairs.
-- **`ObstacleRect`, `TAKEOUT_STATIONS_OBSTACLE`, `getTableObstacleRect`, `isPointBlocked`, `isOrthogonalSegmentClear`, `getTableServiceAnchor`, `simplifyOrthogonalWaypoints`, `computeOrthogonalPath`:** Floor collision geometry and turn-penalized grid Dijkstra orthogonal server pathfinder.
-- **`buildDailyPartySizeQueue`, `getBalancedPartyIntervalMs`:** Party-size sequence generator fitted to table capacities and weight-scaled spawn interval calculator.
+- **`ObstacleRect`, `TAKEOUT_STATIONS_OBSTACLE`, `getTableObstacleRect`, `isPointBlocked`, `isOrthogonalSegmentClear`, `resolveWalkableFloorPoint`, `getTableServiceAnchor`, `simplifyOrthogonalWaypoints`, `computeOrthogonalPath`:** Floor collision geometry, open-floor walkable destination resolver, and turn-penalized grid Dijkstra orthogonal server pathfinder.
+- **`buildDailyPartySizeQueue`, `getBalancedPartyIntervalMs`:** Party-size sequence generator fitted to table capacities and modular spawn interval delegator (`computeBalancedSpawnIntervalMs`).
+
+### `/src/engine/verbShiftCards.ts` (512 lines)
+Builds Shift Guide Situational Verb Cards (`buildSituationalVerbCard`, `getGrammarShiftFeaturedVerbs`) pairing infinitives and English meanings with 2–3 contextual speaker/tense pills and a concise beginner usage cue.
 
 ---
 
@@ -304,11 +321,11 @@ Defines `StepBuildOutput` and `StepBuildContext` TypeScript interfaces shared ac
 
 ## Types & Utilities (`/src/types`, `/src/utils`)
 
-### `/src/types/game.ts` (498 lines)
+### `/src/types/game.ts` (506 lines)
 - **`Gender`, `GrammaticalNumber`, `VocabDomain`, `VocabWordType`, `NounSemanticTag`, `VocabItem`, `NounEntry`, `AdjectiveEntry`, `VerbPerson`, `SubjectPronounSpec`, `VerbEntry`, `PhraseEntry`:** Core vocabulary domain, semantic tag, conjugation, and lexicon entry contracts.
 - **`InputMode`, `CustomerWeightTier`, `CustomerArchetype`, `BistroColor`, `ChainActionType`, `BistroUpgradeId`, `PartyOrderStatus`, `MessageBlankSpec`, `TicketQuestion`:** Question payload, answer mode, and bistro visual styling types.
-- **`TableCapacity`, `PartyPhase`, `TableState`, `SeatedCustomer`, `SeatMatchPopup`, `CustomerParty`, `TableSlot`, `CookingTicket`, `PhoneCallStage`, `ActivePhoneCall`, `PackagingOrderState`, `PhonePayoutPopup`:** Dining floor, pass ticket, and phone-takeout runtime entity state contracts.
-- **`ServerTask`, `ServerWaypoint`, `ServerDirection`, `ServerWorkerState`, `ChefWorkerState`:** Autonomous Server and Chef state, direction, and task queue interfaces.
+- **`TableCapacity`, `PartyPhase`, `TableState`, `SeatedCustomer`, `SeatMatchPopup`, `CustomerParty`, `TableSlot`, `CookingTicket`, `PhoneCallStage`, `ActivePhoneCall`, `PackagingOrderState`, `PhonePayoutPopup`, `FloorTapRing`:** Dining floor, pass ticket, tap ring, and phone-takeout runtime entity state contracts.
+- **`StationWalkKind`, `ServerTask`, `ServerWaypoint`, `ServerDirection`, `ServerWorkerState`, `ChefWorkerState`:** Autonomous Server and Chef state, direction, and task queue interfaces (including `MOVE_TO` and `WALK_STATION`).
 - **`StepDefinition`, `LevelType`, `StarDifficulty`, `WorldConfig`, `LevelConfig`, `GameScreen`, `PracticeFilterMode`, `AlmanacDrillInputMode`, `TopicDefinition`, `CustomPracticeSession`, `PlayerProgressState`:** Curriculum, navigation, custom practice session, and persisted save-data interfaces.
 
 ### `/src/utils/progressStorage.ts` (446 lines)
@@ -317,9 +334,9 @@ Defines `StepBuildOutput` and `StepBuildContext` TypeScript interfaces shared ac
 - **`loadProgressState`, `exportProgressJson`, `importProgressJson`, `saveProgressState`, `resetProgressState`:** `localStorage` persistence and JSON backup export/import utilities.
 - **`getTotalStars`, `getWorldStars`, `isWorldUnlocked`, `recordShiftClear`, `addBonusTips`, `purchaseUpgrade`, `addDiscoveredWords`, `recordWrongQuestion`, `removeWrongQuestion`:** Progression, star-gating, upgrade purchasing, and wrong-question / Almanac state mutators.
 
-### `/src/utils/sound.ts` (613 lines)
-- **`OstTrackInfo`, `OST_TRACKS`, `SfxKey`, `SFX_PATHS`, `AUDIO_PREFS_KEY`, `AudioPrefs`:** OST soundtrack descriptors, 20 `.ogg` SFX path/volume entries, and audio preferences persistence key.
-- **`SoundEngine` cache & core SFX (`sfxCache`, `ostCache`, `preloadCoreSfx`, `getSfx`, `playSfx`, `jitterRate`):** Howler bank caching, preloading, and pitch-jittered SFX playback.
-- **`SoundEngine` mute & OST control (`setMuted`, `setMusicMuted`, `setSfxMuted`, `getCurrentOst`, `playRandomShiftOst`, `playOstTrack`, `setMusicPaused`, `stopMusic`):** Global mute toggles and crossfading background music playback controls.
-- **`SoundEngine` `.ogg` gameplay SFX (`playGuestArrive` – `playDessertServe`):** Named event methods triggering Howler `.ogg` sound cues across floor, kitchen, menu, and UI actions.
+### `/src/utils/sound.ts` (719 lines)
+- **`OstTrackInfo`, `OST_TRACKS`, `SfxKey`, `SFX_PATHS`, `AUDIO_PREFS_KEY`, `AudioPrefs`:** OST soundtrack descriptors, 20 `.ogg` SFX entries + win/lose jazz MP3 sprites (`victoryJazz` `[21000, 8180]`, `defeatJazz`), and audio preferences persistence key.
+- **`SoundEngine` cache & core SFX (`sfxCache`, `ostCache`, `preloadCoreSfx`, `getSfx`, `playSfx`, `jitterRate`):** Howler bank caching, sprite support, preloading, and pitch-jittered SFX playback.
+- **`SoundEngine` mute & OST control (`setMuted`, `setMusicMuted`, `setSfxMuted`, `getCurrentOst`, `playRandomShiftOst`, `playOstTrack`, `setMusicPaused`, `stopMusic`, `stopEndChimes`):** Global mute toggles, end-chime tracking/cleanup, and crossfading background music playback controls.
+- **`SoundEngine` `.ogg` gameplay SFX (`playGuestArrive` – `playDessertServe`, `playShiftVictory`, `playShiftDefeat`):** Named event methods triggering Howler sound cues across floor, kitchen, menu, UI, and shift win/loss actions.
 - **`SoundEngine` Web Audio synthesizer (`audioCtx`, `getAudioContext`, `playTone`, `playFilteredNoise`, `playPhoneRing` – `playRevealAnswer`) & `soundFX`:** Procedural Web Audio tone/noise effects (phone ring/pickup/hangup, takeout wrapping, reveal chimes) and exported singleton `soundFX`.

@@ -22,6 +22,7 @@ interface VoxelCustomerSVGProps {
   isAngry?: boolean;
   isAnnoyed?: boolean;
   isHappy?: boolean;
+  isHovered?: boolean;
   colorId?: BistroColor;
   phase?: PartyPhase;
 }
@@ -181,6 +182,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   isAngry = false,
   isAnnoyed = false,
   isHappy = false,
+  isHovered = false,
   colorId,
   phase,
 }) => {
@@ -189,6 +191,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   const blinkDelay = `${(seatIndex * 0.9 + variant * 0.4) % 3.2}s`;
   const scale = (size === 'mini' ? 0.85 : 1.18) * scaleMult;
   const showHappy = isHappy || phase === 'CELEBRATING_PAYMENT';
+  const raiseFrontRightArm = showHappy || isHovered;
   const showAngry = isAngry && !served && !showHappy;
   const showAnnoyed = isAnnoyed && !showHappy && !showAngry;
   const hasTenseFace = showAngry || showAnnoyed;
@@ -284,12 +287,12 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
             <rect x="-17.8" y="10.8" width="5.5" height="5" rx="2" fill={baseStyle.skinFront} />
             <rect x="-17.8" y="10.2" width="5.5" height="3.6" rx="1.8" fill={baseStyle.skinTop} />
 
-            <g className={showHappy ? 'animate-happy-arm-front' : ''}>
-              <rect x="11.7" y={showHappy ? -14 : -2} width="6.8" height="14" rx="2.8" fill={shirtFront} />
-              <rect x="11.7" y={showHappy ? -14.5 : -2.5} width="6.8" height="10.5" rx="2.8" fill={shirtTop} />
-              <rect x="11.7" y={showHappy ? -12 : 7.5} width="6.8" height="2.4" rx="1" fill={shirtAccent} />
-              <rect x="12.3" y={showHappy ? -18.5 : 10.8} width="5.5" height="5" rx="2" fill={baseStyle.skinFront} />
-              <rect x="12.3" y={showHappy ? -19 : 10.2} width="5.5" height="3.6" rx="1.8" fill={baseStyle.skinTop} />
+            <g className={showHappy ? 'animate-happy-arm-front' : isHovered ? 'animate-hover-hand' : ''}>
+              <rect x="11.7" y={raiseFrontRightArm ? -14 : -2} width="6.8" height="14" rx="2.8" fill={shirtFront} />
+              <rect x="11.7" y={raiseFrontRightArm ? -14.5 : -2.5} width="6.8" height="10.5" rx="2.8" fill={shirtTop} />
+              <rect x="11.7" y={raiseFrontRightArm ? -12 : 7.5} width="6.8" height="2.4" rx="1" fill={shirtAccent} />
+              <rect x="12.3" y={raiseFrontRightArm ? -18.5 : 10.8} width="5.5" height="5" rx="2" fill={baseStyle.skinFront} />
+              <rect x="12.3" y={raiseFrontRightArm ? -19 : 10.2} width="5.5" height="3.6" rx="1.8" fill={baseStyle.skinTop} />
             </g>
           </g>
 
@@ -595,9 +598,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               ? 'animate-happy-jump'
               : hasTenseFace
               ? 'animate-angry-jitter'
-              : isEating || isReading
-              ? ''
-              : 'animate-voxel-bob'
+              : ''
           }
           style={{ animationDelay: showHappy ? `${(seatIndex * 0.08) % 0.25}s` : animDelay }}
         >
@@ -664,6 +665,8 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
                   ? 'animate-eating-head'
                   : isReading
                   ? 'animate-reading-head'
+                  : !showHappy && !hasTenseFace
+                  ? 'animate-seated-head-idle'
                   : ''
               }
               style={{ animationDelay: animDelay }}
@@ -977,6 +980,7 @@ export const ServerWorkerSVG: React.FC<{
   isTakingPhoto: boolean;
   carryingDrink?: boolean;
   carryingDessert?: boolean;
+  isCleaning?: boolean;
 }> = ({
   x,
   y,
@@ -986,9 +990,15 @@ export const ServerWorkerSVG: React.FC<{
   isTakingPhoto,
   carryingDrink = false,
   carryingDessert = false,
+  isCleaning = false,
 }) => {
-  const walking = isMoving && !isTakingPhoto;
-  const bodyAnimClass = walking ? 'animate-server-walk-bounce' : 'animate-voxel-bob';
+  const walking = isMoving && !isTakingPhoto && !isCleaning;
+  const hasCarriedItems = heldTrays.length > 0 || carryingDrink || carryingDessert;
+  const bodyAnimClass = isCleaning
+    ? 'animate-server-clean-body'
+    : walking
+    ? 'animate-server-walk-step'
+    : 'animate-server-idle-breath';
   const serverShadowId = `srv-shadow-${useId().replace(/:/g, '')}`;
 
   const renderHeldTraysAt = (tx: number, tyBase: number) => (
@@ -1092,10 +1102,18 @@ export const ServerWorkerSVG: React.FC<{
           </g>
 
           <g transform="translate(-14.5, -1)">
-            <g className={walking ? 'animate-arm-swing' : ''}>
+            <g className={isCleaning ? 'animate-server-clean-wipe' : walking ? 'animate-arm-swing' : ''}>
               <rect x="-3.5" y="0" width="6.5" height="13.5" rx="2.8" fill="#F3C19D" />
               <rect x="-3.5" y="0" width="6.5" height="9.5" rx="2.8" fill="#FFE2CC" />
               <rect x="-3.5" y="-0.5" width="6.5" height="5" rx="2.2" fill="#F06271" />
+              {isCleaning && (
+                <g transform="translate(1, 13.5)">
+                  <rect x="-5.5" y="-2" width="11" height="6.5" rx="2.2" fill="#FACC15" />
+                  <rect x="-5.5" y="2" width="11" height="2.6" rx="1.2" fill="#2E9E6B" />
+                  <circle cx="-4" cy="-3.2" r="2.2" fill="#E0F2FE" />
+                  <circle cx="3.5" cy="-2.8" r="1.8" fill="#BAE6FD" />
+                </g>
+              )}
             </g>
           </g>
 
@@ -1136,10 +1154,19 @@ export const ServerWorkerSVG: React.FC<{
               <circle cx="0" cy="-0.5" r="2.6" fill="#38BDF8" />
               <circle cx="0" cy="-10" r="10" fill="#FEF08A" fillOpacity="0.82" />
             </g>
-          ) : (
+          ) : hasCarriedItems ? (
             <g transform="translate(13, 2)">
               <rect x="-2" y="-3" width="8.5" height="11.5" rx="3" fill="#FFE2CC" />
+              <rect x="-2" y="-3" width="6.5" height="4.8" rx="2.2" fill="#F06271" />
               {renderHeldTraysAt(6, -6)}
+            </g>
+          ) : (
+            <g transform="translate(14.5, -1)">
+              <g className={walking ? 'animate-arm-swing-alt' : ''}>
+                <rect x="-3" y="0" width="6.5" height="13.5" rx="2.8" fill="#F3C19D" />
+                <rect x="-3" y="0" width="6.5" height="9.5" rx="2.8" fill="#FFE2CC" />
+                <rect x="-3" y="-0.5" width="6.5" height="5" rx="2.2" fill="#F06271" />
+              </g>
             </g>
           )}
           {renderTrayBadges(21, -13)}
@@ -1157,8 +1184,20 @@ export const ServerWorkerSVG: React.FC<{
           </g>
 
           <g transform="translate(-14, -1)">
-            <g className={walking ? 'animate-arm-swing' : ''}>
-              <rect x="-3" y="0" width="6.2" height="13" rx="2.6" fill="#FFE2CC" />
+            <g className={isCleaning ? 'animate-server-clean-wipe' : walking ? 'animate-arm-swing' : ''}>
+              <rect x="-3" y={isCleaning ? '-4' : '0'} width="6.2" height="13" rx="2.6" fill="#F3C19D" />
+              <rect x="-3" y={isCleaning ? '-4' : '0'} width="6.2" height="9.5" rx="2.6" fill="#FFE2CC" />
+              {!isCleaning && (
+                <rect x="-3" y="-0.5" width="6.2" height="5" rx="2.2" fill="#D94E5D" />
+              )}
+              {isCleaning && (
+                <g transform="translate(0, -6)">
+                  <rect x="-5.5" y="-3" width="11" height="6" rx="2" fill="#FACC15" />
+                  <rect x="-5.5" y="1" width="11" height="2.4" rx="1" fill="#2E9E6B" />
+                  <circle cx="-4.5" cy="-4" r="2.2" fill="#E0F2FE" />
+                  <circle cx="4" cy="-3.5" r="1.8" fill="#BAE6FD" />
+                </g>
+              )}
             </g>
           </g>
 
@@ -1178,10 +1217,21 @@ export const ServerWorkerSVG: React.FC<{
             <path d="M -4 -1 C -7 5 -6 12 0 13 C 6 12 7 5 4 -1 Z" fill="#4A2C2A" />
           </g>
 
-          <g transform="translate(13, 2)">
-            <rect x="-2" y="-3" width="8" height="11.5" rx="3" fill="#FFE2CC" />
-            {renderHeldTraysAt(7, -6)}
-          </g>
+          {hasCarriedItems ? (
+            <g transform="translate(13, 2)">
+              <rect x="-2" y="-3" width="8" height="11.5" rx="3" fill="#FFE2CC" />
+              <rect x="-2" y="-3" width="6" height="4.8" rx="2.2" fill="#D94E5D" />
+              {renderHeldTraysAt(7, -6)}
+            </g>
+          ) : (
+            <g transform="translate(14, -1)">
+              <g className={walking ? 'animate-arm-swing-alt' : ''}>
+                <rect x="-3.2" y="0" width="6.2" height="13" rx="2.6" fill="#F3C19D" />
+                <rect x="-3.2" y="0" width="6.2" height="9.5" rx="2.6" fill="#FFE2CC" />
+                <rect x="-3.2" y="-0.5" width="6.2" height="5" rx="2.2" fill="#D94E5D" />
+              </g>
+            </g>
+          )}
           {renderTrayBadges(21, -13)}
         </g>
       ) : (
@@ -1231,18 +1281,28 @@ export const ServerWorkerSVG: React.FC<{
                   <circle cx="13" cy="-2" r="10" fill="#FEF08A" fillOpacity="0.82" />
                   <path d="M 13 -14 L 15 -4 L 25 -2 L 15 0 L 13 10 L 11 0 L 1 -2 L 11 -4 Z" fill="#FFFFFF" />
                 </g>
-              ) : (
+              ) : isCleaning || hasCarriedItems ? (
                 <g transform="translate(8, 3)">
-                  <g
-                    className={
-                      walking && heldTrays.length === 0 && !carryingDrink && !carryingDessert
-                        ? 'animate-arm-swing'
-                        : ''
-                    }
-                  >
+                  <g className={isCleaning ? 'animate-server-clean-wipe' : ''}>
                     <rect x="-4" y="-3" width="13.5" height="6.8" rx="3" fill="#F3C19D" />
                     <rect x="-4" y="-3.5" width="13.5" height="4.8" rx="2.5" fill="#FFE2CC" />
+                    <rect x="-4" y="-3.5" width="5" height="6.8" rx="2.4" fill="#F06271" />
+                    {isCleaning && (
+                      <g transform="translate(9.5, -1)">
+                        <rect x="-4.5" y="-4" width="10" height="6" rx="2" fill="#FACC15" />
+                        <rect x="-4.5" y="0" width="10" height="2.2" rx="1" fill="#2E9E6B" />
+                        <circle cx="4" cy="-4.5" r="2.1" fill="#E0F2FE" />
+                      </g>
+                    )}
                     {renderHeldTraysAt(9, -6)}
+                  </g>
+                </g>
+              ) : (
+                <g transform="translate(-1.5, -1)">
+                  <g className={walking ? 'animate-arm-swing' : ''}>
+                    <rect x="-3" y="0" width="6.5" height="13.5" rx="2.8" fill="#F3C19D" />
+                    <rect x="-3" y="0" width="6.5" height="9.5" rx="2.8" fill="#FFE2CC" />
+                    <rect x="-3" y="-0.5" width="6.5" height="5" rx="2.2" fill="#F06271" />
                   </g>
                 </g>
               )}

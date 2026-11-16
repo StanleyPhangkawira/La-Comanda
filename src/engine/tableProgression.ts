@@ -10,6 +10,10 @@ import {
   TableSlot,
 } from '../types/game';
 import { CAMPAIGN_LEVELS } from '../data/curriculum';
+import {
+  computeBalancedSpawnIntervalMs,
+  SpawnPacingContext,
+} from './spawnPacing';
 
 export const CUSTOMER_NAMES = [
   'Mateo',
@@ -685,8 +689,9 @@ function isOrthogonalSegmentClear(
 }
 
 /**
- * Picks the closest unblocked perimeter stop point right outside a target table's
- * full chair+customer+table hitbox so the server never overlaps seated customers.
+ * Picks the closest unblocked spot directly above or directly below a target table's
+ * horizontal center (outside its full chair+customer+table hitbox) so the server
+ * never stops at the left/right sides or diagonal corners.
  */
 export function getTableServiceAnchor(
   fromX: number,
@@ -702,12 +707,6 @@ export function getTableServiceAnchor(
   const candidates = [
     { x: targetSlot.x, y: rect.bottom + pad },
     { x: targetSlot.x, y: rect.top - pad },
-    { x: rect.right + pad + 6, y: targetSlot.y },
-    { x: rect.left - pad - 6, y: targetSlot.y },
-    { x: rect.right + pad, y: rect.bottom + pad },
-    { x: rect.left - pad, y: rect.bottom + pad },
-    { x: rect.right + pad, y: rect.top - pad },
-    { x: rect.left - pad, y: rect.top - pad },
   ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles));
 
   if (candidates.length === 0) {
@@ -721,6 +720,46 @@ export function getTableServiceAnchor(
       (Math.abs(b.x - fromX) + Math.abs(b.y - fromY))
   );
   return candidates[0];
+}
+
+/**
+ * Resolves a free dining-floor click into a valid obstacle-free destination inside the
+ * server's walkable bounds, returning null for clicks outside the open dining floor.
+ */
+export function resolveWalkableFloorPoint(
+  x: number,
+  y: number,
+  allSlots: TableSlot[],
+  extraObstacles: ObstacleRect[] = []
+): { x: number; y: number } | null {
+  if (x < 170 || x > 1160 || y < 72 || y > 798) return null;
+
+  const MIN_X = 192;
+  const MAX_X = 1136;
+  const MIN_Y = 82;
+  const MAX_Y = 770;
+  const cx = Math.max(MIN_X, Math.min(MAX_X, Math.round(x)));
+  const cy = Math.max(MIN_Y, Math.min(MAX_Y, Math.round(y)));
+
+  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
+  if (!isPointBlocked(cx, cy, obstacles)) {
+    return { x: cx, y: cy };
+  }
+
+  const STEP = 16;
+  let best: { x: number; y: number } | null = null;
+  let bestDist = Infinity;
+  for (let gy = MIN_Y; gy <= MAX_Y; gy += STEP) {
+    for (let gx = MIN_X; gx <= MAX_X; gx += STEP) {
+      if (isPointBlocked(gx, gy, obstacles)) continue;
+      const dist = Math.hypot(gx - cx, gy - cy);
+      if (dist <= 150 && dist < bestDist) {
+        bestDist = dist;
+        best = { x: gx, y: gy };
+      }
+    }
+  }
+  return best;
 }
 
 function simplifyOrthogonalWaypoints(
@@ -1046,18 +1085,28 @@ export function buildDailyPartySizeQueue(
 }
 
 /**
- * Computes calm, unhurried customer spawn cadence (2x slower arrival rate) scaled to floor capacity.
+ * Computes balanced customer arrival cadence relative to active table count,
+ * turnaround cycle duration, difficulty, and next party weight.
  */
 export function getBalancedPartyIntervalMs(
   baseSpawnIntervalMs: number,
   capacities: TableCapacity[],
-  nextPartyWeight: number
+  nextPartyWeight: number,
+  options?: Partial<
+    Pick<
+      SpawnPacingContext,
+      'levelNumber' | 'difficulty' | 'levelType' | 'hasPhoneOrders' | 'hasDessertStand'
+    >
+  >
 ): number {
-  const totalSeats = capacities.reduce((sum, c) => sum + c, 0);
-  const seatBalanceFactor = Math.max(
-    0.58,
-    Math.min(1.04, 10 / Math.max(8, totalSeats * 0.85 + 1.5))
-  );
-  const weightFactor = nextPartyWeight === 5 ? 1.18 : nextPartyWeight === 1 ? 0.84 : 1.0;
-  return Math.max(6800, Math.round(baseSpawnIntervalMs * seatBalanceFactor * weightFactor * 1.9));
+  return computeBalancedSpawnIntervalMs({
+    baseSpawnIntervalMs,
+    capacities,
+    nextPartyWeight,
+    levelNumber: options?.levelNumber,
+    difficulty: options?.difficulty,
+    levelType: options?.levelType,
+    hasPhoneOrders: options?.hasPhoneOrders,
+    hasDessertStand: options?.hasDessertStand,
+  });
 }

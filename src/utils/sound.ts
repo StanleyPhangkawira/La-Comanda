@@ -12,19 +12,19 @@ export const OST_TRACKS: OstTrackInfo[] = [
     id: 'bossa_town',
     title: 'Bossa Town',
     composer: 'CC0 Acoustic Lounge',
-    src: '/audio/ost/bossa_town.mp3',
+    src: './audio/ost/bossa_town.mp3',
   },
   {
     id: 'relaxing_jazz',
     title: 'Relaxing Jazz',
     composer: 'AtlasAudio',
-    src: '/audio/ost/atlasaudio-relaxing-jazz-621593.mp3',
+    src: './audio/ost/atlasaudio-relaxing-jazz-621593.mp3',
   },
   {
     id: 'upbeat_swing',
     title: 'Upbeat Swing',
     composer: 'AtlasAudio',
-    src: '/audio/ost/atlasaudio-upbeat-swing-625742.mp3',
+    src: './audio/ost/atlasaudio-upbeat-swing-625742.mp3',
   },
 ];
 
@@ -47,30 +47,44 @@ type SfxKey =
   | 'uiNode'
   | 'uiBack'
   | 'shiftVictory'
+  | 'victoryJazz'
+  | 'defeatJazz'
   | 'errorBuzz'
   | 'angryStrike';
 
-const SFX_PATHS: Record<SfxKey, { src: string; volume: number }> = {
-  platePut1: { src: '/audio/sfx/plate_put_1.ogg', volume: 0.55 },
-  platePut2: { src: '/audio/sfx/plate_put_2.ogg', volume: 0.55 },
-  dishTake1: { src: '/audio/sfx/dish_take_1.ogg', volume: 0.6 },
-  dishTake2: { src: '/audio/sfx/dish_take_2.ogg', volume: 0.6 },
-  drinkClink1: { src: '/audio/sfx/drink_clink_1.ogg', volume: 0.55 },
-  drinkClink2: { src: '/audio/sfx/drink_clink_2.ogg', volume: 0.55 },
-  menuOpen: { src: '/audio/sfx/menu_open.ogg', volume: 0.5 },
-  menuClose: { src: '/audio/sfx/menu_close.ogg', volume: 0.45 },
-  guestArrive: { src: '/audio/sfx/guest_arrive.ogg', volume: 0.35 },
-  seatPop: { src: '/audio/sfx/seat_pop.ogg', volume: 0.5 },
-  stoveIgnite: { src: '/audio/sfx/stove_ignite.ogg', volume: 0.45 },
-  cookSizzle: { src: '/audio/sfx/cook_sizzle.ogg', volume: 0.28 },
-  orderBell: { src: '/audio/sfx/order_bell.ogg', volume: 0.55 },
-  seasoning: { src: '/audio/sfx/seasoning_shake.ogg', volume: 0.35 },
-  uiClick: { src: '/audio/sfx/ui_click.ogg', volume: 0.38 },
-  uiNode: { src: '/audio/sfx/ui_node.ogg', volume: 0.45 },
-  uiBack: { src: '/audio/sfx/ui_back.ogg', volume: 0.38 },
-  shiftVictory: { src: '/audio/sfx/shift_victory.ogg', volume: 0.65 },
-  errorBuzz: { src: '/audio/sfx/error_buzz.ogg', volume: 0.48 },
-  angryStrike: { src: '/audio/sfx/angry_strike.ogg', volume: 0.55 },
+const SFX_PATHS: Record<
+  SfxKey,
+  { src: string; volume: number; sprite?: Record<string, [number, number]> }
+> = {
+  platePut1: { src: './audio/sfx/plate_put_1.ogg', volume: 0.55 },
+  platePut2: { src: './audio/sfx/plate_put_2.ogg', volume: 0.55 },
+  dishTake1: { src: './audio/sfx/dish_take_1.ogg', volume: 0.6 },
+  dishTake2: { src: './audio/sfx/dish_take_2.ogg', volume: 0.6 },
+  drinkClink1: { src: './audio/sfx/drink_clink_1.ogg', volume: 0.55 },
+  drinkClink2: { src: './audio/sfx/drink_clink_2.ogg', volume: 0.55 },
+  menuOpen: { src: './audio/sfx/menu_open.ogg', volume: 0.5 },
+  menuClose: { src: './audio/sfx/menu_close.ogg', volume: 0.45 },
+  guestArrive: { src: './audio/sfx/guest_arrive.ogg', volume: 0.35 },
+  seatPop: { src: './audio/sfx/seat_pop.ogg', volume: 0.5 },
+  stoveIgnite: { src: './audio/sfx/stove_ignite.ogg', volume: 0.45 },
+  cookSizzle: { src: './audio/sfx/cook_sizzle.ogg', volume: 0.28 },
+  orderBell: { src: './audio/sfx/order_bell.ogg', volume: 0.55 },
+  seasoning: { src: './audio/sfx/seasoning_shake.ogg', volume: 0.35 },
+  uiClick: { src: './audio/sfx/ui_click.ogg', volume: 0.38 },
+  uiNode: { src: './audio/sfx/ui_node.ogg', volume: 0.45 },
+  uiBack: { src: './audio/sfx/ui_back.ogg', volume: 0.38 },
+  shiftVictory: { src: './audio/sfx/shift_victory.ogg', volume: 0.65 },
+  victoryJazz: {
+    src: './assets/aistudio/hitslab-jazz-restaurant-cafe-626446_8a4ba936.mp3',
+    volume: 0.72,
+    sprite: { win: [21000, 8180] },
+  },
+  defeatJazz: {
+    src: './assets/aistudio/freesound_community-short-jazz-solo-79737_8d75e997.mp3',
+    volume: 0.72,
+  },
+  errorBuzz: { src: './audio/sfx/error_buzz.ogg', volume: 0.48 },
+  angryStrike: { src: './audio/sfx/angry_strike.ogg', volume: 0.55 },
 };
 
 const AUDIO_PREFS_KEY = 'la_comanda_audio_prefs_v1';
@@ -79,6 +93,13 @@ interface AudioPrefs {
   isMuted: boolean;
   isMusicMuted: boolean;
   isSfxMuted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
+}
+
+function clampVolume(value: unknown, fallback: number = 1): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
 }
 
 class SoundEngine {
@@ -87,10 +108,17 @@ class SoundEngine {
   private activeOstId: OstTrackInfo['id'] | null = null;
   private lastOstId: OstTrackInfo['id'] | null = null;
   private activeSizzleId: number | null = null;
+  private activeEndChime: { key: SfxKey; id: number } | null = null;
+  private endChimeTimeout: number | null = null;
+  private isMusicPaused: boolean = false;
+  private lastNonZeroMusicVolume: number = 1;
+  private lastNonZeroSfxVolume: number = 1;
 
   public isMuted: boolean = false;
   public isMusicMuted: boolean = false;
   public isSfxMuted: boolean = false;
+  public musicVolume: number = 1;
+  public sfxVolume: number = 1;
 
   private readonly BGM_TARGET_VOL = 0.24;
 
@@ -103,6 +131,12 @@ class SoundEngine {
           this.isMuted = Boolean(parsed.isMuted);
           this.isMusicMuted = Boolean(parsed.isMusicMuted);
           this.isSfxMuted = Boolean(parsed.isSfxMuted);
+          this.musicVolume = clampVolume(parsed.musicVolume, 1);
+          this.sfxVolume = clampVolume(parsed.sfxVolume, 1);
+          if (this.musicVolume > 0) this.lastNonZeroMusicVolume = this.musicVolume;
+          else this.isMusicMuted = true;
+          if (this.sfxVolume > 0) this.lastNonZeroSfxVolume = this.sfxVolume;
+          else this.isSfxMuted = true;
           Howler.mute(this.isMuted);
         }
       } catch {
@@ -118,6 +152,8 @@ class SoundEngine {
         isMuted: this.isMuted,
         isMusicMuted: this.isMusicMuted,
         isSfxMuted: this.isSfxMuted,
+        musicVolume: this.musicVolume,
+        sfxVolume: this.sfxVolume,
       };
       window.localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(prefs));
     } catch {
@@ -140,6 +176,8 @@ class SoundEngine {
       'cookSizzle',
       'menuOpen',
       'menuClose',
+      'victoryJazz',
+      'defeatJazz',
     ];
     keys.forEach((k) => this.getSfx(k));
   }
@@ -152,19 +190,25 @@ class SoundEngine {
         src: [spec.src],
         volume: spec.volume,
         preload: true,
+        ...(spec.sprite ? { sprite: spec.sprite } : {}),
       });
     }
     return this.sfxCache[key] || null;
   }
 
-  private playSfx(key: SfxKey, rate: number = 1, volumeScale: number = 1): number | null {
-    if (this.isMuted || this.isSfxMuted) return null;
+  private playSfx(
+    key: SfxKey,
+    rate: number = 1,
+    volumeScale: number = 1,
+    spriteName?: string
+  ): number | null {
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return null;
     const howl = this.getSfx(key);
     if (!howl) return null;
     try {
-      const id = howl.play();
+      const id = spriteName ? howl.play(spriteName) : howl.play();
       howl.rate(rate, id);
-      howl.volume(SFX_PATHS[key].volume * volumeScale, id);
+      howl.volume(SFX_PATHS[key].volume * volumeScale * this.sfxVolume, id);
       return id;
     } catch {
       return null;
@@ -175,8 +219,14 @@ class SoundEngine {
     return base + (Math.random() * 2 - 1) * spread;
   }
 
+  private getTargetMusicVolume(): number {
+    if (this.isMuted || this.isMusicMuted || this.musicVolume <= 0) return 0;
+    const base = this.BGM_TARGET_VOL * this.musicVolume;
+    return this.isMusicPaused ? base * 0.28 : base;
+  }
+
   // ============================================================================
-  // MASTER / MUSIC / SFX MUTE CONTROLS
+  // MASTER / MUSIC / SFX MUTE & VOLUME CONTROLS
   // ============================================================================
 
   public setMuted(muted: boolean) {
@@ -187,17 +237,63 @@ class SoundEngine {
 
   public setMusicMuted(muted: boolean) {
     this.isMusicMuted = muted;
+    if (!muted && this.musicVolume <= 0) {
+      this.musicVolume = this.lastNonZeroMusicVolume > 0 ? this.lastNonZeroMusicVolume : 0.7;
+    }
     if (this.activeOstId) {
       const howl = this.ostCache[this.activeOstId];
       if (howl) {
-        howl.volume(muted ? 0 : this.BGM_TARGET_VOL);
+        howl.volume(this.getTargetMusicVolume());
       }
     }
     this.savePrefs();
   }
 
+  public setMusicVolume(volume: number) {
+    const clamped = clampVolume(volume, this.musicVolume);
+    this.musicVolume = clamped;
+    if (clamped > 0) {
+      this.lastNonZeroMusicVolume = clamped;
+      this.isMusicMuted = false;
+    } else {
+      this.isMusicMuted = true;
+    }
+    if (this.activeOstId) {
+      const howl = this.ostCache[this.activeOstId];
+      if (howl) {
+        howl.volume(this.getTargetMusicVolume());
+      }
+    }
+    this.savePrefs();
+  }
+
+  private syncActiveEndChimeVolume() {
+    if (!this.activeEndChime) return;
+    const howl = this.sfxCache[this.activeEndChime.key];
+    if (!howl) return;
+    const vol = this.isSfxMuted || this.sfxVolume <= 0 ? 0 : SFX_PATHS[this.activeEndChime.key].volume * this.sfxVolume;
+    howl.volume(vol, this.activeEndChime.id);
+  }
+
   public setSfxMuted(muted: boolean) {
     this.isSfxMuted = muted;
+    if (!muted && this.sfxVolume <= 0) {
+      this.sfxVolume = this.lastNonZeroSfxVolume > 0 ? this.lastNonZeroSfxVolume : 0.7;
+    }
+    this.syncActiveEndChimeVolume();
+    this.savePrefs();
+  }
+
+  public setSfxVolume(volume: number) {
+    const clamped = clampVolume(volume, this.sfxVolume);
+    this.sfxVolume = clamped;
+    if (clamped > 0) {
+      this.lastNonZeroSfxVolume = clamped;
+      this.isSfxMuted = false;
+    } else {
+      this.isSfxMuted = true;
+    }
+    this.syncActiveEndChimeVolume();
     this.savePrefs();
   }
 
@@ -218,8 +314,23 @@ class SoundEngine {
     return picked;
   }
 
+  public stopEndChimes() {
+    if (typeof window !== 'undefined' && this.endChimeTimeout !== null) {
+      window.clearTimeout(this.endChimeTimeout);
+      this.endChimeTimeout = null;
+    }
+    if (this.activeEndChime) {
+      const howl = this.sfxCache[this.activeEndChime.key];
+      if (howl) {
+        howl.stop(this.activeEndChime.id);
+      }
+      this.activeEndChime = null;
+    }
+  }
+
   public playOstTrack(trackId: OstTrackInfo['id']) {
     if (typeof window === 'undefined') return;
+    this.stopEndChimes();
     const track = OST_TRACKS.find((t) => t.id === trackId) || OST_TRACKS[0];
 
     // Fade out previous track cleanly if another is playing
@@ -248,7 +359,7 @@ class SoundEngine {
     this.activeOstId = track.id;
     this.lastOstId = track.id;
 
-    const targetVol = this.isMusicMuted ? 0 : this.BGM_TARGET_VOL;
+    const targetVol = this.getTargetMusicVolume();
     if (!nextHowl.playing()) {
       nextHowl.volume(0);
       nextHowl.play();
@@ -257,17 +368,15 @@ class SoundEngine {
   }
 
   public setMusicPaused(paused: boolean) {
+    this.isMusicPaused = paused;
     if (!this.activeOstId) return;
     const howl = this.ostCache[this.activeOstId];
     if (!howl) return;
-    if (paused) {
-      howl.fade(howl.volume(), this.isMusicMuted ? 0 : this.BGM_TARGET_VOL * 0.28, 250);
-    } else {
-      howl.fade(howl.volume(), this.isMusicMuted ? 0 : this.BGM_TARGET_VOL, 350);
-    }
+    howl.fade(howl.volume(), this.getTargetMusicVolume(), paused ? 250 : 350);
   }
 
   public stopMusic(fadeMs: number = 500) {
+    this.stopEndChimes();
     if (!this.activeOstId) return;
     const idToStop = this.activeOstId;
     const howl = this.ostCache[idToStop];
@@ -322,7 +431,7 @@ class SoundEngine {
 
   /** Brief pan sizzle + stove ignition sound while cooking / plating */
   public playCookingBurst() {
-    if (this.isMuted || this.isSfxMuted) return;
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
     const sizzleHowl = this.getSfx('cookSizzle');
     if (sizzleHowl) {
       if (this.activeSizzleId !== null) {
@@ -388,11 +497,32 @@ class SoundEngine {
   }
 
   public playShiftVictory() {
+    this.stopEndChimes();
     this.setMusicPaused(true);
     this.playSfx('orderBell', 1.15, 0.85);
-    window.setTimeout(() => {
-      this.playSfx('shiftVictory', 1.0, 1.0);
-    }, 120);
+    if (typeof window !== 'undefined') {
+      this.endChimeTimeout = window.setTimeout(() => {
+        this.endChimeTimeout = null;
+        const id = this.playSfx('victoryJazz', 1.0, 1.0, 'win');
+        if (id !== null) {
+          this.activeEndChime = { key: 'victoryJazz', id };
+        }
+      }, 120);
+    }
+  }
+
+  public playShiftDefeat() {
+    this.stopEndChimes();
+    this.setMusicPaused(true);
+    if (typeof window !== 'undefined') {
+      this.endChimeTimeout = window.setTimeout(() => {
+        this.endChimeTimeout = null;
+        const id = this.playSfx('defeatJazz', 1.0, 1.0);
+        if (id !== null) {
+          this.activeEndChime = { key: 'defeatJazz', id };
+        }
+      }, 120);
+    }
   }
 
   /** Chef finishes plating on the pass counter */
@@ -431,6 +561,8 @@ class SoundEngine {
   /** Electricity outage spark cue */
   public playPowerOutage() {
     this.playSfx('errorBuzz', 0.72, 0.9);
+    this.playFilteredNoise(0.22, 3200, 0.16, 0);
+    this.playTone(220, 0.34, { type: 'sawtooth', gain: 0.11, delaySec: 0.02, freqEnd: 58 });
     window.setTimeout(() => {
       this.playSfx('angryStrike', 0.85, 0.65);
     }, 90);
@@ -474,7 +606,7 @@ class SoundEngine {
   private audioCtx: AudioContext | null = null;
 
   private getAudioContext(): AudioContext | null {
-    if (typeof window === 'undefined' || this.isMuted || this.isSfxMuted) return null;
+    if (typeof window === 'undefined' || this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return null;
     if (!this.audioCtx) {
       const Ctx =
         window.AudioContext ||
@@ -509,7 +641,7 @@ class SoundEngine {
     if (options.freqEnd) {
       osc.frequency.exponentialRampToValueAtTime(options.freqEnd, now + durationSec);
     }
-    const peakGain = options.gain ?? 0.14;
+    const peakGain = Math.max(0.001, (options.gain ?? 0.14) * this.sfxVolume);
     gainNode.gain.setValueAtTime(0.001, now);
     gainNode.gain.exponentialRampToValueAtTime(peakGain, now + 0.014);
     gainNode.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
@@ -538,8 +670,9 @@ class SoundEngine {
 
     const gainNode = ctx.createGain();
     const now = ctx.currentTime + delaySec;
+    const peakGain = Math.max(0.001, gain * this.sfxVolume);
     gainNode.gain.setValueAtTime(0.001, now);
-    gainNode.gain.exponentialRampToValueAtTime(gain, now + 0.02);
+    gainNode.gain.exponentialRampToValueAtTime(peakGain, now + 0.02);
     gainNode.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
 
     src.connect(filter);
@@ -551,7 +684,7 @@ class SoundEngine {
 
   /** Classic vintage rotary bistro phone double-bell ring */
   public playPhoneRing() {
-    if (this.isMuted || this.isSfxMuted) return;
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
     // Rapid alternating dual-bell chime burst x2
     for (let burst = 0; burst < 2; burst++) {
       const baseDelay = burst * 0.34;

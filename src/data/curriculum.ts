@@ -1,4 +1,5 @@
 import { StepDefinition, LevelConfig, WorldConfig, StarDifficulty } from '../types/game';
+import { getDifficultySpawnIntervalMs } from '../engine/spawnPacing';
 
 export const WORLDS: WorldConfig[] = [
   {
@@ -768,16 +769,16 @@ export const CURRICULUM_STEPS: StepDefinition[] = [
 
 export const CAMPAIGN_LEVELS: LevelConfig[] = [
   // WORLD 1: OPENING DAY AT THE CAFÉ (Shifts 1–10)
-  { levelNumber: 1, sector: 1, type: 'Vocab', title: 'Shift 01 · First Hellos & Drinks', subtitle: 'Word Shift: Greetings, Coffee, Tea, Water, Bread + querer & tener', primaryStep: null, legacySteps: [], vocabFocusShift: 1, targetOrders: 6, baseSpawnIntervalMs: 7000 },
-  { levelNumber: 2, sector: 1, type: 'Grammar', title: 'Shift 02 · "The" on the Menu', subtitle: 'Step 1: Gender & Definite Articles (el / la)', primaryStep: 1, legacySteps: [], vocabFocusShift: null, targetOrders: 7, baseSpawnIntervalMs: 6800 },
-  { levelNumber: 3, sector: 1, type: 'Vocab', title: 'Shift 03 · Morning Bakery & Counts', subtitle: 'Word Shift: Soup, Cheese, Apple, Table, Numbers 1–20 & Tableware', primaryStep: null, legacySteps: [1], vocabFocusShift: 3, targetOrders: 8, baseSpawnIntervalMs: 6600 },
-  { levelNumber: 4, sector: 1, type: 'Grammar', title: 'Shift 04 · "A" & Plurals', subtitle: 'Step 2: un, una, unos, unas & -s / -es', primaryStep: 2, legacySteps: [1], vocabFocusShift: null, targetOrders: 8, baseSpawnIntervalMs: 6500 },
-  { levelNumber: 5, sector: 1, type: 'Grammar', title: 'Shift 05 · What’s Available? (Hay)', subtitle: 'Step 8: Existence with hay ("there is / there are")', primaryStep: 8, legacySteps: [1, 2], vocabFocusShift: 5, targetOrders: 8, baseSpawnIntervalMs: 6400 },
-  { levelNumber: 6, sector: 1, type: 'Vocab', title: 'Shift 06 · Hot, Cold & Sweet', subtitle: 'Word Shift: Good, Hot, Cold, Sweet, Large & Café Adjectives', primaryStep: null, legacySteps: [1, 2, 8], vocabFocusShift: 6, targetOrders: 8, baseSpawnIntervalMs: 6300 },
-  { levelNumber: 7, sector: 1, type: 'Grammar', title: 'Shift 07 · Matching Adjectives', subtitle: 'Step 3: Noun + Adjective Order & Endings', primaryStep: 3, legacySteps: [1, 2], vocabFocusShift: null, targetOrders: 9, baseSpawnIntervalMs: 6200 },
-  { levelNumber: 8, sector: 1, type: 'Vocab', title: 'Shift 08 · Hungry, Thirsty & Hurried', subtitle: 'Step 44: tener Idioms (hambre, sed, calor, frío, prisa, años)', primaryStep: 44, legacySteps: [2, 8], vocabFocusShift: 8, targetOrders: 9, baseSpawnIntervalMs: 6100 },
-  { levelNumber: 9, sector: 1, type: 'Rush', title: 'Shift 09 · Week 1 Service Rush', subtitle: 'Review Rush: World 1 Words, Articles, Adjectives, Hay & Idioms', primaryStep: null, legacySteps: [1, 2, 3, 8, 44], vocabFocusShift: null, targetOrders: 10, baseSpawnIntervalMs: 5600 },
-  { levelNumber: 10, sector: 1, type: 'Boss', title: 'Shift 10 · Café Grand Opening', subtitle: 'World 1 Finale: Opening Day Service Synthesis', primaryStep: null, legacySteps: [1, 2, 3, 8, 44], vocabFocusShift: null, targetOrders: 12, baseSpawnIntervalMs: 5400 },
+  { levelNumber: 1, sector: 1, type: 'Vocab', title: 'Shift 01 · First Hellos & Drinks', subtitle: 'Word Shift: Greetings, Coffee, Tea, Water, Bread + querer & tener', primaryStep: null, legacySteps: [], vocabFocusShift: 1, targetOrders: 6, baseSpawnIntervalMs: 7800 },
+  { levelNumber: 2, sector: 1, type: 'Grammar', title: 'Shift 02 · "The" on the Menu', subtitle: 'Step 1: Gender & Definite Articles (el / la)', primaryStep: 1, legacySteps: [], vocabFocusShift: null, targetOrders: 7, baseSpawnIntervalMs: 7400 },
+  { levelNumber: 3, sector: 1, type: 'Vocab', title: 'Shift 03 · Morning Bakery & Counts', subtitle: 'Word Shift: Soup, Cheese, Apple, Table, Numbers 1–20 & Tableware', primaryStep: null, legacySteps: [1], vocabFocusShift: 3, targetOrders: 8, baseSpawnIntervalMs: 7100 },
+  { levelNumber: 4, sector: 1, type: 'Grammar', title: 'Shift 04 · "A" & Plurals', subtitle: 'Step 2: un, una, unos, unas & -s / -es', primaryStep: 2, legacySteps: [1], vocabFocusShift: null, targetOrders: 8, baseSpawnIntervalMs: 6900 },
+  { levelNumber: 5, sector: 1, type: 'Grammar', title: 'Shift 05 · What’s Available? (Hay)', subtitle: 'Step 8: Existence with hay ("there is / there are")', primaryStep: 8, legacySteps: [1, 2], vocabFocusShift: 5, targetOrders: 8, baseSpawnIntervalMs: 6700 },
+  { levelNumber: 6, sector: 1, type: 'Vocab', title: 'Shift 06 · Hot, Cold & Sweet', subtitle: 'Word Shift: Good, Hot, Cold, Sweet, Large & Café Adjectives', primaryStep: null, legacySteps: [1, 2, 8], vocabFocusShift: 6, targetOrders: 8, baseSpawnIntervalMs: 6500 },
+  { levelNumber: 7, sector: 1, type: 'Grammar', title: 'Shift 07 · Matching Adjectives', subtitle: 'Step 3: Noun + Adjective Order & Endings', primaryStep: 3, legacySteps: [1, 2], vocabFocusShift: null, targetOrders: 9, baseSpawnIntervalMs: 6400 },
+  { levelNumber: 8, sector: 1, type: 'Vocab', title: 'Shift 08 · Hungry, Thirsty & Hurried', subtitle: 'Step 44: tener Idioms (hambre, sed, calor, frío, prisa, años)', primaryStep: 44, legacySteps: [2, 8], vocabFocusShift: 8, targetOrders: 9, baseSpawnIntervalMs: 6300 },
+  { levelNumber: 9, sector: 1, type: 'Rush', title: 'Shift 09 · Week 1 Service Rush', subtitle: 'Review Rush: World 1 Words, Articles, Adjectives, Hay & Idioms', primaryStep: null, legacySteps: [1, 2, 3, 8, 44], vocabFocusShift: null, targetOrders: 10, baseSpawnIntervalMs: 5800 },
+  { levelNumber: 10, sector: 1, type: 'Boss', title: 'Shift 10 · Café Grand Opening', subtitle: 'World 1 Finale: Opening Day Service Synthesis', primaryStep: null, legacySteps: [1, 2, 3, 8, 44], vocabFocusShift: null, targetOrders: 12, baseSpawnIntervalMs: 5600 },
 
   // WORLD 2: WHO, WHERE & ASKING QUESTIONS (Shifts 11–20)
   { levelNumber: 11, sector: 2, type: 'Vocab', title: 'Shift 11 · Staff, Family & Guests', subtitle: 'Word Shift: Family, Waiter, Chef, Guest + trabajar, hablar, cocinar', primaryStep: null, legacySteps: [1, 3, 44], vocabFocusShift: 11, targetOrders: 8, baseSpawnIntervalMs: 6400 },
@@ -967,6 +968,8 @@ export function getDifficultyProfile(
   const goalScore = Math.round(approxTables * 260);
   const expertScore = Math.round(approxTables * 430);
 
+  const spawnIntervalMs = getDifficultySpawnIntervalMs(level, difficulty);
+
   if (difficulty === 1) {
     return {
       difficulty: 1,
@@ -978,7 +981,7 @@ export function getDifficultyProfile(
       estimatedMaxGuests,
       goalScore,
       expertScore,
-      spawnIntervalMs: level.baseSpawnIntervalMs,
+      spawnIntervalMs,
       heartLossSeconds: isMessageHeavy ? 22 : 18,
     };
   }
@@ -993,7 +996,7 @@ export function getDifficultyProfile(
       estimatedMaxGuests,
       goalScore,
       expertScore,
-      spawnIntervalMs: Math.max(4300, Math.round(level.baseSpawnIntervalMs * 0.86)),
+      spawnIntervalMs,
       heartLossSeconds: isMessageHeavy ? 19 : 15,
     };
   }
@@ -1007,7 +1010,7 @@ export function getDifficultyProfile(
     estimatedMaxGuests,
     goalScore,
     expertScore,
-    spawnIntervalMs: Math.max(3800, Math.round(level.baseSpawnIntervalMs * 0.76)),
+    spawnIntervalMs,
     heartLossSeconds: isMessageHeavy ? 16 : 12,
   };
 }

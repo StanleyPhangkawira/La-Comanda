@@ -11,6 +11,7 @@ import {
   isWorldUnlocked,
 } from '../utils/progressStorage';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
+import { AudioVolumeControl } from './AudioVolumeControl';
 import { soundFX } from '../utils/sound';
 import {
   Play,
@@ -18,9 +19,6 @@ import {
   BookOpen,
   Sparkles,
   Star,
-  Volume2,
-  VolumeX,
-  Music,
   UtensilsCrossed,
   ChevronRight,
   RotateCcw,
@@ -42,8 +40,12 @@ interface MainMenuViewProps {
   onImportProgress: (imported: PlayerProgressState) => void;
   isMusicMuted: boolean;
   isSfxMuted: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   onToggleMusicMute: () => void;
   onToggleSfxMute: () => void;
+  onChangeMusicVolume: (volume: number) => void;
+  onChangeSfxVolume: (volume: number) => void;
 }
 
 export const MainMenuView: React.FC<MainMenuViewProps> = ({
@@ -58,8 +60,12 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   onImportProgress,
   isMusicMuted,
   isSfxMuted,
+  musicVolume,
+  sfxVolume,
   onToggleMusicMute,
   onToggleSfxMute,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -129,8 +135,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
       <div className="absolute -bottom-40 right-1/5 w-[480px] h-[480px] rounded-full bg-[#78C8BE]/10 blur-3xl pointer-events-none" />
 
       {/* Top Game Title Bar */}
-      <header className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-5 pb-2 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+      <header className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 shrink-0">
           <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#E59835] shadow-[0_5px_0_#9A571A,inset_0_2px_0_rgba(255,255,255,0.65)] flex items-center justify-center text-[#2A1824] shrink-0">
             <UtensilsCrossed className="w-5 h-5" />
           </div>
@@ -139,47 +145,29 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
           <div className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-mono font-bold text-xs text-[#FDE68A] flex items-center gap-1.5 tabular-nums whitespace-nowrap">
             <Coins className="w-3.5 h-3.5 text-[#F7BA55]" />
             <span>{progress.tips.toLocaleString()} Tips</span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundFX.playUiClick();
-              onToggleMusicMute();
-            }}
-            className={`px-3.5 py-2 rounded-xl font-display font-bold text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all active:translate-y-[3px] active:shadow-[0_1px_0_#1E1018] ${
-              isMusicMuted
-                ? 'bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1A0D14,inset_0_1.5px_0_rgba(255,255,255,0.08)]'
-                : 'bg-gradient-to-b from-[#5E3E4D] to-[#482D3B] text-[#FDE68A] hover:brightness-110 shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.18)]'
-            }`}
-            aria-label={isMusicMuted ? 'Unmute background music' : 'Mute background music'}
-          >
-            <Music className="w-3.5 h-3.5" />
-            <span>{isMusicMuted ? 'Music Off' : 'Music On'}</span>
-          </button>
+          <AudioVolumeControl
+            kind="music"
+            variant="header"
+            volume={musicVolume}
+            isMuted={isMusicMuted}
+            onToggleMute={onToggleMusicMute}
+            onChangeVolume={onChangeMusicVolume}
+          />
 
-          <button
-            type="button"
-            onClick={() => {
-              onToggleSfxMute();
-              if (isSfxMuted) {
-                setTimeout(() => soundFX.playUiClick(), 20);
-              }
-            }}
-            className={`px-3.5 py-2 rounded-xl font-display font-bold text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all active:translate-y-[3px] active:shadow-[0_1px_0_#1E1018] ${
-              isSfxMuted
-                ? 'bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1A0D14,inset_0_1.5px_0_rgba(255,255,255,0.08)]'
-                : 'bg-gradient-to-b from-[#5E3E4D] to-[#482D3B] text-[#BCECE3] hover:brightness-110 shadow-[0_4px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.18)]'
-            }`}
-            aria-label={isSfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-          >
-            {isSfxMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-            <span>{isSfxMuted ? 'SFX Off' : 'SFX On'}</span>
-          </button>
+          <AudioVolumeControl
+            kind="sfx"
+            variant="header"
+            volume={sfxVolume}
+            isMuted={isSfxMuted}
+            onToggleMute={onToggleSfxMute}
+            onChangeVolume={onChangeSfxVolume}
+          />
         </div>
       </header>
 

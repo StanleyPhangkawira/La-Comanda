@@ -1,4 +1,5 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect, useCallback } from 'react';
+import type { PanelScreenAnchor } from './PowerOutageOverlay';
 import {
   ActivePhoneCall,
   BistroColor,
@@ -6,8 +7,8 @@ import {
   ChefWorkerState,
   CookingTicket,
   CustomerParty,
+  FloorTapRing,
   PackagingOrderState,
-  PhonePayoutPopup,
   SeatedCustomer,
   ServerTask,
   ServerWorkerState,
@@ -23,6 +24,9 @@ import {
   rotateSeatedSlotsCounterClockwise,
   snapPartyToClosestChair,
 } from '../engine/tableProgression';
+import { BUS_CLEAN_SECONDS } from '../engine/floorSimHelpers';
+import { FloatingTipPopup } from '../engine/floatingPopups';
+import { FloatingTipPopupLayerSVG } from './FloatingTipPopupSVG';
 import { getWorldTheme, WorldThemePalette } from '../data/worldThemes';
 import { ChefWorkerSVG, ServerWorkerSVG, VoxelCustomerSVG } from './VoxelCustomerSVG';
 import {
@@ -43,13 +47,6 @@ export type DrinkTarget =
   | { kind: 'WAITING'; partyId: string }
   | { kind: 'TABLE'; slotIndex: number };
 
-export interface TablePopupBadge {
-  slotIdx: number;
-  icon: 'coin' | 'heart' | 'star';
-  value: string;
-  color: 'green' | 'heart' | 'gold';
-}
-
 interface BistroFloorProps {
   worldNumber?: number;
   levelNumber?: number;
@@ -57,22 +54,23 @@ interface BistroFloorProps {
   slots: TableSlot[];
   waitingQueue: CustomerParty[];
   selectedSlotIndex: number | null;
-  selectedWaitingPartyId: string | null;
   selectedTrayId: string | null;
   isDrinkArmed: boolean;
   server: ServerWorkerState;
   chef: ChefWorkerState;
   passSlots: Array<CookingTicket | null>;
   actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
-  onSelectWaitingParty: (partyId: string | null) => void;
   onSelectReadyTray: (ticketId: string | null) => void;
+  onClickPassSlot?: (passSlotIndex: number) => void;
   onToggleDrinkArmed: () => void;
+  onClickCoolerStation?: () => void;
   onSeatPartyImmediate: (
     partyId: string,
     slotIndex: number,
     overrideSlots?: Array<SeatedCustomer | null>
   ) => void;
   onClickTable: (slotIndex: number) => void;
+  onClickFloor?: (svgX: number, svgY: number) => void;
   onDragServeTray: (ticketId: string, slotIndex: number) => void;
   hasDrinkCooler: boolean;
   coolerReady: boolean;
@@ -86,18 +84,20 @@ interface BistroFloorProps {
   hasDessertStand?: boolean;
   isDessertArmed?: boolean;
   onToggleDessertArmed?: () => void;
+  onClickDessertStation?: () => void;
   onGiveDessert?: (slotIndex: number) => void;
   hasElectricityPanel?: boolean;
   electricityOutage?: boolean;
   onClickElectricityPanel?: () => void;
+  onPanelAnchorChange?: (anchor: PanelScreenAnchor | null) => void;
   hasPhoneOrders?: boolean;
   activePhoneCall?: ActivePhoneCall | null;
   packagingSlot?: PackagingOrderState | null;
-  phonePayoutPopup?: PhonePayoutPopup | null;
+  floatingPopups: FloatingTipPopup[];
+  floorTapRing: FloorTapRing | null;
   onClickPhone?: () => void;
   onClickPackagingTable?: () => void;
   onDragServePackaging?: (ticketId: string) => void;
-  recentlyServedSlot: TablePopupBadge | null;
   startingPeriodSec?: number;
   floorDiff?: LevelFloorDiffSummary | null;
   onSkipStartingPeriod?: () => void;
@@ -134,7 +134,7 @@ export const FLOOR_COORDS = {
   VIEWBOX_W: 1440,
   VIEWBOX_H: 820,
   WAITING_X: 114,
-  WAITING_SLOT_Y: [188, 318, 448, 578] as const,
+  WAITING_SLOT_Y: [184, 280, 376, 472, 568, 664] as const,
   PASS_WALK_X: 1124,
   PASS_WALK_Y: 390,
   CHEF_X: 1296,
@@ -148,9 +148,9 @@ export const FLOOR_COORDS = {
   DESSERT_WALK_X: 1124,
   DESSERT_WALK_Y: 742,
   PODIUM_X: 114,
-  PODIUM_Y: 122,
+  PODIUM_Y: 112,
   PODIUM_WALK_X: 204,
-  PODIUM_WALK_Y: 130,
+  PODIUM_WALK_Y: 124,
   PANEL_X: 1394,
   PANEL_Y: 682,
   PANEL_WALK_X: 1336,
@@ -165,7 +165,7 @@ export const FLOOR_COORDS = {
   PHONE_WALK_Y: 626,
 };
 
-const PASS_SLOT_Y = [265, 345, 425, 505];
+const PASS_SLOT_Y = [264, 332, 400, 468];
 
 interface PerspectiveTileQuad {
   points: string;
@@ -218,7 +218,7 @@ function buildPerspectiveFloorTiles(
 const DINING_FLOOR_TILES = buildPerspectiveFloorTiles(74, 798, 37, 1142, 16, 1155, 22, 15);
 const KITCHEN_FLOOR_TILES = buildPerspectiveFloorTiles(74, 798, 1148, 1403, 1161, 1424, 5, 15);
 
-function getSeatOffsetsForCapacity(capacity: TableCapacity): Array<{
+export function getSeatOffsetsForCapacity(capacity: TableCapacity): Array<{
   x: number;
   y: number;
   side: 'left' | 'right';
@@ -589,39 +589,146 @@ const ServedDishSVG: React.FC<{
   );
 };
 
-const DirtyTableClutterSVG: React.FC<{ isLarge: boolean }> = ({ isLarge }) => (
-  <g>
-    {/* Stacked Lineless Soiled Plates */}
-    <g transform={`translate(${isLarge ? -18 : -13}, -7)`}>
-      <ellipse cx="2" cy="3" rx="12.5" ry="8.8" fill="url(#softFloorEllipseShadow)" />
-      <ellipse cx="0" cy="1" rx="11.5" ry="8" fill="#C7B69B" />
-      <ellipse cx="0" cy="-0.5" rx="11.5" ry="7.8" fill="#E9DEC9" />
-      <ellipse cx="2" cy="-2.8" rx="9.5" ry="6.2" fill="#C7B69B" />
-      <ellipse cx="2" cy="-4.2" rx="9.5" ry="6.2" fill="#F4ECE0" />
-      <circle cx="-2" cy="-4.8" r="2" fill="#B45309" opacity="0.72" />
-      <circle cx="4" cy="-3.2" r="1.4" fill="#991B1B" opacity="0.55" />
-    </g>
-    {/* Tipped Napkin & Mug */}
-    <g transform={`translate(${isLarge ? 18 : 13}, 7)`}>
-      <rect x="-8" y="-6" width="15" height="11" rx="3" transform="rotate(16)" fill="#DFD1B8" />
-      <ellipse cx="-11" cy="5" rx="5" ry="3.2" fill="#78350F" opacity="0.38" />
-      <circle cx="8" cy="-7" r="4.6" fill="#D5C3A6" />
-      <circle cx="8" cy="-8.5" r="4.6" fill="#FFFDF7" />
-      <circle cx="8" cy="-8.5" r="2.2" fill="#6F4E37" opacity="0.55" />
-    </g>
-    {/* Two-Layer Animated Sponge Icon Bubble */}
-    <g transform="translate(0, -4)">
-      <g className="animate-float-bubble">
-        <circle cx="0" cy="2" r="15" fill="#0284C7" />
-        <circle cx="0" cy="0" r="15" fill="#E0F2FE" />
-        <rect x="-7.5" y="-4.5" width="15" height="9" rx="3" fill="#FACC15" />
-        <rect x="-7.5" y="1" width="15" height="3.5" rx="1.5" fill="#2E9E6B" />
-        <path d="M 9 -9 L 10 -6 L 13 -5 L 10 -4 L 9 -1 L 8 -4 L 5 -5 L 8 -6 Z" fill="#0EA5E9" />
-      </g>
-    </g>
-  </g>
-);
+const DirtyTableClutterSVG: React.FC<{
+  isLarge: boolean;
+  isCleaning?: boolean;
+  cleanProgress?: number;
+}> = ({ isLarge, isCleaning = false, cleanProgress = 0 }) => {
+  const clutterOpacity = isCleaning ? Math.max(0.12, 1 - cleanProgress * 0.92) : 1;
+  const clampedProgress = Math.max(0, Math.min(1, cleanProgress));
 
+  return (
+    <g>
+      {/* Stacked Lineless Soiled Plates */}
+      <g transform={`translate(${isLarge ? -18 : -13}, -7)`} opacity={clutterOpacity}>
+        <ellipse cx="2" cy="3" rx="12.5" ry="8.8" fill="url(#softFloorEllipseShadow)" />
+        <ellipse cx="0" cy="1" rx="11.5" ry="8" fill="#C7B69B" />
+        <ellipse cx="0" cy="-0.5" rx="11.5" ry="7.8" fill="#E9DEC9" />
+        <ellipse cx="2" cy="-2.8" rx="9.5" ry="6.2" fill="#C7B69B" />
+        <ellipse cx="2" cy="-4.2" rx="9.5" ry="6.2" fill="#F4ECE0" />
+        <circle cx="-2" cy="-4.8" r="2" fill="#B45309" opacity="0.72" />
+        <circle cx="4" cy="-3.2" r="1.4" fill="#991B1B" opacity="0.55" />
+      </g>
+      {/* Tipped Napkin & Mug */}
+      <g transform={`translate(${isLarge ? 18 : 13}, 7)`} opacity={clutterOpacity}>
+        <rect x="-8" y="-6" width="15" height="11" rx="3" transform="rotate(16)" fill="#DFD1B8" />
+        <ellipse cx="-11" cy="5" rx="5" ry="3.2" fill="#78350F" opacity="0.38" />
+        <circle cx="8" cy="-7" r="4.6" fill="#D5C3A6" />
+        <circle cx="8" cy="-8.5" r="4.6" fill="#FFFDF7" />
+        <circle cx="8" cy="-8.5" r="2.2" fill="#6F4E37" opacity="0.55" />
+      </g>
+
+      {isCleaning ? (
+        <g pointerEvents="none">
+          {/* Active Soap Suds & Sparkles */}
+          <g className="animate-clean-suds">
+            <circle cx="-16" cy="-12" r="4.5" fill="#E0F2FE" />
+            <circle cx="-10" cy="-15" r="3" fill="#BAE6FD" />
+            <circle cx="15" cy="-11" r="4.2" fill="#E0F2FE" />
+            <circle cx="19" cy="-6" r="2.6" fill="#7DD3FC" />
+            <circle cx="-12" cy="4" r="3.2" fill="#FFFDF7" opacity="0.9" />
+            <path d="M 18 -18 L 19.2 -15 L 22 -13.8 L 19.2 -12.6 L 18 -9.5 L 16.8 -12.6 L 14 -13.8 L 16.8 -15 Z" fill="#38BDF8" />
+            <path d="M -20 -4 L -19 -2 L -17 -1 L -19 0 L -20 2 L -21 0 L -23 -1 L -21 -2 Z" fill="#FFFDF7" />
+          </g>
+
+          {/* Scrubbing Sponge Motion Across Tabletop */}
+          <g transform="translate(0, -8)">
+            <g className="animate-table-clean-scrub">
+              <ellipse cx="0" cy="4.5" rx="11" ry="4.5" fill="#0284C7" opacity="0.28" />
+              <rect x="-9" y="-5" width="18" height="10" rx="3.5" fill="#FACC15" />
+              <rect x="-9" y="1.5" width="18" height="3.8" rx="1.6" fill="#2E9E6B" />
+              <circle cx="-4" cy="-2" r="1.3" fill="#FEF08A" />
+              <circle cx="3" cy="-1.5" r="1.5" fill="#FEF08A" />
+              <circle cx="-7" cy="-5.5" r="3.4" fill="#E0F2FE" />
+              <circle cx="7.5" cy="-4.5" r="2.8" fill="#BAE6FD" />
+            </g>
+          </g>
+
+          {/* Tactile 2.5D Tabletop Cleaning Progress Bar */}
+          <g transform="translate(0, 18)">
+            <rect x="-36" y="-5" width="72" height="14" rx="7" fill="#143D33" />
+            <rect x="-36" y="-7" width="72" height="13" rx="6.5" fill="#24131D" />
+            <rect x="-33" y="-4" width="66" height="7" rx="3.5" fill="#3B2331" />
+            <rect
+              x="-33"
+              y="-4"
+              width={Math.max(7, clampedProgress * 66)}
+              height="7"
+              rx="3.5"
+              fill="#38BDF8"
+            />
+            <rect
+              x="-32"
+              y="-3.2"
+              width={Math.max(4, clampedProgress * 64)}
+              height="2.4"
+              rx="1.2"
+              fill="#BAE6FD"
+              opacity="0.85"
+            />
+          </g>
+        </g>
+      ) : (
+        /* Two-Layer Animated Sponge Icon Bubble */
+        <g transform="translate(0, -4)">
+          <g className="animate-float-bubble">
+            <circle cx="0" cy="2" r="15" fill="#0284C7" />
+            <circle cx="0" cy="0" r="15" fill="#E0F2FE" />
+            <rect x="-7.5" y="-4.5" width="15" height="9" rx="3" fill="#FACC15" />
+            <rect x="-7.5" y="1" width="15" height="3.5" rx="1.5" fill="#2E9E6B" />
+            <path d="M 9 -9 L 10 -6 L 13 -5 L 10 -4 L 9 -1 L 8 -4 L 5 -5 L 8 -6 Z" fill="#0EA5E9" />
+          </g>
+        </g>
+      )}
+    </g>
+  );
+};
+
+
+/**
+ * Front-facing waiting party rendered directly on the Host Stand rug (NO white box, NO color dots, NO text pill!)
+ */
+function getWaitingClusterOffsets(count: number): Array<{ dx: number; dy: number }> {
+  if (count === 1) return [{ dx: 0, dy: 4 }];
+  if (count === 2) {
+    return [
+      { dx: -20, dy: 4 },
+      { dx: 20, dy: 4 },
+    ];
+  }
+  if (count === 3) {
+    return [
+      { dx: -34, dy: 4 },
+      { dx: 0, dy: 4 },
+      { dx: 34, dy: 4 },
+    ];
+  }
+  if (count === 4) {
+    return [
+      { dx: -48, dy: 4 },
+      { dx: -16, dy: 4 },
+      { dx: 16, dy: 4 },
+      { dx: 48, dy: 4 },
+    ];
+  }
+  if (count === 5) {
+    return [
+      { dx: -60, dy: 4 },
+      { dx: -30, dy: 4 },
+      { dx: 0, dy: 4 },
+      { dx: 30, dy: 4 },
+      { dx: 60, dy: 4 },
+    ];
+  }
+  return [
+    { dx: -70, dy: 4 },
+    { dx: -42, dy: 4 },
+    { dx: -14, dy: 4 },
+    { dx: 14, dy: 4 },
+    { dx: 42, dy: 4 },
+    { dx: 70, dy: 4 },
+  ];
+}
 
 /**
  * Front-facing waiting party rendered directly on the Host Stand rug (NO white box, NO color dots, NO text pill!)
@@ -629,58 +736,23 @@ const DirtyTableClutterSVG: React.FC<{ isLarge: boolean }> = ({ isLarge }) => (
 const WaitingPartyFrontClusterSVG: React.FC<{
   party: CustomerParty;
   isAngry: boolean;
-}> = ({ party, isAngry }) => {
+  hoveredMemberIdx?: number | null;
+}> = ({ party, isAngry, hoveredMemberIdx = null }) => {
   const count = party.customers.length;
-  const offsets: Array<{ dx: number; dy: number }> =
-    count === 1
-      ? [{ dx: 0, dy: 4 }]
-      : count === 2
-      ? [
-          { dx: -20, dy: 4 },
-          { dx: 20, dy: 4 },
-        ]
-      : count === 3
-      ? [
-          { dx: -34, dy: 4 },
-          { dx: 0, dy: 4 },
-          { dx: 34, dy: 4 },
-        ]
-      : count === 4
-      ? [
-          { dx: -48, dy: 4 },
-          { dx: -16, dy: 4 },
-          { dx: 16, dy: 4 },
-          { dx: 48, dy: 4 },
-        ]
-      : count === 5
-      ? [
-          { dx: -60, dy: 4 },
-          { dx: -30, dy: 4 },
-          { dx: 0, dy: 4 },
-          { dx: 30, dy: 4 },
-          { dx: 60, dy: 4 },
-        ]
-      : [
-          { dx: -70, dy: 4 },
-          { dx: -42, dy: 4 },
-          { dx: -14, dy: 4 },
-          { dx: 14, dy: 4 },
-          { dx: 42, dy: 4 },
-          { dx: 70, dy: 4 },
-        ];
+  const offsets = getWaitingClusterOffsets(count);
 
   const clusterScale =
     count === 1
-      ? 1.35
-      : count === 2
-      ? 1.3
-      : count === 3
       ? 1.24
+      : count === 2
+      ? 1.2
+      : count === 3
+      ? 1.15
       : count === 4
-      ? 1.16
+      ? 1.08
       : count === 5
-      ? 1.06
-      : 0.96;
+      ? 1.0
+      : 0.92;
 
   const isPartyHappy = Boolean(party.happyTimerSec && party.happyTimerSec > 0);
 
@@ -703,6 +775,7 @@ const WaitingPartyFrontClusterSVG: React.FC<{
             scaleMult={clusterScale}
             isAngry={isAngry}
             isHappy={isPartyHappy}
+            isHovered={!isPartyHappy && hoveredMemberIdx === cIdx}
             colorId={cust.colorId}
           />
         );
@@ -718,18 +791,19 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   slots,
   waitingQueue,
   selectedSlotIndex,
-  selectedWaitingPartyId,
   selectedTrayId,
   isDrinkArmed,
   server,
   chef,
   passSlots,
   actionChain,
-  onSelectWaitingParty,
   onSelectReadyTray,
+  onClickPassSlot,
   onToggleDrinkArmed,
+  onClickCoolerStation,
   onSeatPartyImmediate,
   onClickTable,
+  onClickFloor,
   onDragServeTray,
   hasDrinkCooler,
   coolerReady,
@@ -743,26 +817,105 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   hasDessertStand = false,
   isDessertArmed = false,
   onToggleDessertArmed,
+  onClickDessertStation,
   onGiveDessert,
   hasElectricityPanel = false,
   electricityOutage = false,
   onClickElectricityPanel,
+  onPanelAnchorChange,
   hasPhoneOrders = false,
   activePhoneCall = null,
   packagingSlot = null,
-  phonePayoutPopup = null,
+  floatingPopups,
+  floorTapRing,
   onClickPhone,
   onClickPackagingTable,
   onDragServePackaging,
-  recentlyServedSlot,
   startingPeriodSec = 0,
   floorDiff = null,
   onSkipStartingPeriod,
 }) => {
   const worldTheme = getWorldTheme(worldNumber);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const suppressNextSvgClickRef = useRef(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const dragStateRef = useRef<DragState | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const pendingDragRef = useRef<
+    | {
+        pointerId: number;
+        startX: number;
+        startY: number;
+        kind: 'PARTY';
+        party: CustomerParty;
+      }
+    | {
+        pointerId: number;
+        startX: number;
+        startY: number;
+        kind: 'DRINK' | 'DESSERT';
+      }
+    | {
+        pointerId: number;
+        startX: number;
+        startY: number;
+        kind: 'TRAY';
+        ticket: CookingTicket;
+      }
+    | null
+  >(null);
+  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{
+    partyId: string;
+    memberIdx: number;
+  } | null>(null);
   const isStartingPeriod = startingPeriodSec > 0;
+
+  const commitDragState = useCallback((next: DragState | null) => {
+    dragStateRef.current = next;
+    setDragState(next);
+  }, []);
+
+  useEffect(() => {
+    if (electricityOutage) {
+      pendingDragRef.current = null;
+      activePointerIdRef.current = null;
+      commitDragState(null);
+    }
+  }, [electricityOutage, commitDragState]);
+
+  useLayoutEffect(() => {
+    if (!onPanelAnchorChange) return;
+    if (!hasElectricityPanel) {
+      onPanelAnchorChange(null);
+      return;
+    }
+    const updateAnchor = () => {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const pt = svg.createSVGPoint();
+      pt.x = FLOOR_COORDS.PANEL_X;
+      pt.y = FLOOR_COORDS.PANEL_Y;
+      const transformed = pt.matrixTransform(ctm);
+      onPanelAnchorChange({
+        x: transformed.x,
+        y: transformed.y,
+        scale: ctm.a || 1,
+      });
+    };
+    updateAnchor();
+    let observer: ResizeObserver | null = null;
+    if (svgRef.current && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateAnchor);
+      observer.observe(svgRef.current);
+    }
+    window.addEventListener('resize', updateAnchor);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateAnchor);
+    };
+  }, [hasElectricityPanel, electricityOutage, onPanelAnchorChange]);
 
   const clientToSvgCoords = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;
@@ -793,8 +946,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         }
       }
       for (let i = 0; i < waitingQueue.length; i++) {
-        const wy = FLOOR_COORDS.WAITING_SLOT_Y[i] ?? 590;
-        if (Math.abs(svgX - FLOOR_COORDS.WAITING_X) <= 92 && Math.abs(svgY - wy) <= 58) {
+        const wy = FLOOR_COORDS.WAITING_SLOT_Y[i] ?? 664;
+        if (Math.abs(svgX - FLOOR_COORDS.WAITING_X) <= 86 && Math.abs(svgY - wy) <= 47) {
           return { kind: 'WAITING' as const, party: waitingQueue[i] };
         }
       }
@@ -803,89 +956,167 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     [hasPhoneOrders, slots, waitingQueue]
   );
 
-  useEffect(() => {
-    if (!dragState) return;
+  const computePartyDragSnapshot = useCallback(
+    (party: CustomerParty, svgX: number, svgY: number): DragState => {
+      const hit = getDropTargetAt(svgX, svgY);
+      const hoveredSlot =
+        hit?.kind === 'TABLE' &&
+        hit.slot.state === 'EMPTY' &&
+        hit.slot.capacity >= party.size
+          ? hit.slot
+          : null;
+      const hoveredValidTable = hoveredSlot ? hoveredSlot.slotIndex : null;
 
-    const handlePointerMove = (e: PointerEvent) => {
-      const coords = clientToSvgCoords(e.clientX, e.clientY);
-      const hit = getDropTargetAt(coords.x, coords.y);
-
-      setDragState((prev) => {
-        if (!prev) return null;
-        if (prev.type !== 'PARTY') {
-          return { ...prev, svgX: coords.x, svgY: coords.y };
-        }
-
-        const hoveredSlot =
-          hit?.kind === 'TABLE' &&
-          hit.slot.state === 'EMPTY' &&
-          hit.slot.capacity >= prev.party.size
-            ? hit.slot
-            : null;
-        const hoveredValidTable = hoveredSlot ? hoveredSlot.slotIndex : null;
-
-        if (hoveredSlot && hoveredValidTable !== null) {
-          const seatOffsets = getSeatOffsetsForCapacity(hoveredSlot.capacity);
-          const snapped = snapPartyToClosestChair(
-            prev.party.customers,
-            hoveredSlot.capacity,
-            seatOffsets,
-            coords.x - hoveredSlot.x,
-            coords.y - hoveredSlot.y
-          );
-          return {
-            ...prev,
-            svgX: coords.x,
-            svgY: coords.y,
-            hoveredTableIdx: hoveredValidTable,
-            spinAnchorX: coords.x,
-            previewSlots: snapped,
-          };
-        }
-
-        return {
-          ...prev,
-          svgX: coords.x,
-          svgY: coords.y,
-          hoveredTableIdx: null,
-          spinAnchorX: null,
-          previewSlots: null,
-        };
-      });
-    };
-
-    const handleWheelSpin = (e: WheelEvent) => {
-      if (dragState.type === 'PARTY' && dragState.previewSlots) {
-        e.preventDefault();
-        setDragState((prev) =>
-          prev && prev.type === 'PARTY' && prev.previewSlots
-            ? {
-                ...prev,
-                previewSlots:
-                  e.deltaY >= 0
-                    ? rotateSeatedSlotsClockwise(prev.previewSlots)
-                    : rotateSeatedSlotsCounterClockwise(prev.previewSlots),
-              }
-            : prev
+      if (hoveredSlot && hoveredValidTable !== null) {
+        const seatOffsets = getSeatOffsetsForCapacity(hoveredSlot.capacity);
+        const snapped = snapPartyToClosestChair(
+          party.customers,
+          hoveredSlot.capacity,
+          seatOffsets,
+          svgX - hoveredSlot.x,
+          svgY - hoveredSlot.y
         );
+        return {
+          type: 'PARTY',
+          party,
+          svgX,
+          svgY,
+          hoveredTableIdx: hoveredValidTable,
+          spinAnchorX: svgX,
+          previewSlots: snapped,
+        };
       }
-    };
 
-    const handlePointerUp = (e: PointerEvent) => {
-      const coords = clientToSvgCoords(e.clientX, e.clientY);
+      return {
+        type: 'PARTY',
+        party,
+        svgX,
+        svgY,
+        hoveredTableIdx: null,
+        spinAnchorX: null,
+        previewSlots: null,
+      };
+    },
+    [getDropTargetAt]
+  );
+
+  const handlePointerMoveEvent = useCallback(
+    (pointerId: number, clientX: number, clientY: number) => {
+      const pending = pendingDragRef.current;
+      if (pending && pending.pointerId === pointerId) {
+        if (pending.kind === 'DRINK' && !coolerReady) return;
+        if (Math.hypot(clientX - pending.startX, clientY - pending.startY) > 7) {
+          const coords = clientToSvgCoords(clientX, clientY);
+          pendingDragRef.current = null;
+          activePointerIdRef.current = pointerId;
+          suppressNextSvgClickRef.current = true;
+          try {
+            svgRef.current?.setPointerCapture?.(pointerId);
+          } catch {
+            // Ignore synthetic pointers that cannot be captured
+          }
+          if (pending.kind === 'PARTY') {
+            commitDragState(computePartyDragSnapshot(pending.party, coords.x, coords.y));
+          } else if (pending.kind === 'TRAY') {
+            commitDragState({
+              type: 'TRAY',
+              ticket: pending.ticket,
+              svgX: coords.x,
+              svgY: coords.y,
+            });
+          } else {
+            commitDragState({
+              type: pending.kind,
+              svgX: coords.x,
+              svgY: coords.y,
+            });
+          }
+        }
+        return;
+      }
+
+      const active = dragStateRef.current;
+      if (!active || activePointerIdRef.current !== pointerId) return;
+
+      const coords = clientToSvgCoords(clientX, clientY);
+      if (active.type !== 'PARTY') {
+        commitDragState({ ...active, svgX: coords.x, svgY: coords.y });
+        return;
+      }
+      commitDragState(computePartyDragSnapshot(active.party, coords.x, coords.y));
+    },
+    [clientToSvgCoords, commitDragState, computePartyDragSnapshot, coolerReady]
+  );
+
+  const handlePointerEndEvent = useCallback(
+    (pointerId: number, clientX: number, clientY: number, isCancel: boolean) => {
+      const pending = pendingDragRef.current;
+      if (pending && pending.pointerId === pointerId) {
+        pendingDragRef.current = null;
+        if (!isCancel) {
+          if (pending.kind === 'PARTY') {
+            if (isDrinkArmed) {
+              onGiveDrink({ kind: 'WAITING', partyId: pending.party.id });
+            }
+          } else if (pending.kind === 'DRINK') {
+            if (coolerReady) {
+              onToggleDrinkArmed();
+            }
+            onClickCoolerStation?.();
+          } else if (pending.kind === 'DESSERT') {
+            onToggleDessertArmed?.();
+            onClickDessertStation?.();
+          } else if (pending.kind === 'TRAY') {
+            onSelectReadyTray(
+              selectedTrayId === pending.ticket.id ? null : pending.ticket.id
+            );
+          }
+        }
+        return;
+      }
+
+      const active = dragStateRef.current;
+      if (!active || activePointerIdRef.current !== pointerId) return;
+
+      activePointerIdRef.current = null;
+      commitDragState(null);
+      try {
+        if (svgRef.current?.hasPointerCapture?.(pointerId)) {
+          svgRef.current.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore if capture already released
+      }
+
+      window.requestAnimationFrame(() => {
+        suppressNextSvgClickRef.current = false;
+      });
+
+      if (isCancel) return;
+
+      const coords = clientToSvgCoords(clientX, clientY);
       const hit = getDropTargetAt(coords.x, coords.y);
 
-      if (dragState.type === 'PARTY' && hit?.kind === 'TABLE') {
+      if (active.type === 'PARTY' && hit?.kind === 'TABLE') {
         const targetSlot = hit.slot;
-        if (targetSlot.state === 'EMPTY' && targetSlot.capacity >= dragState.party.size) {
+        if (targetSlot.state === 'EMPTY' && targetSlot.capacity >= active.party.size) {
+          const snappedSlots =
+            active.hoveredTableIdx === targetSlot.slotIndex && active.previewSlots
+              ? active.previewSlots
+              : snapPartyToClosestChair(
+                  active.party.customers,
+                  targetSlot.capacity,
+                  getSeatOffsetsForCapacity(targetSlot.capacity),
+                  coords.x - targetSlot.x,
+                  coords.y - targetSlot.y
+                );
           onSeatPartyImmediate(
-            dragState.party.id,
+            active.party.id,
             targetSlot.slotIndex,
-            dragState.previewSlots ??
-              createInitialSeatedSlots(dragState.party.customers, targetSlot.capacity)
+            snappedSlots ?? createInitialSeatedSlots(active.party.customers, targetSlot.capacity)
           );
         }
-      } else if (dragState.type === 'DRINK' && hit) {
+      } else if (active.type === 'DRINK' && hit) {
         if (hit.kind === 'WAITING') {
           onGiveDrink({ kind: 'WAITING', partyId: hit.party.id });
         } else if (
@@ -898,181 +1129,156 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         ) {
           onGiveDrink({ kind: 'TABLE', slotIndex: hit.slot.slotIndex });
         }
-      } else if (dragState.type === 'DESSERT' && hit?.kind === 'TABLE') {
+      } else if (active.type === 'DESSERT' && hit?.kind === 'TABLE') {
         if (
           hit.slot.state === 'OCCUPIED' &&
           hit.slot.party?.phase === 'WAITING_DESSERT'
         ) {
           onGiveDessert?.(hit.slot.slotIndex);
         }
-      } else if (dragState.type === 'TRAY' && hit?.kind === 'TABLE') {
-        if (dragState.ticket.targetType !== 'PACKAGING') {
-          onDragServeTray(dragState.ticket.id, hit.slot.slotIndex);
+      } else if (active.type === 'TRAY' && hit?.kind === 'TABLE') {
+        if (active.ticket.targetType !== 'PACKAGING') {
+          onDragServeTray(active.ticket.id, hit.slot.slotIndex);
         }
-      } else if (dragState.type === 'TRAY' && hit?.kind === 'PACKAGING') {
-        if (dragState.ticket.targetType === 'PACKAGING') {
-          onDragServePackaging?.(dragState.ticket.id);
+      } else if (active.type === 'TRAY' && hit?.kind === 'PACKAGING') {
+        if (active.ticket.targetType === 'PACKAGING') {
+          onDragServePackaging?.(active.ticket.id);
         }
       }
+    },
+    [
+      clientToSvgCoords,
+      commitDragState,
+      coolerReady,
+      getDropTargetAt,
+      isDrinkArmed,
+      onClickCoolerStation,
+      onClickDessertStation,
+      onDragServePackaging,
+      onDragServeTray,
+      onGiveDessert,
+      onGiveDrink,
+      onSeatPartyImmediate,
+      onSelectReadyTray,
+      onToggleDessertArmed,
+      onToggleDrinkArmed,
+      selectedTrayId,
+    ]
+  );
 
-      setDragState(null);
+  const latestPointerHandlersRef = useRef({
+    move: handlePointerMoveEvent,
+    end: handlePointerEndEvent,
+    commitDragState,
+  });
+  latestPointerHandlersRef.current = {
+    move: handlePointerMoveEvent,
+    end: handlePointerEndEvent,
+    commitDragState,
+  };
+
+  useEffect(() => {
+    const onWindowPointerMove = (e: PointerEvent) => {
+      if (!pendingDragRef.current && !dragStateRef.current) return;
+      latestPointerHandlersRef.current.move(e.pointerId, e.clientX, e.clientY);
+    };
+    const onWindowPointerUp = (e: PointerEvent) => {
+      if (!pendingDragRef.current && !dragStateRef.current) return;
+      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, false);
+    };
+    const onWindowPointerCancel = (e: PointerEvent) => {
+      if (!pendingDragRef.current && !dragStateRef.current) return;
+      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, true);
+    };
+    const onWindowWheel = (e: WheelEvent) => {
+      const current = dragStateRef.current;
+      if (current?.type === 'PARTY' && current.previewSlots) {
+        e.preventDefault();
+        latestPointerHandlersRef.current.commitDragState({
+          ...current,
+          previewSlots:
+            e.deltaY >= 0
+              ? rotateSeatedSlotsClockwise(current.previewSlots)
+              : rotateSeatedSlotsCounterClockwise(current.previewSlots),
+        });
+      }
     };
 
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-    window.addEventListener('wheel', handleWheelSpin, { passive: false });
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    window.addEventListener('wheel', onWindowWheel, { passive: false });
     return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-      window.removeEventListener('wheel', handleWheelSpin);
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      window.removeEventListener('wheel', onWindowWheel);
     };
-  }, [
-    dragState,
-    clientToSvgCoords,
-    getDropTargetAt,
-    onSeatPartyImmediate,
-    onGiveDrink,
-    onGiveDessert,
-    onDragServeTray,
-    onDragServePackaging,
-  ]);
+  }, []);
 
   const startPartyPointerDown = (e: React.PointerEvent, party: CustomerParty) => {
-    if (isStartingPeriod) return;
+    if (isStartingPeriod || electricityOutage) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const coords = clientToSvgCoords(e.clientX, e.clientY);
-
-    let moved = false;
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
-        moved = true;
-        setDragState({
-          type: 'PARTY',
-          party,
-          svgX: coords.x,
-          svgY: coords.y,
-          hoveredTableIdx: null,
-          spinAnchorX: null,
-          previewSlots: null,
-        });
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      }
+    setHoveredWaitingMember(null);
+    pendingDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      kind: 'PARTY',
+      party,
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (!moved) {
-        onSelectWaitingParty(selectedWaitingPartyId === party.id ? null : party.id);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   };
 
   const startDrinkPointerDown = (e: React.PointerEvent) => {
-    if (!hasDrinkCooler || !coolerReady) return;
+    if (!hasDrinkCooler || isStartingPeriod || electricityOutage) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const coords = clientToSvgCoords(e.clientX, e.clientY);
-
-    let moved = false;
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
-        moved = true;
-        setDragState({ type: 'DRINK', svgX: coords.x, svgY: coords.y });
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      }
+    pendingDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      kind: 'DRINK',
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (!moved) {
-        onToggleDrinkArmed();
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   };
 
   const startTrayPointerDown = (e: React.PointerEvent, ticket: CookingTicket) => {
-    if (!ticket.ready) return;
+    if (!ticket.ready || electricityOutage) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const coords = clientToSvgCoords(e.clientX, e.clientY);
-
-    let moved = false;
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
-        moved = true;
-        setDragState({ type: 'TRAY', ticket, svgX: coords.x, svgY: coords.y });
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      }
+    pendingDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      kind: 'TRAY',
+      ticket,
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (!moved) {
-        onSelectReadyTray(selectedTrayId === ticket.id ? null : ticket.id);
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   };
 
   const startDessertPointerDown = (e: React.PointerEvent) => {
-    if (!hasDessertStand) return;
+    if (!hasDessertStand || isStartingPeriod || electricityOutage) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const coords = clientToSvgCoords(e.clientX, e.clientY);
-
-    let moved = false;
-    const onMove = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - startX, ev.clientY - startY) > 7) {
-        moved = true;
-        setDragState({ type: 'DESSERT', svgX: coords.x, svgY: coords.y });
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      }
+    pendingDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      kind: 'DESSERT',
     };
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      if (!moved) {
-        onToggleDessertArmed?.();
-      }
-    };
-
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
   };
 
   const hoveredHit = dragState ? getDropTargetAt(dragState.svgX, dragState.svgY) : null;
-  const activeSelectedWaitingParty =
-    waitingQueue.find((p) => p.id === selectedWaitingPartyId) || null;
-  const isChefCooking = chef.state === 'COOKING';
+  const isChefCooking = chef.state === 'COOKING' && !electricityOutage;
   const isChefWalking = chef.state === 'WALKING_TO_PASS' || chef.state === 'WALKING_TO_STOVE';
 
   const allQueuedTasks: ServerTask[] = [
     ...(server.activeTask ? [server.activeTask] : []),
     ...server.taskQueue,
-  ];
+  ].filter((t) => t.type !== 'MOVE_TO' && t.type !== 'WALK_STATION');
   const getTaskTickCoord = (t: ServerTask): { x: number; y: number } => {
     if (
       t.type === 'ORDER' ||
@@ -1104,10 +1310,16 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     if (t.type === 'SERVE_PACKAGING') {
       return { x: FLOOR_COORDS.PACKAGING_X, y: FLOOR_COORDS.PACKAGING_Y - 32 };
     }
+    if (t.type === 'MOVE_TO') {
+      return { x: t.x, y: t.y };
+    }
+    if (t.type === 'WALK_STATION') {
+      return { x: server.x, y: server.y };
+    }
     const qIdx = waitingQueue.findIndex((p) => p.id === t.partyId);
     return {
       x: FLOOR_COORDS.WAITING_X + 46,
-      y: FLOOR_COORDS.WAITING_SLOT_Y[qIdx >= 0 ? qIdx : 0] ?? 185,
+      y: FLOOR_COORDS.WAITING_SLOT_Y[qIdx >= 0 ? qIdx : 0] ?? 184,
     };
   };
 
@@ -1137,6 +1349,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   const isFloorUpgraded = displayedLevelInWorld >= 7;
   const displayedHasPodium = hasPodium && displayedLevelNumber >= 26;
   const displayedHasElectricityPanel = hasElectricityPanel && displayedLevelNumber >= 5;
+  const displayedHasPhoneOrders = hasPhoneOrders && displayedLevelNumber >= 7;
 
   const didCarpetUpgrade =
     isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 3 && currLevelInWorld >= 3;
@@ -1156,19 +1369,62 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     hasElectricityPanel &&
     prevLevelNumber !== null &&
     prevLevelNumber < 5;
+  const didPhoneUnlock =
+    isStartingPeriod &&
+    !isOldStartingPhase &&
+    hasPhoneOrders &&
+    prevLevelNumber !== null &&
+    prevLevelNumber < 7;
 
   return (
     <div
-      className="relative w-full h-full flex items-center justify-center select-none overflow-hidden"
-      style={{ backgroundColor: worldTheme.stageBg }}
+      className="relative w-full h-full flex items-center justify-center touch-none select-none overflow-hidden"
+      style={{
+        backgroundColor: worldTheme.stageBg,
+        touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+      }}
     >
       <svg
         ref={svgRef}
         viewBox={`0 0 ${FLOOR_COORDS.VIEWBOX_W} ${FLOOR_COORDS.VIEWBOX_H}`}
-        onClick={() => isStartingPeriod && onSkipStartingPeriod?.()}
-        className={`w-full h-full ${
+        onPointerMove={(e) => {
+          if (!pendingDragRef.current && !dragStateRef.current) return;
+          handlePointerMoveEvent(e.pointerId, e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (!pendingDragRef.current && !dragStateRef.current) return;
+          handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, false);
+        }}
+        onPointerCancel={(e) => {
+          if (!pendingDragRef.current && !dragStateRef.current) return;
+          handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, true);
+        }}
+        onClick={(e) => {
+          if (suppressNextSvgClickRef.current) {
+            suppressNextSvgClickRef.current = false;
+            return;
+          }
+          if (isStartingPeriod) {
+            onSkipStartingPeriod?.();
+            return;
+          }
+          if (onClickFloor) {
+            const coords = clientToSvgCoords(e.clientX, e.clientY);
+            onClickFloor(coords.x, coords.y);
+          }
+        }}
+        className={`w-full h-full touch-none select-none ${
           dragState ? 'cursor-grabbing' : isStartingPeriod ? 'cursor-pointer' : ''
         }`}
+        style={{
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+          WebkitTouchCallout: 'none',
+        }}
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>
@@ -1321,7 +1577,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         ))}
 
         {/* Invisible Lower Pickup Window Sunbeams Streaming Up Below Packaging Table (Level 7+) */}
-        {hasPhoneOrders && !showingPrevLayout && (
+        {displayedHasPhoneOrders && (
           <g clipPath="url(#diningFloorClip)" pointerEvents="none">
             <polygon
               points="515,798 710,798 638,615 462,615"
@@ -1350,14 +1606,16 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             {didDecorUpgrade && (
               <circle cx="0" cy="0" r="18" fill="#FDE047" fillOpacity="0.28" stroke="#FDE047" strokeWidth="1.8" />
             )}
-            <ellipse cx="0" cy="24" rx={isDecorUpgraded ? 54 : 46} ry={isDecorUpgraded ? 38 : 34} fill="url(#sconceWarmHalo)" pointerEvents="none" />
+            {!electricityOutage && (
+              <ellipse cx="0" cy="24" rx={isDecorUpgraded ? 54 : 46} ry={isDecorUpgraded ? 38 : 34} fill="url(#sconceWarmHalo)" pointerEvents="none" />
+            )}
             {isDecorUpgraded && (
               <ellipse cx="0" cy="-2" rx="11" ry="13" fill="#B45309" fillOpacity="0.85" />
             )}
             <rect x="-4" y="-8" width="8" height="10" rx="2.5" fill="#B45309" />
             <path d="M -12 4 L 12 4 L 8 -5 L -8 -5 Z" fill="#F7BA55" />
             <path d="M -10 1 L 10 1 L 8 -5 L -8 -5 Z" fill="#FDE68A" />
-            <circle cx="0" cy="5" r="3.6" fill="#FEF9C3" />
+            <circle cx="0" cy="5" r="3.6" fill={electricityOutage ? '#64748B' : '#FEF9C3'} />
           </g>
         ))}
         {[148, 1132].map((px, idx) => (
@@ -1385,6 +1643,46 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
 
         {/* Bottom-Left Bistro Double Entrance Door & Brass-Chained OPEN / CLOSED Sign */}
         <BistroEntranceDoorSVG worldTheme={worldTheme} hasMoreCustomers={hasMoreCustomers} />
+
+        {/* Subtle Expanding Ground Ring When Clicking Walkable Floor */}
+        {floorTapRing &&
+          floorTapRing.elapsedSec < floorTapRing.durationSec &&
+          (() => {
+            const p = Math.min(
+              1,
+              Math.max(0, floorTapRing.elapsedSec / Math.max(0.05, floorTapRing.durationSec))
+            );
+            const ease = 1 - Math.pow(1 - p, 2);
+            const outerRx = 12 + ease * 26;
+            const outerRy = 7 + ease * 14;
+            const outerOpacity = Math.max(0, (1 - p) * 0.72);
+            const innerOpacity = Math.max(0, (1 - p) * 0.45);
+            return (
+              <g
+                transform={`translate(${floorTapRing.x}, ${floorTapRing.y + 24})`}
+                pointerEvents="none"
+              >
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx={10 + ease * 8}
+                  ry={5.5 + ease * 4}
+                  fill="#78C8BE"
+                  fillOpacity={innerOpacity}
+                />
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx={outerRx}
+                  ry={outerRy}
+                  fill="none"
+                  stroke="#FFFDF7"
+                  strokeWidth={Math.max(1.2, 3 * (1 - p))}
+                  strokeOpacity={outerOpacity}
+                />
+              </g>
+            );
+          })()}
 
         {/* Lineless 2.5D Maître d' Host Lectern (Lv 26+: 28s recharge, 7s use -> +1 heart + happy reaction) */}
         {displayedHasPodium && (
@@ -1521,11 +1819,19 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           </g>
 
           {/* NARROWER CHEF'S TABLE SHIFTED SLIGHTLY LEFT: 4 Fixed Pass Tray Slots (x: 1154..1254) */}
-          <rect x="1166" y="242" width="102" height="334" rx="16" fill="url(#tealCastShadowGrad)" />
-          <rect x="1154" y="232" width="100" height="330" rx="16" fill={worldTheme.passShadow} />
-          <rect x="1154" y="228" width="100" height="324" rx="16" fill={worldTheme.passOuter} />
-          <rect x="1160" y="236" width="88" height="308" rx="12" fill={worldTheme.passInner} />
-          <rect x="1168" y="242" width="72" height="7" rx="3.5" fill={worldTheme.passAccent} />
+          <g
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isStartingPeriod) onClickPassSlot?.(-1);
+            }}
+            className={!isStartingPeriod ? 'cursor-pointer' : ''}
+          >
+            <rect x="1166" y="242" width="102" height="334" rx="16" fill="url(#tealCastShadowGrad)" />
+            <rect x="1154" y="232" width="100" height="330" rx="16" fill={worldTheme.passShadow} />
+            <rect x="1154" y="228" width="100" height="324" rx="16" fill={worldTheme.passOuter} />
+            <rect x="1160" y="236" width="88" height="308" rx="12" fill={worldTheme.passInner} />
+            <rect x="1168" y="242" width="72" height="7" rx="3.5" fill={worldTheme.passAccent} />
+          </g>
 
           {/* Lineless Brass Kitchen Bell Mounted Above Chef's Table */}
           <g transform="translate(1204, 212) scale(1.12)">
@@ -1546,9 +1852,31 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             const isDragged =
               dragState?.type === 'TRAY' && ticket && dragState.ticket.id === ticket.id;
             const theme = ticket ? BISTRO_COLOR_THEMES[ticket.colorId] : null;
+            const slotInteractive = Boolean(ticket && !isDragged && ticket.ready);
 
             return (
-              <g key={`pass-slot-${sIdx}`} transform={`translate(1204, ${slotY + 26}) scale(0.92)`}>
+              <g
+                key={`pass-slot-${sIdx}`}
+                transform={`translate(1204, ${slotY + 26}) scale(0.92)`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!isStartingPeriod && !slotInteractive) {
+                    onClickPassSlot?.(sIdx);
+                  }
+                }}
+                onPointerDown={
+                  slotInteractive && ticket
+                    ? (e) => startTrayPointerDown(e, ticket)
+                    : undefined
+                }
+                className={
+                  slotInteractive
+                    ? 'cursor-grab active:cursor-grabbing'
+                    : !isStartingPeriod
+                    ? 'cursor-pointer'
+                    : ''
+                }
+              >
                 <rect
                   x="-46"
                   y="-27"
@@ -1572,72 +1900,78 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                   }
                 />
 
-                {ticket && !isDragged ? (
+                {ticket ? (
                   <g
-                    onPointerDown={(e) => startTrayPointerDown(e, ticket)}
-                    className="cursor-grab active:cursor-grabbing"
+                    opacity={isDragged ? 0 : 1}
+                    pointerEvents={isDragged ? 'none' : undefined}
                   >
-                    {/* Porcelain Plate with Dish */}
-                    <g transform="translate(-15, 1)">
-                      <ellipse cx="2" cy="4" rx="19" ry="12.5" fill="url(#softFloorEllipseShadow)" />
-                      <ellipse
-                        cx="0"
-                        cy="2"
-                        rx="18"
-                        ry="12"
-                        fill={theme?.trimHex || '#8D4B28'}
-                      />
-                      <ellipse cx="0" cy="0" rx="18" ry="11.5" fill="#FFFDF7" />
-                      <ellipse cx="0" cy="-1" rx="10" ry="6.5" fill="#E9973E" />
-                      <circle cx="-3" cy="-2" r="2" fill="#D94E4E" />
-                      <circle cx="3" cy="0" r="1.8" fill="#6AA84F" />
-                    </g>
-
-                    {/* Table Number / TO-GO Badge */}
-                    {(() => {
-                      const isToGo =
-                        ticket.targetType === 'PACKAGING' || ticket.tableNumber === 0;
-                      return (
-                        <g transform="translate(22, -1)">
-                          <circle
+                    {/* Full-slot hit box covering the entire counter slot */}
+                    <rect x="-46" y="-30" width="92" height="62" rx="12" fill="transparent" />
+                    {!isDragged && (
+                      <>
+                        {/* Porcelain Plate with Dish */}
+                        <g transform="translate(-15, 1)">
+                          <ellipse cx="2" cy="4" rx="19" ry="12.5" fill="url(#softFloorEllipseShadow)" />
+                          <ellipse
                             cx="0"
                             cy="2"
-                            r="13"
-                            fill={isToGo ? '#0F766E' : theme?.darkHex || '#1C1018'}
+                            rx="18"
+                            ry="12"
+                            fill={theme?.trimHex || '#8D4B28'}
                           />
-                          <circle
-                            cx="0"
-                            cy="0"
-                            r="13"
-                            fill={isToGo ? '#14B8A6' : theme?.clothHex || '#4B303D'}
-                          />
-                          <text
-                            x="0"
-                            y={isToGo ? '4' : '5'}
-                            textAnchor="middle"
-                            fill="#FFFDF7"
-                            fontSize={isToGo ? '11.5' : '14.5'}
-                            fontWeight="800"
-                            fontFamily="JetBrains Mono, monospace"
-                          >
-                            {isToGo ? 'TO' : ticket.tableNumber}
-                          </text>
+                          <ellipse cx="0" cy="0" rx="18" ry="11.5" fill="#FFFDF7" />
+                          <ellipse cx="0" cy="-1" rx="10" ry="6.5" fill="#E9973E" />
+                          <circle cx="-3" cy="-2" r="2" fill="#D94E4E" />
+                          <circle cx="3" cy="0" r="1.8" fill="#6AA84F" />
                         </g>
-                      );
-                    })()}
 
-                    {/* Compact Ready Check Pip */}
-                    <g transform="translate(33, -14)">
-                      <circle cx="0" cy="0" r="6.5" fill="#2E9E6B" />
-                      <path
-                        d="M -2.5 0 L -0.7 2 L 2.8 -2"
-                        fill="none"
-                        stroke="#FFFDF7"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </g>
+                        {/* Table Number / TO-GO Badge */}
+                        {(() => {
+                          const isToGo =
+                            ticket.targetType === 'PACKAGING' || ticket.tableNumber === 0;
+                          return (
+                            <g transform="translate(22, -1)">
+                              <circle
+                                cx="0"
+                                cy="2"
+                                r="13"
+                                fill={isToGo ? '#0F766E' : theme?.darkHex || '#1C1018'}
+                              />
+                              <circle
+                                cx="0"
+                                cy="0"
+                                r="13"
+                                fill={isToGo ? '#14B8A6' : theme?.clothHex || '#4B303D'}
+                              />
+                              <text
+                                x="0"
+                                y={isToGo ? '4' : '5'}
+                                textAnchor="middle"
+                                fill="#FFFDF7"
+                                fontSize={isToGo ? '11.5' : '14.5'}
+                                fontWeight="800"
+                                fontFamily="JetBrains Mono, monospace"
+                              >
+                                {isToGo ? 'TO' : ticket.tableNumber}
+                              </text>
+                            </g>
+                          );
+                        })()}
+
+                        {/* Compact Ready Check Pip */}
+                        <g transform="translate(33, -14)">
+                          <circle cx="0" cy="0" r="6.5" fill="#2E9E6B" />
+                          <path
+                            d="M -2.5 0 L -0.7 2 L 2.8 -2"
+                            fill="none"
+                            stroke="#FFFDF7"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </g>
+                      </>
+                    )}
                   </g>
                 ) : (
                   <rect
@@ -1668,8 +2002,9 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           {hasDrinkCooler ? (
             <g
               transform={`translate(${FLOOR_COORDS.COOLER_X}, ${FLOOR_COORDS.COOLER_Y})`}
+              onClick={(e) => e.stopPropagation()}
               onPointerDown={startDrinkPointerDown}
-              className={coolerReady ? 'cursor-pointer' : ''}
+              className={!isStartingPeriod ? 'cursor-pointer' : ''}
             >
               {/* Soft Ambient Cast Shadow */}
               <rect x="-42" y="-36" width="98" height="100" rx="20" fill="url(#tealCastShadowGrad)" />
@@ -1748,7 +2083,14 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
               )}
             </g>
           ) : (
-            <g transform={`translate(${FLOOR_COORDS.COOLER_X}, ${FLOOR_COORDS.COOLER_Y})`}>
+            <g
+              transform={`translate(${FLOOR_COORDS.COOLER_X}, ${FLOOR_COORDS.COOLER_Y})`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!isStartingPeriod) onClickCoolerStation?.();
+              }}
+              className={!isStartingPeriod ? 'cursor-pointer' : ''}
+            >
               <rect x="-40" y="-26" width="94" height="82" rx="16" fill="url(#tealCastShadowGrad)" />
               <rect x="-48" y="-34" width="96" height="74" rx="16" fill={worldTheme.passOuter} />
               <rect x="-48" y="-40" width="96" height="72" rx="16" fill={worldTheme.passInner} />
@@ -1765,6 +2107,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           {hasDessertStand && (
             <g
               transform={`translate(${FLOOR_COORDS.DESSERT_X}, ${FLOOR_COORDS.DESSERT_Y})`}
+              onClick={(e) => e.stopPropagation()}
               onPointerDown={startDessertPointerDown}
               className="cursor-pointer"
             >
@@ -1854,9 +2197,17 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             const isSix = slot.capacity === 6;
             const isLarge = slot.capacity >= 4;
             const isDirty = slot.state === 'DIRTY';
+            const isBeingCleaned =
+              !showingPrevLayout &&
+              isDirty &&
+              server.activeTask?.type === 'BUS' &&
+              server.activeTask.slotIndex === slot.slotIndex &&
+              server.taskWaitSec > 0;
+            const cleanProgress = isBeingCleaned
+              ? Math.max(0, Math.min(1, 1 - server.taskWaitSec / BUS_CLEAN_SECONDS))
+              : 0;
             const isEmpty = slot.state === 'EMPTY';
             const isSelectedTable = !showingPrevLayout && selectedSlotIndex === slot.slotIndex;
-            const isRecentlyServed = !showingPrevLayout && recentlyServedSlot?.slotIdx === idx;
             const isCelebratingPayment = party?.phase === 'CELEBRATING_PAYMENT';
             const isCookingOrReady =
               party?.phase === 'READY_TO_ORDER' &&
@@ -1877,8 +2228,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             const isHovered = hoveredHit?.kind === 'TABLE' && hoveredHit.slot.slotIndex === idx;
             const isValidPartyDrop =
               !isStartingPeriod &&
-              ((dragState?.type === 'PARTY' && dragState.party.size <= slot.capacity) ||
-                (activeSelectedWaitingParty && activeSelectedWaitingParty.size <= slot.capacity)) &&
+              dragState?.type === 'PARTY' &&
+              dragState.party.size <= slot.capacity &&
               isEmpty;
 
             const isPreviewingDragHere =
@@ -1888,11 +2239,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
               dragState.previewSlots !== null &&
               isEmpty;
 
-            const previewSlotsForMatch = isPreviewingDragHere
-              ? dragState.previewSlots
-              : isValidPartyDrop && activeSelectedWaitingParty
-              ? createInitialSeatedSlots(activeSelectedWaitingParty.customers, slot.capacity)
-              : null;
+            const previewSlotsForMatch = isPreviewingDragHere ? dragState.previewSlots : null;
 
             let previewMatchCount = 0;
             const seatPreviewMatches = seats.map((_, sIdx) => {
@@ -1988,9 +2335,12 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                 <g
                   key={`${showingPrevLayout ? 'prev' : 'curr'}-${slot.slotIndex}`}
                   transform={`translate(${slot.x}, ${slot.y})`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isStartingPeriod) onClickTable(slot.slotIndex);
+                  }}
                   opacity={isOldStartingPhase && !showingPrevLayout ? 0.48 : 1}
-                  onClick={() => !isStartingPeriod && onClickTable(slot.slotIndex)}
-                  className={partyIsInteractive ? 'cursor-pointer' : ''}
+                  className={!isStartingPeriod ? 'cursor-pointer' : ''}
                 >
                   {/* Long 45° Gradient Cast Floor Shadow for Table Mass */}
                   <polygon
@@ -2254,7 +2604,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                       );
                     })}
 
-                  {isDirty && <DirtyTableClutterSVG isLarge={isLarge} />}
+                  {isDirty && (
+                    <DirtyTableClutterSVG
+                      isLarge={isLarge}
+                      isCleaning={isBeingCleaned}
+                      cleanProgress={cleanProgress}
+                    />
+                  )}
 
                   {/* READY TO ORDER: Lineless 2.5D Cloche Bell Speech Bubble */}
                   {party?.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER' && (
@@ -2410,166 +2766,6 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                     !isCelebratingPayment && (
                       <PatienceHeartsBarSVG x={0} y={th / 2 + frontDepth + 14} hearts={party.hearts} />
                     )}
-
-                  {/* Per-Customer Seating Match Color Text (e.g. $100 x 4) Above Head */}
-                  {party?.seatMatchPopups &&
-                    seats.map((seat, sIdx) => {
-                      const mp = party.seatMatchPopups?.[sIdx];
-                      if (!mp || mp.timerSec <= 0) return null;
-                      const mpTheme = BISTRO_COLOR_THEMES[mp.colorId];
-                      const label = `$${mp.amount} × ${mp.streak}`;
-                      const pillW = Math.max(96, label.length * 12 + 22);
-                      return (
-                        <g
-                          key={`mp-${sIdx}`}
-                          transform={`translate(${seat.x + (seat.side === 'left' ? 2 : -2)}, ${seat.y - 58})`}
-                          pointerEvents="none"
-                        >
-                          <g className="animate-payment-float">
-                            <rect
-                              x={-pillW / 2}
-                              y="-14"
-                              width={pillW}
-                              height="32"
-                              rx="16"
-                              fill={mpTheme.darkHex}
-                            />
-                            <rect
-                              x={-pillW / 2}
-                              y="-17"
-                              width={pillW}
-                              height="32"
-                              rx="16"
-                              fill="#FFFDF7"
-                            />
-                            <text
-                              x="0"
-                              y="5.5"
-                              textAnchor="middle"
-                              fill={mpTheme.clothHex}
-                              fontSize="19"
-                              fontWeight="900"
-                              fontFamily="JetBrains Mono, monospace"
-                            >
-                              {label}
-                            </text>
-                          </g>
-                        </g>
-                      );
-                    })}
-
-                  {/* Post-Meal 1s Happy Payment Display Above Each Customer's Head */}
-                  {isCelebratingPayment &&
-                    party &&
-                    seats.map((seat, sIdx) => {
-                      const customer = seatedList[sIdx];
-                      if (!customer) return null;
-                      const payAmt = party.perCustomerPayment ?? 90;
-                      const label = `+$${payAmt}`;
-                      const pillW = Math.max(82, label.length * 13 + 22);
-                      return (
-                        <g
-                          key={`pay-${customer.id}`}
-                          transform={`translate(${seat.x + (seat.side === 'left' ? 2 : -2)}, ${seat.y - 58})`}
-                          pointerEvents="none"
-                        >
-                          <g className="animate-payment-float">
-                            <rect
-                              x={-pillW / 2}
-                              y="-14"
-                              width={pillW}
-                              height="34"
-                              rx="17"
-                              fill="#166534"
-                            />
-                            <rect
-                              x={-pillW / 2}
-                              y="-17"
-                              width={pillW}
-                              height="34"
-                              rx="17"
-                              fill="#34D399"
-                            />
-                            <text
-                              x="0"
-                              y="6"
-                              textAnchor="middle"
-                              fill="#052E16"
-                              fontSize="20"
-                              fontWeight="900"
-                              fontFamily="JetBrains Mono, monospace"
-                            >
-                              {label}
-                            </text>
-                          </g>
-                        </g>
-                      );
-                    })}
-
-                  {/* Enlarged Wordless Lineless 2.5D Floating Popup */}
-                  {isRecentlyServed && (
-                    <g transform={`translate(0, ${-th / 2 - 38})`} pointerEvents="none">
-                      <g className="animate-coin-float">
-                        <rect
-                          x="-54"
-                          y="-15"
-                          width="108"
-                          height="36"
-                          rx="18"
-                          fill={
-                            recentlyServedSlot.color === 'heart'
-                              ? '#9F1239'
-                              : recentlyServedSlot.color === 'gold'
-                              ? '#B45309'
-                              : '#166534'
-                          }
-                        />
-                        <rect
-                          x="-54"
-                          y="-19"
-                          width="108"
-                          height="36"
-                          rx="18"
-                          fill={
-                            recentlyServedSlot.color === 'heart'
-                              ? '#F43F5E'
-                              : recentlyServedSlot.color === 'gold'
-                              ? '#F7BA55'
-                              : '#34D399'
-                          }
-                        />
-                        {recentlyServedSlot.icon === 'heart' ? (
-                          <path
-                            transform="translate(-26, -1) scale(0.82)"
-                            d="M 0 8 C -1.5 6.5 -10 1 -10 -4.5 C -10 -8 -7 -10.5 -3.8 -10.5 C -1.7 -10.5 -0.4 -9.3 0 -8.2 C 0.4 -9.3 1.7 -10.5 3.8 -10.5 C 7 -10.5 10 -8 10 -4.5 C 10 1 1.5 6.5 0 8 Z"
-                            fill="#FFFDF7"
-                          />
-                        ) : recentlyServedSlot.icon === 'coin' ? (
-                          <g>
-                            <circle cx="-26" cy="0" r="8.5" fill="#D97706" />
-                            <circle cx="-26" cy="-1.5" r="8.5" fill="#FEF08A" />
-                          </g>
-                        ) : (
-                          <path
-                            transform="translate(-26, -2) scale(1.2)"
-                            d="M 0 -7 L 2 -2 L 7 -1.8 L 3 1.5 L 4.3 6.5 L 0 3.7 L -4.3 6.5 L -3 1.5 L -7 -1.8 L -2 -2 Z"
-                            fill="#FFFDF7"
-                          />
-                        )}
-                        <text
-                          x="12"
-                          y="5.5"
-                          textAnchor="middle"
-                          fill={recentlyServedSlot.color === 'heart' ? '#FFFFFF' : '#2A1824'}
-                          fontSize="18"
-                          fontWeight="900"
-                          fontFamily="JetBrains Mono, monospace"
-                        >
-                          {recentlyServedSlot.value}
-                        </text>
-                      </g>
-                    </g>
-                  )}
                 </g>
               ),
             });
@@ -2590,6 +2786,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                 }
                 heldTrays={server.heldTrays}
                 isTakingPhoto={server.cameraFlashSec > 0}
+                isCleaning={server.activeTask?.type === 'BUS' && server.taskWaitSec > 0}
                 carryingDrink={server.carryingDrink}
                 carryingDessert={server.carryingDessert}
               />
@@ -2597,7 +2794,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           });
 
           // 8b. Bottom-Center Packaging Table & Telephone Takeout Station (Shift 7+)
-          if (hasPhoneOrders && !showingPrevLayout) {
+          if (displayedHasPhoneOrders) {
             const hasHeldToGo = server.heldTrays.some((t) => t.targetType === 'PACKAGING');
             const isDraggingToGo =
               dragState?.type === 'TRAY' && dragState.ticket.targetType === 'PACKAGING';
@@ -2619,6 +2816,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                   packagingSlot={packagingSlot}
                   isValidTarget={isValidPackagingTarget}
                   isHoveredTarget={isHoveredPackagingTarget}
+                  highlightUnlock={didPhoneUnlock}
                   onClick={onClickPackagingTable}
                 />
               ),
@@ -2634,6 +2832,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
                   y={FLOOR_COORDS.PHONE_Y}
                   worldTheme={worldTheme}
                   stage={activePhoneCall?.stage ?? null}
+                  highlightUnlock={didPhoneUnlock}
                   onClick={onClickPhone}
                 />
               ),
@@ -2644,58 +2843,14 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           return depthItems.map((item) => item.node);
         })()}
 
-        {/* 8c. Phone Caller Patience Hearts Bar & Takeout Payout / Angry Popups */}
-        {hasPhoneOrders && !showingPrevLayout && activePhoneCall && (
+        {/* 8c. Phone Caller Patience Hearts Bar */}
+        {displayedHasPhoneOrders && activePhoneCall && (
           <PatienceHeartsBarSVG
             x={FLOOR_COORDS.PHONE_X}
             y={FLOOR_COORDS.PHONE_Y + 34}
             hearts={activePhoneCall.hearts}
             compact
           />
-        )}
-        {hasPhoneOrders && !showingPrevLayout && phonePayoutPopup && phonePayoutPopup.timerSec > 0 && (
-          <g
-            transform={`translate(${
-              phonePayoutPopup.amount > 0 ? FLOOR_COORDS.PACKAGING_X : FLOOR_COORDS.PHONE_X
-            }, ${FLOOR_COORDS.PACKAGING_Y - 50})`}
-            pointerEvents="none"
-          >
-            <g className="animate-payment-float">
-              {phonePayoutPopup.amount > 0 ? (
-                <>
-                  <rect x="-46" y="-14" width="92" height="34" rx="17" fill="#166534" />
-                  <rect x="-46" y="-17" width="92" height="34" rx="17" fill="#34D399" />
-                  <text
-                    x="0"
-                    y="6"
-                    textAnchor="middle"
-                    fill="#052E16"
-                    fontSize="19"
-                    fontWeight="900"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    +${phonePayoutPopup.amount}
-                  </text>
-                </>
-              ) : (
-                <>
-                  <rect x="-24" y="-14" width="48" height="32" rx="16" fill="#881337" />
-                  <rect x="-24" y="-17" width="48" height="32" rx="16" fill="#F43F5E" />
-                  <text
-                    x="0"
-                    y="5"
-                    textAnchor="middle"
-                    fill="#FFFDF7"
-                    fontSize="18"
-                    fontWeight="900"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    ✕
-                  </text>
-                </>
-              )}
-            </g>
-          </g>
         )}
 
         {/* 6. LINELESS 2.5D CHECKMARK TICKS ON QUEUED DESTINATIONS */}
@@ -2722,62 +2877,92 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           </g>
         )}
 
-        {/* 7. WAITING LINE PARTIES */}
+        {/* 7. WAITING LINE PARTIES (6 Tightly Spaced Drag-Only Slots + Touch/Pointer Drag + Hover Wave) */}
         {waitingQueue.map((party, wIdx) => {
-          const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 590;
+          const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 664;
           const isBeingDragged = dragState?.type === 'PARTY' && dragState.party.id === party.id;
-          const isSelected = selectedWaitingPartyId === party.id;
           const isHoveredDrinkTarget =
             dragState?.type === 'DRINK' &&
             hoveredHit?.kind === 'WAITING' &&
             hoveredHit.party.id === party.id;
           const isAngry = party.hearts <= 1;
 
-          if (isBeingDragged) return null;
+          const offsets = getWaitingClusterOffsets(party.customers.length);
+          const hoveredIdxForParty =
+            !dragState &&
+            !isStartingPeriod &&
+            hoveredWaitingMember?.partyId === party.id
+              ? hoveredWaitingMember.memberIdx
+              : null;
 
           return (
             <g
               key={party.id}
               transform={`translate(${FLOOR_COORDS.WAITING_X}, ${wy})`}
+              opacity={isBeingDragged ? 0 : 1}
+              pointerEvents={isBeingDragged ? 'none' : undefined}
+              onClick={(e) => e.stopPropagation()}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'touch') {
+                  setHoveredWaitingMember((prev) => (prev?.partyId === party.id ? null : prev));
+                }
+              }}
               onPointerDown={(e) => startPartyPointerDown(e, party)}
               className="cursor-grab active:cursor-grabbing"
             >
-              {(isSelected || isHoveredDrinkTarget) && (
+              {isHoveredDrinkTarget && (
                 <ellipse
                   cx="0"
                   cy="20"
                   rx="80"
                   ry="20"
-                  fill={isHoveredDrinkTarget ? '#38BDF8' : '#F7BA55'}
+                  fill="#38BDF8"
                   fillOpacity="0.34"
                 />
               )}
 
-              {party.isCritic && <CriticRosetteSVG x={0} y={-54} scale={0.94} />}
+              {party.isCritic && <CriticRosetteSVG x={0} y={-48} scale={0.9} />}
 
-              {party.happyTimerSec && party.happyTimerSec > 0 && (
-                <g transform="translate(0, -50)" pointerEvents="none">
-                  <g className="animate-payment-float">
-                    <rect x="-24" y="-12" width="48" height="22" rx="11" fill="#9F1239" />
-                    <rect x="-24" y="-14" width="48" height="22" rx="11" fill="#F43F5E" />
-                    <text
-                      x="0"
-                      y="1"
-                      textAnchor="middle"
-                      fill="#FFFDF7"
-                      fontSize="12.5"
-                      fontWeight="900"
-                      fontFamily="JetBrains Mono, monospace"
-                    >
-                      +1 ♥
-                    </text>
-                  </g>
-                </g>
-              )}
+              <WaitingPartyFrontClusterSVG
+                party={party}
+                isAngry={isAngry}
+                hoveredMemberIdx={hoveredIdxForParty}
+              />
 
-              <WaitingPartyFrontClusterSVG party={party} isAngry={isAngry} />
+              <PatienceHeartsBarSVG x={0} y={35} hearts={party.hearts} compact />
 
-              <PatienceHeartsBarSVG x={0} y={44} hearts={party.hearts} compact />
+              {/* Expanded, non-overlapping per-customer pointer hit zones */}
+              {party.customers.map((cust, cIdx) => {
+                const count = party.customers.length;
+                const xStart =
+                  cIdx === 0 ? -86 : (offsets[cIdx - 1].dx + offsets[cIdx].dx) / 2;
+                const xEnd =
+                  cIdx === count - 1 ? 86 : (offsets[cIdx].dx + offsets[cIdx + 1].dx) / 2;
+                return (
+                  <rect
+                    key={`hit-${cust.id}`}
+                    x={xStart}
+                    y={-47}
+                    width={Math.max(12, xEnd - xStart)}
+                    height={93}
+                    fill="transparent"
+                    onPointerEnter={(e) => {
+                      if (e.pointerType !== 'touch' && !dragState && !isStartingPeriod) {
+                        setHoveredWaitingMember({ partyId: party.id, memberIdx: cIdx });
+                      }
+                    }}
+                    onPointerMove={(e) => {
+                      if (e.pointerType !== 'touch' && !dragState && !isStartingPeriod) {
+                        setHoveredWaitingMember((prev) =>
+                          prev?.partyId === party.id && prev.memberIdx === cIdx
+                            ? prev
+                            : { partyId: party.id, memberIdx: cIdx }
+                        );
+                      }
+                    }}
+                  />
+                );
+              })}
             </g>
           );
         })}
@@ -2874,15 +3059,18 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           </g>
         )}
 
-        {/* DINING ROOM POWER OUTAGE DIMMING OVERLAY (Timers Frozen Until Panel Fixed!) */}
+        {/* 11. UNIFIED 60FPS FLOATING TIP / REWARD / ALERT POPUPS */}
+        {!showingPrevLayout && <FloatingTipPopupLayerSVG popups={floatingPopups} />}
+
+        {/* SUBTLE COOL UNPOWERED AMBIENT TINT INSIDE FLASHLIGHT BEAM */}
         {electricityOutage && (
           <rect
             x="0"
             y="0"
             width="1440"
             height="820"
-            fill="#0A0614"
-            fillOpacity="0.56"
+            fill="#070A18"
+            fillOpacity="0.18"
             pointerEvents="none"
           />
         )}
@@ -2891,9 +3079,13 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         {displayedHasElectricityPanel && (
           <g
             transform={`translate(${FLOOR_COORDS.PANEL_X}, ${FLOOR_COORDS.PANEL_Y})`}
-            onClick={() => electricityOutage && onClickElectricityPanel?.()}
-            className={electricityOutage ? 'cursor-pointer' : ''}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!isStartingPeriod) onClickElectricityPanel?.();
+            }}
+            className={!isStartingPeriod ? 'cursor-pointer' : ''}
           >
+            <rect x="-48" y="-92" width="90" height="130" rx="14" fill="transparent" />
             {didPanelUnlock && (
               <rect
                 x="-32"

@@ -256,8 +256,8 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div className="max-w-xl w-full cozy-slab-plum rounded-[32px] p-3">
+    <div className="fixed inset-0 bg-black/90 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+      <div className="max-w-xl w-full cozy-slab-plum rounded-[32px] p-3 shadow-[0_0_55px_rgba(56,189,248,0.22)]">
         <div className="bg-gradient-to-b from-[#2E212B] to-[#1D141C] rounded-[24px] p-5 text-[#FFFDF7] space-y-4">
           {/* Header */}
           <div className="flex items-center justify-between gap-3">
