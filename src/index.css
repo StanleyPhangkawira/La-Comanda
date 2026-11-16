@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@custom-variant mobile {
+  @media (max-width: 767px), (max-height: 520px) and (max-width: 1023px) {
+    @slot;
+  }
+}
+@custom-variant mobile-landscape {
+  @media (max-height: 520px) and (max-width: 1023px) {
+    @slot;
+  }
+}
+@custom-variant desktop {
+  @media (min-width: 768px) and (min-height: 521px), (min-width: 1024px) {
+    @slot;
+  }
+}
+
 @layer base {
   :root {
     --font-display: 'Fredoka', 'Fraunces', sans-serif;

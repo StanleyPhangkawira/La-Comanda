@@ -4294,8 +4294,115 @@ export default function App() {
         />
       </main>
 
-      {/* COZY BISTRO BOTTOM-CENTER IN-GAME HUD CONSOLE (Lineless 2.5D Pods) */}
-      <div className="fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex items-end gap-2 px-2 pointer-events-auto">
+      {/* MOBILE TOP-LEFT HUD POD: SHRUNKEN OPEN/CLOSED + ANGRY STRIKES */}
+      <div className="flex desktop:hidden fixed top-2 left-2 z-20 pointer-events-auto">
+        <div className="cozy-slab-plum rounded-xl px-2 py-1 flex flex-col gap-0.5 min-w-[104px]">
+          <div className="flex items-center justify-between gap-1.5 w-full">
+            <span
+              className={`px-1.5 py-0.5 rounded text-[#FFFDF7] font-display font-extrabold text-[9px] tracking-wider leading-none ${
+                floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
+                  ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] shadow-[0_1.5px_0_#154236,inset_0_1px_0_rgba(255,255,255,0.3)]'
+                  : 'bg-gradient-to-b from-rose-500 to-rose-700 shadow-[0_1.5px_0_#881337,inset_0_1px_0_rgba(255,255,255,0.3)]'
+              }`}
+            >
+              {floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
+                ? 'OPEN'
+                : 'CLOSED'}
+            </span>
+            <span className="font-mono font-extrabold text-[10px] text-[#FFFDF7] tabular-nums leading-none">
+              {customersServed}/{dailyTotalParties}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-1 w-full">
+            <span className="text-[9px] font-display font-bold uppercase text-[#E8D8C0] leading-none">
+              Angry
+            </span>
+            <div className="flex items-center gap-0.5 font-mono text-[8px] font-extrabold">
+              {[0, 1, 2].map((idx) => {
+                const isLost = idx < floorState.angryDepartures;
+                return (
+                  <span
+                    key={idx}
+                    className={`w-3.5 h-3 flex items-center justify-center rounded ${
+                      isLost
+                        ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow-[0_1px_0_#881337]'
+                        : 'bg-[#2A1824] text-[#9A687E] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.45)]'
+                    }`}
+                  >
+                    {isLost ? 'X' : '·'}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* MOBILE TOP-RIGHT HUD CLUSTER: SHRUNKEN MONEY BANK + SMALL CIRCLE PAUSE */}
+      <div className="flex desktop:hidden fixed top-2 right-2 z-20 items-center gap-1.5 pointer-events-auto">
+        <div className="cozy-slab-plum rounded-xl px-2 py-1 min-w-[116px]">
+          <div className="flex items-center justify-between gap-1.5 text-[8px] font-display font-extrabold uppercase tracking-wide leading-none">
+            <span className={isExpertAchieved ? 'text-[#FDE68A]' : 'text-[#F7BA55]'}>
+              {isExpertAchieved
+                ? 'EXPERT!'
+                : `EXP ${shiftProfile.expertScore.toLocaleString()}`}
+            </span>
+            <span
+              className={`inline-flex items-center gap-0.5 font-mono ${
+                combo >= 3
+                  ? 'text-[#F7BA55]'
+                  : combo === 2
+                  ? 'text-[#78C8BE]'
+                  : 'text-[#E8D8C0]'
+              }`}
+            >
+              <Flame className="w-2.5 h-2.5 fill-current" />
+              x{combo}
+            </span>
+          </div>
+
+          <div className="w-full h-1.5 rounded-full bg-[#24131D] p-[1px] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.5)] overflow-hidden my-0.5">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                isExpertAchieved
+                  ? 'bg-gradient-to-r from-[#F7BA55] via-[#FDE68A] to-[#FFFBEB]'
+                  : 'bg-gradient-to-r from-[#38A88D] via-[#5CD3C0] to-[#99EBE0]'
+              }`}
+              style={{ width: `${expertProgressPct}%` }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] shadow-[0_1.5px_0_#C9B696,inset_0_1px_0_rgba(255,255,255,0.9)] rounded-md px-1.5 py-0.5 leading-none">
+            <div className="flex items-center gap-0.5 font-mono font-extrabold text-[11px] text-[#2A1824] tabular-nums">
+              <span className="text-[#2E856E]">$</span>
+              <span>{score.toLocaleString()}</span>
+            </div>
+            <div className="flex items-center gap-0.5 font-mono font-bold text-[10px] text-[#B45309] tabular-nums">
+              <Coins className="w-2.5 h-2.5 text-[#D97706]" />
+              <span>+{shiftTipsEarned}</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() =>
+            setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING'))
+          }
+          className="w-9 h-9 rounded-full bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#EA9A35] hover:brightness-105 text-[#2A1824] shadow-[0_3px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.7)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[2px] transition-all flex items-center justify-center cursor-pointer shrink-0"
+          title="Pause & Settings"
+          aria-label="Pause and Settings"
+        >
+          {shiftStatus === 'PLAYING' ? (
+            <Pause className="w-4 h-4 fill-current" />
+          ) : (
+            <Play className="w-4 h-4 fill-current" />
+          )}
+        </button>
+      </div>
+
+      {/* COZY BISTRO BOTTOM-CENTER IN-GAME HUD CONSOLE (Desktop Only - Unchanged) */}
+      <div className="hidden desktop:flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 items-end gap-2 px-2 pointer-events-auto">
         {/* LEFT PLUM POD: OPEN / CLOSED + TABLES SERVED + ANGRY STRIKES */}
         <div className="cozy-slab-plum rounded-2xl px-3 py-1.5 flex flex-col items-center gap-1 min-w-[134px]">
           <div className="flex items-center gap-2 w-full justify-between">
@@ -4413,19 +4520,21 @@ export default function App() {
         </div>
       </div>
 
-      {/* SLIDE-OUT RIGHT MENU BOOK DRAWER */}
+      {/* SLIDE-OUT MENU BOOK DRAWER (Shrunken on Mobile, Unchanged on Desktop) */}
       <aside
         aria-label="Table Order Menu Book"
-        className={`fixed top-3 right-3 bottom-3 w-[calc(100vw-24px)] sm:w-[460px] z-30 transition-transform duration-300 ease-out ${
-          isMenuOpen ? 'translate-x-0' : 'translate-x-[120%] pointer-events-none'
+        className={`fixed bottom-2 left-2 right-2 top-auto mx-auto w-[calc(100vw-16px)] max-w-[380px] max-h-[68dvh] flex flex-col mobile-landscape:top-2 mobile-landscape:right-2 mobile-landscape:bottom-2 mobile-landscape:left-auto mobile-landscape:mx-0 mobile-landscape:w-[325px] mobile-landscape:max-w-[325px] mobile-landscape:max-h-none desktop:top-3 desktop:right-3 desktop:bottom-3 desktop:left-auto desktop:mx-0 desktop:w-[460px] desktop:max-w-none desktop:max-h-none desktop:block z-30 transition-transform duration-300 ease-out ${
+          isMenuOpen
+            ? 'translate-y-0 translate-x-0'
+            : 'translate-y-[120%] mobile-landscape:translate-y-0 mobile-landscape:translate-x-[120%] desktop:translate-y-0 desktop:translate-x-[120%] pointer-events-none'
         }`}
       >
         <div
-          className={`h-full cozy-slab-plum rounded-[30px] p-3 flex flex-col ${
+          className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] p-1.5 desktop:p-3 flex flex-col ${
             isPenaltyLocked ? 'animate-shake-penalty' : ''
           }`}
         >
-          <div className="flex-1 cozy-slab-cream rounded-[22px] p-5 flex flex-col justify-between overflow-y-auto">
+          <div className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-3 desktop:p-5 flex flex-col justify-between overflow-y-auto">
             {activeTicketQuestion &&
               ((activeMenuSource === 'TABLE' &&
                 activeParty &&
@@ -4434,14 +4543,14 @@ export default function App() {
                 (activeMenuSource === 'PHONE' && floorState.activePhoneCall)) && (
               <>
                 {/* Menu Header */}
-                <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-[#DFCEB2]">
+                <div className="flex items-center justify-between gap-2 pb-2 desktop:pb-3 border-b-2 border-dashed border-[#DFCEB2]">
                   {activeMenuSource === 'TABLE' &&
                   activeParty &&
                   selectedSlotIndex !== null &&
                   leadCustomer ? (
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-11 h-11 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0">
-                        <svg viewBox="-20 -30 40 44" className="w-9 h-9">
+                    <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
+                      <div className="w-8 h-8 desktop:w-11 desktop:h-11 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0">
+                        <svg viewBox="-20 -30 40 44" className="w-7 h-7 desktop:w-9 desktop:h-9">
                           <VoxelCustomerSVG
                             x={0}
                             y={5}
@@ -4457,37 +4566,37 @@ export default function App() {
                           />
                         </svg>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-display font-bold text-lg text-[#2A1824] leading-none">
+                          <span className="font-display font-bold text-sm desktop:text-lg text-[#2A1824] leading-none">
                             Table {selectedSlotIndex + 1} · {activeParty.size}p
                           </span>
                           {partyTheme && (
-                            <svg viewBox="-12 -12 24 24" className="w-5 h-5">
+                            <svg viewBox="-12 -12 24 24" className="w-4 h-4 desktop:w-5 desktop:h-5 shrink-0">
                               <BistroSuitEmblemSVG colorId={activeParty.colorId} size={0.95} />
                             </svg>
                           )}
                         </div>
-                        <div className="font-display font-bold text-xs text-[#694656] mt-1">
+                        <div className="font-display font-bold text-[11px] desktop:text-xs text-[#694656] mt-0.5 desktop:mt-1 truncate">
                           {activeArchetypeSpec?.label} · {activeTicketQuestion.dishName}
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-11 h-11 rounded-2xl bg-[#E7F8F3] shadow-[inset_0_2px_4px_rgba(20,61,51,0.14)] flex items-center justify-center shrink-0">
-                        <Phone className="w-5 h-5 text-[#143D33]" />
+                    <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
+                      <div className="w-8 h-8 desktop:w-11 desktop:h-11 rounded-xl desktop:rounded-2xl bg-[#E7F8F3] shadow-[inset_0_2px_4px_rgba(20,61,51,0.14)] flex items-center justify-center shrink-0">
+                        <Phone className="w-4 h-4 desktop:w-5 desktop:h-5 text-[#143D33]" />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-display font-bold text-lg text-[#2A1824] leading-none">
+                          <span className="font-display font-bold text-sm desktop:text-lg text-[#2A1824] leading-none">
                             Phone Takeout
                           </span>
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#14B8A6] text-white font-mono text-[10px] font-extrabold">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#14B8A6] text-white font-mono text-[9px] desktop:text-[10px] font-extrabold">
                             TO-GO
                           </span>
                         </div>
-                        <div className="font-display font-bold text-xs text-[#694656] mt-1">
+                        <div className="font-display font-bold text-[11px] desktop:text-xs text-[#694656] mt-0.5 desktop:mt-1 truncate">
                           {floorState.activePhoneCall?.callerName} · {activeTicketQuestion.dishName}
                         </div>
                       </div>
@@ -4500,21 +4609,21 @@ export default function App() {
                       setSelectedSlotIndex(null);
                       setIsPhoneMenuOpen(false);
                     }}
-                    className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] flex items-center justify-center cursor-pointer transition-all"
+                    className="w-7 h-7 desktop:w-9 desktop:h-9 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] flex items-center justify-center cursor-pointer transition-all shrink-0"
                     title="Close Menu Book"
                     aria-label="Close Menu Book"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5 desktop:w-4 desktop:h-4" />
                   </button>
                 </div>
 
                 {/* Archetype Special Banner for Businessman or Food Critic */}
                 {activeMenuSource === 'TABLE' && activeParty?.isCritic ? (
-                  <div className="mt-2 px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF08A] to-[#FACC15] shadow-[0_3px_0_#A16207] text-xs font-display font-bold text-[#422006] text-center">
+                  <div className="mt-1.5 desktop:mt-2 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF08A] to-[#FACC15] shadow-[0_2px_0_#A16207] desktop:shadow-[0_3px_0_#A16207] text-[11px] desktop:text-xs font-display font-bold text-[#422006] text-center">
                     Food Critic · 2× Tips · {activeParty.criticSourceWrongId ? 'Past Mistake Review' : 'Review Test'}
                   </div>
                 ) : activeMenuSource === 'TABLE' && activeArchetypeSpec?.wrongAnswerCostsHeart ? (
-                  <div className="mt-2 px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_3px_0_#D8A656] text-xs font-display font-bold text-amber-950 text-center">
+                  <div className="mt-1.5 desktop:mt-2 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_2px_0_#D8A656] desktop:shadow-[0_3px_0_#D8A656] text-[11px] desktop:text-xs font-display font-bold text-amber-950 text-center">
                     Businessman: +25% Tips · Wrong answer costs 1 ♥
                   </div>
                 ) : null}
@@ -4522,7 +4631,7 @@ export default function App() {
                 {/* Error / Gated Answer Reveal Feedback Banner */}
                 {feedbackBanner && (
                   <div
-                    className={`mt-3 rounded-2xl px-4 py-2.5 flex flex-col gap-1.5 text-sm ${
+                    className={`mt-2 desktop:mt-3 rounded-xl desktop:rounded-2xl px-2.5 desktop:px-4 py-1.5 desktop:py-2.5 flex flex-col gap-1 desktop:gap-1.5 text-xs desktop:text-sm ${
                       feedbackBanner.type === 'SUCCESS'
                         ? 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#78C8BE]'
                         : feedbackBanner.type === 'SOFT_ACCENT'
@@ -4531,11 +4640,11 @@ export default function App() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 font-display font-bold">
+                      <div className="flex items-center gap-1.5 desktop:gap-2 font-display font-bold">
                         {feedbackBanner.type === 'SUCCESS' ? (
-                          <Check className="w-4 h-4 text-[#2E856E] shrink-0" />
+                          <Check className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-[#2E856E] shrink-0" />
                         ) : (
-                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                          <AlertTriangle className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-rose-600 shrink-0" />
                         )}
                         <span>{feedbackBanner.message}</span>
                       </div>
@@ -4545,13 +4654,13 @@ export default function App() {
                           type="button"
                           onClick={handleRevealWrongAnswer}
                           disabled={!feedbackBanner.isFreeReveal && score < REVEAL_ANSWER_COST}
-                          className={`px-2.5 py-1 rounded-xl font-display font-extrabold text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
+                          className={`px-2 desktop:px-2.5 py-0.5 desktop:py-1 rounded-lg desktop:rounded-xl font-display font-extrabold text-[11px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
                             feedbackBanner.isFreeReveal
                               ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white shadow-[0_2px_0_#154236]'
                               : 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
                           }`}
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Eye className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
                           <span>
                             {feedbackBanner.isFreeReveal ? 'Reveal · FREE' : 'Reveal · $1,000'}
                           </span>
@@ -4560,14 +4669,14 @@ export default function App() {
                     </div>
 
                     {(feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) && (
-                      <div className="pl-6 space-y-0.5">
+                      <div className="pl-5 desktop:pl-6 space-y-0.5">
                         {feedbackBanner.revealAnswerText && (
-                          <div className="text-xs font-display font-extrabold text-[#2A1824]">
+                          <div className="text-[11px] desktop:text-xs font-display font-extrabold text-[#2A1824]">
                             {feedbackBanner.revealAnswerText}
                           </div>
                         )}
                         {feedbackBanner.ruleExplanation && (
-                          <div className="text-xs font-semibold text-[#4B303D]">
+                          <div className="text-[11px] desktop:text-xs font-semibold text-[#4B303D]">
                             {feedbackBanner.ruleExplanation}
                           </div>
                         )}
@@ -4577,9 +4686,9 @@ export default function App() {
                 )}
 
                 {/* Question Prompt & Spanish Target Sentence / Mini-Note */}
-                <div className="my-auto py-4 space-y-4">
-                  <div className="space-y-3 text-center">
-                    <p className="text-base sm:text-lg font-bold text-[#4B303D] leading-snug">
+                <div className="my-auto py-2 desktop:py-4 space-y-2.5 desktop:space-y-4">
+                  <div className="space-y-1.5 desktop:space-y-3 text-center">
+                    <p className="text-sm desktop:text-lg font-bold text-[#4B303D] leading-snug">
                       <HighlightableSpanishText
                         text={activeTicketQuestion.englishPrompt}
                         language="en"
@@ -4592,7 +4701,7 @@ export default function App() {
                       />
                     </p>
 
-                    <div className="py-4 px-4 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-2xl sm:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
+                    <div className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
                       {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE'
                         ? renderMessageClozeNote(activeTicketQuestion)
                         : renderSpanishSentence(activeTicketQuestion.spanishPrompt)}
@@ -4602,7 +4711,7 @@ export default function App() {
                   {/* Mini-Note Blank Progress Indicator */}
                   {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
                     activeTicketQuestion.messageBlanks && (
-                      <div className="flex items-center justify-center text-xs font-display font-bold text-[#694656] px-1">
+                      <div className="flex items-center justify-center text-[11px] desktop:text-xs font-display font-bold text-[#694656] px-1">
                         <span>
                           Blank [{activeBlankIdx + 1}] of{' '}
                           {activeTicketQuestion.messageBlanks.length}
@@ -4611,16 +4720,16 @@ export default function App() {
                     )}
 
                   {/* Input Controls */}
-                  <div className="space-y-3">
+                  <div className="space-y-2 desktop:space-y-3">
                     {activeTicketQuestion.inputMode === 'CLOZE' &&
                       activeTicketQuestion.answerLanguage !== 'en' && (
-                        <div className="flex flex-wrap items-center justify-center gap-1.5 bg-[#F2E7D4] px-3 py-2 rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
+                        <div className="flex flex-wrap items-center justify-center gap-1 desktop:gap-1.5 bg-[#F2E7D4] px-2 desktop:px-3 py-1.5 desktop:py-2 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
                           {ACCENT_CHARS.map((ch) => (
                             <button
                               key={ch}
                               type="button"
                               onClick={() => handleInsertAccent(ch)}
-                              className="min-w-[34px] h-8 px-2 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] hover:from-[#FDE68A] hover:to-[#F7BA55] text-[#2A1824] font-mono text-sm font-bold shadow-[0_3px_0_#BEA986,inset_0_1px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] active:shadow-[0_1px_0_#BEA986] transition-all cursor-pointer"
+                              className="min-w-[28px] desktop:min-w-[34px] h-7 desktop:h-8 px-1.5 desktop:px-2 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] hover:from-[#FDE68A] hover:to-[#F7BA55] text-[#2A1824] font-mono text-xs desktop:text-sm font-bold shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] active:shadow-[0_1px_0_#BEA986] transition-all cursor-pointer"
                             >
                               {ch}
                             </button>
@@ -4632,7 +4741,7 @@ export default function App() {
                       activeTicketQuestion.inputMode === 'FOUR_CHOICE' ||
                       activeTicketQuestion.inputMode === 'MESSAGE_CLOZE') &&
                       currentChoices.length > 0 && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-2 gap-2 desktop:gap-3">
                           {currentChoices.map((choice, idx) => {
                             const hotkeyLetter = ['A', 'B', 'C', 'D'][idx];
                             const styleSpec =
@@ -4644,7 +4753,7 @@ export default function App() {
                                 key={`${choice}-${idx}`}
                                 disabled={isPenaltyLocked}
                                 onClick={() => handleAnswerSubmit(choice, idx)}
-                                className={`w-full group flex items-center justify-between gap-2 px-4 py-3.5 rounded-2xl transition-all duration-75 cursor-pointer disabled:opacity-50 ${
+                                className={`w-full group flex items-center justify-between gap-1.5 desktop:gap-2 px-2.5 py-2 desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl transition-all duration-75 cursor-pointer disabled:opacity-50 ${
                                   styleSpec.base
                                 } ${
                                   isDepressed
@@ -4652,12 +4761,12 @@ export default function App() {
                                     : 'active:translate-y-[3px]'
                                 }`}
                               >
-                                <span className="text-base sm:text-lg font-display font-bold text-left">
+                                <span className="text-xs desktop:text-lg font-display font-bold text-left leading-tight">
                                   {choice}
                                 </span>
 
                                 <span
-                                  className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded-lg shrink-0 ${styleSpec.badge}`}
+                                  className={`text-[10px] desktop:text-xs font-mono font-extrabold px-1.5 desktop:px-2 py-0.5 rounded-md desktop:rounded-lg shrink-0 ${styleSpec.badge}`}
                                 >
                                   {hotkeyLetter}
                                 </span>
@@ -4670,11 +4779,11 @@ export default function App() {
                     {/* Sentence Scramble Tiles */}
                     {activeTicketQuestion.inputMode === 'SCRAMBLE' &&
                       activeTicketQuestion.scrambleTokens && (
-                        <div className="space-y-3">
-                          <div className="min-h-[54px] p-3 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="space-y-2 desktop:space-y-3">
+                          <div className="min-h-[42px] desktop:min-h-[54px] p-2 desktop:p-3 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex flex-wrap items-center justify-between gap-1.5 desktop:gap-2">
+                            <div className="flex flex-wrap items-center gap-1 desktop:gap-1.5">
                               {selectedScrambleIndices.length === 0 ? (
-                                <span className="text-xs font-semibold text-[#694656]">
+                                <span className="text-[11px] desktop:text-xs font-semibold text-[#694656]">
                                   Tap word tiles below in order...
                                 </span>
                               ) : (
@@ -4689,7 +4798,7 @@ export default function App() {
                                           prev.filter((_, i) => i !== orderPos)
                                         )
                                       }
-                                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_3px_0_#24131D] text-sm font-display font-bold hover:from-rose-600 hover:to-rose-700 hover:text-white transition-all cursor-pointer"
+                                      className="px-2.5 py-1 desktop:px-3.5 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_2px_0_#24131D] desktop:shadow-[0_3px_0_#24131D] text-xs desktop:text-sm font-display font-bold hover:from-rose-600 hover:to-rose-700 hover:text-white transition-all cursor-pointer"
                                     >
                                       {word}
                                     </button>
@@ -4702,14 +4811,14 @@ export default function App() {
                               <button
                                 type="button"
                                 onClick={() => setSelectedScrambleIndices([])}
-                                className="inline-flex items-center gap-1 text-xs font-bold text-[#694656] hover:text-[#2A1824] px-2 py-1 cursor-pointer"
+                                className="inline-flex items-center gap-1 text-xs font-bold text-[#694656] hover:text-[#2A1824] px-1.5 py-0.5 cursor-pointer"
                               >
-                                <Delete className="w-4 h-4" />
+                                <Delete className="w-3.5 h-3.5 desktop:w-4 desktop:h-4" />
                               </button>
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5 desktop:gap-2.5">
                             {activeTicketQuestion.scrambleTokens.map((token, idx) => {
                               const isUsed = selectedScrambleIndices.includes(idx);
                               const styleSpec =
@@ -4723,7 +4832,7 @@ export default function App() {
                                     soundFX.playTileTap();
                                     setSelectedScrambleIndices((prev) => [...prev, idx]);
                                   }}
-                                  className={`px-4 py-2.5 rounded-2xl text-base font-display font-bold transition-all cursor-pointer ${
+                                  className={`px-2.5 py-1.5 desktop:px-4 desktop:py-2.5 rounded-xl desktop:rounded-2xl text-xs desktop:text-base font-display font-bold transition-all cursor-pointer ${
                                     isUsed
                                       ? 'bg-[#E5DCCB] text-[#B8A88E] shadow-none cursor-not-allowed translate-y-[3px]'
                                       : `${styleSpec.base} active:translate-y-[3px]`
@@ -4744,7 +4853,7 @@ export default function App() {
                                 .join(' ');
                               handleAnswerSubmit(phrase);
                             }}
-                            className="w-full py-3.5 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-base font-display font-bold transition-all cursor-pointer"
+                            className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-sm desktop:text-base font-display font-bold transition-all cursor-pointer"
                           >
                             Send Order to Chef
                           </button>
@@ -4760,7 +4869,7 @@ export default function App() {
                             handleAnswerSubmit(clozeInput);
                           }
                         }}
-                        className="flex flex-col gap-2.5"
+                        className="flex flex-col gap-2 desktop:gap-2.5"
                       >
                         <input
                           ref={clozeInputRef}
@@ -4773,12 +4882,12 @@ export default function App() {
                               ? 'Type English translation...'
                               : 'Type Spanish answer...'
                           }
-                          className="w-full px-4 py-3.5 rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
+                          className="w-full px-3 py-2 desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_2px_0_#E4B45E] desktop:shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-sm desktop:text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
                         />
                         <button
                           type="submit"
                           disabled={!clozeInput.trim() || isPenaltyLocked}
-                          className="w-full py-3.5 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-base font-display font-bold transition-all cursor-pointer"
+                          className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-sm desktop:text-base font-display font-bold transition-all cursor-pointer"
                         >
                           Send Order to Chef
                         </button>
@@ -4788,7 +4897,7 @@ export default function App() {
                 </div>
 
                 {/* Menu Footer */}
-                <div className="pt-3 border-t-2 border-dashed border-[#DFCEB2] flex items-center justify-between gap-2 text-xs font-display font-bold text-[#694656]">
+                <div className="pt-2 desktop:pt-3 border-t-2 border-dashed border-[#DFCEB2] flex items-center justify-between gap-2 text-[11px] desktop:text-xs font-display font-bold text-[#694656]">
                   <span className="truncate">{activeTicketQuestion.stepTitle}</span>
                   <button
                     type="button"
@@ -4797,21 +4906,21 @@ export default function App() {
                       setIsPreShiftTutorial(false);
                       setIsTutorialOpen(true);
                     }}
-                    className={`relative shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-display font-bold text-xs transition-all cursor-pointer active:translate-y-[2px] ${
+                    className={`relative shrink-0 inline-flex items-center gap-1 desktop:gap-1.5 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] ${
                       shiftHasNewMaterial
-                        ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_3px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B]'
-                        : 'bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#BEA986]'
+                        ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_3px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B]'
+                        : 'bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#BEA986]'
                     }`}
                   >
                     <BookOpen
-                      className={`w-3.5 h-3.5 ${
+                      className={`w-3 h-3 desktop:w-3.5 desktop:h-3.5 ${
                         shiftHasNewMaterial ? 'text-[#9A571A]' : 'text-[#5C3A21]'
                       }`}
                     />
                     <span>Shift Guide</span>
                     {shiftHasNewMaterial && (
                       <span
-                        className="ml-0.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
+                        className="ml-0.5 inline-flex items-center gap-0.5 px-1 desktop:px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[9px] desktop:text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
                         title="New Spanish vocabulary or grammar rule in this shift"
                       >
                         <Sparkles className="w-2.5 h-2.5" />
@@ -4828,12 +4937,14 @@ export default function App() {
 
       {/* PAUSE & SETTINGS OVERLAY */}
       {shiftStatus === 'PAUSED' && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-40">
-          <div className="max-w-md w-full cozy-slab-plum rounded-[32px] p-3">
-            <div className="cozy-slab-cream rounded-[24px] p-6 text-center space-y-4">
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
+          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[22px] desktop:rounded-[32px] p-2 desktop:p-3">
+            <div className="cozy-slab-cream rounded-[16px] desktop:rounded-[24px] p-3.5 desktop:p-6 text-center space-y-2.5 desktop:space-y-4 overflow-y-auto">
               <div>
-                <h3 className="text-3xl font-display font-bold text-[#2A1824]">Café Paused</h3>
-                <p className="text-xs font-display font-bold text-[#694656] mt-1">
+                <h3 className="text-xl desktop:text-3xl font-display font-bold text-[#2A1824]">
+                  Café Paused
+                </h3>
+                <p className="text-[11px] desktop:text-xs font-display font-bold text-[#694656] mt-0.5 desktop:mt-1 truncate">
                   {customSession
                     ? customSession.kind === 'TOPIC'
                       ? `Topic ${customSession.topic.topicNumber}: ${customSession.topic.title}`
@@ -4845,11 +4956,11 @@ export default function App() {
               </div>
 
               {/* Audio & Shift Guide Settings */}
-              <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-2xl p-3.5 space-y-2.5 text-left">
-                <div className="text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
-                  Settings & Utilities
+              <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2.5 desktop:p-3.5 space-y-1.5 desktop:space-y-2.5 text-left">
+                <div className="text-[10px] desktop:text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
+                  Settings &amp; Utilities
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5 desktop:space-y-2">
                   <AudioVolumeControl
                     kind="music"
                     variant="panel"
@@ -4868,7 +4979,7 @@ export default function App() {
                   />
                 </div>
                 {currentOst && (
-                  <div className="text-[11px] font-semibold text-[#694656] text-center truncate">
+                  <div className="text-[10px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
                     Track: {currentOst.title}
                   </div>
                 )}
@@ -4877,30 +4988,30 @@ export default function App() {
                     setIsPreShiftTutorial(false);
                     setIsTutorialOpen(true);
                   }}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_2px_0_#C9832B] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  className="w-full py-2 desktop:py-2.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_3px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_2px_0_#C9832B] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>Open Shift Guide & Vocab</span>
+                  <span>Open Shift Guide &amp; Vocab</span>
                 </button>
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 desktop:gap-3">
                 <button
                   onClick={() => setShiftStatus('PLAYING')}
-                  className="w-full py-3.5 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-lg shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all cursor-pointer"
+                  className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all cursor-pointer"
                 >
                   Resume Service
                 </button>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 desktop:gap-3">
                   <button
                     onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                    className="py-2.5 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-sm shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all cursor-pointer"
+                    className="py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all cursor-pointer"
                   >
                     Restart Shift
                   </button>
                   <button
                     onClick={() => setScreen(customSession ? customReturnScreen : 'MAIN_MENU')}
-                    className="py-2.5 rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-sm shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
+                    className="py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
                   >
                     {customSession ? customReturnLabel : 'Main Menu'}
                   </button>
@@ -4913,14 +5024,14 @@ export default function App() {
 
       {/* VICTORY OVERLAY */}
       {shiftStatus === 'VICTORY' && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-40">
-          <div className="max-w-md w-full cozy-slab-plum rounded-[32px] p-3 animate-customer-pop">
-            <div className="cozy-slab-cream rounded-[24px] p-7 text-center space-y-5">
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
+          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[24px] desktop:rounded-[32px] p-2 desktop:p-3 animate-customer-pop">
+            <div className="cozy-slab-cream rounded-[18px] desktop:rounded-[24px] p-4 desktop:p-7 text-center space-y-3 desktop:space-y-5 overflow-y-auto">
               <div className="flex items-center justify-center gap-2">
                 {[1, 2, 3].map((s) => (
                   <Star
                     key={s}
-                    className={`w-10 h-10 ${
+                    className={`w-8 h-8 desktop:w-10 desktop:h-10 ${
                       selectedDifficulty >= s
                         ? 'fill-[#F7BA55] text-[#B45309] drop-shadow-[0_3px_0_#9A571A]'
                         : 'text-[#D5C3A6]'
@@ -4939,7 +5050,7 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <h3 className="text-3xl font-display font-bold text-[#2A1824] mt-1">
+                <h3 className="text-2xl desktop:text-3xl font-display font-bold text-[#2A1824] mt-1">
                   {customSession
                     ? customSession.kind === 'TOPIC'
                       ? `${customSession.topic.title} Cleared!`
@@ -4950,37 +5061,37 @@ export default function App() {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-4 rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] font-display">
+              <div className="grid grid-cols-4 gap-2 desktop:gap-2.5 p-2.5 desktop:p-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] font-display">
                 <div>
-                  <div className="text-xs text-[#694656]">Score</div>
-                  <div className="text-base font-bold text-[#2A1824] font-mono tabular-nums">
+                  <div className="text-[11px] desktop:text-xs text-[#694656]">Score</div>
+                  <div className="text-sm desktop:text-base font-bold text-[#2A1824] font-mono tabular-nums">
                     {score.toLocaleString()}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#694656]">Tips</div>
-                  <div className="text-base font-bold text-[#B45309] font-mono tabular-nums">
+                  <div className="text-[11px] desktop:text-xs text-[#694656]">Tips</div>
+                  <div className="text-sm desktop:text-base font-bold text-[#B45309] font-mono tabular-nums">
                     +{shiftTipsEarned}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#694656]">Streak</div>
-                  <div className="text-base font-bold text-[#2E856E] font-mono">x{maxCombo}</div>
+                  <div className="text-[11px] desktop:text-xs text-[#694656]">Streak</div>
+                  <div className="text-sm desktop:text-base font-bold text-[#2E856E] font-mono">x{maxCombo}</div>
                 </div>
                 <div>
-                  <div className="text-xs text-[#694656]">Words</div>
-                  <div className="text-base font-bold text-[#B45309] font-mono">
+                  <div className="text-[11px] desktop:text-xs text-[#694656]">Words</div>
+                  <div className="text-sm desktop:text-base font-bold text-[#B45309] font-mono">
                     +{sessionNewWordsCount}
                   </div>
                 </div>
               </div>
 
-              <div className="text-xs font-mono font-bold text-[#694656] tabular-nums">
+              <div className="text-[11px] desktop:text-xs font-mono font-bold text-[#694656] tabular-nums">
                 Goal: {shiftProfile.goalScore.toLocaleString()} · Expert:{' '}
                 {shiftProfile.expertScore.toLocaleString()}
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 desktop:gap-3">
                 {!customSession &&
                   currentLevel.levelNumber < CAMPAIGN_LEVELS.length &&
                   (() => {
@@ -4998,7 +5109,7 @@ export default function App() {
                             setCurrentLevel(nextLvl);
                             startNewShift(nextLvl, null, selectedDifficulty);
                           }}
-                          className="w-full py-4 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-lg shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                          className="w-full py-3 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_5px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
                         >
                           <span>Next Shift (Shift {nextLvl.levelNumber})</span>
                           <ChevronRight className="w-5 h-5" />
@@ -5009,7 +5120,7 @@ export default function App() {
                     return (
                       <button
                         onClick={() => setScreen('CAMPAIGN')}
-                        className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#4A2B0A] font-display font-bold text-sm shadow-[0_4px_0_#C9832B] flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full py-2.5 desktop:py-3.5 px-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#4A2B0A] font-display font-bold text-xs desktop:text-sm shadow-[0_4px_0_#C9832B] flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Award className="w-4 h-4 text-[#B45309]" />
                         <span>
@@ -5020,17 +5131,17 @@ export default function App() {
                     );
                   })()}
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2 desktop:gap-3">
                   <button
                     onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                    className="py-3 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-sm shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>{customSession ? 'Practice Again' : 'Replay'}</span>
                   </button>
                   <button
                     onClick={() => setScreen(customSession ? customReturnScreen : 'ALMANAC')}
-                    className="py-3 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-sm shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
                     <span>{customSession ? customReturnLabel : 'Almanac'}</span>
@@ -5039,7 +5150,7 @@ export default function App() {
 
                 <button
                   onClick={() => setScreen('MAIN_MENU')}
-                  className="w-full py-2.5 rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-sm shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
+                  className="w-full py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
                 >
                   Main Menu
                 </button>
@@ -5051,28 +5162,28 @@ export default function App() {
 
       {/* GAME OVER OVERLAY */}
       {shiftStatus === 'GAME_OVER' && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 z-40">
-          <div className="max-w-md w-full cozy-slab-plum rounded-[32px] p-3 animate-customer-pop">
-            <div className="cozy-slab-cream rounded-[24px] p-7 text-center space-y-5">
-              <div className="w-16 h-16 rounded-3xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-700 shadow-[0_4px_0_#CF8A97,inset_0_2px_0_rgba(255,255,255,0.8)] flex items-center justify-center mx-auto">
-                <XCircle className="w-9 h-9" />
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
+          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[24px] desktop:rounded-[32px] p-2 desktop:p-3 animate-customer-pop">
+            <div className="cozy-slab-cream rounded-[18px] desktop:rounded-[24px] p-4 desktop:p-7 text-center space-y-3 desktop:space-y-5 overflow-y-auto">
+              <div className="w-12 h-12 desktop:w-16 desktop:h-16 rounded-2xl desktop:rounded-3xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-700 shadow-[0_4px_0_#CF8A97,inset_0_2px_0_rgba(255,255,255,0.8)] flex items-center justify-center mx-auto">
+                <XCircle className="w-7 h-7 desktop:w-9 desktop:h-9" />
               </div>
               <div>
                 <span className="text-xs font-display font-bold uppercase tracking-wider text-rose-700">
                   3 Angry Departures
                 </span>
-                <h3 className="text-3xl font-display font-bold text-[#2A1824] mt-1">
+                <h3 className="text-2xl desktop:text-3xl font-display font-bold text-[#2A1824] mt-1">
                   3 Customer Sets Left!
                 </h3>
-                <p className="text-sm font-semibold text-[#5E3E4D] mt-1">
+                <p className="text-xs desktop:text-sm font-semibold text-[#5E3E4D] mt-1">
                   Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!
                 </p>
               </div>
 
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2 desktop:gap-3">
                 <button
                   onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                  className="w-full py-4 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-lg shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_5px_0_#881337] desktop:shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <RotateCcw className="w-5 h-5" />
                   <span>Try Shift Again</span>
@@ -5080,14 +5191,14 @@ export default function App() {
                 {customSession && (
                   <button
                     onClick={() => setScreen(customReturnScreen)}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-base shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all cursor-pointer"
+                    className="w-full py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-sm desktop:text-base shadow-[0_3px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all cursor-pointer"
                   >
                     {customReturnLabel}
                   </button>
                 )}
                 <button
                   onClick={() => setScreen('MAIN_MENU')}
-                  className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-base shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
+                  className="w-full py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-sm desktop:text-base shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
                 >
                   Back to Main Menu
                 </button>
