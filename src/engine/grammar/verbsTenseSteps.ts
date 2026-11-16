@@ -1107,7 +1107,7 @@ export function buildVerbsTenseStep(ctx: StepBuildContext): StepBuildOutput | nu
             dishName,
             englishPrompt: `Before, ${nat.withNote} used to be very calm.`,
             spanishPrompt: `Antes, ${subj.pronoun} ___ muy ${adj}.`,
-            choices: shuffleArray(['era', 'eras', 'éramos', 'eran']),
+            choices: uniqueFourChoices(correct, ['era', 'eras', 'éramos', 'erais', 'eran']),
             correctAnswer: correct,
             explanation: `Irregular imperfect of "ser" for "${subj.pronoun}" is "${correct}".`,
           },

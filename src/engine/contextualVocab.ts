@@ -1131,12 +1131,20 @@ function buildVerbFrames(
     }
   }
 
-  // 1. Infinitive slot in contextual order (works at all levels >= World 2, great for Shift 23/25 intro!)
-  const starter = pick([
-    { es: 'Hoy quiero', en: 'Today I want to' },
-    { es: 'Necesito', en: 'I need to' },
-    { es: 'Vamos a', en: 'We are going to' },
-  ]);
+  // 1. Infinitive slot in contextual order (works across all levels, including Lv.1 verbs querer/tener)
+  const starterPool =
+    verb.infinitive === 'querer'
+      ? [
+          { es: 'Necesito', en: 'I need to' },
+          { es: 'Es bueno', en: 'It is good to' },
+          { es: 'Vamos a', en: 'We are going to' },
+        ]
+      : [
+          { es: 'Hoy quiero', en: 'Today I want to' },
+          { es: 'Necesito', en: 'I need to' },
+          { es: 'Vamos a', en: 'We are going to' },
+        ];
+  const starter = pick(starterPool);
   const infSyns = getSpanishSynonyms(verb.infinitive);
   frames.push(
     {

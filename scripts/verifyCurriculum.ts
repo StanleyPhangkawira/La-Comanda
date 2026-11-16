@@ -6,7 +6,12 @@ import {
   ALMANAC_CATALOG,
   VOCAB_BY_ID,
 } from '../src/data/vocabCatalog';
-import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../src/data/curriculum';
+import {
+  CAMPAIGN_LEVELS,
+  CURRICULUM_STEPS,
+  getDifficultyProfile,
+  WORLDS,
+} from '../src/data/curriculum';
 import { CURRICULUM_TOPICS } from '../src/data/topics';
 import { buildModularMessageCloze } from '../src/engine/messageScenarios';
 import {
@@ -15,13 +20,17 @@ import {
   generateQuestionForTopic,
   validateSpanishAnswer,
 } from '../src/engine/questionGenerator';
+import {
+  buildShiftWeightDeck,
+  createShiftSessionTracker,
+} from '../src/engine/shiftSession';
 import { numberToSpanishWords, formatSpanishClockTime } from '../src/engine/numbersTimeEngine';
 import {
   DEFAULT_PROGRESS_STATE,
   exportProgressJson,
   importProgressJson,
 } from '../src/utils/progressStorage';
-import { TicketQuestion } from '../src/types/game';
+import { StarDifficulty, TicketQuestion } from '../src/types/game';
 
 function assert(cond: boolean, message: string): void {
   if (!cond) {
@@ -38,14 +47,32 @@ function verifyUniqueIds<T extends { id: string }>(items: T[], label: string): v
   }
 }
 
+function assertNoInvalidTokens(text: string, label: string): void {
+  assert(
+    !/\bundefined\b|\bNaN\b/.test(text),
+    `${label}: invalid literal token found in "${text}"`
+  );
+}
+
 function validateGeneratedTicket(q: TicketQuestion, contextLabel: string): void {
   assert(Boolean(q.id), `${contextLabel}: missing id`);
   assert(Boolean(q.spanishPrompt && q.spanishPrompt.trim()), `${contextLabel}: empty spanishPrompt`);
   assert(Boolean(q.englishPrompt && q.englishPrompt.trim()), `${contextLabel}: empty englishPrompt`);
   assert(Boolean(q.correctAnswer && q.correctAnswer.trim()), `${contextLabel}: empty correctAnswer`);
 
+  assertNoInvalidTokens(q.spanishPrompt, `${contextLabel} spanishPrompt`);
+  assertNoInvalidTokens(q.englishPrompt, `${contextLabel} englishPrompt`);
+  assertNoInvalidTokens(q.correctAnswer, `${contextLabel} correctAnswer`);
+
   if (q.inputMode === 'FOUR_CHOICE' || q.inputMode === 'BINARY_TOGGLE') {
-    assert(Array.isArray(q.choices) && q.choices.length >= 2, `${contextLabel}: missing choices`);
+    const minChoices = q.inputMode === 'FOUR_CHOICE' ? 4 : 2;
+    assert(
+      Array.isArray(q.choices) && q.choices.length >= minChoices,
+      `${contextLabel}: ${q.inputMode} expected >= ${minChoices} choices, got ${JSON.stringify(q.choices)}`
+    );
+    for (const c of q.choices!) {
+      assertNoInvalidTokens(c, `${contextLabel} choice`);
+    }
     const uniqueChoices = new Set(q.choices);
     assert(uniqueChoices.size === q.choices!.length, `${contextLabel}: duplicate choice in ${JSON.stringify(q.choices)}`);
     assert(
@@ -59,6 +86,9 @@ function validateGeneratedTicket(q: TicketQuestion, contextLabel: string): void 
       Array.isArray(q.scrambleTokens) && q.scrambleTokens.length >= 2,
       `${contextLabel}: invalid scrambleTokens`
     );
+    for (const tok of q.scrambleTokens!) {
+      assertNoInvalidTokens(tok, `${contextLabel} scrambleToken`);
+    }
   }
 
   if (q.inputMode === 'MESSAGE_CLOZE') {
@@ -70,9 +100,15 @@ function validateGeneratedTicket(q: TicketQuestion, contextLabel: string): void 
       Array.isArray(q.messageSegments) && q.messageSegments.length === q.messageBlanks!.length + 1,
       `${contextLabel}: MESSAGE_CLOZE segments length mismatch`
     );
+    for (const seg of q.messageSegments!) {
+      assertNoInvalidTokens(seg, `${contextLabel} messageSegment`);
+    }
     for (const blank of q.messageBlanks!) {
       assert(blank.choices.includes(blank.correctAnswer), `${contextLabel}: blank answer missing from choices`);
       assert(new Set(blank.choices).size === blank.choices.length, `${contextLabel}: duplicate blank choices`);
+      for (const bc of blank.choices) {
+        assertNoInvalidTokens(bc, `${contextLabel} blank choice`);
+      }
     }
   }
 }
@@ -108,6 +144,53 @@ function main(): void {
     assert(levelNums.has(i), `Missing campaign shift ${i}`);
   }
 
+  // 1b. Almanac unlockShift bounds (1..110) & world consistency
+  for (const item of ALMANAC_CATALOG) {
+    assert(
+      item.unlockShift >= 1 && item.unlockShift <= 110,
+      `Almanac item "${item.id}" (${item.headword}) has out-of-range unlockShift ${item.unlockShift}`
+    );
+  }
+
+  // 1c. Step introduction order & Step 32 Lv.107 reachability
+  const stepIntroLevel = new Map<number, number>();
+  for (const lvl of CAMPAIGN_LEVELS) {
+    if (lvl.primaryStep !== null && !stepIntroLevel.has(lvl.primaryStep)) {
+      stepIntroLevel.set(lvl.primaryStep, lvl.levelNumber);
+    }
+  }
+  for (const lvl of CAMPAIGN_LEVELS) {
+    for (const ls of lvl.legacySteps) {
+      if (!stepIntroLevel.has(ls)) {
+        stepIntroLevel.set(ls, lvl.levelNumber);
+      }
+    }
+  }
+  for (let stepNum = 1; stepNum <= 52; stepNum++) {
+    assert(stepIntroLevel.has(stepNum), `Step ${stepNum} is never introduced in CAMPAIGN_LEVELS`);
+  }
+  for (const lvl of CAMPAIGN_LEVELS) {
+    if (lvl.primaryStep !== null) {
+      const intro = stepIntroLevel.get(lvl.primaryStep)!;
+      assert(
+        intro <= lvl.levelNumber,
+        `Shift ${lvl.levelNumber} references primaryStep ${lvl.primaryStep} introduced later at Shift ${intro}`
+      );
+    }
+    for (const ls of lvl.legacySteps) {
+      const intro = stepIntroLevel.get(ls)!;
+      assert(
+        intro <= lvl.levelNumber,
+        `Shift ${lvl.levelNumber} references legacyStep ${ls} introduced later at Shift ${intro}`
+      );
+    }
+  }
+  const lv107 = CAMPAIGN_LEVELS.find((l) => l.levelNumber === 107);
+  assert(
+    Boolean(lv107 && lv107.legacySteps.includes(32)),
+    'Shift 107 must include Step 32 in legacySteps so Step 32 is actively sampled on Lv.107'
+  );
+
   // 2. Topic vocab references
   for (const topic of CURRICULUM_TOPICS) {
     assert(topic.vocabIds.length > 0, `Topic ${topic.topicNumber} has empty vocabIds`);
@@ -118,19 +201,31 @@ function main(): void {
     validateGeneratedTicket(q, `Topic ${topic.topicNumber}`);
   }
 
-  // 3. Generate & validate all 52 Grammar Steps across modes
+  // 3. Generate & validate all 52 Grammar Steps at their exact intro level and at full A2 unlock
   for (let stepId = 1; stepId <= 52; stepId++) {
-    for (let iter = 0; iter < 8; iter++) {
-      const q = generateQuestionForStep(stepId, 'MIXED', 110, CAMPAIGN_LEVELS.length);
-      validateGeneratedTicket(q, `Step ${stepId} (iter ${iter})`);
+    const introLvl = stepIntroLevel.get(stepId)!;
+    for (let iter = 0; iter < 10; iter++) {
+      const qIntro = generateQuestionForStep(stepId, 'MIXED', introLvl, introLvl);
+      validateGeneratedTicket(qIntro, `Step ${stepId} @Intro Lv.${introLvl} (iter ${iter})`);
+      const qFull = generateQuestionForStep(stepId, 'MIXED', 110, CAMPAIGN_LEVELS.length);
+      validateGeneratedTicket(qFull, `Step ${stepId} @Full (iter ${iter})`);
     }
   }
 
-  // 4. Sample all 120 Campaign Shifts
+  // 4. Exhaustive 120 Campaign Shifts x 3 Star Difficulties x 20 Tickets
+  const difficulties: StarDifficulty[] = [1, 2, 3];
   for (const level of CAMPAIGN_LEVELS) {
     const step = level.primaryStep || level.legacySteps[0] || 1;
-    const q = generateQuestionForLevel(level, step, 'MIXED', [], undefined, undefined, 3);
-    validateGeneratedTicket(q, `Shift ${level.levelNumber}`);
+    for (const diff of difficulties) {
+      const profile = getDifficultyProfile(level, diff);
+      const deck = buildShiftWeightDeck(level, profile.targetWeight);
+      const tracker = createShiftSessionTracker(level, profile.targetOrders, null, profile.targetWeight);
+      for (let t = 0; t < 20; t++) {
+        const weight = deck[t % deck.length];
+        const q = generateQuestionForLevel(level, step, 'MIXED', [], tracker, undefined, weight);
+        validateGeneratedTicket(q, `Shift ${level.levelNumber} (${diff}★, ticket ${t + 1}, w=${weight})`);
+      }
+    }
   }
 
   // 5. Connected Mini-Notes across Worlds 2..12

@@ -145,7 +145,7 @@ function buildNarrativeContext(
           { es: 'Mañana', en: 'Tomorrow', tenseFrame: 'future' as const },
           { es: 'El próximo mes', en: 'Next month', tenseFrame: 'future' as const },
         ])
-      : worldNumber >= 7
+      : worldNumber >= 8
       ? pickRandom([
           { es: 'Ayer', en: 'Yesterday', tenseFrame: 'preterite' as const },
           { es: 'La semana pasada', en: 'Last week', tenseFrame: 'preterite' as const },
@@ -247,10 +247,16 @@ export function buildProceduralNarrativeScenario(
       });
       const comp = pickRandom(getDynamicComplementsForVerb(verb, [activeNoun, ctx.secondaryNoun, place]));
       const verbConj = verb.present[speaker.personKey];
-      const connector = pickRandom([
-        { es: 'porque', en: 'because', clauseEs: 'hace buen tiempo', clauseEn: 'the weather is nice', wrong: ['por eso', 'sin embargo', 'pero'] },
-        { es: 'y además', en: 'and besides', clauseEs: 'estamos muy contentos', clauseEn: 'we are very happy', wrong: ['porque', 'sin embargo', 'aunque'] },
-      ]);
+      const connectorPool =
+        worldNumber >= 9
+          ? [
+              { es: 'porque', en: 'because', clauseEs: 'hace buen tiempo', clauseEn: 'the weather is nice', wrong: ['por eso', 'sin embargo', 'pero'], fallbacks: ['mientras', 'entonces'] },
+              { es: 'y además', en: 'and besides', clauseEs: 'estamos muy contentos', clauseEn: 'we are very happy', wrong: ['porque', 'sin embargo', 'aunque'], fallbacks: ['mientras', 'entonces'] },
+            ]
+          : [
+              { es: 'porque', en: 'because', clauseEs: 'hace buen tiempo', clauseEn: 'the weather is nice', wrong: ['pero', 'y', 'o'], fallbacks: ['cuando', 'si'] },
+            ];
+      const connector = pickRandom(connectorPool);
       const tenerConj = speaker.personKey === 'yo' ? 'tengo que' : speaker.personKey === 'nosotros' ? 'tenemos que' : 'tiene que';
 
       return {
@@ -272,7 +278,7 @@ export function buildProceduralNarrativeScenario(
           },
           {
             id: 'b2',
-            choices: makeUniqueChoices(connector.es, connector.wrong, ['mientras', 'entonces']),
+            choices: makeUniqueChoices(connector.es, connector.wrong, connector.fallbacks),
             correctAnswer: connector.es,
             explanation: `"${capitalize(connector.es)}" means "${connector.en}".`,
           },
