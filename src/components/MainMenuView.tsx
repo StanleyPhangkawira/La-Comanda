@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { LevelConfig, PlayerProgressState, StarDifficulty, GameScreen } from '../types/game';
+import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../types/game';
 import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
 import { CURRICULUM_TOPICS } from '../data/topics';
 import { ALMANAC_CATALOG } from '../data/vocabCatalog';
@@ -31,6 +31,7 @@ import {
   Music,
   SlidersHorizontal,
   X,
+  FileText,
 } from 'lucide-react';
 
 interface MainMenuViewProps {
@@ -39,8 +40,8 @@ interface MainMenuViewProps {
   selectedDifficulty: StarDifficulty;
   onSelectDifficulty: (diff: StarDifficulty) => void;
   onStartPlayableShift: () => void;
-  onOpenShop: () => void;
-  onNavigate: (screen: Exclude<GameScreen, 'MAIN_MENU' | 'PLAYING'>) => void;
+  onOpenServiceMap: () => void;
+  onOpenStudyHub: (tab: StudyHubTab) => void;
   onResetProgress: () => void;
   onImportProgress: (imported: PlayerProgressState) => void;
   isMusicMuted: boolean;
@@ -216,8 +217,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   selectedDifficulty,
   onSelectDifficulty,
   onStartPlayableShift,
-  onOpenShop,
-  onNavigate,
+  onOpenServiceMap,
+  onOpenStudyHub,
   onResetProgress,
   onImportProgress,
   isMusicMuted,
@@ -287,7 +288,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   const shiftShortTitle = playableLevel.title.replace(/^Shift \d+ · /, '');
 
   return (
-    <div className="min-h-[100dvh] desktop:min-h-screen bg-[#2A1824] text-[#FFFDF7] flex flex-col justify-between relative overflow-x-hidden select-none">
+    <div className="h-[100dvh] w-full bg-[#2A1824] text-[#FFFDF7] flex flex-col justify-between relative overflow-hidden select-none">
       {/* Shared Hidden Backup File Input */}
       <input
         ref={fileInputRef}
@@ -309,22 +310,51 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
       <div className="absolute -bottom-40 right-1/5 w-[480px] h-[480px] rounded-full bg-[#78C8BE]/10 blur-3xl pointer-events-none" />
 
       {/* =====================================================================
-          MOBILE MAIN MENU VIEW (Portrait + Landscape, zero-scroll fit)
+          MOBILE MAIN MENU VIEW (Portrait + Landscape, zero vertical scroll)
          ===================================================================== */}
-      <div className="flex flex-col h-[100dvh] overflow-y-auto desktop:hidden relative z-10 px-3 pt-2 pb-2.5 gap-2">
-        {/* Compact Mobile Top Bar */}
-        <header className="flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="flex flex-col justify-between h-[100dvh] overflow-hidden desktop:hidden relative z-10 px-3 py-2.5 mobile-landscape:px-4 mobile-landscape:py-2.5">
+        {/* Full-Bleed Bistro Interior Background Image (Mobile Only) */}
+        <img
+          src="/assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
+          alt="La Comanda bistro dining room"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+        />
+        {/* Measured Edge Scrims for Button & Text Legibility (keeps center scene vibrant) */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(30,16,25,0.68) 0%, rgba(30,16,25,0.12) 24%, rgba(30,16,25,0.08) 68%, rgba(28,15,23,0.74) 100%), linear-gradient(90deg, rgba(30,16,25,0.42) 0%, rgba(30,16,25,0) 26%)',
+          }}
+        />
+
+        {/* TOP BAR: Brand Lockup (Top-Left) + Tips & Audio/Settings Bar (Top-Right) */}
+        <header className="relative z-10 flex items-center justify-between gap-2 shrink-0">
+          {/* Top-Left Brand Lockup */}
+          <div className="cozy-slab-plum rounded-2xl px-2.5 py-1.5 flex items-center gap-2 shrink-0">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#E59835] shadow-[0_3px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] flex items-center justify-center text-[#2A1824] shrink-0">
               <UtensilsCrossed className="w-4 h-4" />
             </div>
-            <h1 className="font-display font-bold text-lg tracking-tight text-[#FDE68A] drop-shadow-[0_2px_0_#1D0F18] truncate">
-              La Comanda
-            </h1>
+            <div className="min-w-0 pr-0.5">
+              <h1 className="font-display font-bold text-base mobile-landscape:text-lg tracking-tight text-[#FDE68A] drop-shadow-[0_1.5px_0_#1D0F18] leading-none whitespace-nowrap">
+                La Comanda
+              </h1>
+              <div className="text-[10px] font-mono font-bold text-[#E8D8C0] flex items-center gap-1 mt-0.5 tabular-nums whitespace-nowrap">
+                <span>W{activeWorld.worldNumber}</span>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-0.5 text-[#FDE68A]">
+                  <Star className="w-2.5 h-2.5 fill-current" />
+                  {totalStars}/{maxStars}
+                </span>
+              </div>
+            </div>
           </div>
 
+          {/* Top-Right Tips + Music + SFX + Settings */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.12)] font-mono font-bold text-[11px] text-[#FDE68A] flex items-center gap-1 tabular-nums">
+            <div className="px-2.5 py-1.5 rounded-full bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.14)] font-mono font-bold text-xs text-[#FDE68A] flex items-center gap-1 tabular-nums whitespace-nowrap">
               <Coins className="w-3.5 h-3.5 text-[#F7BA55]" />
               <span>{progress.tips.toLocaleString()}</span>
             </div>
@@ -336,13 +366,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 onToggleMusicMute();
               }}
               aria-label={isMusicMuted ? 'Unmute music' : 'Mute music'}
-              className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all active:translate-y-[2px] cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all active:translate-y-[2px] cursor-pointer ${
                 isMusicMuted
                   ? 'bg-[#341E2B] text-[#9A7B88] shadow-[0_3px_0_#1E1018]'
                   : 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.16)]'
               }`}
             >
-              <Music className="w-3.5 h-3.5" />
+              <Music className="w-4 h-4" />
             </button>
 
             <button
@@ -352,13 +382,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 onToggleSfxMute();
               }}
               aria-label={isSfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-              className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all active:translate-y-[2px] cursor-pointer ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all active:translate-y-[2px] cursor-pointer ${
                 isSfxMuted
                   ? 'bg-[#341E2B] text-[#9A7B88] shadow-[0_3px_0_#1E1018]'
                   : 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#83D6CB] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.16)]'
               }`}
             >
-              {isSfxMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              {isSfxMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             </button>
 
             <button
@@ -368,275 +398,141 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 setIsMobileSettingsOpen(true);
               }}
               aria-label="Audio and backup settings"
-              className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FFFDF7] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.16)] active:translate-y-[2px] flex items-center justify-center cursor-pointer"
+              className="w-9 h-9 rounded-full bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FFFDF7] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.16)] active:translate-y-[2px] flex items-center justify-center cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <SlidersHorizontal className="w-4 h-4" />
             </button>
           </div>
         </header>
 
-        {/* Mobile Main Stage (1-col portrait, 2-col landscape) */}
-        <main className="flex-1 min-h-0 flex flex-col justify-between gap-2 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-2.5 mobile-landscape:items-stretch">
-          {/* Play Hero Card */}
-          <section className="cozy-slab-plum rounded-[22px] p-2 flex flex-col mobile-landscape:col-span-7 min-h-0 flex-1">
-            <div className="cozy-slab-cream rounded-[16px] p-2.5 flex-1 flex flex-col justify-between gap-2 text-[#2A1824] min-h-0">
-              {/* Compact Bistro Diorama */}
-              <div className="relative rounded-xl bg-[#341E2B] shadow-[0_3px_0_#DFD1B8,inset_0_2px_8px_rgba(18,8,15,0.45)] overflow-hidden flex-1 min-h-[78px] max-h-[128px] mobile-landscape:max-h-none flex items-center justify-center">
-                <BistroCounterDioramaSVG
-                  idPrefix="menuMobile"
-                  className="w-full h-full block"
-                />
-              </div>
+        {/* MIDDLE STAGE: 4 Icon-Only Quick Buttons Vertically Stacked on the Left */}
+        <main className="relative z-10 flex-1 min-h-0 flex items-center justify-start pointer-events-none">
+          <nav
+            aria-label="Bistro Sections"
+            className="cozy-slab-plum rounded-2xl p-1.5 flex flex-col gap-2 mobile-landscape:gap-1.5 pointer-events-auto"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onOpenStudyHub('SHOP');
+              }}
+              title="Study & Shop Hub · Shop"
+              aria-label="Study & Shop Hub · Shop"
+              className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#B45309] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+            >
+              <ShoppingBag className="w-5 h-5" />
+            </button>
 
-              {/* Compact Current Shift Title */}
-              <div className="flex items-baseline justify-between gap-2 px-0.5 shrink-0">
-                <div className="font-display font-bold text-sm text-[#2A1824] truncate">
-                  Shift {playableLevel.levelNumber} · {shiftShortTitle}
-                </div>
-                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8C5B38] shrink-0">
-                  W{activeWorld.worldNumber} · A2
-                </span>
-              </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onOpenStudyHub('ALMANAC');
+              }}
+              title="Almanac"
+              aria-label="Almanac"
+              className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#2E856E] shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+            >
+              <BookOpen className="w-5 h-5" />
+            </button>
 
-              {/* Compact Pace Selector + Play CTA */}
-              <div className="space-y-2 shrink-0">
-                <div className="grid grid-cols-3 gap-1.5">
-                  {paceOptions.map((opt) => {
-                    const isSel = selectedDifficulty === opt.diff;
-                    return (
-                      <button
-                        key={opt.diff}
-                        type="button"
-                        onClick={() => {
-                          soundFX.playUiClick();
-                          onSelectDifficulty(opt.diff);
-                        }}
-                        className={`px-2 py-1.5 rounded-xl text-center transition-all cursor-pointer active:translate-y-[2px] ${
-                          isSel
-                            ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FFFDF7] shadow-[0_3px_0_#24131D,inset_0_1.5px_0_rgba(255,255,255,0.16)]'
-                            : 'bg-gradient-to-b from-[#F8EFE0] to-[#EADBC2] text-[#3D2432] shadow-[0_3px_0_#C9B390,inset_0_1.5px_0_rgba(255,255,255,0.8)]'
-                        }`}
-                      >
-                        <div className={`font-display font-bold text-xs whitespace-nowrap ${isSel ? 'text-[#FDE68A]' : 'text-[#2A1824]'}`}>
-                          {opt.label}
-                        </div>
-                        <div className={`text-[10px] font-semibold truncate ${isSel ? 'text-[#E8D8C0]' : 'text-[#694656]'}`}>
-                          {opt.shortSub}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onOpenStudyHub('STEPS');
+              }}
+              title={`${CURRICULUM_TOPICS.length} Topics`}
+              aria-label={`${CURRICULUM_TOPICS.length} Topics`}
+              className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#C97544] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+            >
+              <Sparkles className="w-5 h-5" />
+            </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onOpenStudyHub('CODEX');
+              }}
+              title="Recipes"
+              aria-label="Recipes"
+              className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#2E856E] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+            >
+              <FileText className="w-5 h-5" />
+            </button>
+          </nav>
+        </main>
+
+        {/* BOTTOM-RIGHT ACTION CLUSTER: Pace Selector + [Service Map] [Continue Shift N] */}
+        <footer className="relative z-10 flex flex-col items-end gap-1.5 shrink-0">
+          {/* Compact 1★/2★/3★ Star Pace Selector */}
+          <div className="flex items-center gap-0.5 bg-[#341E2B]/95 p-0.5 rounded-xl shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.12)]">
+            {paceOptions.map((opt) => {
+              const isSel = selectedDifficulty === opt.diff;
+              return (
                 <button
+                  key={opt.diff}
                   type="button"
                   onClick={() => {
-                    soundFX.playUiNode();
-                    onStartPlayableShift();
+                    soundFX.playUiClick();
+                    onSelectDifficulty(opt.diff);
                   }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-base shadow-[0_5px_0_#17473B,0_8px_16px_rgba(23,71,59,0.28),inset_0_1.5px_0_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                  className={`px-2.5 py-0.5 rounded-lg font-display font-bold text-[11px] transition-all cursor-pointer whitespace-nowrap ${
+                    isSel
+                      ? 'bg-gradient-to-b from-[#FDE68A] to-[#F7BA55] text-[#2A1824] shadow-[0_1.5px_0_#9A571A]'
+                      : 'text-[#E8D8C0]/80 hover:text-[#FFFDF7]'
+                  }`}
                 >
-                  <span className="flex items-center gap-2">
-                    <Play className="w-5 h-5 fill-current shrink-0" />
-                    <span>
-                      {clearedCount > 0 ? `Play Shift ${playableLevel.levelNumber}` : 'Start Shift 1'}
-                    </span>
-                  </span>
-                  <span className="text-xs font-mono font-bold text-[#BCECE3] shrink-0">
-                    {selectedDifficulty}★
-                  </span>
+                  {opt.diff}★
                 </button>
-              </div>
-            </div>
-          </section>
+              );
+            })}
+          </div>
 
-          {/* Navigation & Stats Dock */}
-          <aside className="mobile-landscape:col-span-5 flex flex-col justify-between gap-2 shrink-0 mobile-landscape:min-h-0">
-            {/* Compact Stat Plaques */}
-            <div className="cozy-slab-plum rounded-[18px] p-1.5">
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="rounded-xl p-2 bg-gradient-to-br from-[#F7BA55] via-[#EA9A35] to-[#C86E22] text-[#2A1824] shadow-[0_3px_0_#8C4712,inset_0_1.5px_0_rgba(255,255,255,0.45)]">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-display font-extrabold uppercase tracking-wide text-[#542806]">
-                      Stars
-                    </span>
-                    <span className="text-sm font-display font-extrabold font-mono tabular-nums flex items-center gap-1">
-                      <Star className="w-3.5 h-3.5 fill-[#FFFBEB] text-[#FFFBEB]" />
-                      {totalStars}/{maxStars}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 rounded-full bg-[#6E350B]/35 overflow-hidden p-[1px]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#FFFBEB] to-[#FEF3C7]"
-                      style={{ width: `${Math.round((totalStars / maxStars) * 100)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="rounded-xl p-2 bg-gradient-to-br from-[#83D6CB] via-[#4FB4A7] to-[#2E856E] text-[#0D2E26] shadow-[0_3px_0_#195042,inset_0_1.5px_0_rgba(255,255,255,0.45)]">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-display font-extrabold uppercase tracking-wide text-[#0F382F]">
-                      Almanac
-                    </span>
-                    <span className="text-sm font-display font-extrabold font-mono tabular-nums flex items-center gap-1">
-                      <BookOpen className="w-3.5 h-3.5 text-[#E8FCF8]" />
-                      {progress.discoveredWordIds.length}/{ALMANAC_CATALOG.length}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 rounded-full bg-[#114236]/35 overflow-hidden p-[1px]">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#F0FDF9] to-[#BCECE3]"
-                      style={{ width: `${almanacPct}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Compact Campaign Map Card */}
+          <div className="flex items-center justify-end gap-2.5 w-full">
             <button
               type="button"
               onClick={() => {
                 soundFX.playUiNode();
-                onNavigate('CAMPAIGN');
+                onOpenServiceMap();
               }}
-              className="cozy-slab-plum rounded-[18px] p-1.5 text-left cursor-pointer active:translate-y-[2px] transition-all"
+              className="px-4 py-3 mobile-landscape:px-5 mobile-landscape:py-2.5 rounded-2xl bg-gradient-to-b from-[#FFF6E0] to-[#F7E5BD] hover:brightness-[1.02] text-[#2A1824] font-display font-bold text-sm mobile-landscape:text-base shadow-[0_4px_0_#D1A963,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#D1A963] active:translate-y-[3px] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <div className="bg-gradient-to-b from-[#FFF5DF] to-[#FBE8BF] text-[#2A1824] rounded-xl px-3 py-2 shadow-[0_3px_0_#D8A656,inset_0_1.5px_0_rgba(255,255,255,0.85)] space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] shadow-[0_3px_0_#B45309,inset_0_1.5px_0_rgba(255,255,255,0.6)] flex items-center justify-center text-[#2A1824] shrink-0">
-                      <MapIcon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-sm text-[#2A1824] leading-tight truncate">
-                        {CAMPAIGN_LEVELS.length}-Shift Service Map
-                      </div>
-                      <div className="text-[10px] font-display font-bold text-[#9A571A]">
-                        {WORLDS.length} Worlds · W{activeWorld.worldNumber}: {activeWorldStars}/30★
-                      </div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-[#9A571A] shrink-0" />
-                </div>
-
-                <div className="flex items-center justify-between gap-1 pt-1 border-t border-dashed border-[#E4C998]">
-                  {WORLDS.map((w) => {
-                    const unlocked = isWorldUnlocked(w.worldNumber, progress.starsByShift);
-                    const isCurr = w.worldNumber === activeWorld.worldNumber;
-                    return (
-                      <span
-                        key={w.worldNumber}
-                        className={`w-5 h-5 rounded-full font-mono font-bold text-[10px] flex items-center justify-center ${
-                          isCurr
-                            ? 'bg-[#2E856E] text-white shadow-[0_1.5px_0_#17473B]'
-                            : unlocked
-                            ? 'bg-[#F7BA55] text-[#2A1824] shadow-[0_1.5px_0_#9A571A]'
-                            : 'bg-[#E7D5B8] text-[#8C6275]'
-                        }`}
-                      >
-                        {w.worldNumber}
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
+              <MapIcon className="w-4 h-4 text-[#B45309] shrink-0" />
+              <span>Service Map</span>
             </button>
 
-            {/* 2x2 Quick Mode Buttons */}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  onOpenShop();
-                }}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#4A2B0A] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] active:translate-y-[3px] transition-all flex items-center justify-between gap-1.5 cursor-pointer"
-              >
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1 font-display font-bold text-xs leading-tight whitespace-nowrap">
-                    <ShoppingBag className="w-3.5 h-3.5 text-[#B45309] shrink-0" />
-                    <span>Bistro Shop</span>
-                  </div>
-                  <div className="text-[10px] font-mono font-bold text-[#8D4B28] truncate">
-                    {progress.tips.toLocaleString()} Tips
-                  </div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#8D4B28]" />
-              </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiNode();
+                onStartPlayableShift();
+              }}
+              className="px-5 py-3 mobile-landscape:px-6 mobile-landscape:py-2.5 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-sm mobile-landscape:text-base shadow-[0_5px_0_#17473B,0_8px_16px_rgba(23,71,59,0.34),inset_0_1.5px_0_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Play className="w-4 h-4 fill-current shrink-0" />
+              <span>
+                {clearedCount > 0
+                  ? `Continue Shift ${playableLevel.levelNumber}`
+                  : 'Start Shift 1'}
+              </span>
+            </button>
+          </div>
+        </footer>
 
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  onNavigate('ALMANAC');
-                }}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-between gap-1.5 cursor-pointer"
-              >
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1 font-display font-bold text-xs leading-tight whitespace-nowrap">
-                    <BookOpen className="w-3.5 h-3.5 text-[#2E856E] shrink-0" />
-                    <span>Almanac</span>
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#2E6F5E] truncate">
-                    {progress.discoveredWordIds.length}/{ALMANAC_CATALOG.length} words
-                  </div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#2E856E]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  onNavigate('STEPS');
-                }}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#2A1824] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-between gap-1.5 cursor-pointer"
-              >
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1 font-display font-bold text-xs leading-tight whitespace-nowrap">
-                    <Sparkles className="w-3.5 h-3.5 text-[#C97544] shrink-0" />
-                    <span>{CURRICULUM_TOPICS.length} Topics</span>
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#694656] truncate">Situations</div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#8C6275]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  onNavigate('CODEX');
-                }}
-                className="px-2.5 py-2 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#2A1824] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-between gap-1.5 cursor-pointer"
-              >
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1 font-display font-bold text-xs leading-tight whitespace-nowrap">
-                    <BookOpen className="w-3.5 h-3.5 text-[#2E856E] shrink-0" />
-                    <span>Recipes</span>
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#694656] truncate">
-                    {CURRICULUM_STEPS.length} guides
-                  </div>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#8C6275]" />
-              </button>
-            </div>
-          </aside>
-        </main>
-
-        {/* Mobile Audio & Backup Settings Modal */}
+        {/* Mobile Audio & Backup Settings Modal (Zero-scroll fit) */}
         {isMobileSettingsOpen && (
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 z-50">
-            <div className="max-w-sm w-full max-h-[92dvh] flex flex-col cozy-slab-plum rounded-[24px] p-2">
-              <div className="cozy-slab-cream rounded-[18px] p-4 text-[#2A1824] space-y-3 overflow-y-auto">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-dashed border-[#DFCEB2]">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2.5 z-50">
+            <div className="max-w-[340px] mobile-landscape:max-w-[520px] w-full cozy-slab-plum rounded-[22px] p-2">
+              <div className="cozy-slab-cream rounded-[16px] p-3 text-[#2A1824] space-y-2.5 overflow-hidden">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-[#DFCEB2]">
                   <div>
-                    <h2 className="font-display font-bold text-lg text-[#2A1824] leading-none">
+                    <h2 className="font-display font-bold text-base text-[#2A1824] leading-none">
                       Audio &amp; Save Data
                     </h2>
-                    <div className="text-[11px] font-mono font-bold text-[#694656] mt-1">
+                    <div className="text-[10px] font-mono font-bold text-[#694656] mt-0.5">
                       Shifts Cleared: {clearedCount} / {CAMPAIGN_LEVELS.length}
                     </div>
                   </div>
@@ -647,107 +543,111 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                       setIsMobileSettingsOpen(false);
                     }}
                     aria-label="Close settings"
-                    className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] text-[#3D2432] shadow-[0_2px_0_#BEA986] flex items-center justify-center cursor-pointer"
+                    className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] text-[#3D2432] shadow-[0_2px_0_#BEA986] flex items-center justify-center cursor-pointer"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="bg-[#F4EBD9] rounded-xl p-3 space-y-2">
-                  <AudioVolumeControl
-                    kind="music"
-                    variant="panel"
-                    volume={musicVolume}
-                    isMuted={isMusicMuted}
-                    onToggleMute={onToggleMusicMute}
-                    onChangeVolume={onChangeMusicVolume}
-                  />
-                  <AudioVolumeControl
-                    kind="sfx"
-                    variant="panel"
-                    volume={sfxVolume}
-                    isMuted={isSfxMuted}
-                    onToggleMute={onToggleSfxMute}
-                    onChangeVolume={onChangeSfxVolume}
-                  />
-                </div>
-
-                {backupFeedback && (
-                  <div
-                    className={`text-xs font-display font-bold text-center px-2.5 py-1.5 rounded-lg ${
-                      backupFeedback.ok
-                        ? 'bg-[#E7F8F3] text-[#143D33]'
-                        : 'bg-[#FCE8EC] text-rose-800'
-                    }`}
-                  >
-                    {backupFeedback.text}
+                <div className="flex flex-col gap-2 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-2.5 mobile-landscape:items-center">
+                  <div className="bg-[#F4EBD9] rounded-xl p-2 space-y-1.5 mobile-landscape:col-span-7">
+                    <AudioVolumeControl
+                      kind="music"
+                      variant="panel"
+                      volume={musicVolume}
+                      isMuted={isMusicMuted}
+                      onToggleMute={onToggleMusicMute}
+                      onChangeVolume={onChangeMusicVolume}
+                    />
+                    <AudioVolumeControl
+                      kind="sfx"
+                      variant="panel"
+                      volume={sfxVolume}
+                      isMuted={isSfxMuted}
+                      onToggleMute={onToggleSfxMute}
+                      onChangeVolume={onChangeSfxVolume}
+                    />
                   </div>
-                )}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playUiClick();
-                      handleExportBackup();
-                    }}
-                    className="py-2 px-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] text-[#2A1824] shadow-[0_3px_0_#BEA986] font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export Save</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      soundFX.playUiClick();
-                      fileInputRef.current?.click();
-                    }}
-                    className="py-2 px-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] text-[#2A1824] shadow-[0_3px_0_#BEA986] font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Import Save</span>
-                  </button>
-                </div>
+                  <div className="space-y-2 mobile-landscape:col-span-5">
+                    {backupFeedback && (
+                      <div
+                        className={`text-[11px] font-display font-bold text-center px-2 py-1 rounded-lg ${
+                          backupFeedback.ok
+                            ? 'bg-[#E7F8F3] text-[#143D33]'
+                            : 'bg-[#FCE8EC] text-rose-800'
+                        }`}
+                      >
+                        {backupFeedback.text}
+                      </div>
+                    )}
 
-                <div className="pt-1 flex items-center justify-center">
-                  {!confirmingReset ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundFX.playUiClick();
-                        setConfirmingReset(true);
-                      }}
-                      className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#8C5B38] underline cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset Progress</span>
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-4 text-xs font-display font-bold">
+                    <div className="grid grid-cols-2 mobile-landscape:grid-cols-1 gap-2">
                       <button
                         type="button"
                         onClick={() => {
-                          soundFX.playUiBack();
-                          onResetProgress();
-                          setConfirmingReset(false);
-                          setIsMobileSettingsOpen(false);
+                          soundFX.playUiClick();
+                          handleExportBackup();
                         }}
-                        className="text-rose-700 underline cursor-pointer"
+                        className="py-2 px-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] text-[#2A1824] shadow-[0_3px_0_#BEA986] font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        Confirm Reset
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Export Save</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           soundFX.playUiClick();
-                          setConfirmingReset(false);
+                          fileInputRef.current?.click();
                         }}
-                        className="text-[#4B303D] underline cursor-pointer"
+                        className="py-2 px-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] text-[#2A1824] shadow-[0_3px_0_#BEA986] font-display font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        Cancel
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Import Save</span>
                       </button>
                     </div>
-                  )}
+
+                    <div className="flex items-center justify-center">
+                      {!confirmingReset ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundFX.playUiClick();
+                            setConfirmingReset(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-display font-bold text-[#8C5B38] underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset Progress</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-3 text-[11px] font-display font-bold">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundFX.playUiBack();
+                              onResetProgress();
+                              setConfirmingReset(false);
+                              setIsMobileSettingsOpen(false);
+                            }}
+                            className="text-rose-700 underline cursor-pointer"
+                          >
+                            Confirm Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              soundFX.playUiClick();
+                              setConfirmingReset(false);
+                            }}
+                            className="text-[#4B303D] underline cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -756,13 +656,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
       </div>
 
       {/* =====================================================================
-          DESKTOP MAIN MENU VIEW (Unchanged original layout)
+          DESKTOP MAIN MENU VIEW (Locked 100dvh, Zero Vertical Scroll)
          ===================================================================== */}
-      <div className="hidden desktop:contents">
+      <div className="hidden desktop:flex desktop:flex-col desktop:justify-between desktop:h-[100dvh] desktop:overflow-hidden relative z-10">
         {/* Top Game Title Bar */}
-        <header className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pt-5 pb-2 flex flex-wrap items-center justify-between gap-3">
+        <header className="relative z-10 w-full max-w-[1200px] mx-auto px-6 pt-3.5 pb-1.5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 shrink-0">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#E59835] shadow-[0_5px_0_#9A571A,inset_0_2px_0_rgba(255,255,255,0.65)] flex items-center justify-center text-[#2A1824] shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#E59835] shadow-[0_4px_0_#9A571A,inset_0_2px_0_rgba(255,255,255,0.65)] flex items-center justify-center text-[#2A1824] shrink-0">
               <UtensilsCrossed className="w-5 h-5" />
             </div>
             <span className="font-display font-bold text-2xl tracking-tight text-[#FDE68A] drop-shadow-[0_2px_0_#1D0F18] whitespace-nowrap">
@@ -770,8 +670,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5">
-            <div className="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-mono font-bold text-xs text-[#FDE68A] flex items-center gap-1.5 tabular-nums whitespace-nowrap">
+          <div className="flex items-center justify-end gap-2.5 shrink-0">
+            <div className="px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-mono font-bold text-xs text-[#FDE68A] flex items-center gap-1.5 tabular-nums whitespace-nowrap">
               <Coins className="w-3.5 h-3.5 text-[#F7BA55]" />
               <span>{progress.tips.toLocaleString()} Tips</span>
             </div>
@@ -797,32 +697,35 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         </header>
 
         {/* Main 2-Column Bistro Title Stage */}
-        <main className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 py-4 my-auto">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <main className="relative z-10 w-full max-w-[1200px] mx-auto px-6 py-2 flex-1 min-h-0 flex items-center">
+          <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch max-h-full">
             {/* LEFT STAGE: Lineless 2.5D Bistro Counter Diorama + Hero Play */}
-            <section className="lg:col-span-7 cozy-slab-plum rounded-[34px] p-3.5 flex flex-col">
-              <div className="cozy-slab-cream rounded-[26px] p-5 sm:p-7 flex-1 flex flex-col justify-between gap-5 text-[#2A1824]">
+            <section className="lg:col-span-7 cozy-slab-plum rounded-[30px] p-2.5 flex flex-col min-h-0">
+              <div className="cozy-slab-cream rounded-[22px] p-4 xl:p-6 flex-1 min-h-0 flex flex-col justify-between gap-3 xl:gap-4 text-[#2A1824]">
                 {/* Illustrated Lineless 2.5D Bistro Counter Vignette */}
-                <div className="relative rounded-2xl bg-[#341E2B] shadow-[0_5px_0_#DFD1B8,inset_0_3px_10px_rgba(18,8,15,0.45)] overflow-hidden">
-                  <BistroCounterDioramaSVG idPrefix="menu" className="w-full h-auto block" />
+                <div className="relative rounded-2xl bg-[#341E2B] shadow-[0_4px_0_#DFD1B8,inset_0_3px_10px_rgba(18,8,15,0.45)] overflow-hidden shrink min-h-0">
+                  <BistroCounterDioramaSVG
+                    idPrefix="menu"
+                    className="w-full max-h-[165px] xl:max-h-[205px] object-contain mx-auto block"
+                  />
                 </div>
 
                 {/* Title + Clean Unboxed Metadata */}
-                <div className="space-y-2">
-                  <div className="text-xs font-display font-bold uppercase tracking-wider text-[#8C5B38]">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-display font-bold uppercase tracking-wider text-[#8C5B38]">
                     Everyday Spanish · CEFR A2 · {WORLDS.length} Worlds · {CAMPAIGN_LEVELS.length} Shifts
                   </div>
-                  <h1 className="text-4xl sm:text-5xl font-display font-bold text-[#2A1824] tracking-tight leading-none text-balance">
+                  <h1 className="text-3xl xl:text-4xl font-display font-bold text-[#2A1824] tracking-tight leading-none text-balance">
                     La Comanda
                   </h1>
-                  <p className="text-sm sm:text-base font-semibold text-[#5E3E4D] max-w-xl leading-relaxed">
+                  <p className="text-xs xl:text-sm font-semibold text-[#5E3E4D] max-w-xl leading-snug">
                     Seat guests at color-matched tables, answer Spanish orders, chain Chef &amp; Server deliveries, and upgrade your bistro from zero words to A2 mastery.
                   </p>
                 </div>
 
                 {/* Pace Selector + Primary Play Button */}
-                <div className="space-y-3 pt-1">
-                  <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-2.5 shrink-0">
+                  <div className="grid grid-cols-3 gap-2.5">
                     {paceOptions.map((opt) => {
                       const isSel = selectedDifficulty === opt.diff;
                       return (
@@ -833,13 +736,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                             soundFX.playUiClick();
                             onSelectDifficulty(opt.diff);
                           }}
-                          className={`px-3.5 py-2.5 rounded-2xl text-left transition-all cursor-pointer active:translate-y-[3px] ${
+                          className={`px-3 py-2 rounded-xl text-left transition-all cursor-pointer active:translate-y-[3px] min-w-0 ${
                             isSel
-                              ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FFFDF7] shadow-[0_5px_0_#24131D,inset_0_2px_0_rgba(255,255,255,0.16)] active:shadow-[0_2px_0_#24131D]'
-                              : 'bg-gradient-to-b from-[#F8EFE0] to-[#EADBC2] text-[#3D2432] hover:brightness-[1.02] shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.8)] active:shadow-[0_2px_0_#C9B390]'
+                              ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FFFDF7] shadow-[0_4px_0_#24131D,inset_0_2px_0_rgba(255,255,255,0.16)] active:shadow-[0_1px_0_#24131D]'
+                              : 'bg-gradient-to-b from-[#F8EFE0] to-[#EADBC2] text-[#3D2432] hover:brightness-[1.02] shadow-[0_4px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#C9B390]'
                           }`}
                         >
-                          <div className={`font-display font-bold text-sm whitespace-nowrap ${isSel ? 'text-[#FDE68A]' : 'text-[#2A1824]'}`}>
+                          <div className={`font-display font-bold text-xs xl:text-sm whitespace-nowrap ${isSel ? 'text-[#FDE68A]' : 'text-[#2A1824]'}`}>
                             {opt.label}
                           </div>
                           <div className={`text-[11px] font-semibold truncate ${isSel ? 'text-[#E8D8C0]' : 'text-[#694656]'}`}>
@@ -856,15 +759,15 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                       soundFX.playUiNode();
                       onStartPlayableShift();
                     }}
-                    className="w-full py-4 px-6 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-xl shadow-[0_7px_0_#17473B,0_12px_22px_rgba(23,71,59,0.32),inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[5px] transition-all flex items-center justify-between gap-3 cursor-pointer"
+                    className="w-full py-3 xl:py-3.5 px-5 rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-lg xl:text-xl shadow-[0_6px_0_#17473B,0_10px_18px_rgba(23,71,59,0.3),inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-between gap-3 cursor-pointer"
                   >
-                    <span className="flex items-center gap-3">
-                      <Play className="w-6 h-6 fill-current shrink-0" />
-                      <span>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Play className="w-5 h-5 fill-current shrink-0" />
+                      <span className="truncate">
                         {clearedCount > 0 ? `Play Shift ${playableLevel.levelNumber}` : 'Start Shift 1'}
                       </span>
                     </span>
-                    <span className="text-xs sm:text-sm font-mono font-bold text-[#BCECE3] whitespace-nowrap">
+                    <span className="text-xs font-mono font-bold text-[#BCECE3] whitespace-nowrap shrink-0">
                       {shiftShortTitle}
                     </span>
                   </button>
@@ -872,24 +775,23 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
               </div>
             </section>
 
-            {/* RIGHT PANEL: Bistro Navigation & Duolingo-Inspired Faceted Stat Plaques */}
-            <aside className="lg:col-span-5 flex flex-col gap-4 justify-between">
+            {/* RIGHT PANEL: Separated Service Map & 4-Tab Study & Shop Hub */}
+            <aside className="lg:col-span-5 flex flex-col gap-3 justify-between min-h-0">
               {/* Vibrant Faceted Stat Cards */}
-              <div className="cozy-slab-plum rounded-[30px] p-3">
-                <div className="grid grid-cols-2 gap-3">
-                  {/* Service Stars Plaque */}
-                  <div className="relative overflow-hidden rounded-[20px] p-4 bg-gradient-to-br from-[#F7BA55] via-[#EA9A35] to-[#C86E22] text-[#2A1824] shadow-[0_5px_0_#8C4712,inset_0_2px_0_rgba(255,255,255,0.5)]">
-                    <div className="absolute -right-4 -top-4 w-16 h-16 rounded-full bg-white/20 pointer-events-none" />
-                    <div className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#542806]">
+              <div className="cozy-slab-plum rounded-[26px] p-2.5 shrink-0">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="relative overflow-hidden rounded-[18px] p-3.5 bg-gradient-to-br from-[#F7BA55] via-[#EA9A35] to-[#C86E22] text-[#2A1824] shadow-[0_4px_0_#8C4712,inset_0_2px_0_rgba(255,255,255,0.5)]">
+                    <div className="absolute -right-4 -top-4 w-14 h-14 rounded-full bg-white/20 pointer-events-none" />
+                    <div className="text-[10px] font-display font-extrabold uppercase tracking-wider text-[#542806]">
                       Service Stars
                     </div>
-                    <div className="text-2xl font-display font-extrabold text-[#2A1824] font-mono tabular-nums flex items-center gap-1.5 mt-1">
-                      <Star className="w-5 h-5 fill-[#FFFBEB] text-[#FFFBEB] drop-shadow-[0_2px_0_#9A571A]" />
+                    <div className="text-xl xl:text-2xl font-display font-extrabold text-[#2A1824] font-mono tabular-nums flex items-center gap-1.5 mt-0.5">
+                      <Star className="w-4 h-4 fill-[#FFFBEB] text-[#FFFBEB]" />
                       <span>
                         {totalStars} / {maxStars}
                       </span>
                     </div>
-                    <div className="mt-2.5 h-2.5 rounded-full bg-[#6E350B]/35 overflow-hidden p-[2px]">
+                    <div className="mt-2 h-2 rounded-full bg-[#6E350B]/35 overflow-hidden p-[2px]">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-[#FFFBEB] to-[#FEF3C7] transition-all duration-300"
                         style={{ width: `${Math.round((totalStars / maxStars) * 100)}%` }}
@@ -897,19 +799,18 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Word Almanac Plaque */}
-                  <div className="relative overflow-hidden rounded-[20px] p-4 bg-gradient-to-br from-[#83D6CB] via-[#4FB4A7] to-[#2E856E] text-[#0D2E26] shadow-[0_5px_0_#195042,inset_0_2px_0_rgba(255,255,255,0.45)]">
-                    <div className="absolute -right-4 -top-4 w-16 h-16 rounded-full bg-white/20 pointer-events-none" />
-                    <div className="text-[11px] font-display font-extrabold uppercase tracking-wider text-[#0F382F]">
+                  <div className="relative overflow-hidden rounded-[18px] p-3.5 bg-gradient-to-br from-[#83D6CB] via-[#4FB4A7] to-[#2E856E] text-[#0D2E26] shadow-[0_4px_0_#195042,inset_0_2px_0_rgba(255,255,255,0.45)]">
+                    <div className="absolute -right-4 -top-4 w-14 h-14 rounded-full bg-white/20 pointer-events-none" />
+                    <div className="text-[10px] font-display font-extrabold uppercase tracking-wider text-[#0F382F]">
                       Word Almanac
                     </div>
-                    <div className="text-2xl font-display font-extrabold text-[#0B2821] font-mono tabular-nums flex items-center gap-1.5 mt-1">
-                      <BookOpen className="w-5 h-5 text-[#E8FCF8] drop-shadow-[0_2px_0_#1B5648]" />
+                    <div className="text-xl xl:text-2xl font-display font-extrabold text-[#0B2821] font-mono tabular-nums flex items-center gap-1.5 mt-0.5">
+                      <BookOpen className="w-4 h-4 text-[#E8FCF8]" />
                       <span>
                         {progress.discoveredWordIds.length} / {ALMANAC_CATALOG.length}
                       </span>
                     </div>
-                    <div className="mt-2.5 h-2.5 rounded-full bg-[#114236]/35 overflow-hidden p-[2px]">
+                    <div className="mt-2 h-2 rounded-full bg-[#114236]/35 overflow-hidden p-[2px]">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-[#F0FDF9] to-[#BCECE3] transition-all duration-300"
                         style={{ width: `${almanacPct}%` }}
@@ -919,43 +820,42 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 </div>
               </div>
 
-              {/* Map-Like Campaign Board Launcher */}
+              {/* Dedicated Service Map Launcher */}
               <button
                 type="button"
                 onClick={() => {
                   soundFX.playUiNode();
-                  onNavigate('CAMPAIGN');
+                  onOpenServiceMap();
                 }}
-                className="group cozy-slab-plum hover:brightness-105 rounded-[30px] p-3 transition-all text-left cursor-pointer active:translate-y-[3px]"
+                className="group cozy-slab-plum hover:brightness-105 rounded-[26px] p-2.5 transition-all text-left cursor-pointer active:translate-y-[3px] shrink-0"
               >
-                <div className="bg-gradient-to-b from-[#FFF5DF] to-[#FBE8BF] text-[#2A1824] rounded-[22px] p-5 shadow-[0_5px_0_#D8A656,inset_0_2px_0_rgba(255,255,255,0.85)] space-y-3">
+                <div className="bg-gradient-to-b from-[#FFF5DF] to-[#FBE8BF] text-[#2A1824] rounded-[18px] p-3.5 xl:p-4 shadow-[0_4px_0_#D8A656,inset_0_2px_0_rgba(255,255,255,0.85)] space-y-2.5">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] shadow-[0_4px_0_#B45309,inset_0_2px_0_rgba(255,255,255,0.6)] flex items-center justify-center text-[#2A1824] shrink-0">
-                        <MapIcon className="w-6 h-6" />
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] shadow-[0_3px_0_#B45309] flex items-center justify-center text-[#2A1824] shrink-0">
+                        <MapIcon className="w-5 h-5" />
                       </div>
-                      <div>
-                        <div className="text-xs font-display font-bold uppercase tracking-wider text-[#9A571A]">
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-display font-bold uppercase tracking-wider text-[#9A571A]">
                           Campaign Board · {WORLDS.length} Worlds
                         </div>
-                        <h2 className="text-xl font-display font-bold text-[#2A1824] leading-tight">
+                        <h2 className="text-lg font-display font-bold text-[#2A1824] leading-tight truncate">
                           {CAMPAIGN_LEVELS.length}-Shift Service Map
                         </h2>
                       </div>
                     </div>
-                    <ChevronRight className="w-6 h-6 text-[#9A571A] group-hover:translate-x-1 transition-transform shrink-0" />
+                    <ChevronRight className="w-5 h-5 text-[#9A571A] group-hover:translate-x-1 transition-transform shrink-0" />
                   </div>
 
-                  {/* Mini World Progress Dots Preview */}
-                  <div className="pt-2.5 border-t-2 border-dashed border-[#E4C998] flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="pt-2 border-t-2 border-dashed border-[#E4C998] flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1">
                       {WORLDS.map((w) => {
                         const unlocked = isWorldUnlocked(w.worldNumber, progress.starsByShift);
                         const isCurr = w.worldNumber === activeWorld.worldNumber;
                         return (
                           <span
                             key={w.worldNumber}
-                            className={`w-6 h-6 rounded-full font-mono font-bold text-[11px] flex items-center justify-center ${
+                            className={`w-5 h-5 rounded-full font-mono font-bold text-[10px] flex items-center justify-center ${
                               isCurr
                                 ? 'bg-[#2E856E] text-white shadow-[0_2px_0_#17473B]'
                                 : unlocked
@@ -968,30 +868,47 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                         );
                       })}
                     </div>
-                    <span className="text-xs font-mono font-bold text-[#5E3E4D] whitespace-nowrap">
+                    <span className="text-[11px] font-mono font-bold text-[#5E3E4D] whitespace-nowrap">
                       W{activeWorld.worldNumber}: {activeWorldStars}/30★
                     </span>
                   </div>
                 </div>
               </button>
 
-              {/* Secondary Game Modes & Bistro Shop */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
-                <div className="grid grid-cols-2 gap-3.5">
+              {/* Grouped Study & Shop Hub */}
+              <div className="cozy-slab-plum rounded-[26px] p-2.5 flex-1 min-h-0 flex flex-col justify-center">
+                <div className="flex items-center justify-between px-1.5 pb-2">
+                  <span className="text-[11px] font-display font-bold uppercase tracking-wider text-[#FDE68A]">
+                    Study &amp; Shop Hub
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       soundFX.playUiClick();
-                      onOpenShop();
+                      onOpenStudyHub('SHOP');
                     }}
-                    className="p-4 rounded-2xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-[1.03] text-[#4A2B0A] shadow-[0_6px_0_#C9832B,inset_0_2px_0_rgba(255,255,255,0.85)] active:shadow-[0_2px_0_#C9832B] active:translate-y-[4px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                    className="text-[11px] font-display font-bold text-[#BCECE3] hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <span>Open Hub</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playUiClick();
+                      onOpenStudyHub('SHOP');
+                    }}
+                    className="p-3 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-[1.03] text-[#4A2B0A] shadow-[0_4px_0_#C9832B] active:translate-y-[3px] transition-all flex items-center justify-between gap-2 cursor-pointer min-w-0"
                   >
                     <div className="text-left min-w-0">
-                      <div className="flex items-center gap-1.5 font-display font-bold text-base leading-tight whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 font-display font-bold text-sm leading-tight whitespace-nowrap">
                         <ShoppingBag className="w-4 h-4 text-[#B45309] shrink-0" />
                         <span>Bistro Shop</span>
                       </div>
-                      <div className="text-xs font-mono font-bold text-[#8D4B28] mt-0.5 truncate">
+                      <div className="text-[11px] font-mono font-bold text-[#8D4B28] mt-0.5 truncate">
                         {progress.tips.toLocaleString()} Tips
                       </div>
                     </div>
@@ -1002,56 +919,60 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                     type="button"
                     onClick={() => {
                       soundFX.playUiClick();
-                      onNavigate('ALMANAC');
+                      onOpenStudyHub('ALMANAC');
                     }}
-                    className="p-4 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-[1.03] text-[#143D33] shadow-[0_6px_0_#469A90,inset_0_2px_0_rgba(255,255,255,0.85)] active:shadow-[0_2px_0_#469A90] active:translate-y-[4px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                    className="p-3 rounded-xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-[1.03] text-[#143D33] shadow-[0_4px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-between gap-2 cursor-pointer min-w-0"
                   >
                     <div className="text-left min-w-0">
-                      <div className="flex items-center gap-1.5 font-display font-bold text-base leading-tight whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 font-display font-bold text-sm leading-tight whitespace-nowrap">
                         <BookOpen className="w-4 h-4 text-[#2E856E] shrink-0" />
                         <span>Almanac</span>
                       </div>
-                      <div className="text-xs font-semibold text-[#2E6F5E] mt-0.5 truncate">
+                      <div className="text-[11px] font-semibold text-[#2E6F5E] mt-0.5 truncate">
                         {progress.discoveredWordIds.length}/{ALMANAC_CATALOG.length} words
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 shrink-0 text-[#2E856E]" />
                   </button>
-                </div>
 
-                <div className="grid grid-cols-2 gap-3.5">
                   <button
                     type="button"
                     onClick={() => {
                       soundFX.playUiClick();
-                      onNavigate('STEPS');
+                      onOpenStudyHub('STEPS');
                     }}
-                    className="p-4 rounded-2xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] hover:brightness-[1.02] text-[#2A1824] shadow-[0_6px_0_#B79F79,inset_0_2px_0_rgba(255,255,255,0.9)] active:shadow-[0_2px_0_#B79F79] active:translate-y-[4px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                    className="p-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] hover:brightness-[1.02] text-[#2A1824] shadow-[0_4px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-between gap-2 cursor-pointer min-w-0"
                   >
-                    <div className="text-left">
-                      <div className="flex items-center gap-1.5 font-display font-bold text-base leading-tight">
+                    <div className="text-left min-w-0">
+                      <div className="flex items-center gap-1.5 font-display font-bold text-sm leading-tight whitespace-nowrap">
                         <Sparkles className="w-4 h-4 text-[#C97544] shrink-0" />
                         <span>{CURRICULUM_TOPICS.length} Topics</span>
                       </div>
-                      <div className="text-xs font-semibold text-[#694656] mt-0.5">Real-life situations</div>
+                      <div className="text-[11px] font-semibold text-[#694656] mt-0.5 truncate">
+                        Situations
+                      </div>
                     </div>
+                    <ChevronRight className="w-4 h-4 shrink-0 text-[#694656]" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => {
                       soundFX.playUiClick();
-                      onNavigate('CODEX');
+                      onOpenStudyHub('CODEX');
                     }}
-                    className="p-4 rounded-2xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] hover:brightness-[1.02] text-[#2A1824] shadow-[0_6px_0_#B79F79,inset_0_2px_0_rgba(255,255,255,0.9)] active:shadow-[0_2px_0_#B79F79] active:translate-y-[4px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                    className="p-3 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] hover:brightness-[1.02] text-[#2A1824] shadow-[0_4px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-between gap-2 cursor-pointer min-w-0"
                   >
-                    <div className="text-left">
-                      <div className="flex items-center gap-1.5 font-display font-bold text-base leading-tight">
-                        <BookOpen className="w-4 h-4 text-[#2E856E] shrink-0" />
+                    <div className="text-left min-w-0">
+                      <div className="flex items-center gap-1.5 font-display font-bold text-sm leading-tight whitespace-nowrap">
+                        <FileText className="w-4 h-4 text-[#2E856E] shrink-0" />
                         <span>Recipes</span>
                       </div>
-                      <div className="text-xs font-semibold text-[#694656] mt-0.5">{CURRICULUM_STEPS.length} grammar guides</div>
+                      <div className="text-[11px] font-semibold text-[#694656] mt-0.5 truncate">
+                        {CURRICULUM_STEPS.length} grammar guides
+                      </div>
                     </div>
+                    <ChevronRight className="w-4 h-4 shrink-0 text-[#694656]" />
                   </button>
                 </div>
               </div>
@@ -1060,11 +981,11 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         </main>
 
         {/* Quiet Footer */}
-        <footer className="relative z-10 w-full max-w-[1200px] mx-auto px-4 sm:px-8 pb-5 pt-2 flex flex-wrap items-center justify-between gap-3 text-xs font-display font-bold text-[#C8B28E]">
+        <footer className="relative z-10 w-full max-w-[1200px] mx-auto px-6 pb-3 pt-1 flex flex-wrap items-center justify-between gap-3 text-xs font-display font-bold text-[#C8B28E] shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <span>Shifts Cleared: {clearedCount} / {CAMPAIGN_LEVELS.length}</span>
             <span aria-hidden="true">·</span>
-            <span>Music: Bossa Town, Quaint Bistro & Wooden Inn (CC0)</span>
+            <span>Music: Jazz Study (Alex Morgan), Bossa Town &amp; Lounge Jazz</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-4">

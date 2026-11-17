@@ -28,7 +28,9 @@ import { numberToSpanishWords, formatSpanishClockTime } from '../src/engine/numb
 import {
   DEFAULT_PROGRESS_STATE,
   exportProgressJson,
+  getUpgradeEffects,
   importProgressJson,
+  sanitizeProgressState,
 } from '../src/utils/progressStorage';
 import { StarDifficulty, TicketQuestion } from '../src/types/game';
 
@@ -326,6 +328,28 @@ function main(): void {
   const json = exportProgressJson(sampleSave);
   const imported = importProgressJson(json);
   assert(imported.ok && imported.state.starsByShift[120] === 1 && imported.state.lastShiftNumber === 96, 'Save export/import round-trip failed');
+
+  // 8. 5-level upgrade progression (Lv.1 nerfed -> Lv.3 old default -> Lv.5 max) & v2->v3 migration
+  const lv1Fx = getUpgradeEffects({ espresso_pass: 1, velvet_cushions: 1, drink_cooler: 1, bus_cart: 1, tip_jar: 1 });
+  const lv3Fx = getUpgradeEffects({ espresso_pass: 3, velvet_cushions: 3, drink_cooler: 3, bus_cart: 3, tip_jar: 3 });
+  const lv5Fx = getUpgradeEffects({ espresso_pass: 5, velvet_cushions: 5, drink_cooler: 5, bus_cart: 5, tip_jar: 5 });
+  assert(lv1Fx.cookDurationSec > lv3Fx.cookDurationSec && lv3Fx.cookDurationSec === 3.6 && lv5Fx.cookDurationSec === 1.4, 'Upgrade cookDurationSec curve mismatch');
+  assert(lv1Fx.extraHeartIntervalSec < 0 && lv3Fx.extraHeartIntervalSec === 0 && lv5Fx.extraHeartIntervalSec === 7.5, 'Upgrade extraHeartIntervalSec curve mismatch');
+  assert(!lv3Fx.coolerUnlockedFromStart && lv5Fx.coolerUnlockedFromStart, 'Drink cooler early unlock curve mismatch');
+  const migratedV2 = sanitizeProgressState({
+    version: 2,
+    tips: 600,
+    upgrades: { espresso_pass: 0, velvet_cushions: 1, drink_cooler: 2, bus_cart: 3, tip_jar: 0 },
+  });
+  assert(
+    migratedV2.version === 3 &&
+      migratedV2.tips === 100 &&
+      migratedV2.upgrades.espresso_pass === 1 &&
+      migratedV2.upgrades.velvet_cushions === 3 &&
+      migratedV2.upgrades.drink_cooler === 4 &&
+      migratedV2.upgrades.bus_cart === 5,
+    'v2 -> v3 save migration mismatch'
+  );
 
   console.log(
     `Verification passed: ${WORLDS.length} Worlds, ${CAMPAIGN_LEVELS.length} Shifts, ${CURRICULUM_STEPS.length} Steps, ${CURRICULUM_TOPICS.length} Topics, ${ALMANAC_CATALOG.length} Almanac items.`

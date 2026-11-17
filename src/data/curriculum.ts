@@ -965,8 +965,8 @@ export function getDifficultyProfile(
   const estimatedMinGuests = Math.max(4, Math.floor(approxTables * 0.85));
   const estimatedMaxGuests = Math.max(estimatedMinGuests + 2, Math.ceil(approxTables * 1.18));
 
-  const goalScore = Math.round(approxTables * 260);
-  const expertScore = Math.round(approxTables * 430);
+  const goalScore = Math.floor(Math.round(approxTables * 260) / 6);
+  const expertScore = Math.floor(Math.round(approxTables * 430) / 6);
 
   const spawnIntervalMs = getDifficultySpawnIntervalMs(level, difficulty);
 

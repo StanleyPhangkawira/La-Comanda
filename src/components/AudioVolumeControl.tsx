@@ -79,11 +79,11 @@ export const AudioVolumeControl: React.FC<AudioVolumeControlProps> = ({
 
   if (variant === 'panel') {
     return (
-      <div className="flex items-center gap-2.5 bg-[#FFFDF7] rounded-xl px-2.5 py-2 shadow-[0_2px_0_#DFD1B8]">
+      <div className="flex items-center gap-2.5 mobile:gap-2 bg-[#FFFDF7] rounded-xl px-2.5 py-2 mobile:px-2 mobile:py-1.5 shadow-[0_2px_0_#DFD1B8]">
         <button
           type="button"
           onClick={handleMuteClick}
-          className={`min-w-[82px] px-2.5 py-1.5 rounded-lg font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all active:translate-y-[1px] shrink-0 whitespace-nowrap ${
+          className={`min-w-[82px] mobile:min-w-[68px] px-2.5 py-1.5 mobile:px-2 mobile:py-1 rounded-lg font-display font-bold text-xs mobile:text-[11px] flex items-center justify-center gap-1.5 mobile:gap-1 cursor-pointer transition-all active:translate-y-[1px] shrink-0 whitespace-nowrap ${
             isMuted || pct === 0
               ? 'bg-gradient-to-b from-[#EFE6D5] to-[#DED0B8] text-[#694656] shadow-[0_2px_0_#BCA98B]'
               : isMusic
@@ -110,7 +110,7 @@ export const AudioVolumeControl: React.FC<AudioVolumeControlProps> = ({
           aria-label={`${label} volume`}
         />
 
-        <span className="w-10 text-right font-mono font-extrabold text-xs text-[#3D2432] tabular-nums shrink-0">
+        <span className="w-10 mobile:w-8 text-right font-mono font-extrabold text-xs mobile:text-[11px] text-[#3D2432] tabular-nums shrink-0">
           {pct}%
         </span>
       </div>

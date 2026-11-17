@@ -156,7 +156,8 @@ export function resolveStationWalkDestination(
   slots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
   slotIndex?: number,
-  passSlotIndex?: number
+  passSlotIndex?: number,
+  isMobile = false
 ): { x: number; y: number } {
   switch (stationKind) {
     case 'PASS': {
@@ -170,7 +171,10 @@ export function resolveStationWalkDestination(
       };
     }
     case 'PODIUM':
-      return { x: FLOOR_COORDS.PODIUM_WALK_X, y: FLOOR_COORDS.PODIUM_WALK_Y };
+      return {
+        x: FLOOR_COORDS.PODIUM_WALK_X,
+        y: isMobile ? 164 : FLOOR_COORDS.PODIUM_WALK_Y,
+      };
     case 'COOLER':
       return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
     case 'DESSERT':

@@ -101,6 +101,7 @@ interface BistroFloorProps {
   startingPeriodSec?: number;
   floorDiff?: LevelFloorDiffSummary | null;
   onSkipStartingPeriod?: () => void;
+  isMobileLayout?: boolean;
 }
 
 type DragState =
@@ -164,6 +165,25 @@ export const FLOOR_COORDS = {
   PHONE_WALK_X: 775,
   PHONE_WALK_Y: 626,
 };
+
+export function getFloorPodiumAndQueueCoords(isMobile: boolean) {
+  if (!isMobile) {
+    return {
+      podiumX: FLOOR_COORDS.PODIUM_X,
+      podiumY: FLOOR_COORDS.PODIUM_Y,
+      podiumWalkX: FLOOR_COORDS.PODIUM_WALK_X,
+      podiumWalkY: FLOOR_COORDS.PODIUM_WALK_Y,
+      waitingSlotY: FLOOR_COORDS.WAITING_SLOT_Y as readonly number[],
+    };
+  }
+  return {
+    podiumX: FLOOR_COORDS.PODIUM_X,
+    podiumY: 160,
+    podiumWalkX: FLOOR_COORDS.PODIUM_WALK_X,
+    podiumWalkY: 164,
+    waitingSlotY: [236, 320, 404, 488, 572, 656] as readonly number[],
+  };
+}
 
 const PASS_SLOT_Y = [264, 332, 400, 468];
 
@@ -834,7 +854,9 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   startingPeriodSec = 0,
   floorDiff = null,
   onSkipStartingPeriod,
+  isMobileLayout = false,
 }) => {
+  const floorPQ = getFloorPodiumAndQueueCoords(isMobileLayout);
   const worldTheme = getWorldTheme(worldNumber);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextSvgClickRef = useRef(false);
@@ -883,9 +905,12 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     }
   }, [electricityOutage, commitDragState]);
 
+  const lastPanelAnchorRef = useRef<{ x: number; y: number; scale: number } | null>(null);
+
   useLayoutEffect(() => {
     if (!onPanelAnchorChange) return;
     if (!hasElectricityPanel) {
+      lastPanelAnchorRef.current = null;
       onPanelAnchorChange(null);
       return;
     }
@@ -898,11 +923,22 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
       pt.x = FLOOR_COORDS.PANEL_X;
       pt.y = FLOOR_COORDS.PANEL_Y;
       const transformed = pt.matrixTransform(ctm);
-      onPanelAnchorChange({
+      const next = {
         x: transformed.x,
         y: transformed.y,
         scale: ctm.a || 1,
-      });
+      };
+      const prev = lastPanelAnchorRef.current;
+      if (
+        prev &&
+        Math.abs(next.x - prev.x) < 0.75 &&
+        Math.abs(next.y - prev.y) < 0.75 &&
+        Math.abs(next.scale - prev.scale) < 0.005
+      ) {
+        return;
+      }
+      lastPanelAnchorRef.current = next;
+      onPanelAnchorChange(next);
     };
     updateAnchor();
     let observer: ResizeObserver | null = null;
@@ -946,14 +982,14 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         }
       }
       for (let i = 0; i < waitingQueue.length; i++) {
-        const wy = FLOOR_COORDS.WAITING_SLOT_Y[i] ?? 664;
+        const wy = floorPQ.waitingSlotY[i] ?? 664;
         if (Math.abs(svgX - FLOOR_COORDS.WAITING_X) <= 86 && Math.abs(svgY - wy) <= 47) {
           return { kind: 'WAITING' as const, party: waitingQueue[i] };
         }
       }
       return null;
     },
-    [hasPhoneOrders, slots, waitingQueue]
+    [hasPhoneOrders, slots, waitingQueue, floorPQ]
   );
 
   const computePartyDragSnapshot = useCallback(
@@ -1299,7 +1335,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
       return { x: FLOOR_COORDS.PASS_WALK_X + 24, y: slotY + 26 };
     }
     if (t.type === 'USE_PODIUM') {
-      return { x: FLOOR_COORDS.PODIUM_X, y: FLOOR_COORDS.PODIUM_Y - 22 };
+      return { x: floorPQ.podiumX, y: floorPQ.podiumY - 22 };
     }
     if (t.type === 'FIX_ELECTRICITY') {
       return { x: FLOOR_COORDS.PANEL_X - 18, y: FLOOR_COORDS.PANEL_Y - 34 };
@@ -1319,7 +1355,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     const qIdx = waitingQueue.findIndex((p) => p.id === t.partyId);
     return {
       x: FLOOR_COORDS.WAITING_X + 46,
-      y: FLOOR_COORDS.WAITING_SLOT_Y[qIdx >= 0 ? qIdx : 0] ?? 184,
+      y: floorPQ.waitingSlotY[qIdx >= 0 ? qIdx : 0] ?? 184,
     };
   };
 
@@ -1687,8 +1723,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         {/* Lineless 2.5D Maître d' Host Lectern (Lv 26+: 28s recharge, 7s use -> +1 heart + happy reaction) */}
         {displayedHasPodium && (
           <HostLecternSVG
-            x={FLOOR_COORDS.PODIUM_X}
-            y={FLOOR_COORDS.PODIUM_Y}
+            x={floorPQ.podiumX}
+            y={floorPQ.podiumY}
             worldTheme={worldTheme}
             hasPodium={displayedHasPodium}
             podiumReady={podiumReady}
@@ -2879,7 +2915,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
 
         {/* 7. WAITING LINE PARTIES (6 Tightly Spaced Drag-Only Slots + Touch/Pointer Drag + Hover Wave) */}
         {waitingQueue.map((party, wIdx) => {
-          const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 664;
+          const wy = floorPQ.waitingSlotY[wIdx] ?? 664;
           const isBeingDragged = dragState?.type === 'PARTY' && dragState.party.id === party.id;
           const isHoveredDrinkTarget =
             dragState?.type === 'DRINK' &&

@@ -25,7 +25,11 @@
   }
 
   html,
-  body {
+  body,
+  #root {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -34,6 +38,41 @@
     font-family: var(--font-sans);
     background-color: #2C1E16;
     color: #2A1B12;
+  }
+
+  .bistro-scroll-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .bistro-scroll-none::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  @media (max-width: 767px), (max-height: 520px) and (max-width: 1023px) {
+    .bistro-scroll-transient {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .bistro-scroll-transient[data-scrolling='true'] {
+      scrollbar-color: rgba(247, 186, 85, 0.78) transparent;
+    }
+    .bistro-scroll-transient::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .bistro-scroll-transient::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .bistro-scroll-transient::-webkit-scrollbar-thumb {
+      background-color: transparent;
+      border-radius: 9999px;
+      transition: background-color 0.25s ease;
+    }
+    .bistro-scroll-transient[data-scrolling='true']::-webkit-scrollbar-thumb {
+      background-color: rgba(247, 186, 85, 0.82);
+    }
   }
 
   h1, h2, .font-display {

@@ -469,7 +469,8 @@ export interface LevelConfig {
   baseSpawnIntervalMs: number;
 }
 
-export type GameScreen = 'MAIN_MENU' | 'PLAYING' | 'CAMPAIGN' | 'STEPS' | 'ALMANAC' | 'CODEX';
+export type StudyHubTab = 'SHOP' | 'ALMANAC' | 'STEPS' | 'CODEX';
+export type GameScreen = 'MAIN_MENU' | 'SERVICE_MAP' | 'STUDY_HUB' | 'PLAYING';
 export type PracticeFilterMode = 'MIXED' | 'CHOICE_ONLY' | 'WRITING_CLOZE';
 export type AlmanacDrillInputMode = 'CHOICE_ONLY' | 'WRITING_CLOZE' | 'MIXED';
 
@@ -518,5 +519,6 @@ export interface PlayerProgressState {
   bestScoresByShift: Record<number, number>;
   expertShifts: number[];
   upgrades: Record<BistroUpgradeId, number>;
+  activeUpgrades: Record<BistroUpgradeId, number>;
   wrongQuestions: TicketQuestion[];
 }

@@ -1,13 +1,20 @@
 import { Howl, Howler } from 'howler';
 
 export interface OstTrackInfo {
-  id: 'bossa_town' | 'relaxing_jazz' | 'upbeat_swing';
+  id: 'bossa_town' | 'relaxing_jazz' | 'upbeat_swing' | 'menu_jazz';
   title: string;
   composer: string;
   src: string;
 }
 
-export const OST_TRACKS: OstTrackInfo[] = [
+export const MENU_OST_TRACK: OstTrackInfo = {
+  id: 'menu_jazz',
+  title: 'Jazz Study',
+  composer: 'Alex Morgan',
+  src: './assets/aistudio/alex-morgan-jazz-study-music-563581_69a04082.mp3',
+};
+
+export const SHIFT_OST_TRACKS: OstTrackInfo[] = [
   {
     id: 'bossa_town',
     title: 'Bossa Town',
@@ -27,6 +34,8 @@ export const OST_TRACKS: OstTrackInfo[] = [
     src: './audio/ost/atlasaudio-upbeat-swing-625742.mp3',
   },
 ];
+
+export const OST_TRACKS: OstTrackInfo[] = [MENU_OST_TRACK, ...SHIFT_OST_TRACKS];
 
 type SfxKey =
   | 'platePut1'
@@ -50,11 +59,24 @@ type SfxKey =
   | 'victoryJazz'
   | 'defeatJazz'
   | 'errorBuzz'
-  | 'angryStrike';
+  | 'angryStrike'
+  | 'electricLoop'
+  | 'cashierKaChing'
+  | 'vintageCashDrawer'
+  | 'cookFry1'
+  | 'cookFry2'
+  | 'cookBoil1'
+  | 'cookBoil2'
+  | 'cookChop1'
+  | 'cookChop2'
+  | 'seatMatchBling'
+  | 'coinClink4'
+  | 'coinClink7'
+  | 'coinDrop';
 
 const SFX_PATHS: Record<
   SfxKey,
-  { src: string; volume: number; sprite?: Record<string, [number, number]> }
+  { src: string; volume: number; loop?: boolean; sprite?: Record<string, [number, number]> }
 > = {
   platePut1: { src: './audio/sfx/plate_put_1.ogg', volume: 0.55 },
   platePut2: { src: './audio/sfx/plate_put_2.ogg', volume: 0.55 },
@@ -64,11 +86,20 @@ const SFX_PATHS: Record<
   drinkClink2: { src: './audio/sfx/drink_clink_2.ogg', volume: 0.55 },
   menuOpen: { src: './audio/sfx/menu_open.ogg', volume: 0.5 },
   menuClose: { src: './audio/sfx/menu_close.ogg', volume: 0.45 },
-  guestArrive: { src: './audio/sfx/guest_arrive.ogg', volume: 0.35 },
+  guestArrive: {
+    src: './assets/aistudio/universfield-bell-ring-123742_9417bd15.mp3',
+    volume: 0.24,
+  },
   seatPop: { src: './audio/sfx/seat_pop.ogg', volume: 0.5 },
   stoveIgnite: { src: './audio/sfx/stove_ignite.ogg', volume: 0.45 },
-  cookSizzle: { src: './audio/sfx/cook_sizzle.ogg', volume: 0.28 },
-  orderBell: { src: './audio/sfx/order_bell.ogg', volume: 0.55 },
+  cookSizzle: { src: './audio/sfx/cook_sizzle.ogg', volume: 0.22 },
+  cookFry1: { src: './audio/sfx/cook_fry_1.mp3', volume: 0.18 },
+  cookFry2: { src: './audio/sfx/cook_fry_2.mp3', volume: 0.19 },
+  cookBoil1: { src: './audio/sfx/cook_boil_1.mp3', volume: 0.22 },
+  cookBoil2: { src: './audio/sfx/cook_boil_2.mp3', volume: 0.2 },
+  cookChop1: { src: './audio/sfx/cook_chop_1.mp3', volume: 0.24 },
+  cookChop2: { src: './audio/sfx/cook_chop_2.mp3', volume: 0.24 },
+  orderBell: { src: './audio/sfx/order_bell.ogg', volume: 0.48 },
   seasoning: { src: './audio/sfx/seasoning_shake.ogg', volume: 0.35 },
   uiClick: { src: './audio/sfx/ui_click.ogg', volume: 0.38 },
   uiNode: { src: './audio/sfx/ui_node.ogg', volume: 0.45 },
@@ -83,9 +114,47 @@ const SFX_PATHS: Record<
     src: './assets/aistudio/freesound_community-short-jazz-solo-79737_8d75e997.mp3',
     volume: 0.72,
   },
+  electricLoop: {
+    src: './assets/aistudio/freesound_community-electricity-101990_45d476be.mp3',
+    volume: 0.34,
+    loop: true,
+  },
+  cashierKaChing: {
+    src: './assets/aistudio/u_byub5wd934-cashier-quotka-chingquot-sound-effect-129698_ae6702f6.mp3',
+    volume: 0.26,
+  },
+  vintageCashDrawer: {
+    src: './assets/aistudio/vadim_makes_sound-vintage-cash-drawer-open-1-547824_d3adec6c.mp3',
+    volume: 0.26,
+  },
+  seatMatchBling: {
+    src: './assets/aistudio/u_o8xh7gwsrj-correct_answer_toy_bi-bling-476370_0de91cf7.mp3',
+    volume: 0.72,
+  },
+  coinClink4: {
+    src: './assets/aistudio/alexzavesa-clinking-coins-4-468430_1d656123.mp3',
+    volume: 0.24,
+  },
+  coinClink7: {
+    src: './assets/aistudio/alexzavesa-clinking-coins-7-468427_c79564dc.mp3',
+    volume: 0.28,
+  },
+  coinDrop: {
+    src: './assets/aistudio/universfield-coin-drop-229314_af8a9ec4.mp3',
+    volume: 0.34,
+  },
   errorBuzz: { src: './audio/sfx/error_buzz.ogg', volume: 0.48 },
   angryStrike: { src: './audio/sfx/angry_strike.ogg', volume: 0.55 },
 };
+
+const COOKING_VARIATION_KEYS: SfxKey[] = [
+  'cookFry1',
+  'cookFry2',
+  'cookBoil1',
+  'cookBoil2',
+  'cookChop1',
+  'cookChop2',
+];
 
 const AUDIO_PREFS_KEY = 'la_comanda_audio_prefs_v1';
 
@@ -107,12 +176,18 @@ class SoundEngine {
   private ostCache: Partial<Record<OstTrackInfo['id'], Howl>> = {};
   private activeOstId: OstTrackInfo['id'] | null = null;
   private lastOstId: OstTrackInfo['id'] | null = null;
-  private activeSizzleId: number | null = null;
+  private activeCookingLoopClip: { key: SfxKey; id: number } | null = null;
+  private lastCookingKey: SfxKey | null = null;
   private activeEndChime: { key: SfxKey; id: number } | null = null;
   private endChimeTimeout: number | null = null;
   private isMusicPaused: boolean = false;
   private lastNonZeroMusicVolume: number = 1;
   private lastNonZeroSfxVolume: number = 1;
+  private cookingLoopActive: boolean = false;
+  private cookingLoopIntervalId: number | null = null;
+  private electricLoopActive: boolean = false;
+  private activeElectricLoopId: number | null = null;
+  private unlockGestureAttached: boolean = false;
 
   public isMuted: boolean = false;
   public isMusicMuted: boolean = false;
@@ -173,7 +248,20 @@ class SoundEngine {
       'dishTake1',
       'dishTake2',
       'orderBell',
-      'cookSizzle',
+      'guestArrive',
+      'cookFry1',
+      'cookFry2',
+      'cookBoil1',
+      'cookBoil2',
+      'cookChop1',
+      'cookChop2',
+      'cashierKaChing',
+      'vintageCashDrawer',
+      'seatMatchBling',
+      'coinClink4',
+      'coinClink7',
+      'coinDrop',
+      'electricLoop',
       'menuOpen',
       'menuClose',
       'victoryJazz',
@@ -189,6 +277,7 @@ class SoundEngine {
       this.sfxCache[key] = new Howl({
         src: [spec.src],
         volume: spec.volume,
+        loop: Boolean(spec.loop),
         preload: true,
         ...(spec.sprite ? { sprite: spec.sprite } : {}),
       });
@@ -232,6 +321,7 @@ class SoundEngine {
   public setMuted(muted: boolean) {
     this.isMuted = muted;
     Howler.mute(muted);
+    this.syncElectricLoopPlayback();
     this.savePrefs();
   }
 
@@ -280,6 +370,7 @@ class SoundEngine {
     if (!muted && this.sfxVolume <= 0) {
       this.sfxVolume = this.lastNonZeroSfxVolume > 0 ? this.lastNonZeroSfxVolume : 0.7;
     }
+    this.syncElectricLoopPlayback();
     this.syncActiveEndChimeVolume();
     this.savePrefs();
   }
@@ -293,6 +384,7 @@ class SoundEngine {
     } else {
       this.isSfxMuted = true;
     }
+    this.syncElectricLoopPlayback();
     this.syncActiveEndChimeVolume();
     this.savePrefs();
   }
@@ -307,11 +399,44 @@ class SoundEngine {
   }
 
   public playRandomShiftOst(): OstTrackInfo {
-    const candidates = OST_TRACKS.filter((t) => t.id !== this.lastOstId);
-    const pool = candidates.length > 0 ? candidates : OST_TRACKS;
+    this.isMusicPaused = false;
+    const candidates = SHIFT_OST_TRACKS.filter((t) => t.id !== this.lastOstId);
+    const pool = candidates.length > 0 ? candidates : SHIFT_OST_TRACKS;
     const picked = pool[Math.floor(Math.random() * pool.length)];
     this.playOstTrack(picked.id);
     return picked;
+  }
+
+  public playMenuOst(): OstTrackInfo {
+    if (this.activeOstId === MENU_OST_TRACK.id) {
+      const howl = this.ostCache[MENU_OST_TRACK.id];
+      if (howl && howl.playing()) {
+        if (this.isMusicPaused) this.setMusicPaused(false);
+        return MENU_OST_TRACK;
+      }
+    }
+    this.isMusicPaused = false;
+    this.playOstTrack(MENU_OST_TRACK.id);
+    return MENU_OST_TRACK;
+  }
+
+  private ensureAutoplayUnlockListener() {
+    if (typeof window === 'undefined' || this.unlockGestureAttached) return;
+    this.unlockGestureAttached = true;
+    const resumeActiveOst = () => {
+      if (this.activeOstId) {
+        const howl = this.ostCache[this.activeOstId];
+        if (howl && !howl.playing()) {
+          howl.volume(this.getTargetMusicVolume());
+          howl.play();
+        }
+      }
+      window.removeEventListener('pointerdown', resumeActiveOst);
+      window.removeEventListener('keydown', resumeActiveOst);
+      this.unlockGestureAttached = false;
+    };
+    window.addEventListener('pointerdown', resumeActiveOst, { once: true, passive: true });
+    window.addEventListener('keydown', resumeActiveOst, { once: true, passive: true });
   }
 
   public stopEndChimes() {
@@ -331,7 +456,7 @@ class SoundEngine {
   public playOstTrack(trackId: OstTrackInfo['id']) {
     if (typeof window === 'undefined') return;
     this.stopEndChimes();
-    const track = OST_TRACKS.find((t) => t.id === trackId) || OST_TRACKS[0];
+    const track = OST_TRACKS.find((t) => t.id === trackId) || SHIFT_OST_TRACKS[0];
 
     // Fade out previous track cleanly if another is playing
     if (this.activeOstId && this.activeOstId !== track.id) {
@@ -352,17 +477,23 @@ class SoundEngine {
         loop: true,
         volume: 0,
         html5: false,
+        onplayerror: () => {
+          this.ensureAutoplayUnlockListener();
+        },
       });
     }
 
     const nextHowl = this.ostCache[track.id]!;
     this.activeOstId = track.id;
-    this.lastOstId = track.id;
+    if (track.id !== 'menu_jazz') {
+      this.lastOstId = track.id;
+    }
 
     const targetVol = this.getTargetMusicVolume();
     if (!nextHowl.playing()) {
       nextHowl.volume(0);
       nextHowl.play();
+      this.ensureAutoplayUnlockListener();
     }
     nextHowl.fade(nextHowl.volume(), targetVol, 800);
   }
@@ -375,8 +506,10 @@ class SoundEngine {
     howl.fade(howl.volume(), this.getTargetMusicVolume(), paused ? 250 : 350);
   }
 
-  public stopMusic(fadeMs: number = 500) {
-    this.stopEndChimes();
+  public stopMusic(fadeMs: number = 500, stopChimes: boolean = true) {
+    if (stopChimes) {
+      this.stopEndChimes();
+    }
     if (!this.activeOstId) return;
     const idToStop = this.activeOstId;
     const howl = this.ostCache[idToStop];
@@ -387,16 +520,21 @@ class SoundEngine {
       if (this.activeOstId !== idToStop) {
         howl.stop();
       }
-    }, fadeMs + 30);
+    }, fadeMs + 40);
   }
 
   // ============================================================================
   // IMMERSIVE CAFE & KITCHEN SOUND EFFECTS
   // ============================================================================
 
-  /** New guest party walks through the café entrance */
+  /** Restaurant opening bell when first entering a level */
+  public playRestaurantOpenBell() {
+    this.playSfx('guestArrive', 0.96, 0.95);
+  }
+
+  /** New guest party walks through the café entrance (service bell ring) */
   public playGuestArrive() {
-    this.playSfx('guestArrive', this.jitterRate(1.04, 0.06), 0.85);
+    this.playSfx('guestArrive', this.jitterRate(1.01, 0.03), 0.85);
   }
 
   /** Seating guests at a table + setting down menus/placemats */
@@ -429,17 +567,38 @@ class SoundEngine {
     this.playSfx(key, this.jitterRate(1.0, 0.06), 0.95);
   }
 
-  /** Brief pan sizzle + stove ignition sound while cooking / plating */
+  private pickNextCookingKey(): SfxKey {
+    const pool = COOKING_VARIATION_KEYS.filter((k) => k !== this.lastCookingKey);
+    const picked = pool[Math.floor(Math.random() * pool.length)] || 'cookFry1';
+    this.lastCookingKey = picked;
+    return picked;
+  }
+
+  private stopActiveCookingClip() {
+    if (!this.activeCookingLoopClip) return;
+    const { key, id } = this.activeCookingLoopClip;
+    this.activeCookingLoopClip = null;
+    const howl = this.sfxCache[key];
+    if (!howl) return;
+    const currentVol = Number(howl.volume(id) ?? 0);
+    if (currentVol > 0.005) {
+      howl.fade(currentVol, 0, 220, id);
+      window.setTimeout(() => {
+        howl.stop(id);
+      }, 240);
+    } else {
+      howl.stop(id);
+    }
+  }
+
+  /** Varied frying pan, boiling pot, or knife chopping burst while cooking */
   public playCookingBurst() {
     if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
-    const sizzleHowl = this.getSfx('cookSizzle');
-    if (sizzleHowl) {
-      if (this.activeSizzleId !== null) {
-        sizzleHowl.stop(this.activeSizzleId);
-      }
-      this.activeSizzleId = this.playSfx('cookSizzle', this.jitterRate(1.0, 0.05), 0.9);
+    const key = this.pickNextCookingKey();
+    const id = this.playSfx(key, this.jitterRate(1.0, 0.05), 0.85);
+    if (id !== null) {
+      this.activeCookingLoopClip = { key, id };
     }
-    this.playSfx('stoveIgnite', this.jitterRate(1.05, 0.05), 0.55);
   }
 
   /** Serving a chilled beverage from the vending machine */
@@ -498,8 +657,8 @@ class SoundEngine {
 
   public playShiftVictory() {
     this.stopEndChimes();
-    this.setMusicPaused(true);
-    this.playSfx('orderBell', 1.15, 0.85);
+    this.stopMusic(650, false);
+    this.playSfx('orderBell', 1.15, 0.78);
     if (typeof window !== 'undefined') {
       this.endChimeTimeout = window.setTimeout(() => {
         this.endChimeTimeout = null;
@@ -513,7 +672,7 @@ class SoundEngine {
 
   public playShiftDefeat() {
     this.stopEndChimes();
-    this.setMusicPaused(true);
+    this.stopMusic(650, false);
     if (typeof window !== 'undefined') {
       this.endChimeTimeout = window.setTimeout(() => {
         this.endChimeTimeout = null;
@@ -552,20 +711,12 @@ class SoundEngine {
 
   /** Tip / Shop upgrade chime */
   public playCashTip() {
-    this.playSfx('seasoning', 1.24, 0.85);
-    window.setTimeout(() => {
-      this.playSfx('orderBell', 1.25, 0.5);
-    }, 70);
+    this.playChaChing();
   }
 
-  /** Electricity outage spark cue */
+  /** Electricity outage initial trip cue */
   public playPowerOutage() {
-    this.playSfx('errorBuzz', 0.72, 0.9);
-    this.playFilteredNoise(0.22, 3200, 0.16, 0);
-    this.playTone(220, 0.34, { type: 'sawtooth', gain: 0.11, delaySec: 0.02, freqEnd: 58 });
-    window.setTimeout(() => {
-      this.playSfx('angryStrike', 0.85, 0.65);
-    }, 90);
+    this.playSfx('errorBuzz', 0.72, 0.75);
   }
 
   /** Electricity restored chime */
@@ -726,12 +877,9 @@ class SoundEngine {
     this.playTone(460, 0.07, { type: 'sine', gain: 0.11, delaySec: 0.65, freqEnd: 690 });
   }
 
-  /** Boxed takeout handed out invisible window -> bright cash payout chime */
+  /** Boxed takeout handed out invisible window -> kraft bag rustle */
   public playPackagingComplete() {
     this.playFilteredNoise(0.11, 1400, 0.08, 0);
-    this.playCashTip();
-    this.playTone(880, 0.1, { type: 'triangle', gain: 0.1, delaySec: 0.04 });
-    this.playTone(1174, 0.14, { type: 'triangle', gain: 0.1, delaySec: 0.11 });
   }
 
   /** Answer reveal sparkle cue */
@@ -739,6 +887,113 @@ class SoundEngine {
     this.playSfx('uiNode', 1.2, 0.75);
     this.playTone(659, 0.08, { type: 'sine', gain: 0.1, delaySec: 0.02 });
     this.playTone(987, 0.14, { type: 'sine', gain: 0.11, delaySec: 0.09 });
+  }
+
+  /** Crisp paper rustle when seated guests finish reading their menu */
+  public playMenuDoneReading() {
+    this.playFilteredNoise(0.11, 2250, 0.12, 0);
+    this.playFilteredNoise(0.09, 3000, 0.085, 0.065);
+    this.playSfx('menuClose', this.jitterRate(1.14, 0.04), 0.45);
+  }
+
+  /** Random cashier ka-ching or vintage cash drawer on check payout & shop purchases */
+  public playChaChing() {
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
+    const key: SfxKey = Math.random() < 0.5 ? 'cashierKaChing' : 'vintageCashDrawer';
+    this.playSfx(key, this.jitterRate(1.0, 0.03), 1.0);
+  }
+
+  /** Color-matched chair seating: Toy Bi-Bling overlay + random coin clink/drop */
+  public playColorSeatMatch() {
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
+    const coinPool: SfxKey[] = ['coinClink4', 'coinClink7', 'coinDrop'];
+    const pickedCoin = coinPool[Math.floor(Math.random() * coinPool.length)];
+    this.playSfx(pickedCoin, this.jitterRate(1.0, 0.04), 1.0);
+    this.playSfx('seatMatchBling', 1.0, 1.0);
+  }
+
+  /** Soft cloth wipe sound when server cleans a dirty table */
+  public playTableWipe() {
+    this.playFilteredNoise(0.15, 1180, 0.065, 0);
+    this.playFilteredNoise(0.14, 1460, 0.055, 0.17);
+  }
+
+  /** Physical book page turn for Shift Briefing */
+  public playPageTurn() {
+    this.playFilteredNoise(0.12, 1900, 0.11, 0);
+    this.playTone(165, 0.07, { type: 'sine', gain: 0.055, delaySec: 0.02, freqEnd: 95 });
+  }
+
+  /** Soft receipt tally tick for Victory Bill count-up */
+  public playReceiptTick() {
+    this.playTone(940, 0.028, { type: 'triangle', gain: 0.045 });
+  }
+
+  /** Rubber PAID stamp slam on Victory Bill */
+  public playStampSlam() {
+    this.playTone(155, 0.12, { type: 'triangle', gain: 0.15, freqEnd: 58 });
+    this.playFilteredNoise(0.06, 1300, 0.11, 0);
+  }
+
+  /** Continuous cooking frying/boiling/chopping loop while Chef is actively cooking */
+  public setCookingLoopActive(active: boolean) {
+    if (typeof window === 'undefined') return;
+    if (this.cookingLoopActive === active) return;
+    this.cookingLoopActive = active;
+    if (this.cookingLoopIntervalId !== null) {
+      window.clearInterval(this.cookingLoopIntervalId);
+      this.cookingLoopIntervalId = null;
+    }
+    if (!active) {
+      this.stopActiveCookingClip();
+      return;
+    }
+
+    const triggerCookingVariation = () => {
+      if (!this.cookingLoopActive || this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
+      const key = this.pickNextCookingKey();
+      const id = this.playSfx(key, this.jitterRate(1.0, 0.05), 0.82);
+      if (id !== null) {
+        this.activeCookingLoopClip = { key, id };
+      }
+    };
+    triggerCookingVariation();
+    this.cookingLoopIntervalId = window.setInterval(triggerCookingVariation, 1850);
+  }
+
+  private syncElectricLoopPlayback() {
+    const howl = this.sfxCache.electricLoop;
+    const shouldPlay =
+      this.electricLoopActive && !this.isMuted && !this.isSfxMuted && this.sfxVolume > 0;
+
+    if (!shouldPlay) {
+      if (howl && this.activeElectricLoopId !== null) {
+        howl.stop(this.activeElectricLoopId);
+        this.activeElectricLoopId = null;
+      }
+      return;
+    }
+
+    const targetHowl = this.getSfx('electricLoop');
+    if (!targetHowl) return;
+    const targetVol = SFX_PATHS.electricLoop.volume * this.sfxVolume;
+
+    if (this.activeElectricLoopId === null || !targetHowl.playing(this.activeElectricLoopId)) {
+      const id = targetHowl.play();
+      targetHowl.loop(true, id);
+      targetHowl.volume(targetVol, id);
+      this.activeElectricLoopId = id;
+    } else {
+      targetHowl.volume(targetVol, this.activeElectricLoopId);
+    }
+  }
+
+  /** Real electric arc sound loop during active electricity outage until solved */
+  public setElectricOutageLoopActive(active: boolean) {
+    if (typeof window === 'undefined') return;
+    if (this.electricLoopActive === active) return;
+    this.electricLoopActive = active;
+    this.syncElectricLoopPlayback();
   }
 }
 

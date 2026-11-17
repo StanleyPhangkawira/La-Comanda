@@ -5,11 +5,11 @@ const STORAGE_KEY = 'la_comanda_progress_v1';
 const MAX_CAMPAIGN_SHIFT = CAMPAIGN_LEVELS.length;
 
 export const DEFAULT_UPGRADES: Record<BistroUpgradeId, number> = {
-  espresso_pass: 0,
-  velvet_cushions: 0,
-  drink_cooler: 0,
-  bus_cart: 0,
-  tip_jar: 0,
+  espresso_pass: 1,
+  velvet_cushions: 1,
+  drink_cooler: 1,
+  bus_cart: 1,
+  tip_jar: 1,
 };
 
 export interface BistroUpgradeSpec {
@@ -17,8 +17,8 @@ export interface BistroUpgradeSpec {
   name: string;
   description: string;
   maxLevel: number;
-  costs: [number, number, number];
-  effectLabels: [string, string, string];
+  costs: [number, number, number, number, number];
+  effectLabels: [string, string, string, string, string];
 }
 
 export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
@@ -26,41 +26,71 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     id: 'espresso_pass',
     name: 'Turbo Espresso Pass',
     description: 'Chef preps and plates incoming orders faster behind the counter.',
-    maxLevel: 3,
-    costs: [120, 260, 440],
-    effectLabels: ['2.75s cook time', '2.0s cook time', '1.4s cook time'],
+    maxLevel: 5,
+    costs: [0, 120, 260, 520, 920],
+    effectLabels: [
+      '5.2s cook time',
+      '4.4s cook time',
+      '3.6s cook time',
+      '2.0s cook time',
+      '1.4s cook time',
+    ],
   },
   {
     id: 'velvet_cushions',
     name: 'Velvet Booth Cushions',
     description: 'More comfortable seating slows guest heart loss across every table.',
-    maxLevel: 3,
-    costs: [140, 280, 460],
-    effectLabels: ['+2.5s heart interval', '+5.0s heart interval', '+7.5s heart interval'],
+    maxLevel: 5,
+    costs: [0, 140, 300, 580, 980],
+    effectLabels: [
+      'Standard cushions',
+      '+2.0s heart pace',
+      '+4.0s heart pace',
+      '+9.0s heart pace',
+      '+11.5s heart pace',
+    ],
   },
   {
     id: 'drink_cooler',
     name: 'Chilled Drink Cooler',
-    description: 'Refreshes chilled drinks faster and unlocks the cooler from Shift 1.',
-    maxLevel: 3,
-    costs: [110, 230, 390],
-    effectLabels: ['15s refresh (Shift 1+)', '11s refresh (Shift 1+)', '8s refresh (Shift 1+)'],
+    description: 'Refreshes chilled drinks faster and unlocks early service at Lv.4+.',
+    maxLevel: 5,
+    costs: [0, 110, 240, 480, 840],
+    effectLabels: [
+      '28s refresh (Shift 11+)',
+      '24s refresh (Shift 11+)',
+      '20s refresh (Shift 11+)',
+      '11s refresh (Shift 1+)',
+      '8s refresh (Shift 1+)',
+    ],
   },
   {
     id: 'bus_cart',
     name: 'Rolling Bus Cart',
-    description: 'Guests dine more smoothly and bussing tables awards bonus points.',
-    maxLevel: 3,
-    costs: [130, 260, 420],
-    effectLabels: ['5.4s dine · +30 bus pts', '4.2s dine · +60 bus pts', '3.3s dine · +100 bus pts'],
+    description: 'Guests dine more briskly and bussing tables awards bonus points.',
+    maxLevel: 5,
+    costs: [0, 130, 280, 540, 900],
+    effectLabels: [
+      '8.75s dine',
+      '7.75s dine',
+      '6.75s dine',
+      '4.2s dine · +10 bus',
+      '3.3s dine · +16 bus',
+    ],
   },
   {
     id: 'tip_jar',
     name: 'Golden Tip Jar',
     description: 'Increases all Tips earned from tables, color matches, and chains.',
-    maxLevel: 3,
-    costs: [150, 300, 500],
-    effectLabels: ['+15% Tips', '+30% Tips', '+50% Tips'],
+    maxLevel: 5,
+    costs: [0, 150, 320, 620, 1080],
+    effectLabels: [
+      'Base Tips',
+      '+17% Tips',
+      '+33% Tips',
+      '+73% Tips',
+      '+100% Tips',
+    ],
   },
 ];
 
@@ -75,25 +105,25 @@ export interface ResolvedUpgradeEffects {
 }
 
 export function getUpgradeEffects(upgrades: Record<BistroUpgradeId, number>): ResolvedUpgradeEffects {
-  const passLv = Math.min(3, Math.max(0, upgrades.espresso_pass || 0));
-  const cushLv = Math.min(3, Math.max(0, upgrades.velvet_cushions || 0));
-  const drinkLv = Math.min(3, Math.max(0, upgrades.drink_cooler || 0));
-  const busLv = Math.min(3, Math.max(0, upgrades.bus_cart || 0));
-  const tipLv = Math.min(3, Math.max(0, upgrades.tip_jar || 0));
+  const passLv = Math.min(5, Math.max(1, upgrades.espresso_pass || 1));
+  const cushLv = Math.min(5, Math.max(1, upgrades.velvet_cushions || 1));
+  const drinkLv = Math.min(5, Math.max(1, upgrades.drink_cooler || 1));
+  const busLv = Math.min(5, Math.max(1, upgrades.bus_cart || 1));
+  const tipLv = Math.min(5, Math.max(1, upgrades.tip_jar || 1));
 
   return {
-    cookDurationSec: [3.6, 2.75, 2.0, 1.4][passLv],
-    extraHeartIntervalSec: [0, 2.5, 5.0, 7.5][cushLv],
-    drinkCooldownSec: [20, 15, 11, 8][drinkLv],
-    coolerUnlockedFromStart: drinkLv >= 1,
-    eatDurationSec: [6.75, 5.4, 4.2, 3.3][busLv],
-    busBonusPoints: [0, 30, 60, 100][busLv],
-    tipMultiplier: [1, 1.15, 1.3, 1.5][tipLv],
+    cookDurationSec: [5.2, 4.4, 3.6, 2.0, 1.4][passLv - 1],
+    extraHeartIntervalSec: [-4.0, -2.0, 0, 5.0, 7.5][cushLv - 1],
+    drinkCooldownSec: [28, 24, 20, 11, 8][drinkLv - 1],
+    coolerUnlockedFromStart: drinkLv >= 4,
+    eatDurationSec: [8.75, 7.75, 6.75, 4.2, 3.3][busLv - 1],
+    busBonusPoints: [0, 0, 0, 10, 16][busLv - 1],
+    tipMultiplier: [0.75, 0.88, 1.0, 1.3, 1.5][tipLv - 1],
   };
 }
 
 export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
-  version: 2,
+  version: 3,
   starsByShift: {},
   discoveredWordIds: [],
   lastShiftNumber: 1,
@@ -102,6 +132,7 @@ export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
   bestScoresByShift: {},
   expertShifts: [],
   upgrades: { ...DEFAULT_UPGRADES },
+  activeUpgrades: { ...DEFAULT_UPGRADES },
   wrongQuestions: [],
 };
 
@@ -124,6 +155,15 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
     }
   }
 
+  const isPreV3Save = typeof parsed.version !== 'number' || parsed.version < 3;
+  const mapLegacyUpgradeLevel = (raw: number): number => {
+    const floored = Math.floor(raw);
+    if (floored <= 0) return 1;
+    if (floored === 1) return 3;
+    if (floored === 2) return 4;
+    return 5;
+  };
+
   const cleanScores: Record<number, number> = {};
   if (parsed.bestScoresByShift && typeof parsed.bestScoresByShift === 'object') {
     for (const [key, val] of Object.entries(parsed.bestScoresByShift)) {
@@ -135,7 +175,7 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
         typeof val === 'number' &&
         val >= 0
       ) {
-        cleanScores[shiftNum] = Math.floor(val);
+        cleanScores[shiftNum] = isPreV3Save ? Math.floor(val / 6) : Math.floor(val);
       }
     }
   }
@@ -174,7 +214,20 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
     for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
       const rawLv = parsed.upgrades[key];
       if (typeof rawLv === 'number' && Number.isFinite(rawLv)) {
-        cleanUpgrades[key] = Math.min(3, Math.max(0, Math.floor(rawLv)));
+        cleanUpgrades[key] = isPreV3Save
+          ? mapLegacyUpgradeLevel(rawLv)
+          : Math.min(5, Math.max(1, Math.floor(rawLv)));
+      }
+    }
+  }
+
+  const cleanActiveUpgrades: Record<BistroUpgradeId, number> = { ...cleanUpgrades };
+  if (parsed.activeUpgrades && typeof parsed.activeUpgrades === 'object') {
+    for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
+      const rawActive = parsed.activeUpgrades[key];
+      if (typeof rawActive === 'number' && Number.isFinite(rawActive)) {
+        const mappedActive = isPreV3Save ? mapLegacyUpgradeLevel(rawActive) : Math.floor(rawActive);
+        cleanActiveUpgrades[key] = Math.min(cleanUpgrades[key], Math.max(1, mappedActive));
       }
     }
   }
@@ -190,16 +243,19 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
       )
     : [];
 
+  const rawTips = typeof parsed.tips === 'number' && parsed.tips >= 0 ? parsed.tips : 0;
+
   return {
-    version: 2,
+    version: 3,
     starsByShift: cleanStars,
     discoveredWordIds: cleanWords,
     lastShiftNumber: lastShift,
     preferredDifficulty: prefDiff,
-    tips: typeof parsed.tips === 'number' && parsed.tips >= 0 ? Math.floor(parsed.tips) : 0,
+    tips: isPreV3Save ? Math.floor(rawTips / 6) : Math.floor(rawTips),
     bestScoresByShift: cleanScores,
     expertShifts: cleanExpert,
     upgrades: cleanUpgrades,
+    activeUpgrades: cleanActiveUpgrades,
     wrongQuestions: cleanWrongQuestions,
   };
 }
@@ -262,7 +318,7 @@ export function saveProgressState(state: PlayerProgressState): void {
 
 export function resetProgressState(): PlayerProgressState {
   const fresh: PlayerProgressState = {
-    version: 2,
+    version: 3,
     starsByShift: {},
     discoveredWordIds: [],
     lastShiftNumber: 1,
@@ -271,6 +327,7 @@ export function resetProgressState(): PlayerProgressState {
     bestScoresByShift: {},
     expertShifts: [],
     upgrades: { ...DEFAULT_UPGRADES },
+    activeUpgrades: { ...DEFAULT_UPGRADES },
     wrongQuestions: [],
   };
   saveProgressState(fresh);
@@ -367,17 +424,42 @@ export function purchaseUpgrade(
 ): PlayerProgressState {
   const spec = BISTRO_UPGRADES.find((u) => u.id === upgradeId);
   if (!spec) return prev;
-  const currentLevel = prev.upgrades[upgradeId] || 0;
+  const currentLevel = Math.max(1, Math.min(spec.maxLevel, prev.upgrades[upgradeId] || 1));
   if (currentLevel >= spec.maxLevel) return prev;
   const cost = spec.costs[currentLevel];
   if (prev.tips < cost) return prev;
 
+  const nextLevel = currentLevel + 1;
   const next: PlayerProgressState = {
     ...prev,
     tips: prev.tips - cost,
     upgrades: {
       ...prev.upgrades,
-      [upgradeId]: currentLevel + 1,
+      [upgradeId]: nextLevel,
+    },
+    activeUpgrades: {
+      ...prev.activeUpgrades,
+      [upgradeId]: nextLevel,
+    },
+  };
+  saveProgressState(next);
+  return next;
+}
+
+export function setUpgradeActiveLevel(
+  prev: PlayerProgressState,
+  upgradeId: BistroUpgradeId,
+  desiredLevel: number
+): PlayerProgressState {
+  const ownedLevel = Math.max(1, Math.min(5, prev.upgrades[upgradeId] || 1));
+  const clamped = Math.min(ownedLevel, Math.max(1, Math.floor(desiredLevel)));
+  if ((prev.activeUpgrades?.[upgradeId] ?? ownedLevel) === clamped) return prev;
+
+  const next: PlayerProgressState = {
+    ...prev,
+    activeUpgrades: {
+      ...prev.activeUpgrades,
+      [upgradeId]: clamped,
     },
   };
   saveProgressState(next);

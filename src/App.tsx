@@ -100,6 +100,7 @@ import {
   addDiscoveredWords,
   getUpgradeEffects,
   purchaseUpgrade,
+  setUpgradeActiveLevel,
   recordWrongQuestion,
   removeWrongQuestion,
 } from './utils/progressStorage';
@@ -123,21 +124,30 @@ import {
   ServerWorkerState,
   StarDifficulty,
   StepDefinition,
+  StudyHubTab,
   TableSlot,
   TicketQuestion,
   TopicDefinition,
   VocabItem,
 } from './types/game';
-import { CampaignView } from './components/CampaignModal';
 import { MainMenuView } from './components/MainMenuView';
+import { ServiceMapView } from './components/ServiceMapView';
+import { StudyShopHubView } from './components/StudyShopHubView';
+import {
+  ScreenTransitionOverlay,
+  ScreenTransitionPhase,
+} from './components/ScreenTransitionOverlay';
+import { ServerBriefingBubble } from './components/ServerBriefingBubble';
+import { VictoryBillModal } from './components/VictoryBillModal';
+import { buildLevelIntroBrief } from './engine/levelIntroBriefs';
 import {
   BistroSuitEmblemSVG,
   DrinkTarget,
   FLOOR_COORDS,
   IsometricCafeFloor,
+  getFloorPodiumAndQueueCoords,
   getSeatOffsetsForCapacity,
 } from './components/IsometricCafeFloor';
-import { BistroShopModal } from './components/BistroShopModal';
 import { TutorialRecipeModal } from './components/TutorialRecipeModal';
 import { VoxelCustomerSVG } from './components/VoxelCustomerSVG';
 import { HighlightableSpanishText } from './components/HighlightableSpanishText';
@@ -145,6 +155,7 @@ import { AlmanacCaptureOverlay } from './components/AlmanacCaptureOverlay';
 import { ElectricityWiringModal } from './components/ElectricityWiringModal';
 import { PowerOutageOverlay, PanelScreenAnchor } from './components/PowerOutageOverlay';
 import { AudioVolumeControl } from './components/AudioVolumeControl';
+import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
 import { soundFX, OstTrackInfo } from './utils/sound';
 import {
   Flame,
@@ -153,15 +164,11 @@ import {
   RotateCcw,
   Pause,
   Play,
-  ChevronRight,
-  Award,
   XCircle,
   BookOpen,
   Delete,
   X,
-  Star,
   Coins,
-  Trophy,
   Phone,
   Eye,
   Sparkles,
@@ -188,7 +195,7 @@ const PASTEL_BUTTON_STYLES = [
   },
 ];
 
-const REVEAL_ANSWER_COST = 1000;
+const REVEAL_ANSWER_COST = Math.floor(1000 / 6);
 
 function checkQuestionHasUncollectedWord(
   question: TicketQuestion,
@@ -225,10 +232,20 @@ function getTableBadgeCoords(slot: TableSlot): { x: number; y: number } {
 }
 
 export default function App() {
+  useTransientScrollListener();
+  const isMobileViewport = useIsMobileViewport();
+  const isMobileViewportRef = useRef<boolean>(isMobileViewport);
+  useEffect(() => {
+    isMobileViewportRef.current = isMobileViewport;
+  }, [isMobileViewport]);
+
   const [progress, setProgress] = useState<PlayerProgressState>(() => loadProgressState());
-  const [isShopOpen, setIsShopOpen] = useState<boolean>(false);
 
   const [screen, setScreen] = useState<GameScreen>('MAIN_MENU');
+  const [studyHubTab, setStudyHubTab] = useState<StudyHubTab>('SHOP');
+  const [transitionPhase, setTransitionPhase] = useState<ScreenTransitionPhase>('IDLE');
+  const [transitionLabel, setTransitionLabel] = useState<string>('Heading to the bistro...');
+  const transitionTimersRef = useRef<number[]>([]);
   const [currentLevel, setCurrentLevel] = useState<LevelConfig>(() => {
     const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, progress.lastShiftNumber - 1));
     return CAMPAIGN_LEVELS[idx];
@@ -242,6 +259,7 @@ export default function App() {
   const [shiftStatus, setShiftStatus] = useState<'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER'>(
     'PLAYING'
   );
+  const [showServerIntro, setShowServerIntro] = useState<boolean>(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
   const [isPreShiftTutorial, setIsPreShiftTutorial] = useState<boolean>(true);
 
@@ -299,6 +317,8 @@ export default function App() {
   const [shiftTipsEarned, setShiftTipsEarned] = useState<number>(0);
   const [combo, setCombo] = useState<number>(1);
   const [maxCombo, setMaxCombo] = useState<number>(1);
+  const [correctAnswersCount, setCorrectAnswersCount] = useState<number>(0);
+  const [wrongAnswersCount, setWrongAnswersCount] = useState<number>(0);
 
   const [practiceFilter] = useState<PracticeFilterMode>('MIXED');
   const [isMusicMuted, setIsMusicMuted] = useState<boolean>(() => soundFX.isMusicMuted);
@@ -344,16 +364,74 @@ export default function App() {
 
   useEffect(() => {
     soundFX.preloadCoreSfx();
+    return () => {
+      for (const tid of transitionTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      transitionTimersRef.current = [];
+      soundFX.setCookingLoopActive(false);
+      soundFX.setElectricOutageLoopActive(false);
+    };
   }, []);
+
+  const runBlackTransition = useCallback((label: string, onMidpoint: () => void) => {
+    for (const tid of transitionTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    transitionTimersRef.current = [];
+    setTransitionLabel(label);
+    setTransitionPhase('FADING_IN');
+
+    const t1 = window.setTimeout(() => {
+      setTransitionPhase('HOLDING');
+      onMidpoint();
+      const t2 = window.setTimeout(() => {
+        setTransitionPhase('FADING_OUT');
+        const t3 = window.setTimeout(() => {
+          setTransitionPhase('IDLE');
+        }, 210);
+        transitionTimersRef.current.push(t3);
+      }, 150);
+      transitionTimersRef.current.push(t2);
+    }, 210);
+    transitionTimersRef.current.push(t1);
+  }, []);
+
+  const navigateWithTransition = useCallback(
+    (
+      targetScreen: GameScreen,
+      options?: { studyTab?: StudyHubTab; label?: string }
+    ) => {
+      const defaultLabel =
+        targetScreen === 'SERVICE_MAP'
+          ? 'Opening Service Map...'
+          : targetScreen === 'STUDY_HUB'
+          ? options?.studyTab === 'SHOP'
+            ? 'Opening Bistro Shop...'
+            : 'Opening Study Hub...'
+          : 'Returning to Main Menu...';
+      soundFX.playUiClick();
+      runBlackTransition(options?.label || defaultLabel, () => {
+        if (options?.studyTab) {
+          setStudyHubTab(options.studyTab);
+        }
+        setShowServerIntro(false);
+        setIsTutorialOpen(false);
+        setScreen(targetScreen);
+      });
+    },
+    [runBlackTransition]
+  );
 
   useEffect(() => {
     if (screen !== 'PLAYING') {
-      soundFX.stopMusic(450);
+      const track = soundFX.playMenuOst();
+      setCurrentOst(track);
     }
   }, [screen]);
 
   useEffect(() => {
-    if (screen === 'PLAYING') {
+    if (screen === 'PLAYING' && shiftStatus !== 'VICTORY' && shiftStatus !== 'GAME_OVER') {
       soundFX.setMusicPaused(shiftStatus !== 'PLAYING');
     }
   }, [screen, shiftStatus]);
@@ -366,8 +444,8 @@ export default function App() {
   }, [progress.wrongQuestions]);
 
   const upgradeEffects = useMemo(
-    () => getUpgradeEffects(progress.upgrades),
-    [progress.upgrades]
+    () => getUpgradeEffects(progress.activeUpgrades),
+    [progress.activeUpgrades]
   );
 
   const buildEffectiveConfig = useCallback(
@@ -434,8 +512,8 @@ export default function App() {
       targetWeight: customOrders * 3,
       estimatedMinGuests: customOrders,
       estimatedMaxGuests: customOrders,
-      goalScore: Math.round(customOrders * 260),
-      expertScore: Math.round(customOrders * 430),
+      goalScore: Math.floor(Math.round(customOrders * 260) / 6),
+      expertScore: Math.floor(Math.round(customOrders * 430) / 6),
     };
   }, [effectiveLevelConfig, selectedDifficulty, customSession]);
 
@@ -655,194 +733,231 @@ export default function App() {
     (
       levelToRun: LevelConfig = currentLevel,
       sessionToRun: CustomPracticeSession | null = customSession,
-      difficulty: StarDifficulty = selectedDifficulty
+      difficulty: StarDifficulty = selectedDifficulty,
+      options?: {
+        showEntryIntro?: boolean;
+        withTransition?: boolean;
+        transitionLabel?: string;
+      }
     ) => {
-      const effects = getUpgradeEffects(progress.upgrades);
-      const effConfig = buildEffectiveConfig(levelToRun, sessionToRun);
+      const showEntryIntro = options?.showEntryIntro ?? true;
+      const withTransition = options?.withTransition ?? showEntryIntro;
 
-      const profile = getDifficultyProfile(effConfig, difficulty);
-      const heartInterval = profile.heartLossSeconds + effects.extraHeartIntervalSec;
-      setSelectedDifficulty(difficulty);
-      setActiveHeartIntervalSec(heartInterval);
+      const executeStart = () => {
+        const effects = getUpgradeEffects(progress.activeUpgrades);
+        const effConfig = buildEffectiveConfig(levelToRun, sessionToRun);
 
-      const seed = sessionToRun
-        ? sessionToRun.kind === 'TOPIC'
-          ? sessionToRun.topic.topicNumber * 1009 + difficulty * 31
-          : sessionToRun.kind === 'RECIPE'
-          ? sessionToRun.step.stepNumber * 997 + difficulty * 31
-          : sessionToRun.wordIds.length * 433 + difficulty * 31
-        : levelToRun.levelNumber * 1337 + difficulty * 31;
-      const rng = createSeededRng(seed);
-      rngRef.current = rng;
-      partyCounterRef.current = 1;
-      prevAngryCountRef.current = 0;
-      victoryRecordedRef.current = false;
+        const profile = getDifficultyProfile(effConfig, difficulty);
+        const heartInterval = Math.max(5, profile.heartLossSeconds + effects.extraHeartIntervalSec);
+        setSelectedDifficulty(difficulty);
+        setActiveHeartIntervalSec(heartInterval);
 
-      const layout = sessionToRun
-        ? getTableLayoutForCustomSession(difficulty)
-        : getTableLayoutForLevel(levelToRun, null);
-      const initialSlots = buildInitialTableSlots(layout);
-      const weightDeck = sessionToRun
-        ? buildPracticeWeightDeck(effConfig.targetOrders)
-        : buildShiftWeightDeck(effConfig, profile.targetWeight, rng);
-      shiftTrackerRef.current = createShiftSessionTracker(
-        effConfig,
-        weightDeck.length,
-        sessionToRun?.kind === 'RECIPE' ? sessionToRun.step : null,
-        sessionToRun ? weightDeck.length * 3 : profile.targetWeight,
-        sessionToRun
-      );
-      const partySizes = buildDailyPartySizeQueue(weightDeck.length, layout, rng);
-      const allPending: PendingPartySpec[] = partySizes.map((size, idx) => ({
-        size,
-        weightTier: weightDeck[idx] ?? 3,
-      }));
+        const seed = sessionToRun
+          ? sessionToRun.kind === 'TOPIC'
+            ? sessionToRun.topic.topicNumber * 1009 + difficulty * 31
+            : sessionToRun.kind === 'RECIPE'
+            ? sessionToRun.step.stepNumber * 997 + difficulty * 31
+            : sessionToRun.wordIds.length * 433 + difficulty * 31
+          : levelToRun.levelNumber * 1337 + difficulty * 31;
+        const rng = createSeededRng(seed);
+        rngRef.current = rng;
+        partyCounterRef.current = 1;
+        prevAngryCountRef.current = 0;
+        victoryRecordedRef.current = false;
 
-      // Food Critic (Campaign Level 16+ only): Guaranteed 1 solo critic per shift
-      if (!sessionToRun && effConfig.levelNumber >= 16 && allPending.length > 0) {
-        const sizeOneIndices = allPending
-          .map((p, idx) => (p.size === 1 ? idx : -1))
-          .filter((idx) => idx !== -1);
-        const criticIdx =
-          sizeOneIndices.length > 0
-            ? sizeOneIndices[Math.floor(rng() * sizeOneIndices.length)]
-            : Math.min(
-                allPending.length - 1,
-                allPending.length > 2 ? 1 + Math.floor(rng() * (allPending.length - 1)) : 0
-              );
-        allPending[criticIdx] = {
-          size: 1,
-          weightTier: 3,
-          isCritic: true,
-        };
-      }
-
-      // Skip 3s starting pulse on world opener levels and custom practice shifts
-      const isWorldOpener = (effConfig.levelNumber - 1) % 10 === 0;
-      const useStartingPeriod = !sessionToRun && !isWorldOpener;
-      const firstQueue: CustomerParty[] = [];
-      let remaining = allPending;
-      if (!useStartingPeriod && allPending.length > 0) {
-        firstQueue.push(
-          createWaitingParty(allPending[0], effConfig, sessionToRun, heartInterval, rng)
+        const layout = sessionToRun
+          ? getTableLayoutForCustomSession(difficulty)
+          : getTableLayoutForLevel(levelToRun, null);
+        const initialSlots = buildInitialTableSlots(layout);
+        const weightDeck = sessionToRun
+          ? buildPracticeWeightDeck(effConfig.targetOrders)
+          : buildShiftWeightDeck(effConfig, profile.targetWeight, rng);
+        shiftTrackerRef.current = createShiftSessionTracker(
+          effConfig,
+          weightDeck.length,
+          sessionToRun?.kind === 'RECIPE' ? sessionToRun.step : null,
+          sessionToRun ? weightDeck.length * 3 : profile.targetWeight,
+          sessionToRun
         );
-        remaining = allPending.slice(1);
-      }
+        const partySizes = buildDailyPartySizeQueue(weightDeck.length, layout, rng);
+        const allPending: PendingPartySpec[] = partySizes.map((size, idx) => ({
+          size,
+          weightTier: weightDeck[idx] ?? 3,
+        }));
 
-      const nextIntervalSec =
-        remaining.length > 0
-          ? getBalancedPartyIntervalMs(profile.spawnIntervalMs, layout, remaining[0].weightTier, {
-              levelNumber: effConfig.levelNumber,
-              difficulty,
-              levelType: effConfig.type,
-              hasPhoneOrders: !sessionToRun && effConfig.levelNumber >= 7,
-              hasDessertStand: !sessionToRun && effConfig.levelNumber >= 41,
-            }) / 1000
-          : 0;
+        // Food Critic (Campaign Level 16+ only): Guaranteed 1 solo critic per shift
+        if (!sessionToRun && effConfig.levelNumber >= 16 && allPending.length > 0) {
+          const sizeOneIndices = allPending
+            .map((p, idx) => (p.size === 1 ? idx : -1))
+            .filter((idx) => idx !== -1);
+          const criticIdx =
+            sizeOneIndices.length > 0
+              ? sizeOneIndices[Math.floor(rng() * sizeOneIndices.length)]
+              : Math.min(
+                  allPending.length - 1,
+                  allPending.length > 2 ? 1 + Math.floor(rng() * (allPending.length - 1)) : 0
+                );
+          allPending[criticIdx] = {
+            size: 1,
+            weightTier: 3,
+            isCritic: true,
+          };
+        }
 
-      const totalTableParties = Math.max(1, allPending.length);
-      const avgIntervalSec = profile.spawnIntervalMs / 1000;
+        // Skip 3s starting pulse on world opener levels and custom practice shifts
+        const isWorldOpener = (effConfig.levelNumber - 1) % 10 === 0;
+        const useStartingPeriod = !sessionToRun && !isWorldOpener;
+        const firstQueue: CustomerParty[] = [];
+        let remaining = allPending;
+        if (!useStartingPeriod && allPending.length > 0) {
+          firstQueue.push(
+            createWaitingParty(allPending[0], effConfig, sessionToRun, heartInterval, rng)
+          );
+          remaining = allPending.slice(1);
+        }
 
-      // Electricity (Lv 5+): uniformly pick a random party milestone between #1 and #N + random delay
-      const elecParty = Math.floor(Math.random() * totalTableParties) + 1;
-      const elecDelaySec =
-        (elecParty === 1 ? 0.9 : 0.15) + Math.random() * Math.max(2.5, avgIntervalSec * 0.9);
+        const nextIntervalSec =
+          remaining.length > 0
+            ? getBalancedPartyIntervalMs(profile.spawnIntervalMs, layout, remaining[0].weightTier, {
+                levelNumber: effConfig.levelNumber,
+                difficulty,
+                levelType: effConfig.type,
+                hasPhoneOrders: !sessionToRun && effConfig.levelNumber >= 7,
+                hasDessertStand: !sessionToRun && effConfig.levelNumber >= 41,
+              }) / 1000
+            : 0;
 
-      // Phone Orders (Lv 7+): 1 or 2 calls uniformly placed across parties #1..#N (never before #1 or after #N)
-      const shiftHasPhoneOrders = !sessionToRun && effConfig.levelNumber >= 7;
-      const phoneCallCount = shiftHasPhoneOrders ? (Math.random() < 0.5 ? 1 : 2) : 0;
-      const partyIndices = Array.from({ length: totalTableParties }, (_, idx) => idx + 1);
-      for (let i = partyIndices.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [partyIndices[i], partyIndices[j]] = [partyIndices[j], partyIndices[i]];
-      }
-      const chosenPhoneParties = partyIndices.slice(0, phoneCallCount).sort((a, b) => a - b);
-      const phoneMilestones = chosenPhoneParties.map((afterParty) => ({
-        afterParty,
-        delaySec:
-          (afterParty === 1 ? 0.9 : 0.15) +
-          Math.random() * Math.max(2.0, avgIntervalSec * 0.85),
-      }));
+        const totalTableParties = Math.max(1, allPending.length);
+        const avgIntervalSec = profile.spawnIntervalMs / 1000;
 
-      const nextFloor: FloorSimState = {
-        slots: initialSlots,
-        waitingQueue: firstQueue,
-        pendingParties: remaining,
-        spawnTimerSec: useStartingPeriod ? 0 : Math.min(6.4, nextIntervalSec * 0.55),
-        startingPeriodSec: useStartingPeriod ? STARTING_PERIOD_SECONDS : 0,
-        angryDepartures: 0,
-        coolerReady: true,
-        coolerCooldownSec: 0,
-        podiumReady: true,
-        podiumCooldownSec: 0,
-        podiumActiveSec: 0,
-        electricityOutage: false,
-        electricityTriggered: false,
-        electricityTriggerParty: elecParty,
-        electricityTriggerDelaySec: elecDelaySec,
-        totalTableParties,
-        pendingPhoneCalls: phoneCallCount,
-        phoneTriggerMilestones: phoneMilestones,
-        activePhoneCall: null,
-        packagingSlot: null,
-        floatingPopups: [],
-        floorTapRing: null,
-        passSlots: createInitialPassSlots(),
-        server: createInitialServer(),
-        chef: createInitialChef(),
-        actionChain: { type: null, count: 0, visibleSec: 0 },
-        lastSeatColor: null,
-        colorChainCount: 0,
+        // Electricity (Lv 5+): uniformly pick a random party milestone between #1 and #N + random delay
+        const elecParty = Math.floor(Math.random() * totalTableParties) + 1;
+        const elecDelaySec =
+          (elecParty === 1 ? 0.9 : 0.15) + Math.random() * Math.max(2.5, avgIntervalSec * 0.9);
+
+        // Phone Orders (Lv 7+): 1 or 2 calls uniformly placed across parties #1..#N (never before #1 or after #N)
+        const shiftHasPhoneOrders = !sessionToRun && effConfig.levelNumber >= 7;
+        const phoneCallCount = shiftHasPhoneOrders ? (Math.random() < 0.5 ? 1 : 2) : 0;
+        const partyIndices = Array.from({ length: totalTableParties }, (_, idx) => idx + 1);
+        for (let i = partyIndices.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [partyIndices[i], partyIndices[j]] = [partyIndices[j], partyIndices[i]];
+        }
+        const chosenPhoneParties = partyIndices.slice(0, phoneCallCount).sort((a, b) => a - b);
+        const phoneMilestones = chosenPhoneParties.map((afterParty) => ({
+          afterParty,
+          delaySec:
+            (afterParty === 1 ? 0.9 : 0.15) +
+            Math.random() * Math.max(2.0, avgIntervalSec * 0.85),
+        }));
+
+        const nextFloor: FloorSimState = {
+          slots: initialSlots,
+          waitingQueue: firstQueue,
+          pendingParties: remaining,
+          spawnTimerSec: useStartingPeriod ? 0 : Math.min(6.4, nextIntervalSec * 0.55),
+          startingPeriodSec: useStartingPeriod ? STARTING_PERIOD_SECONDS : 0,
+          angryDepartures: 0,
+          coolerReady: true,
+          coolerCooldownSec: 0,
+          podiumReady: true,
+          podiumCooldownSec: 0,
+          podiumActiveSec: 0,
+          electricityOutage: false,
+          electricityTriggered: false,
+          electricityTriggerParty: elecParty,
+          electricityTriggerDelaySec: elecDelaySec,
+          totalTableParties,
+          pendingPhoneCalls: phoneCallCount,
+          phoneTriggerMilestones: phoneMilestones,
+          activePhoneCall: null,
+          packagingSlot: null,
+          floatingPopups: [],
+          floorTapRing: null,
+          passSlots: createInitialPassSlots(),
+          server: createInitialServer(),
+          chef: createInitialChef(),
+          actionChain: { type: null, count: 0, visibleSec: 0 },
+          lastSeatColor: null,
+          colorChainCount: 0,
+        };
+        commitFloorState(nextFloor);
+
+        setSelectedSlotIndex(null);
+        setIsPhoneMenuOpen(false);
+        setSelectedTrayId(null);
+        setIsDrinkArmed(false);
+        setIsDessertArmed(false);
+        setIsWiringModalOpen(false);
+        setCapturedAlmanacItems([]);
+        setSessionNewWordsCount(0);
+        setCustomersServed(0);
+        setDailyTotalParties(weightDeck.length + phoneCallCount);
+        setScore(0);
+        setShiftTipsEarned(0);
+        scoreRef.current = 0;
+        tipsEarnedRef.current = 0;
+        setCombo(1);
+        setMaxCombo(1);
+        setCorrectAnswersCount(0);
+        setWrongAnswersCount(0);
+        setClozeInput('');
+        setSelectedScrambleIndices([]);
+        setActiveBlankIdx(0);
+        setFilledBlanks([]);
+        setIsPenaltyLocked(false);
+        setPressedChoiceIdx(null);
+        setFeedbackBanner(null);
+        setShiftStatus('PLAYING');
+        setScreen('PLAYING');
+
+        const pickedOst = soundFX.playRandomShiftOst();
+        setCurrentOst(pickedOst);
+
+        const shiftVocabPack =
+          !sessionToRun && levelToRun.vocabFocusShift
+            ? getVocabItemsForShift(levelToRun.vocabFocusShift)
+            : [];
+        const hasNewConcept = sessionToRun
+          ? sessionToRun.kind !== 'ALMANAC'
+          : Boolean(levelToRun.primaryStep !== null || shiftVocabPack.length > 0);
+
+        if (showEntryIntro) {
+          soundFX.playRestaurantOpenBell();
+          setShowServerIntro(true);
+          setIsPreShiftTutorial(false);
+          setIsTutorialOpen(false);
+        } else {
+          setShowServerIntro(false);
+          setIsPreShiftTutorial(true);
+          setIsTutorialOpen(hasNewConcept);
+        }
       };
-      commitFloorState(nextFloor);
 
-      setSelectedSlotIndex(null);
-      setIsPhoneMenuOpen(false);
-      setSelectedTrayId(null);
-      setIsDrinkArmed(false);
-      setIsDessertArmed(false);
-      setIsWiringModalOpen(false);
-      setCapturedAlmanacItems([]);
-      setSessionNewWordsCount(0);
-      setCustomersServed(0);
-      setDailyTotalParties(weightDeck.length + phoneCallCount);
-      setScore(0);
-      setShiftTipsEarned(0);
-      scoreRef.current = 0;
-      tipsEarnedRef.current = 0;
-      setCombo(1);
-      setMaxCombo(1);
-      setClozeInput('');
-      setSelectedScrambleIndices([]);
-      setActiveBlankIdx(0);
-      setFilledBlanks([]);
-      setIsPenaltyLocked(false);
-      setPressedChoiceIdx(null);
-      setFeedbackBanner(null);
-      setShiftStatus('PLAYING');
-      setScreen('PLAYING');
-
-      const pickedOst = soundFX.playRandomShiftOst();
-      setCurrentOst(pickedOst);
-
-      const shiftVocabPack =
-        !sessionToRun && levelToRun.vocabFocusShift
-          ? getVocabItemsForShift(levelToRun.vocabFocusShift)
-          : [];
-      const hasNewConcept = sessionToRun
-        ? sessionToRun.kind !== 'ALMANAC'
-        : Boolean(levelToRun.primaryStep !== null || shiftVocabPack.length > 0);
-      setIsPreShiftTutorial(true);
-      setIsTutorialOpen(hasNewConcept);
+      if (withTransition) {
+        const label =
+          options?.transitionLabel ||
+          (sessionToRun
+            ? sessionToRun.kind === 'TOPIC'
+              ? `Opening Topic ${sessionToRun.topic.topicNumber}...`
+              : sessionToRun.kind === 'RECIPE'
+              ? `Opening Recipe #${sessionToRun.step.stepNumber}...`
+              : 'Starting Almanac Drill...'
+            : `Opening Shift ${levelToRun.levelNumber}...`);
+        runBlackTransition(label, executeStart);
+      } else {
+        executeStart();
+      }
     },
     [
       currentLevel,
       customSession,
       selectedDifficulty,
-      progress.upgrades,
+      progress.activeUpgrades,
       buildEffectiveConfig,
       commitFloorState,
       createWaitingParty,
+      runBlackTransition,
     ]
   );
 
@@ -930,7 +1045,7 @@ export default function App() {
   const handleSeatPartyImmediate = useCallback(
     (partyId: string, slotIndex: number, overrideSlots?: Array<SeatedCustomer | null>) => {
       const prev = floorStateRef.current;
-      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
       if (prev.electricityOutage) {
         soundFX.playWrongPenalty();
         return;
@@ -978,11 +1093,12 @@ export default function App() {
           matchedSeats++;
           if (!firstMatchedColor) firstMatchedColor = cust.colorId;
 
-          const seatReward = 100 * nextStreak;
+          const seatBaseAmount = Math.floor(100 / 6);
+          const seatReward = Math.floor((100 * nextStreak) / 6);
           streakScoreSum += seatReward;
           streakTipsSum += 14 * nextStreak;
           seatMatchPopups[sIdx] = {
-            amount: 100,
+            amount: seatBaseAmount,
             streak: nextStreak,
             colorId: cust.colorId,
             timerSec: 1.05,
@@ -993,7 +1109,7 @@ export default function App() {
               createSeatMatchFloatingPopup(
                 slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
                 slot.y + seat.y - 58,
-                100,
+                seatBaseAmount,
                 nextStreak,
                 cust.colorId
               )
@@ -1017,11 +1133,12 @@ export default function App() {
         nextLastSeatColor = firstMatchedColor;
         matchScore =
           streakScoreSum +
-          (fullTableMatch ? 100 : 0) +
-          (nextColorChain >= 2 ? 40 * nextColorChain : 0);
-        matchTips = Math.round(
-          (streakTipsSum + (fullTableMatch ? 16 : 0) + nextColorChain * 5) *
-            upgradeEffects.tipMultiplier
+          (fullTableMatch ? Math.floor(100 / 6) : 0) +
+          (nextColorChain >= 2 ? Math.floor((40 * nextColorChain) / 6) : 0);
+        matchTips = Math.floor(
+          ((streakTipsSum + (fullTableMatch ? 16 : 0) + nextColorChain * 5) *
+            upgradeEffects.tipMultiplier) /
+            6
         );
       } else {
         nextColorChain = 0;
@@ -1029,6 +1146,9 @@ export default function App() {
       }
 
       soundFX.playSeatGuests();
+      if (matchedSeats > 0) {
+        window.setTimeout(() => soundFX.playColorSeatMatch(), 45);
+      }
 
       const orderedCustomers = finalSlots.filter((c): c is SeatedCustomer => c !== null);
       const nextSlots = prev.slots.map((s) =>
@@ -1069,7 +1189,7 @@ export default function App() {
       if (matchScore > 0) setScore((s) => s + matchScore);
       if (matchTips > 0) setShiftTipsEarned((t) => t + matchTips);
     },
-    [shiftStatus, isTutorialOpen, upgradeEffects.tipMultiplier, commitFloorState]
+    [shiftStatus, isTutorialOpen, showServerIntro, upgradeEffects.tipMultiplier, commitFloorState]
   );
 
   // Queue Drink Delivery
@@ -1097,7 +1217,7 @@ export default function App() {
   const handleUsePodium = useCallback(() => {
     if (!hasPodium) return;
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     if (prev.electricityOutage) {
       soundFX.playWrongPenalty();
       return;
@@ -1108,14 +1228,14 @@ export default function App() {
     } else {
       enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PODIUM' }]);
     }
-  }, [hasPodium, shiftStatus, isTutorialOpen, enqueueServerTasks]);
+  }, [hasPodium, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   // Queue Dessert Delivery (Lv41+)
   const handleGiveDessert = useCallback(
     (slotIndex: number) => {
       if (!hasDessertStand) return;
       const prev = floorStateRef.current;
-      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
       if (prev.electricityOutage) {
         soundFX.playWrongPenalty();
         return;
@@ -1126,14 +1246,14 @@ export default function App() {
       setIsDessertArmed(false);
       enqueueServerTasks([{ type: 'SERVE_DESSERT', slotIndex }]);
     },
-    [hasDessertStand, shiftStatus, isTutorialOpen, enqueueServerTasks]
+    [hasDessertStand, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]
   );
 
   // Queue Electricity Breaker Fix (Lv5+) or walk to panel
   const handleClickElectricityPanel = useCallback(() => {
     if (!hasElectricityPanel) return;
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     soundFX.playUiClick();
     if (prev.electricityOutage) {
       const fixTask: ServerTask = { type: 'FIX_ELECTRICITY' };
@@ -1222,7 +1342,7 @@ export default function App() {
   // Answer ringing phone (or reopen active call Menu Book), or walk to phone desk
   const handleClickPhone = useCallback(() => {
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     if (prev.electricityOutage) {
       soundFX.playWrongPenalty();
       return;
@@ -1234,12 +1354,12 @@ export default function App() {
     } else {
       enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PHONE' }]);
     }
-  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+  }, [shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   // Click Packaging Table to deliver held/ready TO-GO tray, or walk to packaging counter
   const handleClickPackagingTable = useCallback(() => {
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     if (prev.electricityOutage) {
       soundFX.playWrongPenalty();
       return;
@@ -1285,7 +1405,7 @@ export default function App() {
         { type: 'SERVE_PACKAGING' },
       ]);
     }
-  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+  }, [shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   // Select or queue Ready Tray pickup on Pass Counter (or walk to counter when hands full)
   const handleSelectReadyTray = useCallback(
@@ -1319,7 +1439,7 @@ export default function App() {
   const handleClickPassSlot = useCallback(
     (passSlotIndex: number) => {
       const prev = floorStateRef.current;
-      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
       if (prev.electricityOutage) {
         soundFX.playWrongPenalty();
         return;
@@ -1341,36 +1461,36 @@ export default function App() {
         ]);
       }
     },
-    [shiftStatus, isTutorialOpen, enqueueServerTasks]
+    [shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]
   );
 
   const handleClickCoolerStation = useCallback(() => {
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     if (prev.electricityOutage) {
       soundFX.playWrongPenalty();
       return;
     }
     soundFX.playUiClick();
     enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'COOLER' }]);
-  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+  }, [shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   const handleClickDessertStation = useCallback(() => {
     const prev = floorStateRef.current;
-    if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
     if (prev.electricityOutage) {
       soundFX.playWrongPenalty();
       return;
     }
     soundFX.playUiClick();
     enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'DESSERT' }]);
-  }, [shiftStatus, isTutorialOpen, enqueueServerTasks]);
+  }, [shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   // Unified Table Click Handler
   const handleClickTable = useCallback(
     (slotIndex: number) => {
       const prev = floorStateRef.current;
-      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
       if (prev.electricityOutage) {
         soundFX.playWrongPenalty();
         return;
@@ -1463,6 +1583,7 @@ export default function App() {
     [
       shiftStatus,
       isTutorialOpen,
+      showServerIntro,
       isDrinkArmed,
       isDessertArmed,
       hasDessertStand,
@@ -1476,7 +1597,7 @@ export default function App() {
   const handleClickFloor = useCallback(
     (svgX: number, svgY: number) => {
       const prev = floorStateRef.current;
-      if (shiftStatus !== 'PLAYING' || isTutorialOpen || prev.startingPeriodSec > 0) return;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
 
       const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [TAKEOUT_STATIONS_OBSTACLE] : [];
       const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles);
@@ -1528,14 +1649,14 @@ export default function App() {
         });
       }
     },
-    [shiftStatus, isTutorialOpen, hasPhoneOrders, commitFloorState]
+    [shiftStatus, isTutorialOpen, showServerIntro, hasPhoneOrders, commitFloorState]
   );
 
   // ============================================================================
   // SMOOTH 60FPS SIMULATION LOOP (Orthogonal Worker Pathing, Chef Pass, Pacing)
   // ============================================================================
   useEffect(() => {
-    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING' || isTutorialOpen) return;
+    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro) return;
 
     let cancelled = false;
     let rafId = 0;
@@ -1704,8 +1825,8 @@ export default function App() {
           visibleSec: nextCount >= 2 ? 1.85 : 0,
         };
         if (nextCount >= 2) {
-          scoreDelta += 30 * nextCount;
-          tipsDelta += Math.round(5 * nextCount * upgradeEffects.tipMultiplier);
+          scoreDelta += Math.floor((30 * nextCount) / 6);
+          tipsDelta += Math.floor((5 * nextCount * upgradeEffects.tipMultiplier) / 6);
           soundEvents.push(() => soundFX.playActionChain(nextCount));
         }
       };
@@ -2050,7 +2171,10 @@ export default function App() {
             )
           );
           nextPackagingSlot = null;
-          soundEvents.push(() => soundFX.playPackagingComplete());
+          soundEvents.push(() => {
+            soundFX.playPackagingComplete();
+            soundFX.playChaChing();
+          });
         }
       }
 
@@ -2150,6 +2274,7 @@ export default function App() {
         if (party.phase === 'READING_MENU') {
           const nextTimer = party.phaseTimerSec - slowPatienceDt;
           if (nextTimer <= 0) {
+            soundEvents.push(() => soundFX.playMenuDoneReading());
             return {
               ...slot,
               party: {
@@ -2240,12 +2365,12 @@ export default function App() {
               };
             }
 
-            const perCust = party.perCustomerPayment ?? 85;
+            const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
             const totalBill = party.pendingCheckoutScore ?? perCust * party.size;
-            const checkoutTips = party.pendingCheckoutTips ?? 20;
+            const checkoutTips = party.pendingCheckoutTips ?? Math.floor(20 / 6);
             scoreDelta += totalBill;
             tipsDelta += checkoutTips;
-            soundEvents.push(() => soundFX.playCashTip());
+            soundEvents.push(() => soundFX.playChaChing());
 
             const seats = getSeatOffsetsForCapacity(slot.capacity);
             const seatedList =
@@ -2310,14 +2435,15 @@ export default function App() {
         if (party.phase === 'EATING_DESSERT') {
           const nextTimer = party.phaseTimerSec - activeDeviceDt;
           if (nextTimer <= 0) {
-            const perCust = party.perCustomerPayment ?? 85;
-            const finalPerCust = perCust + Math.round(80 / Math.max(1, party.size));
-            const totalBill = (party.pendingCheckoutScore ?? perCust * party.size) + 80;
-            const dessertTip = Math.round(15 * arch.tipMultiplier * upgradeEffects.tipMultiplier);
-            const checkoutTips = (party.pendingCheckoutTips ?? 20) + dessertTip;
+            const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
+            const dessertBonus = Math.floor(80 / 6);
+            const finalPerCust = perCust + Math.floor(dessertBonus / Math.max(1, party.size));
+            const totalBill = (party.pendingCheckoutScore ?? perCust * party.size) + dessertBonus;
+            const dessertTip = Math.floor((15 * arch.tipMultiplier * upgradeEffects.tipMultiplier) / 6);
+            const checkoutTips = (party.pendingCheckoutTips ?? Math.floor(20 / 6)) + dessertTip;
             scoreDelta += totalBill;
             tipsDelta += checkoutTips;
-            soundEvents.push(() => soundFX.playCashTip());
+            soundEvents.push(() => soundFX.playChaChing());
 
             const seats = getSeatOffsetsForCapacity(slot.capacity);
             const seatedList =
@@ -2465,6 +2591,8 @@ export default function App() {
         }
       };
 
+      const mobileFloorPQ = getFloorPodiumAndQueueCoords(isMobileViewportRef.current);
+
       const getTaskDestination = (
         task: ServerTask,
         carryingDrinkFlag: boolean,
@@ -2478,7 +2606,8 @@ export default function App() {
             nextSlots,
             extraObstacles,
             task.slotIndex,
-            task.passSlotIndex
+            task.passSlotIndex,
+            isMobileViewportRef.current
           );
         }
         if (task.type === 'DRINK_WAITING' || task.type === 'DRINK_TABLE') {
@@ -2492,7 +2621,7 @@ export default function App() {
           }
         }
         if (task.type === 'USE_PODIUM') {
-          return { x: FLOOR_COORDS.PODIUM_WALK_X, y: FLOOR_COORDS.PODIUM_WALK_Y };
+          return { x: mobileFloorPQ.podiumWalkX, y: mobileFloorPQ.podiumWalkY };
         }
         if (task.type === 'FIX_ELECTRICITY') {
           return { x: FLOOR_COORDS.PANEL_WALK_X, y: FLOOR_COORDS.PANEL_WALK_Y };
@@ -2535,7 +2664,7 @@ export default function App() {
         const wIdx = nextWaiting.findIndex((p) => p.id === task.partyId);
         return {
           x: FLOOR_COORDS.WAITING_X + 74,
-          y: FLOOR_COORDS.WAITING_SLOT_Y[wIdx >= 0 ? wIdx : 0] ?? 184,
+          y: mobileFloorPQ.waitingSlotY[wIdx >= 0 ? wIdx : 0] ?? mobileFloorPQ.waitingSlotY[0],
         };
       };
 
@@ -2587,8 +2716,8 @@ export default function App() {
             if (task.type === 'PHOTO') {
               const s = nextSlots[task.slotIndex];
               if (s?.state === 'OCCUPIED' && s.party) {
-                const photoTips = Math.round(25 * upgradeEffects.tipMultiplier * 1.1);
-                scoreDelta += 100;
+                const photoTips = Math.floor((25 * upgradeEffects.tipMultiplier * 1.1) / 6);
+                scoreDelta += Math.floor(100 / 6);
                 tipsDelta += photoTips;
                 nextSlots[task.slotIndex] = {
                   ...s,
@@ -2608,7 +2737,9 @@ export default function App() {
               nextPodiumActiveSec = 0;
               nextPodiumCooldown = PODIUM_RECHARGE_SEC;
               nextWaiting = nextWaiting.map((p, wIdx) => {
-                const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 664;
+                const wy =
+                  mobileFloorPQ.waitingSlotY[wIdx] ??
+                  mobileFloorPQ.waitingSlotY[mobileFloorPQ.waitingSlotY.length - 1];
                 nextFloatingPopups.push(
                   createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1', 'heart')
                 );
@@ -2623,8 +2754,9 @@ export default function App() {
               const s = nextSlots[task.slotIndex];
               if (s?.state === 'DIRTY') {
                 advanceChain('BUS');
-                scoreDelta += 45 + upgradeEffects.busBonusPoints;
-                tipsDelta += Math.round(6 * upgradeEffects.tipMultiplier);
+                const busBase = Math.floor(45 / 6);
+                scoreDelta += busBase + upgradeEffects.busBonusPoints;
+                tipsDelta += Math.floor((6 * upgradeEffects.tipMultiplier) / 6);
                 soundEvents.push(() => soundFX.playTakeDishes());
                 nextSlots[task.slotIndex] = {
                   ...s,
@@ -2638,7 +2770,7 @@ export default function App() {
                       badgePt.x,
                       badgePt.y,
                       'star',
-                      `+${45 + upgradeEffects.busBonusPoints}`,
+                      `+${busBase + upgradeEffects.busBonusPoints}`,
                       'green'
                     )
                   );
@@ -2725,6 +2857,7 @@ export default function App() {
                 if (s?.state === 'DIRTY') {
                   nextServer.activeTask = { type: 'BUS', slotIndex: sIdx };
                   nextServer.taskWaitSec = BUS_CLEAN_SECONDS;
+                  soundEvents.push(() => soundFX.playTableWipe());
                 } else if (s?.state === 'OCCUPIED' && s.party) {
                   if (s.party.photoPending) {
                     soundEvents.push(() => soundFX.playCameraSnap());
@@ -2740,12 +2873,13 @@ export default function App() {
                       const arch = ARCHETYPE_RULES[s.party.archetype];
                       const eatDuration = upgradeEffects.eatDurationSec * arch.eatMultiplier;
                       advanceChain('SERVE');
-                      const dishTips = Math.round(
-                        tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier
+                      const dishTips = Math.floor(
+                        (tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier) / 6
                       );
-                      const perCustomerPay = Math.round(
-                        (75 + (s.party.weightTier === 5 ? 25 : 0)) *
-                          (s.party.hearts >= 4 ? 1.15 : 1.0)
+                      const perCustomerPay = Math.floor(
+                        ((75 + (s.party.weightTier === 5 ? 25 : 0)) *
+                          (s.party.hearts >= 4 ? 1.15 : 1.0)) /
+                          6
                       );
                       const checkoutScore = perCustomerPay * s.party.size;
                       scoreDelta += tray.pointsValue;
@@ -2832,9 +2966,9 @@ export default function App() {
                 );
                 if (hasPhoneOrders && toGoIdx !== -1 && !nextPackagingSlot) {
                   const [tray] = nextServer.heldTrays.splice(toGoIdx, 1);
-                  const phoneScore = tray.pointsValue + 160;
-                  const phoneTips = Math.round(
-                    tray.tipsValue * upgradeEffects.tipMultiplier * 1.15
+                  const phoneScore = tray.pointsValue + Math.floor(160 / 6);
+                  const phoneTips = Math.floor(
+                    (tray.tipsValue * upgradeEffects.tipMultiplier * 1.15) / 6
                   );
                   nextPackagingSlot = {
                     id: tray.id,
@@ -2885,12 +3019,13 @@ export default function App() {
                 const eatDuration = upgradeEffects.eatDurationSec * arch.eatMultiplier;
 
                 advanceChain('SERVE');
-                const dishTips = Math.round(
-                  tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier
+                const dishTips = Math.floor(
+                  (tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier) / 6
                 );
-                const perCustomerPay = Math.round(
-                  (75 + (slot.party.weightTier === 5 ? 25 : 0)) *
-                    (slot.party.hearts >= 4 ? 1.15 : 1.0)
+                const perCustomerPay = Math.floor(
+                  ((75 + (slot.party.weightTier === 5 ? 25 : 0)) *
+                    (slot.party.hearts >= 4 ? 1.15 : 1.0)) /
+                    6
                 );
                 const checkoutScore = perCustomerPay * slot.party.size;
                 scoreDelta += tray.pointsValue;
@@ -2917,6 +3052,7 @@ export default function App() {
               const slot = nextSlots[task.slotIndex];
               if (slot?.state === 'DIRTY') {
                 nextServer.taskWaitSec = BUS_CLEAN_SECONDS;
+                soundEvents.push(() => soundFX.playTableWipe());
               } else {
                 nextServer.activeTask = null;
               }
@@ -2943,7 +3079,8 @@ export default function App() {
               } else {
                 const wIdx = nextWaiting.findIndex((p) => p.id === task.partyId);
                 if (wIdx >= 0) {
-                  const wy = FLOOR_COORDS.WAITING_SLOT_Y[wIdx] ?? 184;
+                  const wy =
+                    mobileFloorPQ.waitingSlotY[wIdx] ?? mobileFloorPQ.waitingSlotY[0];
                   nextFloatingPopups.push(
                     createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1', 'heart')
                   );
@@ -3062,8 +3199,10 @@ export default function App() {
               );
               if (trayIdx !== -1 && !nextPackagingSlot) {
                 const [tray] = nextServer.heldTrays.splice(trayIdx, 1);
-                const phoneScore = tray.pointsValue + 160;
-                const phoneTips = Math.round(tray.tipsValue * upgradeEffects.tipMultiplier * 1.15);
+                const phoneScore = tray.pointsValue + Math.floor(160 / 6);
+                const phoneTips = Math.floor(
+                  (tray.tipsValue * upgradeEffects.tipMultiplier * 1.15) / 6
+                );
                 nextPackagingSlot = {
                   id: tray.id,
                   callerName: nextPhoneCall?.callerName ?? 'Phone To-Go',
@@ -3155,6 +3294,7 @@ export default function App() {
     screen,
     shiftStatus,
     isTutorialOpen,
+    showServerIntro,
     activeHeartIntervalSec,
     hasDrinkCooler,
     hasPodium,
@@ -3321,8 +3461,10 @@ export default function App() {
       const nextChainCount =
         prev.actionChain.type === 'ORDER' ? prev.actionChain.count + 1 : 1;
       const weightBonus = party.weightTier === 5 ? 1.65 : party.weightTier === 1 ? 0.85 : 1.0;
-      const orderPoints = Math.round(110 * combo * weightBonus) + (nextChainCount >= 2 ? 25 * nextChainCount : 0);
-      const dishPoints = Math.round(130 * weightBonus);
+      const orderPoints = Math.floor(
+        (110 * combo * weightBonus + (nextChainCount >= 2 ? 25 * nextChainCount : 0)) / 6
+      );
+      const dishPoints = Math.floor((130 * weightBonus) / 6);
       const baseDishTips = party.weightTier === 5 ? 36 : party.weightTier === 1 ? 18 : 26;
 
       if (nextChainCount >= 2) {
@@ -3407,10 +3549,10 @@ export default function App() {
       const nextChainCount =
         prev.actionChain.type === 'ORDER' ? prev.actionChain.count + 1 : 1;
       const weightBonus = call.weightTier === 5 ? 1.65 : 1.0;
-      const orderPoints =
-        Math.round(120 * combo * weightBonus) +
-        (nextChainCount >= 2 ? 25 * nextChainCount : 0);
-      const dishPoints = Math.round(150 * weightBonus);
+      const orderPoints = Math.floor(
+        (120 * combo * weightBonus + (nextChainCount >= 2 ? 25 * nextChainCount : 0)) / 6
+      );
+      const dishPoints = Math.floor((150 * weightBonus) / 6);
       const baseDishTips = call.weightTier === 5 ? 40 : 28;
 
       if (nextChainCount >= 2) {
@@ -3494,7 +3636,7 @@ export default function App() {
   // Submit Answer in Slide-Out Menu Book (Table OR Phone To-Go, with gated answer reveal!)
   const handleAnswerSubmit = useCallback(
     (submittedAnswer: string, choiceIdx?: number) => {
-      if (isPenaltyLocked || shiftStatus !== 'PLAYING' || isTutorialOpen) return;
+      if (isPenaltyLocked || shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro) return;
 
       const isTableSource =
         activeMenuSource === 'TABLE' && selectedSlotIndex !== null && activeSlot && activeParty;
@@ -3522,6 +3664,7 @@ export default function App() {
         rule: string
       ) => {
         soundFX.playWrongPenalty();
+        setWrongAnswersCount((c) => c + 1);
         setIsPenaltyLocked(true);
         setCombo(1);
         setProgress((prevProg) => recordWrongQuestion(prevProg, question));
@@ -3602,6 +3745,7 @@ export default function App() {
           submittedAnswer.trim().toLowerCase() === currentBlank.correctAnswer.trim().toLowerCase();
 
         if (isCorrectBlank) {
+          setCorrectAnswersCount((c) => c + 1);
           const nextFilled = [...filledBlanks, currentBlank.correctAnswer];
           setFilledBlanks(nextFilled);
           setFeedbackBanner(null);
@@ -3626,6 +3770,7 @@ export default function App() {
 
       const validation = validateSpanishAnswer(submittedAnswer, question);
       if (validation.isCorrect) {
+        setCorrectAnswersCount((c) => c + 1);
         if (isTableSource) {
           finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
         } else if (floorState.activePhoneCall) {
@@ -3644,6 +3789,7 @@ export default function App() {
       isPenaltyLocked,
       shiftStatus,
       isTutorialOpen,
+      showServerIntro,
       activeMenuSource,
       selectedSlotIndex,
       activeSlot,
@@ -3678,9 +3824,90 @@ export default function App() {
     }, 10);
   };
 
+  const tutorialStep: StepDefinition | null = customSession
+    ? customSession.kind === 'RECIPE'
+      ? customSession.step
+      : null
+    : currentLevel.primaryStep
+    ? CURRICULUM_STEPS.find((s) => s.stepNumber === currentLevel.primaryStep) || null
+    : null;
+
+  const tutorialTopic: TopicDefinition | null =
+    customSession?.kind === 'TOPIC' ? customSession.topic : null;
+
+  const tutorialVocabItems: VocabItem[] = useMemo(() => {
+    if (customSession?.kind === 'TOPIC') {
+      return customSession.topic.vocabIds
+        .map((id) => VOCAB_BY_ID[id])
+        .filter((v): v is VocabItem => Boolean(v));
+    }
+    if (customSession?.kind === 'ALMANAC') {
+      return customSession.wordIds
+        .slice(0, 24)
+        .map((id) => VOCAB_BY_ID[id])
+        .filter((v): v is VocabItem => Boolean(v));
+    }
+    const baseItems =
+      !customSession && currentLevel.vocabFocusShift
+        ? getVocabItemsForShift(currentLevel.vocabFocusShift)
+        : [];
+    const featuredVerbs = tutorialStep ? getGrammarShiftFeaturedVerbs(tutorialStep) : [];
+    if (featuredVerbs.length === 0) return baseItems;
+    const seen = new Set(baseItems.map((item) => item.id));
+    return [...baseItems, ...featuredVerbs.filter((v) => !seen.has(v.id))];
+  }, [customSession, currentLevel.vocabFocusShift, tutorialStep]);
+
+  const currentShiftNewWordIds: string[] = useMemo(() => {
+    if (customSession?.kind === 'ALMANAC') return [];
+    const ids = new Set<string>();
+    if (!customSession) {
+      const shiftNum = effectiveLevelConfig.vocabFocusShift ?? effectiveLevelConfig.levelNumber;
+      for (const item of getVocabItemsForShift(shiftNum)) {
+        ids.add(item.id);
+      }
+      if (effectiveLevelConfig.levelNumber !== shiftNum) {
+        for (const item of getVocabItemsForShift(effectiveLevelConfig.levelNumber)) {
+          ids.add(item.id);
+        }
+      }
+    }
+    for (const item of tutorialVocabItems) {
+      ids.add(item.id);
+    }
+    return Array.from(ids);
+  }, [customSession, effectiveLevelConfig, tutorialVocabItems]);
+
+  const shiftHasNewMaterial =
+    customSession?.kind !== 'ALMANAC' &&
+    Boolean(tutorialStep || tutorialTopic || tutorialVocabItems.length > 0);
+
+  const levelIntroBrief = useMemo(
+    () =>
+      buildLevelIntroBrief({
+        level: effectiveLevelConfig,
+        customSession,
+        shiftVocabItems: tutorialVocabItems,
+        hasTutorialGuide: shiftHasNewMaterial,
+      }),
+    [effectiveLevelConfig, customSession, tutorialVocabItems, shiftHasNewMaterial]
+  );
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (screen !== 'PLAYING') return;
+
+      if (showServerIntro) {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          soundFX.playUiClick();
+          setShowServerIntro(false);
+          if (shiftHasNewMaterial) {
+            setIsPreShiftTutorial(true);
+            setIsTutorialOpen(true);
+          }
+        }
+        return;
+      }
 
       if (isTutorialOpen) {
         if (e.key === 'Escape' || (e.key === 'Enter' && isPreShiftTutorial)) {
@@ -3746,6 +3973,8 @@ export default function App() {
   }, [
     screen,
     shiftStatus,
+    showServerIntro,
+    shiftHasNewMaterial,
     isTutorialOpen,
     isPreShiftTutorial,
     isMenuOpen,
@@ -3785,62 +4014,26 @@ export default function App() {
     setProgress((prev) => purchaseUpgrade(prev, upgradeId));
   };
 
-  const tutorialStep: StepDefinition | null = customSession
-    ? customSession.kind === 'RECIPE'
-      ? customSession.step
-      : null
-    : currentLevel.primaryStep
-    ? CURRICULUM_STEPS.find((s) => s.stepNumber === currentLevel.primaryStep) || null
-    : null;
+  const handleSetActiveUpgradeLevel = (upgradeId: BistroUpgradeId, level: number) => {
+    setProgress((prev) => setUpgradeActiveLevel(prev, upgradeId, level));
+  };
 
-  const tutorialTopic: TopicDefinition | null =
-    customSession?.kind === 'TOPIC' ? customSession.topic : null;
+  const isShiftSimulating =
+    screen === 'PLAYING' &&
+    shiftStatus === 'PLAYING' &&
+    !showServerIntro &&
+    !isTutorialOpen;
 
-  const tutorialVocabItems: VocabItem[] = useMemo(() => {
-    if (customSession?.kind === 'TOPIC') {
-      return customSession.topic.vocabIds
-        .map((id) => VOCAB_BY_ID[id])
-        .filter((v): v is VocabItem => Boolean(v));
-    }
-    if (customSession?.kind === 'ALMANAC') {
-      return customSession.wordIds
-        .slice(0, 24)
-        .map((id) => VOCAB_BY_ID[id])
-        .filter((v): v is VocabItem => Boolean(v));
-    }
-    const baseItems =
-      !customSession && currentLevel.vocabFocusShift
-        ? getVocabItemsForShift(currentLevel.vocabFocusShift)
-        : [];
-    const featuredVerbs = tutorialStep ? getGrammarShiftFeaturedVerbs(tutorialStep) : [];
-    if (featuredVerbs.length === 0) return baseItems;
-    const seen = new Set(baseItems.map((item) => item.id));
-    return [...baseItems, ...featuredVerbs.filter((v) => !seen.has(v.id))];
-  }, [customSession, currentLevel.vocabFocusShift, tutorialStep]);
-
-  const currentShiftNewWordIds: string[] = useMemo(() => {
-    if (customSession?.kind === 'ALMANAC') return [];
-    const ids = new Set<string>();
-    if (!customSession) {
-      const shiftNum = effectiveLevelConfig.vocabFocusShift ?? effectiveLevelConfig.levelNumber;
-      for (const item of getVocabItemsForShift(shiftNum)) {
-        ids.add(item.id);
-      }
-      if (effectiveLevelConfig.levelNumber !== shiftNum) {
-        for (const item of getVocabItemsForShift(effectiveLevelConfig.levelNumber)) {
-          ids.add(item.id);
-        }
-      }
-    }
-    for (const item of tutorialVocabItems) {
-      ids.add(item.id);
-    }
-    return Array.from(ids);
-  }, [customSession, effectiveLevelConfig, tutorialVocabItems]);
-
-  const shiftHasNewMaterial =
-    customSession?.kind !== 'ALMANAC' &&
-    Boolean(tutorialStep || tutorialTopic || tutorialVocabItems.length > 0);
+  useEffect(() => {
+    soundFX.setCookingLoopActive(
+      isShiftSimulating &&
+        floorState.chef.state === 'COOKING' &&
+        !floorState.electricityOutage
+    );
+    soundFX.setElectricOutageLoopActive(
+      isShiftSimulating && floorState.electricityOutage
+    );
+  }, [isShiftSimulating, floorState.chef.state, floorState.electricityOutage]);
 
   const coolerCooldownProgress = hasDrinkCooler
     ? floorState.coolerReady
@@ -4004,135 +4197,7 @@ export default function App() {
       : activeTicketQuestion?.choices || [];
 
   // ============================================================================
-  // VIEW 1: COZY BISTRO TITLE STAGE & GAME HUB
-  // ============================================================================
-  if (screen === 'MAIN_MENU') {
-    const isNextWorldLocked = !isWorldUnlocked(currentLevel.sector, progress.starsByShift);
-    const playableLevel = isNextWorldLocked ? CAMPAIGN_LEVELS[0] : currentLevel;
-
-    return (
-      <>
-        <MainMenuView
-          progress={progress}
-          playableLevel={playableLevel}
-          selectedDifficulty={selectedDifficulty}
-          onSelectDifficulty={setSelectedDifficulty}
-          onStartPlayableShift={() => {
-            setCustomSession(null);
-            setCurrentLevel(playableLevel);
-            startNewShift(playableLevel, null, selectedDifficulty);
-          }}
-          onOpenShop={() => setIsShopOpen(true)}
-          onNavigate={(targetScreen) => setScreen(targetScreen)}
-          onResetProgress={() => {
-            const fresh = resetProgressState();
-            setProgress(fresh);
-            setCurrentLevel(CAMPAIGN_LEVELS[0]);
-            setSelectedDifficulty(1);
-          }}
-          onImportProgress={(imported) => {
-            setProgress(imported);
-            const targetIdx = Math.max(
-              0,
-              Math.min(CAMPAIGN_LEVELS.length - 1, imported.lastShiftNumber - 1)
-            );
-            setCurrentLevel(CAMPAIGN_LEVELS[targetIdx]);
-            setSelectedDifficulty(imported.preferredDifficulty);
-          }}
-          isMusicMuted={isMusicMuted}
-          isSfxMuted={isSfxMuted}
-          musicVolume={musicVolume}
-          sfxVolume={sfxVolume}
-          onToggleMusicMute={toggleMusicMute}
-          onToggleSfxMute={toggleSfxMute}
-          onChangeMusicVolume={handleChangeMusicVolume}
-          onChangeSfxVolume={handleChangeSfxVolume}
-        />
-        {isShopOpen && (
-          <BistroShopModal
-            progress={progress}
-            onPurchaseUpgrade={handlePurchaseUpgrade}
-            onClose={() => setIsShopOpen(false)}
-          />
-        )}
-      </>
-    );
-  }
-
-  // ============================================================================
-  // VIEW 2: LEVEL SELECTOR / ALMANAC / PRACTICE TOPICS / RECIPE BOOK
-  // ============================================================================
-  if (
-    screen === 'CAMPAIGN' ||
-    screen === 'STEPS' ||
-    screen === 'ALMANAC' ||
-    screen === 'CODEX'
-  ) {
-    return (
-      <>
-        <CampaignView
-          starsByShift={progress.starsByShift}
-          discoveredWordIds={progress.discoveredWordIds}
-          tips={progress.tips}
-          bestScoresByShift={progress.bestScoresByShift}
-          expertShifts={progress.expertShifts}
-          currentLevelNumber={currentLevel.levelNumber}
-          preferredDifficulty={selectedDifficulty}
-          activeTab={screen}
-          setActiveTab={(tab) => setScreen(tab)}
-          onBack={() => setScreen('MAIN_MENU')}
-          onOpenShop={() => setIsShopOpen(true)}
-          onSelectLevel={(lvl, difficulty) => {
-            setCustomSession(null);
-            setCurrentLevel(lvl);
-            startNewShift(lvl, null, difficulty);
-          }}
-          onSelectTopicDrill={(topic, difficulty, inputMode) => {
-            const nextSession: CustomPracticeSession = {
-              kind: 'TOPIC',
-              topic,
-              difficulty,
-              inputMode,
-            };
-            setCustomSession(nextSession);
-            startNewShift(currentLevel, nextSession, difficulty);
-          }}
-          onSelectStepDrill={(step, difficulty, inputMode) => {
-            const nextSession: CustomPracticeSession = {
-              kind: 'RECIPE',
-              step,
-              difficulty,
-              inputMode,
-            };
-            setCustomSession(nextSession);
-            startNewShift(currentLevel, nextSession, difficulty);
-          }}
-          onStartAlmanacDrill={(wordIds, inputMode, difficulty, title, subtitle) => {
-            const nextSession: CustomPracticeSession = {
-              kind: 'ALMANAC',
-              title,
-              subtitle,
-              wordIds,
-              inputMode,
-              difficulty,
-            };
-            setCustomSession(nextSession);
-            startNewShift(currentLevel, nextSession, difficulty);
-          }}
-        />
-        {isShopOpen && (
-          <BistroShopModal
-            progress={progress}
-            onPurchaseUpgrade={handlePurchaseUpgrade}
-            onClose={() => setIsShopOpen(false)}
-          />
-        )}
-      </>
-    );
-  }
-
-  // ============================================================================
-  // VIEW 3: FULL-SCREEN BISTRO DIORAMA & SLIDE-OUT RIGHT MENU BOOK
+  // SCREEN RENDERING (Main Menu / Service Map / Study & Shop Hub / Café Floor)
   // ============================================================================
   const leadCustomer = activeParty?.customers[0];
   const partyTheme = activeParty ? BISTRO_COLOR_THEMES[activeParty.colorId] : null;
@@ -4142,28 +4207,177 @@ export default function App() {
     100,
     Math.round((score / Math.max(1, shiftProfile.expertScore)) * 100)
   );
-  const customReturnScreen: GameScreen =
+  const customReturnTab: StudyHubTab =
     customSession?.kind === 'TOPIC'
       ? 'STEPS'
       : customSession?.kind === 'RECIPE'
       ? 'CODEX'
-      : customSession?.kind === 'ALMANAC'
-      ? 'ALMANAC'
-      : 'CAMPAIGN';
+      : 'ALMANAC';
   const customReturnLabel =
     customSession?.kind === 'TOPIC'
-      ? `Back to ${CURRICULUM_TOPICS.length} Topics`
+      ? `${CURRICULUM_TOPICS.length} Topics`
       : customSession?.kind === 'RECIPE'
-      ? 'Back to Recipe Book'
+      ? 'Recipes'
       : customSession?.kind === 'ALMANAC'
-      ? 'Back to Almanac'
+      ? 'Almanac'
       : 'Service Map';
 
-  return (
+  let activeScreenView: React.ReactNode = null;
+
+  if (screen === 'MAIN_MENU') {
+    const isNextWorldLocked = !isWorldUnlocked(currentLevel.sector, progress.starsByShift);
+    const playableLevel = isNextWorldLocked ? CAMPAIGN_LEVELS[0] : currentLevel;
+
+    activeScreenView = (
+      <MainMenuView
+        progress={progress}
+        playableLevel={playableLevel}
+        selectedDifficulty={selectedDifficulty}
+        onSelectDifficulty={setSelectedDifficulty}
+        onStartPlayableShift={() => {
+          setCustomSession(null);
+          setCurrentLevel(playableLevel);
+          startNewShift(playableLevel, null, selectedDifficulty, {
+            showEntryIntro: true,
+            withTransition: true,
+            transitionLabel: `Opening Shift ${playableLevel.levelNumber}...`,
+          });
+        }}
+        onOpenServiceMap={() =>
+          navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' })
+        }
+        onOpenStudyHub={(tab) =>
+          navigateWithTransition('STUDY_HUB', {
+            studyTab: tab,
+            label: tab === 'SHOP' ? 'Opening Bistro Shop...' : 'Opening Study & Shop...',
+          })
+        }
+        onResetProgress={() => {
+          const fresh = resetProgressState();
+          setProgress(fresh);
+          setCurrentLevel(CAMPAIGN_LEVELS[0]);
+          setSelectedDifficulty(1);
+        }}
+        onImportProgress={(imported) => {
+          setProgress(imported);
+          const targetIdx = Math.max(
+            0,
+            Math.min(CAMPAIGN_LEVELS.length - 1, imported.lastShiftNumber - 1)
+          );
+          setCurrentLevel(CAMPAIGN_LEVELS[targetIdx]);
+          setSelectedDifficulty(imported.preferredDifficulty);
+        }}
+        isMusicMuted={isMusicMuted}
+        isSfxMuted={isSfxMuted}
+        musicVolume={musicVolume}
+        sfxVolume={sfxVolume}
+        onToggleMusicMute={toggleMusicMute}
+        onToggleSfxMute={toggleSfxMute}
+        onChangeMusicVolume={handleChangeMusicVolume}
+        onChangeSfxVolume={handleChangeSfxVolume}
+      />
+    );
+  } else if (screen === 'SERVICE_MAP') {
+    activeScreenView = (
+      <ServiceMapView
+        starsByShift={progress.starsByShift}
+        tips={progress.tips}
+        bestScoresByShift={progress.bestScoresByShift}
+        expertShifts={progress.expertShifts}
+        currentLevelNumber={currentLevel.levelNumber}
+        preferredDifficulty={selectedDifficulty}
+        onBack={() =>
+          navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' })
+        }
+        onSelectLevel={(lvl, difficulty) => {
+          setCustomSession(null);
+          setCurrentLevel(lvl);
+          startNewShift(lvl, null, difficulty, {
+            showEntryIntro: true,
+            withTransition: true,
+            transitionLabel: `Opening Shift ${lvl.levelNumber}...`,
+          });
+        }}
+      />
+    );
+  } else if (screen === 'STUDY_HUB') {
+    activeScreenView = (
+      <StudyShopHubView
+        progress={progress}
+        currentLevelNumber={currentLevel.levelNumber}
+        activeTab={studyHubTab}
+        setActiveTab={setStudyHubTab}
+        onPurchaseUpgrade={handlePurchaseUpgrade}
+        onSetActiveUpgradeLevel={handleSetActiveUpgradeLevel}
+        onBack={() =>
+          navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' })
+        }
+        onSelectTopicDrill={(topic, difficulty, inputMode) => {
+          const nextSession: CustomPracticeSession = {
+            kind: 'TOPIC',
+            topic,
+            difficulty,
+            inputMode,
+          };
+          setCustomSession(nextSession);
+          startNewShift(currentLevel, nextSession, difficulty, {
+            showEntryIntro: true,
+            withTransition: true,
+            transitionLabel: `Opening Topic ${topic.topicNumber}...`,
+          });
+        }}
+        onSelectStepDrill={(step, difficulty, inputMode) => {
+          const nextSession: CustomPracticeSession = {
+            kind: 'RECIPE',
+            step,
+            difficulty,
+            inputMode,
+          };
+          setCustomSession(nextSession);
+          startNewShift(currentLevel, nextSession, difficulty, {
+            showEntryIntro: true,
+            withTransition: true,
+            transitionLabel: `Opening Recipe #${step.stepNumber}...`,
+          });
+        }}
+        onStartAlmanacDrill={(wordIds, inputMode, difficulty, title, subtitle) => {
+          const nextSession: CustomPracticeSession = {
+            kind: 'ALMANAC',
+            title,
+            subtitle,
+            wordIds,
+            inputMode,
+            difficulty,
+          };
+          setCustomSession(nextSession);
+          startNewShift(currentLevel, nextSession, difficulty, {
+            showEntryIntro: true,
+            withTransition: true,
+            transitionLabel: 'Starting Almanac Drill...',
+          });
+        }}
+      />
+    );
+  } else {
+    activeScreenView = (
     <div
-      className="h-[100dvh] w-screen overflow-hidden bg-[#3D2432] text-[#2A1824] relative select-none"
+      className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#3D2432] text-[#2A1824] select-none"
       style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
     >
+      {/* LEVEL ENTRY SERVER OPENING CHAT BUBBLE (Every Entry, Skipped on Restarts) */}
+      {showServerIntro && shiftStatus === 'PLAYING' && (
+        <ServerBriefingBubble
+          brief={levelIntroBrief}
+          onAdvance={() => {
+            setShowServerIntro(false);
+            if (shiftHasNewMaterial) {
+              setIsPreShiftTutorial(true);
+              setIsTutorialOpen(true);
+            }
+          }}
+        />
+      )}
+
       {/* PRE-SHIFT OR QUICK-PEEK TUTORIAL RECIPE / TOPIC / ALMANAC MODAL */}
       {isTutorialOpen && (
         <TutorialRecipeModal
@@ -4197,8 +4411,8 @@ export default function App() {
               ...prev,
               electricityOutage: false,
             });
-            setScore((s) => s + 75);
-            setShiftTipsEarned((t) => t + Math.round(12 * upgradeEffects.tipMultiplier));
+            setScore((s) => s + Math.floor(75 / 6));
+            setShiftTipsEarned((t) => t + Math.floor((12 * upgradeEffects.tipMultiplier) / 6));
             setIsWiringModalOpen(false);
           }}
           onClose={() => setIsWiringModalOpen(false)}
@@ -4213,7 +4427,12 @@ export default function App() {
 
       {/* FULL-SCREEN PITCH-BLACK OUTAGE + ELECTRIC CURRENT + FLASHLIGHT CURSOR */}
       <PowerOutageOverlay
-        active={floorState.electricityOutage && shiftStatus === 'PLAYING' && !isTutorialOpen}
+        active={
+          floorState.electricityOutage &&
+          shiftStatus === 'PLAYING' &&
+          !isTutorialOpen &&
+          !showServerIntro
+        }
         wiringModalOpen={isWiringModalOpen}
         panelAnchor={panelAnchor}
       />
@@ -4291,12 +4510,13 @@ export default function App() {
             soundFX.playUiClick();
             commitFloorState({ ...prev, startingPeriodSec: 0.001 });
           }}
+          isMobileLayout={isMobileViewport}
         />
       </main>
 
       {/* MOBILE TOP-LEFT HUD POD: SHRUNKEN OPEN/CLOSED + ANGRY STRIKES */}
-      <div className="flex desktop:hidden fixed top-2 left-2 z-20 pointer-events-auto">
-        <div className="cozy-slab-plum rounded-xl px-2 py-1 flex flex-col gap-0.5 min-w-[104px]">
+      <div className="flex desktop:hidden fixed top-1.5 left-2 z-20 pointer-events-auto">
+        <div className="cozy-slab-plum rounded-xl px-1.5 py-0.5 flex flex-col gap-0.5 min-w-[96px]">
           <div className="flex items-center justify-between gap-1.5 w-full">
             <span
               className={`px-1.5 py-0.5 rounded text-[#FFFDF7] font-display font-extrabold text-[9px] tracking-wider leading-none ${
@@ -4534,7 +4754,7 @@ export default function App() {
             isPenaltyLocked ? 'animate-shake-penalty' : ''
           }`}
         >
-          <div className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-3 desktop:p-5 flex flex-col justify-between overflow-y-auto">
+          <div className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-2.5 desktop:p-5 flex flex-col justify-between overflow-y-auto bistro-scroll-transient">
             {activeTicketQuestion &&
               ((activeMenuSource === 'TABLE' &&
                 activeParty &&
@@ -4549,18 +4769,19 @@ export default function App() {
                   selectedSlotIndex !== null &&
                   leadCustomer ? (
                     <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
-                      <div className="w-8 h-8 desktop:w-11 desktop:h-11 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0">
-                        <svg viewBox="-20 -30 40 44" className="w-7 h-7 desktop:w-9 desktop:h-9">
+                      <div className="w-10 h-10 desktop:w-14 desktop:h-14 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0 overflow-hidden">
+                        <svg viewBox="-22 -36 44 50" className="w-9 h-9 desktop:w-12 desktop:h-12">
                           <VoxelCustomerSVG
                             x={0}
-                            y={5}
+                            y={8}
                             variant={leadCustomer.avatarVariant}
                             archetype={activeParty.archetype}
-                            facing="right"
+                            facing="front"
                             served={false}
                             isCurrentTarget={true}
                             seatIndex={0}
-                            size="mini"
+                            size="normal"
+                            scaleMult={1.08}
                             isAngry={activeParty.hearts <= 1}
                             colorId={activeParty.colorId}
                           />
@@ -4662,7 +4883,9 @@ export default function App() {
                         >
                           <Eye className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
                           <span>
-                            {feedbackBanner.isFreeReveal ? 'Reveal · FREE' : 'Reveal · $1,000'}
+                            {feedbackBanner.isFreeReveal
+                              ? 'Reveal · FREE'
+                              : `Reveal · $${REVEAL_ANSWER_COST.toLocaleString()}`}
                           </span>
                         </button>
                       )}
@@ -4761,7 +4984,7 @@ export default function App() {
                                     : 'active:translate-y-[3px]'
                                 }`}
                               >
-                                <span className="text-xs desktop:text-lg font-display font-bold text-left leading-tight">
+                                <span className="min-w-0 flex-1 break-words text-xs desktop:text-lg font-display font-bold text-left leading-tight">
                                   {choice}
                                 </span>
 
@@ -4935,270 +5158,251 @@ export default function App() {
         </div>
       </aside>
 
-      {/* PAUSE & SETTINGS OVERLAY */}
+      {/* PAUSE & SETTINGS OVERLAY (Shrunk to fit mobile screen with zero scroll; Desktop unchanged) */}
       {shiftStatus === 'PAUSED' && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
-          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[22px] desktop:rounded-[32px] p-2 desktop:p-3">
-            <div className="cozy-slab-cream rounded-[16px] desktop:rounded-[24px] p-3.5 desktop:p-6 text-center space-y-2.5 desktop:space-y-4 overflow-y-auto">
-              <div>
-                <h3 className="text-xl desktop:text-3xl font-display font-bold text-[#2A1824]">
-                  Café Paused
-                </h3>
-                <p className="text-[11px] desktop:text-xs font-display font-bold text-[#694656] mt-0.5 desktop:mt-1 truncate">
-                  {customSession
-                    ? customSession.kind === 'TOPIC'
-                      ? `Topic ${customSession.topic.topicNumber}: ${customSession.topic.title}`
-                      : customSession.kind === 'RECIPE'
-                      ? `Recipe #${customSession.step.stepNumber}: ${customSession.step.title}`
-                      : customSession.title
-                    : `Shift ${currentLevel.levelNumber}: ${currentLevel.title}`}
-                </p>
-              </div>
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 desktop:p-4 z-40">
+          <div className="max-w-[320px] mobile-landscape:max-w-[540px] desktop:max-w-md w-full cozy-slab-plum rounded-[20px] desktop:rounded-[32px] p-1.5 desktop:p-3">
+            <div className="cozy-slab-cream rounded-[15px] desktop:rounded-[24px] p-2.5 mobile-landscape:p-3 desktop:p-6 text-center space-y-2 mobile-landscape:space-y-0 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-2.5 mobile-landscape:items-stretch desktop:block desktop:space-y-4 overflow-hidden desktop:overflow-y-auto">
+              {/* Mobile Landscape Left Col / Portrait Top */}
+              <div className="mobile-landscape:col-span-7 desktop:contents space-y-1.5 desktop:space-y-4 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-base mobile-landscape:text-lg desktop:text-3xl font-display font-bold text-[#2A1824] leading-tight">
+                    Café Paused
+                  </h3>
+                  <p className="text-[10px] desktop:text-xs font-display font-bold text-[#694656] mt-0.5 desktop:mt-1 truncate">
+                    {customSession
+                      ? customSession.kind === 'TOPIC'
+                        ? `Topic ${customSession.topic.topicNumber}: ${customSession.topic.title}`
+                        : customSession.kind === 'RECIPE'
+                        ? `Recipe #${customSession.step.stepNumber}: ${customSession.step.title}`
+                        : customSession.title
+                      : `Shift ${currentLevel.levelNumber}: ${currentLevel.title}`}
+                  </p>
+                </div>
 
-              {/* Audio & Shift Guide Settings */}
-              <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2.5 desktop:p-3.5 space-y-1.5 desktop:space-y-2.5 text-left">
-                <div className="text-[10px] desktop:text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
-                  Settings &amp; Utilities
-                </div>
-                <div className="space-y-1.5 desktop:space-y-2">
-                  <AudioVolumeControl
-                    kind="music"
-                    variant="panel"
-                    volume={musicVolume}
-                    isMuted={isMusicMuted}
-                    onToggleMute={toggleMusicMute}
-                    onChangeVolume={handleChangeMusicVolume}
-                  />
-                  <AudioVolumeControl
-                    kind="sfx"
-                    variant="panel"
-                    volume={sfxVolume}
-                    isMuted={isSfxMuted}
-                    onToggleMute={toggleSfxMute}
-                    onChangeVolume={handleChangeSfxVolume}
-                  />
-                </div>
-                {currentOst && (
-                  <div className="text-[10px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
-                    Track: {currentOst.title}
+                {/* Audio & Shift Guide Settings */}
+                <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2 desktop:p-3.5 space-y-1 desktop:space-y-2.5 text-left">
+                  <div className="hidden desktop:block text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
+                    Settings &amp; Utilities
                   </div>
-                )}
-                <button
-                  onClick={() => {
-                    setIsPreShiftTutorial(false);
-                    setIsTutorialOpen(true);
-                  }}
-                  className="w-full py-2 desktop:py-2.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_3px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_2px_0_#C9832B] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Open Shift Guide &amp; Vocab</span>
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-2 desktop:gap-3">
-                <button
-                  onClick={() => setShiftStatus('PLAYING')}
-                  className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all cursor-pointer"
-                >
-                  Resume Service
-                </button>
-                <div className="grid grid-cols-2 gap-2 desktop:gap-3">
-                  <button
-                    onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                    className="py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all cursor-pointer"
-                  >
-                    Restart Shift
-                  </button>
-                  <button
-                    onClick={() => setScreen(customSession ? customReturnScreen : 'MAIN_MENU')}
-                    className="py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
-                  >
-                    {customSession ? customReturnLabel : 'Main Menu'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* VICTORY OVERLAY */}
-      {shiftStatus === 'VICTORY' && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
-          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[24px] desktop:rounded-[32px] p-2 desktop:p-3 animate-customer-pop">
-            <div className="cozy-slab-cream rounded-[18px] desktop:rounded-[24px] p-4 desktop:p-7 text-center space-y-3 desktop:space-y-5 overflow-y-auto">
-              <div className="flex items-center justify-center gap-2">
-                {[1, 2, 3].map((s) => (
-                  <Star
-                    key={s}
-                    className={`w-8 h-8 desktop:w-10 desktop:h-10 ${
-                      selectedDifficulty >= s
-                        ? 'fill-[#F7BA55] text-[#B45309] drop-shadow-[0_3px_0_#9A571A]'
-                        : 'text-[#D5C3A6]'
-                    }`}
-                  />
-                ))}
-              </div>
-              <div>
-                <div className="flex items-center justify-center gap-2">
-                  <span className="text-xs font-display font-bold uppercase tracking-wider text-[#2E856E]">
-                    {selectedDifficulty}★ Clear!
-                  </span>
-                  {isExpertAchieved && (
-                    <span className="inline-flex items-center gap-1 text-xs font-display font-bold text-[#B45309]">
-                      <Trophy className="w-3.5 h-3.5 text-[#D97706]" /> Expert!
-                    </span>
+                  <div className="space-y-1 desktop:space-y-2">
+                    <AudioVolumeControl
+                      kind="music"
+                      variant="panel"
+                      volume={musicVolume}
+                      isMuted={isMusicMuted}
+                      onToggleMute={toggleMusicMute}
+                      onChangeVolume={handleChangeMusicVolume}
+                    />
+                    <AudioVolumeControl
+                      kind="sfx"
+                      variant="panel"
+                      volume={sfxVolume}
+                      isMuted={isSfxMuted}
+                      onToggleMute={toggleSfxMute}
+                      onChangeVolume={handleChangeSfxVolume}
+                    />
+                  </div>
+                  {currentOst && (
+                    <div className="text-[9px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
+                      Track: {currentOst.title}
+                    </div>
                   )}
-                </div>
-                <h3 className="text-2xl desktop:text-3xl font-display font-bold text-[#2A1824] mt-1">
-                  {customSession
-                    ? customSession.kind === 'TOPIC'
-                      ? `${customSession.topic.title} Cleared!`
-                      : customSession.kind === 'RECIPE'
-                      ? `${customSession.step.title} Cleared!`
-                      : `${customSession.title} Cleared!`
-                    : `Shift ${currentLevel.levelNumber} Complete!`}
-                </h3>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2 desktop:gap-2.5 p-2.5 desktop:p-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] font-display">
-                <div>
-                  <div className="text-[11px] desktop:text-xs text-[#694656]">Score</div>
-                  <div className="text-sm desktop:text-base font-bold text-[#2A1824] font-mono tabular-nums">
-                    {score.toLocaleString()}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] desktop:text-xs text-[#694656]">Tips</div>
-                  <div className="text-sm desktop:text-base font-bold text-[#B45309] font-mono tabular-nums">
-                    +{shiftTipsEarned}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] desktop:text-xs text-[#694656]">Streak</div>
-                  <div className="text-sm desktop:text-base font-bold text-[#2E856E] font-mono">x{maxCombo}</div>
-                </div>
-                <div>
-                  <div className="text-[11px] desktop:text-xs text-[#694656]">Words</div>
-                  <div className="text-sm desktop:text-base font-bold text-[#B45309] font-mono">
-                    +{sessionNewWordsCount}
-                  </div>
-                </div>
-              </div>
-
-              <div className="text-[11px] desktop:text-xs font-mono font-bold text-[#694656] tabular-nums">
-                Goal: {shiftProfile.goalScore.toLocaleString()} · Expert:{' '}
-                {shiftProfile.expertScore.toLocaleString()}
-              </div>
-
-              <div className="flex flex-col gap-2 desktop:gap-3">
-                {!customSession &&
-                  currentLevel.levelNumber < CAMPAIGN_LEVELS.length &&
-                  (() => {
-                    const nextLvl = CAMPAIGN_LEVELS[currentLevel.levelNumber];
-                    const nextWorldUnlocked = isWorldUnlocked(
-                      nextLvl.sector,
-                      progress.starsByShift
-                    );
-                    const nextWorldMeta = WORLDS.find((w) => w.worldNumber === nextLvl.sector);
-
-                    if (nextWorldUnlocked) {
-                      return (
-                        <button
-                          onClick={() => {
-                            setCurrentLevel(nextLvl);
-                            startNewShift(nextLvl, null, selectedDifficulty);
-                          }}
-                          className="w-full py-3 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_5px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_2px_0_#17473B] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <span>Next Shift (Shift {nextLvl.levelNumber})</span>
-                          <ChevronRight className="w-5 h-5" />
-                        </button>
-                      );
-                    }
-
-                    return (
-                      <button
-                        onClick={() => setScreen('CAMPAIGN')}
-                        className="w-full py-2.5 desktop:py-3.5 px-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#4A2B0A] font-display font-bold text-xs desktop:text-sm shadow-[0_4px_0_#C9832B] flex items-center justify-center gap-2 cursor-pointer"
-                      >
-                        <Award className="w-4 h-4 text-[#B45309]" />
-                        <span>
-                          Need {nextWorldMeta?.requiredTotalStars}★ for World {nextLvl.sector} ·
-                          Replay for 2★/3★!
-                        </span>
-                      </button>
-                    );
-                  })()}
-
-                <div className="grid grid-cols-2 gap-2 desktop:gap-3">
                   <button
-                    onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                    className="py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => {
+                      setIsPreShiftTutorial(false);
+                      setIsTutorialOpen(true);
+                    }}
+                    className="w-full mobile-landscape:hidden py-1.5 desktop:py-2.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_1px_0_#C9832B] font-display font-bold text-[11px] desktop:text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
                   >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>{customSession ? 'Practice Again' : 'Replay'}</span>
-                  </button>
-                  <button
-                    onClick={() => setScreen(customSession ? customReturnScreen : 'ALMANAC')}
-                    className="py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <BookOpen className="w-4 h-4" />
-                    <span>{customSession ? customReturnLabel : 'Almanac'}</span>
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Open Shift Guide &amp; Vocab</span>
                   </button>
                 </div>
+              </div>
 
-                <button
-                  onClick={() => setScreen('MAIN_MENU')}
-                  className="w-full py-2 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
-                >
-                  Main Menu
-                </button>
+              {/* Mobile Landscape Right Col / Portrait Bottom Actions */}
+              <div className="mobile-landscape:col-span-5 desktop:contents flex flex-col justify-between gap-1.5">
+                <div className="flex flex-col gap-1.5 desktop:gap-3 my-auto desktop:my-0">
+                  <button
+                    onClick={() => setShiftStatus('PLAYING')}
+                    className="w-full py-2 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-sm desktop:text-lg shadow-[0_3px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#17473B] active:translate-y-[2px] desktop:active:translate-y-[4px] transition-all cursor-pointer"
+                  >
+                    Resume Service
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsPreShiftTutorial(false);
+                      setIsTutorialOpen(true);
+                    }}
+                    className="hidden mobile-landscape:flex desktop:hidden w-full py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] active:translate-y-[2px] font-display font-bold text-[11px] items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Shift Guide &amp; Vocab</span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5 desktop:gap-3">
+                    <button
+                      onClick={() =>
+                        startNewShift(currentLevel, customSession, selectedDifficulty, {
+                          showEntryIntro: false,
+                          withTransition: false,
+                        })
+                      }
+                      className="py-1.5 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-[11px] desktop:text-sm shadow-[0_2px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
+                    >
+                      Restart Shift
+                    </button>
+                    <button
+                      onClick={() =>
+                        customSession
+                          ? navigateWithTransition('STUDY_HUB', {
+                              studyTab: customReturnTab,
+                              label: `Opening ${customReturnLabel}...`,
+                            })
+                          : navigateWithTransition('MAIN_MENU', {
+                              label: 'Returning to Main Menu...',
+                            })
+                      }
+                      className="py-1.5 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-[11px] desktop:text-sm shadow-[0_2px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer truncate px-1"
+                    >
+                      {customSession ? customReturnLabel : 'Main Menu'}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* GAME OVER OVERLAY */}
+      {/* VICTORY ANIMATED GUEST CHECK BILL */}
+      {shiftStatus === 'VICTORY' && (() => {
+        const nextLvl =
+          !customSession && currentLevel.levelNumber < CAMPAIGN_LEVELS.length
+            ? CAMPAIGN_LEVELS[currentLevel.levelNumber]
+            : null;
+        const nextWorldMeta = nextLvl
+          ? WORLDS.find((w) => w.worldNumber === nextLvl.sector)
+          : undefined;
+        const nextLevelInfo = nextLvl
+          ? {
+              levelNumber: nextLvl.levelNumber,
+              unlocked: isWorldUnlocked(nextLvl.sector, progress.starsByShift),
+              requiredStars: nextWorldMeta?.requiredTotalStars,
+              worldNumber: nextLvl.sector,
+            }
+          : null;
+
+        return (
+          <VictoryBillModal
+            selectedDifficulty={selectedDifficulty}
+            isExpertAchieved={isExpertAchieved}
+            headerTitle={
+              customSession
+                ? customSession.kind === 'TOPIC'
+                  ? `${customSession.topic.title} Cleared!`
+                  : customSession.kind === 'RECIPE'
+                  ? `${customSession.step.title} Cleared!`
+                  : `${customSession.title} Cleared!`
+                : `Shift ${currentLevel.levelNumber} Complete!`
+            }
+            score={score}
+            tipsEarned={shiftTipsEarned}
+            maxCombo={maxCombo}
+            newWordsCount={sessionNewWordsCount}
+            correctCount={correctAnswersCount}
+            wrongCount={wrongAnswersCount}
+            goalScore={shiftProfile.goalScore}
+            expertScore={shiftProfile.expertScore}
+            isCustomSession={Boolean(customSession)}
+            customReturnLabel={customReturnLabel}
+            nextLevelInfo={nextLevelInfo}
+            onNextShift={() => {
+              if (!nextLvl) return;
+              setCurrentLevel(nextLvl);
+              startNewShift(nextLvl, null, selectedDifficulty, {
+                showEntryIntro: true,
+                withTransition: true,
+                transitionLabel: `Opening Shift ${nextLvl.levelNumber}...`,
+              });
+            }}
+            onOpenMap={() =>
+              navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' })
+            }
+            onReplay={() =>
+              startNewShift(currentLevel, customSession, selectedDifficulty, {
+                showEntryIntro: false,
+                withTransition: false,
+              })
+            }
+            onOpenSecondary={() =>
+              navigateWithTransition('STUDY_HUB', {
+                studyTab: customSession ? customReturnTab : 'ALMANAC',
+                label: customSession
+                  ? `Opening ${customReturnLabel}...`
+                  : 'Opening Almanac...',
+              })
+            }
+            onMainMenu={() =>
+              navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' })
+            }
+          />
+        );
+      })()}
+
+      {/* GAME OVER OVERLAY (Zero-scroll compact on mobile; Desktop unchanged) */}
       {shiftStatus === 'GAME_OVER' && (
-        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2.5 desktop:p-4 z-40">
-          <div className="max-w-sm desktop:max-w-md w-full max-h-[94dvh] flex flex-col cozy-slab-plum rounded-[24px] desktop:rounded-[32px] p-2 desktop:p-3 animate-customer-pop">
-            <div className="cozy-slab-cream rounded-[18px] desktop:rounded-[24px] p-4 desktop:p-7 text-center space-y-3 desktop:space-y-5 overflow-y-auto">
-              <div className="w-12 h-12 desktop:w-16 desktop:h-16 rounded-2xl desktop:rounded-3xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-700 shadow-[0_4px_0_#CF8A97,inset_0_2px_0_rgba(255,255,255,0.8)] flex items-center justify-center mx-auto">
-                <XCircle className="w-7 h-7 desktop:w-9 desktop:h-9" />
-              </div>
-              <div>
-                <span className="text-xs font-display font-bold uppercase tracking-wider text-rose-700">
-                  3 Angry Departures
-                </span>
-                <h3 className="text-2xl desktop:text-3xl font-display font-bold text-[#2A1824] mt-1">
-                  3 Customer Sets Left!
-                </h3>
-                <p className="text-xs desktop:text-sm font-semibold text-[#5E3E4D] mt-1">
-                  Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!
-                </p>
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 desktop:p-4 z-40">
+          <div className="max-w-[320px] mobile-landscape:max-w-[500px] desktop:max-w-md w-full cozy-slab-plum rounded-[20px] desktop:rounded-[32px] p-1.5 desktop:p-3 animate-customer-pop">
+            <div className="cozy-slab-cream rounded-[15px] desktop:rounded-[24px] p-3 desktop:p-7 text-center space-y-2.5 mobile-landscape:space-y-0 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-3 mobile-landscape:items-center desktop:block desktop:space-y-5 overflow-hidden desktop:overflow-y-auto">
+              <div className="mobile-landscape:col-span-6 desktop:contents space-y-2 desktop:space-y-4">
+                <div className="w-10 h-10 desktop:w-16 desktop:h-16 rounded-xl desktop:rounded-3xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-700 shadow-[0_3px_0_#CF8A97] desktop:shadow-[0_4px_0_#CF8A97,inset_0_2px_0_rgba(255,255,255,0.8)] flex items-center justify-center mx-auto">
+                  <XCircle className="w-6 h-6 desktop:w-9 desktop:h-9" />
+                </div>
+                <div>
+                  <span className="text-[10px] desktop:text-xs font-display font-bold uppercase tracking-wider text-rose-700">
+                    3 Angry Departures
+                  </span>
+                  <h3 className="text-lg desktop:text-3xl font-display font-bold text-[#2A1824] mt-0.5 desktop:mt-1 leading-tight">
+                    3 Customer Sets Left!
+                  </h3>
+                  <p className="text-[11px] desktop:text-sm font-semibold text-[#5E3E4D] mt-0.5 desktop:mt-1 leading-snug">
+                    Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2 desktop:gap-3">
+              <div className="mobile-landscape:col-span-6 desktop:contents flex flex-col gap-2 desktop:gap-3">
                 <button
-                  onClick={() => startNewShift(currentLevel, customSession, selectedDifficulty)}
-                  className="w-full py-3 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-base desktop:text-lg shadow-[0_5px_0_#881337] desktop:shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  onClick={() =>
+                    startNewShift(currentLevel, customSession, selectedDifficulty, {
+                      showEntryIntro: false,
+                      withTransition: false,
+                    })
+                  }
+                  className="w-full py-2.5 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-sm desktop:text-lg shadow-[0_4px_0_#881337] desktop:shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[3px] desktop:active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <RotateCcw className="w-5 h-5" />
+                  <RotateCcw className="w-4 h-4 desktop:w-5 desktop:h-5" />
                   <span>Try Shift Again</span>
                 </button>
                 {customSession && (
                   <button
-                    onClick={() => setScreen(customReturnScreen)}
-                    className="w-full py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-sm desktop:text-base shadow-[0_3px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all cursor-pointer"
+                    onClick={() =>
+                      navigateWithTransition('STUDY_HUB', {
+                        studyTab: customReturnTab,
+                        label: `Opening ${customReturnLabel}...`,
+                      })
+                    }
+                    className="w-full py-2 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-xs desktop:text-base shadow-[0_2px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
                   >
                     {customReturnLabel}
                   </button>
                 )}
                 <button
-                  onClick={() => setScreen('MAIN_MENU')}
-                  className="w-full py-2.5 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-sm desktop:text-base shadow-[0_3px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[3px] transition-all cursor-pointer"
+                  onClick={() =>
+                    navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' })
+                  }
+                  className="w-full py-2 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-base shadow-[0_2px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
                 >
                   Back to Main Menu
                 </button>
@@ -5208,5 +5412,13 @@ export default function App() {
         </div>
       )}
     </div>
+    );
+  }
+
+  return (
+    <>
+      {activeScreenView}
+      <ScreenTransitionOverlay phase={transitionPhase} label={transitionLabel} />
+    </>
   );
 }
