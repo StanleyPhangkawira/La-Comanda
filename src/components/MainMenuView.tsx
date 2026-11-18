@@ -32,6 +32,11 @@ import {
   SlidersHorizontal,
   X,
   FileText,
+  Wrench,
+  Eye,
+  Box,
+  Unlock,
+  Lock,
 } from 'lucide-react';
 
 interface MainMenuViewProps {
@@ -52,6 +57,10 @@ interface MainMenuViewProps {
   onToggleSfxMute: () => void;
   onChangeMusicVolume: (volume: number) => void;
   onChangeSfxVolume: (volume: number) => void;
+  unlockAllLevels: boolean;
+  onToggleUnlockAll: () => void;
+  onOpenWorldViewer: () => void;
+  onOpen3DViewer: () => void;
 }
 
 const BistroCounterDioramaSVG: React.FC<{ idPrefix?: string; className?: string }> = ({
@@ -229,10 +238,15 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   onToggleSfxMute,
   onChangeMusicVolume,
   onChangeSfxVolume,
+  unlockAllLevels,
+  onToggleUnlockAll,
+  onOpenWorldViewer,
+  onOpen3DViewer,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
+  const [isPlaytestOpen, setIsPlaytestOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportBackup = () => {
@@ -607,7 +621,20 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-center">
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundFX.playUiClick();
+                          setIsMobileSettingsOpen(false);
+                          setIsPlaytestOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-display font-bold text-[#2E856E] underline cursor-pointer"
+                      >
+                        <Wrench className="w-3 h-3" />
+                        <span>Playtest Tools</span>
+                      </button>
+
                       {!confirmingReset ? (
                         <button
                           type="button"
@@ -693,6 +720,20 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
               onToggleMute={onToggleSfxMute}
               onChangeVolume={onChangeSfxVolume}
             />
+
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setIsPlaytestOpen(true);
+              }}
+              aria-label="Playtest & Debug Tools"
+              title="Playtest & Viewers"
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] hover:brightness-110 shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-display font-bold text-xs text-[#E8D8C0] flex items-center gap-1.5 cursor-pointer active:translate-y-[2px] transition-all"
+            >
+              <Wrench className="w-3.5 h-3.5 text-[#F7BA55]" />
+              <span>Playtest</span>
+            </button>
           </div>
         </header>
 
@@ -1057,6 +1098,127 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           </div>
         </footer>
       </div>
+
+      {/* Playtest / Debug Settings & Viewers Modal (Desktop & Mobile) */}
+      {isPlaytestOpen && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 z-50">
+          <div className="max-w-[400px] w-full cozy-slab-plum rounded-[24px] p-2">
+            <div className="cozy-slab-cream rounded-[18px] p-4 text-[#2A1824] space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-dashed border-[#DFCEB2]">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-[#2A1824] text-[#FDE68A] flex items-center justify-center">
+                    <Wrench className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-display font-bold text-base leading-none">
+                      Playtest &amp; Viewers
+                    </h2>
+                    <div className="text-[11px] font-mono font-bold text-[#694656] mt-0.5">
+                      Debug tools &amp; visual inspectors
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setIsPlaytestOpen(false);
+                  }}
+                  aria-label="Close playtest modal"
+                  className="w-8 h-8 rounded-lg bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] text-[#3D2432] shadow-[0_2px_0_#BEA986] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Setting 1: Unlock All Shifts & Worlds */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiClick();
+                  onToggleUnlockAll();
+                }}
+                className={`w-full p-3 rounded-xl flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  unlockAllLevels
+                    ? 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#469A90]'
+                    : 'bg-[#F4EBD9] text-[#2A1824] shadow-[0_3px_0_#D1BFA0]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  {unlockAllLevels ? (
+                    <Unlock className="w-4 h-4 text-[#2E856E] shrink-0" />
+                  ) : (
+                    <Lock className="w-4 h-4 text-[#8C5B38] shrink-0" />
+                  )}
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      Unlock All Shifts &amp; Worlds
+                    </div>
+                    <div className="text-[11px] font-semibold opacity-80">
+                      Bypass star locks on Service Map (W1–W12)
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-lg font-mono font-bold text-xs shrink-0 ${
+                    unlockAllLevels ? 'bg-[#2E856E] text-white' : 'bg-[#DFCEB2] text-[#5E3E4D]'
+                  }`}
+                >
+                  {unlockAllLevels ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              {/* Viewer 1: Current 2D Worlds Inspector */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  setIsPlaytestOpen(false);
+                  onOpenWorldViewer();
+                }}
+                className="w-full p-3 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-[1.03] text-[#4A2B0A] shadow-[0_3px_0_#C9832B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Eye className="w-4 h-4 text-[#B45309] shrink-0" />
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      2D World Viewer (W1–W12)
+                    </div>
+                    <div className="text-[11px] font-semibold text-[#8D4B28]">
+                      Inspect furniture, carpets, Stylist &amp; stations
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#8D4B28] shrink-0" />
+              </button>
+
+              {/* Viewer 2: Experimental 3D Diorama Viewer */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  setIsPlaytestOpen(false);
+                  onOpen3DViewer();
+                }}
+                className="w-full p-3 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] hover:brightness-105 text-white shadow-[0_3px_0_#17473B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Box className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      3D Diorama Viewer (Experimental)
+                    </div>
+                    <div className="text-[11px] text-[#E7F8F3]/90">
+                      Underwater, Streetside, Rooftop, Neon &amp; Orbital
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-white shrink-0" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

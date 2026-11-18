@@ -491,12 +491,13 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
         !slot ||
         slot.state !== 'EMPTY' ||
         slot.isDecorated ||
-        (slot.decorSetupTimerSec ?? 0) > 0
+        (slot.decorSetupTimerSec ?? 0) > 0 ||
+        (slot.decorFinishTimerSec ?? 0) > 0
       ) {
         return;
       }
 
-      soundFX.playSeatGuests();
+      soundFX.playStylistStart();
       setIsStylistArmed(false);
       const nextSlots = prev.slots.map((s) =>
         s.slotIndex === slotIndex
@@ -773,7 +774,8 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
         prev.stylistAvailable &&
         slot.state === 'EMPTY' &&
         !slot.isDecorated &&
-        !(slot.decorSetupTimerSec && slot.decorSetupTimerSec > 0)
+        !(slot.decorSetupTimerSec && slot.decorSetupTimerSec > 0) &&
+        !(slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0)
       ) {
         handleAssignStylist(slotIndex);
         return;

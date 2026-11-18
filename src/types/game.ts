@@ -310,6 +310,7 @@ export interface TableSlot {
   seatStreaks: number[];
   isDecorated?: boolean;
   decorSetupTimerSec?: number;
+  decorFinishTimerSec?: number;
   x: number;
   y: number;
   state: TableState;
@@ -487,7 +488,13 @@ export interface LevelConfig {
 }
 
 export type StudyHubTab = 'SHOP' | 'ALMANAC' | 'STEPS' | 'CODEX';
-export type GameScreen = 'MAIN_MENU' | 'SERVICE_MAP' | 'STUDY_HUB' | 'PLAYING';
+export type GameScreen =
+  | 'MAIN_MENU'
+  | 'SERVICE_MAP'
+  | 'STUDY_HUB'
+  | 'PLAYING'
+  | 'WORLD_VIEWER'
+  | 'VIEWER_3D';
 export type PracticeFilterMode = 'MIXED' | 'CHOICE_ONLY' | 'WRITING_CLOZE';
 export type AlmanacDrillInputMode = 'CHOICE_ONLY' | 'WRITING_CLOZE' | 'MIXED';
 

@@ -80,6 +80,7 @@ export const VINYL_COOLDOWN_SEC = 28.0;
 export const VINYL_MAX_USES = 2;
 export const VINYL_MAX_USES_PER_SHIFT = VINYL_MAX_USES;
 export const STYLIST_SETUP_SEC = 12.0;
+export const STYLIST_FINISH_SEC = 0.85;
 export const STYLIST_RESPAWN_SEC = 12.0;
 export const PODIUM_RECHARGE_SEC = 28.0;
 export const PODIUM_USE_SEC = 7.0;

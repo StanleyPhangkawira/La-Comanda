@@ -727,6 +727,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   const displayedLevelInWorld = ((Math.max(1, displayedLevelNumber) - 1) % 10) + 1;
 
   const isCarpetUpgraded = displayedLevelInWorld >= 3;
+  const isFurnitureUpgraded = displayedLevelInWorld >= 4;
   const isDecorUpgraded = displayedLevelInWorld >= 5;
   const isFloorUpgraded = displayedLevelInWorld >= 7;
   const displayedHasPodium = hasPodium && displayedLevelNumber >= 26;
@@ -737,6 +738,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
 
   const didCarpetUpgrade =
     isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 3 && currLevelInWorld >= 3;
+  const didFurnitureUpgrade =
+    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 4 && currLevelInWorld >= 4;
   const didDecorUpgrade =
     isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 5 && currLevelInWorld >= 5;
   const didFloorUpgrade =
@@ -903,6 +906,19 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
             <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.42" />
             <stop offset="55%" stopColor="#FBBF24" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+          </radialGradient>
+
+          <radialGradient id="stationGoldenGlowGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.82" />
+            <stop offset="42%" stopColor="#FACC15" stopOpacity="0.54" />
+            <stop offset="74%" stopColor="#F59E0B" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
+          </radialGradient>
+
+          <radialGradient id="stationGoldenOuterGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.62" />
+            <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
           </radialGradient>
 
           <radialGradient id="roomVignette" cx="46%" cy="46%" r="64%">
@@ -1132,6 +1148,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           isOldStartingPhase={isOldStartingPhase}
           showingPrevLayout={showingPrevLayout}
           floorDiff={floorDiff}
+          isFurnitureUpgraded={isFurnitureUpgraded}
+          didFurnitureUpgrade={didFurnitureUpgrade}
           isDecorUpgraded={isDecorUpgraded}
           didDecorUpgrade={didDecorUpgrade}
           displayedHasPhoneOrders={displayedHasPhoneOrders}
@@ -1150,6 +1168,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
         />
 
         <WaitingAndOverlayLayerSVG
+          displaySlots={displaySlots}
           waitingQueue={waitingQueue}
           waitingSlotY={floorPQ.waitingSlotY}
           dragState={dragState}

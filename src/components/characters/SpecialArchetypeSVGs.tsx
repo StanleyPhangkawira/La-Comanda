@@ -300,6 +300,7 @@ export const BistroStylistSVG: React.FC<{
   facing?: 'down' | 'up' | 'left' | 'right';
   isWaving?: boolean;
   isWorking?: boolean;
+  isCelebrating?: boolean;
   isHovered?: boolean;
   isDragging?: boolean;
   highlightUnlock?: boolean;
@@ -311,6 +312,7 @@ export const BistroStylistSVG: React.FC<{
   facing = 'down',
   isWaving = false,
   isWorking = false,
+  isCelebrating = false,
   isHovered = false,
   isDragging = false,
   highlightUnlock = false,
@@ -339,6 +341,12 @@ export const BistroStylistSVG: React.FC<{
     </g>
   );
 
+  const bodyAnimClass = isCelebrating
+    ? 'animate-stylist-proud-jump'
+    : isWorking
+      ? 'animate-server-clean-body'
+      : 'animate-voxel-bob';
+
   return (
     <g
       transform={`translate(${x}, ${y}) scale(${scale})`}
@@ -354,26 +362,33 @@ export const BistroStylistSVG: React.FC<{
         </radialGradient>
       </defs>
 
-      {/* Optional Hover / Unlock / Ready Aura */}
-      {(highlightUnlock || isHovered || isWaving) && (
-        <ellipse
-          cx="0"
-          cy="14"
-          rx="26"
-          ry="11"
-          fill={highlightUnlock ? '#FDE047' : isHovered ? '#F59E0B' : '#34D399'}
-          fillOpacity={highlightUnlock || isHovered ? 0.28 : 0.16}
-          stroke={highlightUnlock ? '#FDE047' : isHovered ? '#FDE68A' : '#34D399'}
-          strokeWidth={highlightUnlock || isHovered ? 2.4 : 1.8}
+      {/* Optional Hover / Unlock / Ready / Celebration Golden Glow */}
+      {(highlightUnlock || isHovered || isWaving || isCelebrating) && (
+        <g
           className={isWaving && !highlightUnlock && !isHovered ? 'animate-station-ready' : ''}
           pointerEvents="none"
-        />
+        >
+          <ellipse
+            cx="0"
+            cy="14"
+            rx={highlightUnlock || isHovered || isCelebrating ? 34 : 30}
+            ry={highlightUnlock || isHovered || isCelebrating ? 16 : 14}
+            fill="url(#stationGoldenOuterGrad)"
+          />
+          <ellipse
+            cx="0"
+            cy="14"
+            rx={highlightUnlock || isHovered || isCelebrating ? 26 : 22}
+            ry={highlightUnlock || isHovered || isCelebrating ? 11.5 : 9.5}
+            fill="url(#stationGoldenGlowGrad)"
+          />
+        </g>
       )}
 
       {/* Ground Shadow */}
       <ellipse cx="3" cy="24.5" rx="20" ry="7.4" fill={`url(#${shadowId})`} pointerEvents="none" />
 
-      <g className={isWorking ? 'animate-server-clean-body' : 'animate-voxel-bob'}>
+      <g className={bodyAnimClass}>
         {facing === 'up' && (
           <g>
             {/* Shoes (Back View) */}
@@ -467,22 +482,8 @@ export const BistroStylistSVG: React.FC<{
             <rect x="2" y="15.5" width="8" height="7" rx="2.5" fill="#5C2D24" />
             <rect x="2" y="14.5" width="8" height="5" rx="2.2" fill="#8D4539" />
 
-            {/* Left Arm — Raised & Cheerfully Waving When Ready by Planter */}
-            {isWaving ? (
-              <g transform="translate(-14, -2)">
-                <g className="animate-stylist-wave">
-                  <rect x="-5.5" y="-14" width="6.2" height="14" rx="2.8" fill="#E08B70" />
-                  <circle cx="-2.4" cy="-16" r="3.4" fill="#FFE2CC" />
-                  {/* Subtle Gold Sparkle Motion Accent Near Waving Hand */}
-                  <path
-                    d="M -9 -19 L -7 -21.5 M -10.5 -14.5 L -13 -15"
-                    stroke="#FDE68A"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                  />
-                </g>
-              </g>
-            ) : (
+            {/* Resting Left Arm (when neither waving nor celebrating) */}
+            {!isWaving && !isCelebrating && (
               <g>
                 <rect x="-18" y="-2" width="6.4" height="13.5" rx="2.8" fill="#C26D53" />
                 <rect x="-18" y="-2.5" width="6.4" height="9.5" rx="2.8" fill="#E08B70" />
@@ -524,24 +525,88 @@ export const BistroStylistSVG: React.FC<{
               <rect x="-14" y="-10" width="4.4" height="12" rx="2" fill="#5D3127" />
               <rect x="9.6" y="-10" width="4.4" height="12" rx="2" fill="#5D3127" />
 
-              {/* Rosy Cheeks, Sparkling Eyes & Warm Smile */}
+              {/* Rosy Cheeks, Sparkling / Happy Eyes & Warm Smile */}
               <ellipse cx="-7.5" cy="3.2" rx="2.4" ry="1.4" fill="#F28482" opacity="0.72" />
               <ellipse cx="7.5" cy="3.2" rx="2.4" ry="1.4" fill="#F28482" opacity="0.72" />
-              <g className="animate-voxel-blink">
-                <rect x="-6.8" y="-3" width="3.6" height="4.8" rx="1.5" fill={EYE_INK} />
-                <circle cx="-4.4" cy="-1.7" r="0.95" fill="#FFFFFF" />
-                <rect x="3.2" y="-3" width="3.6" height="4.8" rx="1.5" fill={EYE_INK} />
-                <circle cx="5.6" cy="-1.7" r="0.95" fill="#FFFFFF" />
-              </g>
-              <path d="M -3.4 4.8 Q 0 7.6 3.4 4.8" fill="none" stroke={EYE_INK} strokeWidth="1.8" strokeLinecap="round" />
+              {isCelebrating ? (
+                <g>
+                  <path
+                    d="M -7 -1 Q -5 -3.6 -3 -1"
+                    fill="none"
+                    stroke={EYE_INK}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 3 -1 Q 5 -3.6 7 -1"
+                    fill="none"
+                    stroke={EYE_INK}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M -4.2 4.4 Q 0 8.8 4.2 4.4 Z"
+                    fill="#E11D48"
+                    stroke={EYE_INK}
+                    strokeWidth="1.3"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              ) : (
+                <>
+                  <g className="animate-voxel-blink">
+                    <rect x="-6.8" y="-3" width="3.6" height="4.8" rx="1.5" fill={EYE_INK} />
+                    <circle cx="-4.4" cy="-1.7" r="0.95" fill="#FFFFFF" />
+                    <rect x="3.2" y="-3" width="3.6" height="4.8" rx="1.5" fill={EYE_INK} />
+                    <circle cx="5.6" cy="-1.7" r="0.95" fill="#FFFFFF" />
+                  </g>
+                  <path d="M -3.4 4.8 Q 0 7.6 3.4 4.8" fill="none" stroke={EYE_INK} strokeWidth="1.8" strokeLinecap="round" />
+                </>
+              )}
             </g>
 
+            {/* Left Arm — Rendered cleanly alongside head & angled outward so waving never disappears behind her head */}
+            {isCelebrating ? (
+              <g>
+                <g transform="translate(-15, -1) rotate(-32)">
+                  <rect x="-4.5" y="-14" width="6.2" height="15" rx="2.8" fill="#E08B70" />
+                  <circle cx="-1.4" cy="-16" r="3.4" fill="#FFE2CC" />
+                </g>
+                <g transform="translate(15, -1) rotate(32)">
+                  <rect x="-1.7" y="-14" width="6.2" height="15" rx="2.8" fill="#E08B70" />
+                  <circle cx="1.4" cy="-16" r="3.4" fill="#FFE2CC" />
+                </g>
+                {/* Proud Gold Sparkles Overhead */}
+                <g className="animate-spark-flicker">
+                  <path d="M -21 -28 L -18 -31 M -23 -23 L -26 -24" stroke="#FDE047" strokeWidth="1.9" strokeLinecap="round" />
+                  <path d="M 21 -28 L 18 -31 M 23 -23 L 26 -24" stroke="#FDE047" strokeWidth="1.9" strokeLinecap="round" />
+                  <polygon points="0,-46 1.5,-42.2 5.4,-42 2.3,-39.5 3.3,-35.7 0,-38 -3.3,-35.7 -2.3,-39.5 -5.4,-42 -1.5,-42.2" fill="#FDE047" />
+                </g>
+              </g>
+            ) : isWaving ? (
+              <g transform="translate(-16.2, -1)">
+                <g className="animate-stylist-wave">
+                  <rect x="-4.8" y="-14.5" width="6.2" height="15" rx="2.8" fill="#E08B70" />
+                  <circle cx="-1.7" cy="-16.5" r="3.4" fill="#FFE2CC" />
+                  {/* Subtle Gold Sparkle Motion Accent Near Waving Hand */}
+                  <path
+                    d="M -7.5 -20 L -5.5 -22.5 M -9 -15.5 L -11.8 -16.5"
+                    stroke="#FDE68A"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                  />
+                </g>
+              </g>
+            ) : null}
+
             {/* Right Arm Holding Brass Tray with Lit Beeswax Taper Candle */}
-            <g transform="translate(13.5, 1)">
-              <rect x="-2.5" y="-3" width="7.2" height="11" rx="2.8" fill="#E08B70" />
-              <rect x="-1" y="4" width="5.2" height="4.8" rx="2" fill="#FFE2CC" />
-              {renderTray(5.5, -1)}
-            </g>
+            {!isCelebrating && (
+              <g transform="translate(13.5, 1)">
+                <rect x="-2.5" y="-3" width="7.2" height="11" rx="2.8" fill="#E08B70" />
+                <rect x="-1" y="4" width="5.2" height="4.8" rx="2" fill="#FFE2CC" />
+                {renderTray(5.5, -1)}
+              </g>
+            )}
           </g>
         )}
       </g>

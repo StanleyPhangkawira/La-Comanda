@@ -32,6 +32,7 @@ interface ServiceMapViewProps {
   expertShifts: number[];
   currentLevelNumber: number;
   preferredDifficulty: StarDifficulty;
+  unlockAllLevels?: boolean;
   onSelectLevel: (level: LevelConfig, difficulty: StarDifficulty) => void;
   onBack: () => void;
 }
@@ -84,6 +85,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   expertShifts,
   currentLevelNumber,
   preferredDifficulty,
+  unlockAllLevels = false,
   onSelectLevel,
   onBack,
 }) => {
@@ -122,7 +124,8 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   }, [selectedNodeShift, selectedSector]);
 
   const activeWorldMeta = WORLDS.find((w) => w.worldNumber === selectedSector) || WORLDS[0];
-  const activeWorldUnlocked = isWorldUnlocked(activeWorldMeta.worldNumber, starsByShift);
+  const activeWorldUnlocked =
+    unlockAllLevels || isWorldUnlocked(activeWorldMeta.worldNumber, starsByShift);
   const activeWorldStars = getWorldStars(activeWorldMeta.worldNumber, starsByShift);
 
   const inspectedLevel =
@@ -557,7 +560,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
           <div className="flex items-center gap-2.5 overflow-x-auto bistro-scroll-none pb-1.5">
             {WORLDS.map((w) => {
               const worldStars = getWorldStars(w.worldNumber, starsByShift);
-              const unlocked = isWorldUnlocked(w.worldNumber, starsByShift);
+              const unlocked = unlockAllLevels || isWorldUnlocked(w.worldNumber, starsByShift);
               const isActive = selectedSector === w.worldNumber;
               return (
                 <button

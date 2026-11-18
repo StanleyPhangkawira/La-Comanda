@@ -1,0 +1,298 @@
+export type Bistro3DThemeId =
+  | 'classic'
+  | 'underwater'
+  | 'streetside'
+  | 'rooftop'
+  | 'neon'
+  | 'futuristic';
+
+export interface Bistro3DThemeSpec {
+  id: Bistro3DThemeId;
+  name: string;
+  tag: string;
+  skyTop: number;
+  skyBottom: number;
+  fogColor: number;
+  fogDensity: number;
+  slabBase: number;
+  floorDiningA: string;
+  floorDiningB: string;
+  floorKitchenA: string;
+  floorKitchenB: string;
+  wallMain: number;
+  wallTrim: number;
+  rugOuter: number;
+  rugInner: number;
+  rugBorder: number;
+  waitCarpet: number;
+  tableSkirt: number;
+  tableTop: number;
+  tableRunner: number;
+  passCounter: number;
+  passTop: number;
+  ambientLightColor: number;
+  ambientSkyColor: number;
+  ambientGroundColor: number;
+  ambientIntensity: number;
+  keyLightColor: number;
+  keyLightIntensity: number;
+  accentLightColor: number;
+  accentLightIntensity: number;
+  rimLightColor: number;
+  rimLightIntensity: number;
+  windowGlow: number;
+  curtainColor: number;
+  foliageA: number;
+  foliageB: number;
+  potColor: number;
+  emissiveAccent: number;
+}
+
+export const BISTRO_3D_THEMES: Bistro3DThemeSpec[] = [
+  {
+    id: 'classic',
+    name: 'Classic Lounge',
+    tag: 'Plum & Cream Diorama',
+    skyTop: 0x261522,
+    skyBottom: 0x180c15,
+    fogColor: 0x1d0f1a,
+    fogDensity: 0.012,
+    slabBase: 0x7a4e6b,
+    floorDiningA: '#FBF1E3',
+    floorDiningB: '#F4E3CE',
+    floorKitchenA: '#DFC5EC',
+    floorKitchenB: '#CEAEE0',
+    wallMain: 0x8e5e7d,
+    wallTrim: 0xf4dca4,
+    rugOuter: 0xf0bc5e,
+    rugInner: 0xd46a84,
+    rugBorder: 0xfff8eb,
+    waitCarpet: 0xd8a855,
+    tableSkirt: 0xa26d95,
+    tableTop: 0xfff8f0,
+    tableRunner: 0xf9ebdc,
+    passCounter: 0x926282,
+    passTop: 0x774968,
+    ambientLightColor: 0xfff3e2,
+    ambientSkyColor: 0xffe6f0,
+    ambientGroundColor: 0x593449,
+    ambientIntensity: 0.9,
+    keyLightColor: 0xfff5dc,
+    keyLightIntensity: 1.55,
+    accentLightColor: 0xf9b86c,
+    accentLightIntensity: 1.1,
+    rimLightColor: 0xd896ff,
+    rimLightIntensity: 0.55,
+    windowGlow: 0xfff5fa,
+    curtainColor: 0xe8739e,
+    foliageA: 0x62cf8b,
+    foliageB: 0xf9a24b,
+    potColor: 0xb977a4,
+    emissiveAccent: 0xfde08d,
+  },
+  {
+    id: 'underwater',
+    name: 'Abyssal Reef',
+    tag: 'Underwater Aquarium',
+    skyTop: 0x062942,
+    skyBottom: 0x031424,
+    fogColor: 0x052136,
+    fogDensity: 0.022,
+    slabBase: 0x154b66,
+    floorDiningA: '#CBEFF5',
+    floorDiningB: '#B0E0EC',
+    floorKitchenA: '#8BC8D9',
+    floorKitchenB: '#70B4C8',
+    wallMain: 0x12425e,
+    wallTrim: 0x5eead4,
+    rugOuter: 0x2dd4bf,
+    rugInner: 0xf472b6,
+    rugBorder: 0xe0f2fe,
+    waitCarpet: 0x38bdf8,
+    tableSkirt: 0x0e7490,
+    tableTop: 0xecfeff,
+    tableRunner: 0xa5f3fc,
+    passCounter: 0x155e75,
+    passTop: 0x083344,
+    ambientLightColor: 0xa5f3fc,
+    ambientSkyColor: 0x38bdf8,
+    ambientGroundColor: 0x083344,
+    ambientIntensity: 0.95,
+    keyLightColor: 0xbaf5ff,
+    keyLightIntensity: 1.5,
+    accentLightColor: 0x2dd4bf,
+    accentLightIntensity: 1.4,
+    rimLightColor: 0xf472b6,
+    rimLightIntensity: 0.85,
+    windowGlow: 0x22d3ee,
+    curtainColor: 0x0ea5e9,
+    foliageA: 0x2dd4bf,
+    foliageB: 0xfb7185,
+    potColor: 0x0284c7,
+    emissiveAccent: 0x5eead4,
+  },
+  {
+    id: 'streetside',
+    name: 'Streetside',
+    tag: 'Evening Cobble Terrace',
+    skyTop: 0x1f2544,
+    skyBottom: 0x3f2e4f,
+    fogColor: 0x271f38,
+    fogDensity: 0.015,
+    slabBase: 0x5c4738,
+    floorDiningA: '#E5D3B8',
+    floorDiningB: '#D4BFA0',
+    floorKitchenA: '#D5C3AA',
+    floorKitchenB: '#BC9F7D',
+    wallMain: 0x6b3a3a,
+    wallTrim: 0xf5d08a,
+    rugOuter: 0xbe3448,
+    rugInner: 0xf6c453,
+    rugBorder: 0xfff7e6,
+    waitCarpet: 0xc97b3b,
+    tableSkirt: 0xb9384a,
+    tableTop: 0xfffaf0,
+    tableRunner: 0xfde8c8,
+    passCounter: 0x7c4a35,
+    passTop: 0x4b2a1e,
+    ambientLightColor: 0xffe4c4,
+    ambientSkyColor: 0x7c6fb0,
+    ambientGroundColor: 0x3f291e,
+    ambientIntensity: 0.85,
+    keyLightColor: 0xffd79e,
+    keyLightIntensity: 1.65,
+    accentLightColor: 0xffa94d,
+    accentLightIntensity: 1.5,
+    rimLightColor: 0x93c5fd,
+    rimLightIntensity: 0.55,
+    windowGlow: 0xffe4a0,
+    curtainColor: 0xd9485b,
+    foliageA: 0x4d9e59,
+    foliageB: 0xf59e0b,
+    potColor: 0xb45309,
+    emissiveAccent: 0xfbbf24,
+  },
+  {
+    id: 'rooftop',
+    name: 'Moonlit Rooftop',
+    tag: 'Skyline & String Lights',
+    skyTop: 0x0b1228,
+    skyBottom: 0x1e2b4f,
+    fogColor: 0x111933,
+    fogDensity: 0.015,
+    slabBase: 0x3f2c27,
+    floorDiningA: '#B8845A',
+    floorDiningB: '#A67249',
+    floorKitchenA: '#475569',
+    floorKitchenB: '#334155',
+    wallMain: 0x263248,
+    wallTrim: 0xfef08a,
+    rugOuter: 0x0f766e,
+    rugInner: 0xf59e0b,
+    rugBorder: 0xfef3c7,
+    waitCarpet: 0xd97706,
+    tableSkirt: 0x1e3a5f,
+    tableTop: 0xfffbeb,
+    tableRunner: 0xfef3c7,
+    passCounter: 0x47332e,
+    passTop: 0x291c18,
+    ambientLightColor: 0xdbeafe,
+    ambientSkyColor: 0x60a5fa,
+    ambientGroundColor: 0x2a1d19,
+    ambientIntensity: 0.78,
+    keyLightColor: 0xc7d2fe,
+    keyLightIntensity: 1.15,
+    accentLightColor: 0xfbbf24,
+    accentLightIntensity: 1.85,
+    rimLightColor: 0x60a5fa,
+    rimLightIntensity: 0.8,
+    windowGlow: 0xfef08a,
+    curtainColor: 0xf59e0b,
+    foliageA: 0x22c55e,
+    foliageB: 0xfde047,
+    potColor: 0x475569,
+    emissiveAccent: 0xfde047,
+  },
+  {
+    id: 'neon',
+    name: 'Cyber Neon',
+    tag: 'Magenta & Cyan Alley',
+    skyTop: 0x080514,
+    skyBottom: 0x180929,
+    fogColor: 0x0d061c,
+    fogDensity: 0.02,
+    slabBase: 0x171429,
+    floorDiningA: '#231D3B',
+    floorDiningB: '#1A152E',
+    floorKitchenA: '#13273A',
+    floorKitchenB: '#0E1C2B',
+    wallMain: 0x1e1638,
+    wallTrim: 0x22d3ee,
+    rugOuter: 0xec4899,
+    rugInner: 0x06b6d4,
+    rugBorder: 0xfdf2f8,
+    waitCarpet: 0xa855f7,
+    tableSkirt: 0x3b0764,
+    tableTop: 0x2a1e47,
+    tableRunner: 0xec4899,
+    passCounter: 0x1f2937,
+    passTop: 0x0f172a,
+    ambientLightColor: 0xc4b5fd,
+    ambientSkyColor: 0xa855f7,
+    ambientGroundColor: 0x0f172a,
+    ambientIntensity: 0.72,
+    keyLightColor: 0x67e8f9,
+    keyLightIntensity: 1.25,
+    accentLightColor: 0xf43f5e,
+    accentLightIntensity: 1.9,
+    rimLightColor: 0x22d3ee,
+    rimLightIntensity: 1.35,
+    windowGlow: 0xec4899,
+    curtainColor: 0x22d3ee,
+    foliageA: 0x22d3ee,
+    foliageB: 0xf43f5e,
+    potColor: 0x312e81,
+    emissiveAccent: 0x22d3ee,
+  },
+  {
+    id: 'futuristic',
+    name: 'Orbital Pod',
+    tag: 'Space Deck Vista',
+    skyTop: 0x020617,
+    skyBottom: 0x0b1636,
+    fogColor: 0x050b1c,
+    fogDensity: 0.012,
+    slabBase: 0xcbd5e1,
+    floorDiningA: '#F8FAFC',
+    floorDiningB: '#E2E8F0',
+    floorKitchenA: '#CBD5E1',
+    floorKitchenB: '#94A3B8',
+    wallMain: 0xe2e8f0,
+    wallTrim: 0x38bdf8,
+    rugOuter: 0x0284c7,
+    rugInner: 0xe0f2fe,
+    rugBorder: 0x7dd3fc,
+    waitCarpet: 0x38bdf8,
+    tableSkirt: 0x64748b,
+    tableTop: 0xffffff,
+    tableRunner: 0x7dd3fc,
+    passCounter: 0x475569,
+    passTop: 0x1e293b,
+    ambientLightColor: 0xe0f2fe,
+    ambientSkyColor: 0xbae6fd,
+    ambientGroundColor: 0x334155,
+    ambientIntensity: 0.95,
+    keyLightColor: 0xffffff,
+    keyLightIntensity: 1.45,
+    accentLightColor: 0x38bdf8,
+    accentLightIntensity: 1.4,
+    rimLightColor: 0xf59e0b,
+    rimLightIntensity: 0.7,
+    windowGlow: 0x38bdf8,
+    curtainColor: 0x0284c7,
+    foliageA: 0x34d399,
+    foliageB: 0x38bdf8,
+    potColor: 0x94a3b8,
+    emissiveAccent: 0x38bdf8,
+  },
+];

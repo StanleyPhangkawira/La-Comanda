@@ -41,30 +41,18 @@ export const HostLecternSVG: React.FC<{
       {highlightUnlock && (
         <ellipse
           cx="0"
-          cy="2"
-          rx="44"
-          ry="30"
-          fill="#FDE047"
-          fillOpacity="0.28"
-          stroke="#FDE047"
-          strokeWidth="3"
+          cy="4"
+          rx="52"
+          ry="34"
+          fill="url(#stationGoldenGlowGrad)"
           pointerEvents="none"
         />
       )}
       {hasPodium && podiumReady && !isUsing && (
-        <rect
-          x="-30"
-          y="-25"
-          width="60"
-          height="50"
-          rx="11"
-          fill="#34D399"
-          fillOpacity="0.12"
-          stroke="#34D399"
-          strokeWidth="2.4"
-          className="animate-station-ready"
-          pointerEvents="none"
-        />
+        <g pointerEvents="none" className="animate-station-ready">
+          <ellipse cx="0" cy="4" rx="46" ry="30" fill="url(#stationGoldenOuterGrad)" />
+          <ellipse cx="0" cy="3" rx="34" ry="22" fill="url(#stationGoldenGlowGrad)" />
+        </g>
       )}
       {/* Active Acoustic Bell Waves & Golden Aura When Podium Is Running (7s) */}
       {hasPodium && isUsing && (
@@ -283,47 +271,31 @@ export const PhoneStationSVG: React.FC<{
 
       {/* Starting-Period Unlock Highlight Aura (Shift 7 only) */}
       {highlightUnlock && (
-        <rect
-          x="-54"
-          y="-32"
-          width="108"
-          height="62"
-          rx="20"
-          fill="#FDE047"
-          fillOpacity="0.28"
-          stroke="#FDE047"
-          strokeWidth="3.5"
+        <ellipse
+          cx="0"
+          cy="2"
+          rx="66"
+          ry="38"
+          fill="url(#stationGoldenGlowGrad)"
           pointerEvents="none"
         />
       )}
 
       {/* Ringing / Active Floor Halo */}
       {isRinging && (
-        <rect
-          x="-54"
-          y="-32"
-          width="108"
-          height="62"
-          rx="20"
-          fill="#F43F5E"
-          fillOpacity="0.24"
-          stroke="#FB7185"
-          strokeWidth="3.2"
-          className="animate-drink-pulse"
-          pointerEvents="none"
-        />
+        <g pointerEvents="none" className="animate-station-ready">
+          <ellipse cx="0" cy="2" rx="64" ry="38" fill="url(#stationGoldenOuterGrad)" />
+          <ellipse cx="0" cy="2" rx="54" ry="30" fill="#FB7185" fillOpacity="0.22" />
+        </g>
       )}
       {isOnLine && (
-        <rect
-          x="-54"
-          y="-32"
-          width="108"
-          height="62"
-          rx="20"
+        <ellipse
+          cx="0"
+          cy="2"
+          rx="60"
+          ry="34"
           fill="#38BDF8"
-          fillOpacity="0.22"
-          stroke="#7DD3FC"
-          strokeWidth="2.8"
+          fillOpacity="0.24"
           pointerEvents="none"
         />
       )}
@@ -591,33 +563,26 @@ export const PackagingTableSVG: React.FC<{
 
       {/* Starting-Period Unlock Highlight Aura (Shift 7 only) */}
       {highlightUnlock && (
-        <rect
-          x="-68"
-          y="-32"
-          width="136"
-          height="64"
-          rx="20"
-          fill="#FDE047"
-          fillOpacity="0.28"
-          stroke="#FDE047"
-          strokeWidth="3.5"
+        <ellipse
+          cx="0"
+          cy="2"
+          rx="78"
+          ry="40"
+          fill="url(#stationGoldenGlowGrad)"
           pointerEvents="none"
         />
       )}
 
       {/* Target Highlight Halo When TO-GO Tray Held / Dragged / Selected */}
       {isValidTarget && (
-        <rect
-          x="-68"
-          y="-32"
-          width="136"
-          height="64"
-          rx="20"
-          fill={isHoveredTarget ? '#F7BA55' : '#34D399'}
-          fillOpacity={isHoveredTarget ? 0.34 : 0.2}
-          stroke={isHoveredTarget ? '#FDE68A' : '#34D399'}
-          strokeWidth={isHoveredTarget ? 4 : 2.8}
-          strokeDasharray={isHoveredTarget ? 'none' : '8 5'}
+        <ellipse
+          cx="0"
+          cy="2"
+          rx={isHoveredTarget ? 78 : 72}
+          ry={isHoveredTarget ? 40 : 36}
+          fill={isHoveredTarget ? 'url(#stationGoldenGlowGrad)' : '#34D399'}
+          fillOpacity={isHoveredTarget ? 0.95 : 0.24}
+          className={isHoveredTarget ? '' : 'animate-station-ready'}
           pointerEvents="none"
         />
       )}

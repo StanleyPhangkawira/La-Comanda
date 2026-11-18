@@ -187,6 +187,9 @@ class SoundEngine {
   private cookingLoopIntervalId: number | null = null;
   private electricLoopActive: boolean = false;
   private activeElectricLoopId: number | null = null;
+  private stylistDecorateLoopActive: boolean = false;
+  private stylistDecorateLoopIntervalId: number | null = null;
+  private stylistDecorateStep: number = 0;
   private unlockGestureAttached: boolean = false;
 
   public isMuted: boolean = false;
@@ -780,7 +783,25 @@ class SoundEngine {
     }, 80);
   }
 
-  /** Bistro Stylist smoke-cloud puff + candle sparkle transformation */
+  /** Crisp linen flourish when Stylist steps up to decorate a table */
+  public playStylistStart() {
+    this.playFilteredNoise(0.14, 1900, 0.095, 0);
+    this.playSfx('platePut1', 1.18, 0.45);
+    this.playTone(587.33, 0.075, { type: 'sine', gain: 0.075, delaySec: 0.03 });
+    this.playTone(783.99, 0.1, { type: 'sine', gain: 0.08, delaySec: 0.085 });
+  }
+
+  /** Warm reveal chime when Stylist finishes transforming a table */
+  public playStylistDecorateComplete() {
+    this.playFilteredNoise(0.12, 1600, 0.08, 0);
+    this.playSfx('seatMatchBling', 1.15, 0.48);
+    this.playTone(523.25, 0.09, { type: 'triangle', gain: 0.08, delaySec: 0.02 });
+    this.playTone(659.25, 0.1, { type: 'triangle', gain: 0.08, delaySec: 0.08 });
+    this.playTone(783.99, 0.11, { type: 'sine', gain: 0.09, delaySec: 0.14 });
+    this.playTone(1046.5, 0.18, { type: 'sine', gain: 0.095, delaySec: 0.21 });
+  }
+
+  /** Legacy burst helper retained for compatibility */
   public playStylistDecoratePoof() {
     this.playCustomerPoof();
     window.setTimeout(() => {
@@ -1031,6 +1052,52 @@ class SoundEngine {
     if (this.electricLoopActive === active) return;
     this.electricLoopActive = active;
     this.syncElectricLoopPlayback();
+  }
+
+  /** Continuous tactile table-dressing loop (linen drape, crystal clinks, soft porcelain taps & shimmer) while Stylist decorates */
+  public setStylistDecorateLoopActive(active: boolean) {
+    if (typeof window === 'undefined') return;
+    if (this.stylistDecorateLoopActive === active) return;
+    this.stylistDecorateLoopActive = active;
+    if (this.stylistDecorateLoopIntervalId !== null) {
+      window.clearInterval(this.stylistDecorateLoopIntervalId);
+      this.stylistDecorateLoopIntervalId = null;
+    }
+    if (!active) {
+      this.stylistDecorateStep = 0;
+      return;
+    }
+
+    const triggerDecorateBeat = () => {
+      if (
+        !this.stylistDecorateLoopActive ||
+        this.isMuted ||
+        this.isSfxMuted ||
+        this.sfxVolume <= 0
+      ) {
+        return;
+      }
+      const step = this.stylistDecorateStep % 4;
+      this.stylistDecorateStep += 1;
+
+      if (step === 0) {
+        this.playFilteredNoise(0.14, 1780, 0.082, 0);
+        this.playSfx('platePut1', this.jitterRate(1.14, 0.06), 0.34);
+      } else if (step === 1) {
+        this.playFilteredNoise(0.09, 2750, 0.055, 0.03);
+        this.playSfx('drinkClink1', this.jitterRate(1.18, 0.07), 0.24);
+      } else if (step === 2) {
+        this.playFilteredNoise(0.12, 2120, 0.072, 0);
+        this.playSfx('seasoning', this.jitterRate(1.12, 0.07), 0.34);
+        this.playTone(740, 0.07, { type: 'sine', gain: 0.042, delaySec: 0.06 });
+      } else {
+        this.playSfx('drinkClink2', this.jitterRate(1.22, 0.07), 0.24);
+        this.playSfx('platePut2', this.jitterRate(1.18, 0.06), 0.28);
+      }
+    };
+
+    triggerDecorateBeat();
+    this.stylistDecorateLoopIntervalId = window.setInterval(triggerDecorateBeat, 440);
   }
 }
 

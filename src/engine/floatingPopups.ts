@@ -128,7 +128,8 @@ export interface SmokePuffParticle {
 export function createSmokePuff(
   x: number,
   y: number,
-  scale: number = 1
+  scale: number = 1,
+  durationSec: number = SMOKE_PUFF_DURATION_SEC
 ): SmokePuffParticle {
   return {
     id: nextPopupId('poof'),
@@ -136,7 +137,7 @@ export function createSmokePuff(
     y,
     scale,
     elapsedSec: 0,
-    durationSec: SMOKE_PUFF_DURATION_SEC,
+    durationSec,
   };
 }
 

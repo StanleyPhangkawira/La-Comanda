@@ -374,19 +374,10 @@ export const KitchenZoneLayerSVG: React.FC<KitchenZoneLayerSVGProps> = ({
           {/* Soft Ambient Cast Shadow */}
           <rect x="-42" y="-36" width="98" height="100" rx="20" fill="url(#tealCastShadowGrad)" />
           {coolerReady && !(dragState?.type === 'DRINK') && !isDrinkArmed && (
-            <rect
-              x="-51"
-              y="-50"
-              width="102"
-              height="100"
-              rx="20"
-              fill="#22D3EE"
-              fillOpacity="0.12"
-              stroke="#22D3EE"
-              strokeWidth="2.4"
-              className="animate-station-ready"
-              pointerEvents="none"
-            />
+            <g pointerEvents="none" className="animate-station-ready">
+              <ellipse cx="0" cy="4" rx="64" ry="56" fill="url(#stationGoldenOuterGrad)" />
+              <ellipse cx="0" cy="2" rx="52" ry="44" fill="url(#stationGoldenGlowGrad)" />
+            </g>
           )}
 
           {/* Warm Bistro Walnut & Cream Enamel Cabinet Body */}

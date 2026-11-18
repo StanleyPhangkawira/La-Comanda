@@ -167,6 +167,7 @@ export const BoothChairSVG: React.FC<{
   previewMatch?: boolean;
   isLeadSnap?: boolean;
   worldTheme: WorldThemePalette;
+  isFurnitureUpgraded?: boolean;
 }> = ({
   x,
   y,
@@ -176,6 +177,7 @@ export const BoothChairSVG: React.FC<{
   previewMatch = false,
   isLeadSnap = false,
   worldTheme,
+  isFurnitureUpgraded = false,
 }) => {
   const theme = seatColor ? BISTRO_COLOR_THEMES[seatColor] : null;
   const cushionTop = theme ? theme.clothHex : worldTheme.emptyChairTop;
@@ -183,6 +185,243 @@ export const BoothChairSVG: React.FC<{
   const cushionFront = theme ? theme.trimHex : worldTheme.emptyChairFront;
   const backShadow = theme ? theme.darkHex : worldTheme.emptyChairShadow;
   const showStreakBadge = Boolean(theme && seatStreak >= 2);
+  const w = worldTheme.worldNumber;
+  const isLeft = side === 'left';
+  const dir = isLeft ? 1 : -1;
+
+  const renderUpgradedLegs = () => {
+    if (!isFurnitureUpgraded) {
+      return (
+        <>
+          <rect x="-12" y="10" width="5" height="8" rx="2.2" fill={worldTheme.chairLeg} />
+          <rect x="7" y="10" width="5" height="8" rx="2.2" fill={worldTheme.chairLeg} />
+        </>
+      );
+    }
+    // Mid-century splayed brass-ferrule legs (W6) & sleek coastal/harbor sled legs (W5, W11)
+    if (w === 6) {
+      return (
+        <>
+          <path d="M -10 10 L -14 18.5" stroke={worldTheme.chairLeg} strokeWidth="4" strokeLinecap="round" />
+          <path d="M 10 10 L 14 18.5" stroke={worldTheme.chairLeg} strokeWidth="4" strokeLinecap="round" />
+          <circle cx="-14" cy="18.5" r="2" fill="#FACC15" />
+          <circle cx="14" cy="18.5" r="2" fill="#FACC15" />
+        </>
+      );
+    }
+    if (w === 11) {
+      return (
+        <>
+          <path d="M -12 10 L -12 17 L 12 17 L 12 10" fill="none" stroke="#94A3B8" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M -10 17 L 10 17" stroke="#E2E8F0" strokeWidth="1.2" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (w === 8 || w === 12) {
+      return (
+        <>
+          <rect x="-12.5" y="10" width="5.2" height="8.5" rx="2" fill={worldTheme.chairLeg} />
+          <rect x="7.3" y="10" width="5.2" height="8.5" rx="2" fill={worldTheme.chairLeg} />
+          <rect x="-13" y="15.5" width="6.2" height="3" rx="1.2" fill="#FACC15" />
+          <rect x="6.8" y="15.5" width="6.2" height="3" rx="1.2" fill="#FACC15" />
+        </>
+      );
+    }
+    return (
+      <>
+        <rect x="-12.5" y="9.5" width="5.2" height="8.5" rx="2.2" fill={worldTheme.chairLeg} />
+        <rect x="7.3" y="9.5" width="5.2" height="8.5" rx="2.2" fill={worldTheme.chairLeg} />
+      </>
+    );
+  };
+
+  const renderBackrest = () => {
+    const bx = isLeft ? -22 : 10.5;
+    const emblemX = isLeft ? -16.2 : 16.2;
+
+    if (!isFurnitureUpgraded) {
+      return (
+        <g>
+          <rect x={bx} y="-18" width="11.5" height="31" rx="5.5" fill={backShadow} />
+          <rect x={bx} y="-21" width="11.5" height="29" rx="5.5" fill={cushionFront} />
+          <rect x={isLeft ? -21 : 11.5} y="-21" width="9.5" height="22" rx="4.5" fill={cushionTop} />
+          <rect x={isLeft ? -19 : 14} y="-19.5" width="5" height="3" rx="1.5" fill={cushionHighlight} fillOpacity="0.4" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-5.5} size={0.62} />}
+        </g>
+      );
+    }
+
+    // W1: Arched Bistro Spindle-Crest Backrest
+    if (w === 1) {
+      return (
+        <g>
+          <rect x={bx} y="-20" width="11.5" height="33" rx="5.5" fill={worldTheme.chairLeg} />
+          <rect x={bx} y="-23" width="11.5" height="31" rx="5.5" fill={worldTheme.chairWood} />
+          <circle cx={emblemX} cy="-23" r="5.5" fill={worldTheme.chairWood} />
+          <rect x={isLeft ? -20.5 : 12} y="-19" width="8.5" height="19" rx="4" fill={cushionTop} />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-8.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W2: Moorish Keyhole-Arch Wrought-Iron & Cushion Backrest
+    if (w === 2) {
+      return (
+        <g>
+          <path
+            d={`M ${bx} 12 L ${bx} -16 C ${bx} -25 ${bx + 11.5} -25 ${bx + 11.5} -16 L ${bx + 11.5} 12 Z`}
+            fill="#1E293B"
+          />
+          <rect x={isLeft ? -20.5 : 12} y="-19" width="8.5" height="22" rx="4.2" fill={cushionTop} />
+          <circle cx={emblemX} cy="-21.5" r="2.3" fill="#FACC15" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-6} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W3: Clockwork Rounded Walnut & Warm Brass Medallion Brasserie Chair
+    if (w === 3) {
+      return (
+        <g>
+          <rect x={bx} y="-17" width="11.5" height="30" rx="5.6" fill={worldTheme.chairLeg} />
+          <rect x={bx} y="-20" width="11.5" height="28" rx="5.6" fill={worldTheme.chairWood} />
+          <ellipse cx={emblemX} cy="-19" rx="6.8" ry="6.2" fill="#D97706" />
+          <ellipse cx={emblemX} cy="-20" rx="5.8" ry="5.2" fill="#FBBF24" />
+          <rect x={isLeft ? -20.5 : 12} y="-17" width="8.5" height="20" rx="4.2" fill={cushionTop} />
+          <circle cx={emblemX} cy="-20" r="2.2" fill="#78350F" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-7.5} size={0.58} />}
+        </g>
+      );
+    }
+
+    // W4: Barcelona Modernisme Symmetric Scalloped-Arch Velvet Chair
+    if (w === 4) {
+      return (
+        <g>
+          <rect x={bx} y="-19" width="11.5" height="32" rx="5.8" fill={backShadow} />
+          <circle cx={emblemX - 2.6} cy="-19.5" r="4.2" fill={backShadow} />
+          <circle cx={emblemX + 2.6} cy="-19.5" r="4.2" fill={backShadow} />
+          <circle cx={emblemX} cy="-22.2" r="4.5" fill={backShadow} />
+          <rect x={bx} y="-20" width="11.5" height="28" rx="5.5" fill={cushionFront} />
+          <rect x={isLeft ? -20.5 : 12} y="-19" width="8.5" height="22" rx="4.2" fill={cushionTop} />
+          <circle cx={emblemX} cy="-22.2" r="2.3" fill="#F472B6" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-7.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W5: Coastal Louvered Slatted Driftwood Chair
+    if (w === 5) {
+      return (
+        <g>
+          <rect x={bx} y="-22" width="11.5" height="35" rx="3.5" fill={worldTheme.chairLeg} />
+          <rect x={bx} y="-24" width="11.5" height="33" rx="3.5" fill={worldTheme.chairWood} />
+          <rect x={isLeft ? -20.5 : 12} y="-20" width="8.5" height="5" rx="2" fill={cushionTop} />
+          <rect x={isLeft ? -20.5 : 12} y="-13" width="8.5" height="11" rx="2.5" fill={cushionTop} />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-7.5} size={0.58} />}
+        </g>
+      );
+    }
+
+    // W6: Mid-Century Curved Wraparound Shell Chair
+    if (w === 6) {
+      return (
+        <g>
+          <rect x={bx - 0.5} y="-14" width="12.5" height="26" rx="6" fill={worldTheme.chairWood} />
+          <rect x={bx} y="-17" width="11.5" height="25" rx="5.8" fill={cushionFront} />
+          <rect x={isLeft ? -21 : 11.5} y="-17" width="9.5" height="19" rx="4.8" fill={cushionTop} />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-7.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W7: Conservatory Botanical Leaf-Scroll Iron Backrest
+    if (w === 7) {
+      return (
+        <g>
+          <rect x={bx} y="-19" width="11.5" height="32" rx="5.5" fill="#14532D" />
+          <rect x={isLeft ? -20.5 : 12} y="-18" width="8.5" height="22" rx="4.2" fill={cushionTop} />
+          <ellipse cx={emblemX} cy="-21.5" rx="4.2" ry="2.6" fill="#22C55E" />
+          <circle cx={emblemX} cy="-22.2" r="1.4" fill="#FBCFE8" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-6.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W8: Gran Gala Smooth Arched-Crown Tufted Baroque Chair
+    if (w === 8) {
+      return (
+        <g>
+          <rect x={bx} y="-20" width="11.5" height="33" rx="5.8" fill={backShadow} />
+          <ellipse cx={emblemX} cy="-21.5" rx="6.4" ry="5.5" fill={backShadow} />
+          <rect x={bx} y="-22" width="11.5" height="30" rx="5.5" fill={cushionFront} />
+          <ellipse cx={emblemX} cy="-22.5" rx="5.4" ry="4.6" fill={cushionFront} />
+          <rect x={isLeft ? -20.5 : 12} y="-21" width="8.5" height="21" rx="4.2" fill={cushionTop} />
+          <circle cx={emblemX} cy="-25.2" r="2.4" fill="#FDE047" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-8.5} size={0.62} />}
+        </g>
+      );
+    }
+
+    // W9: Carved Cedar Mashrabiya-Notched Bazaar Chair
+    if (w === 9) {
+      return (
+        <g>
+          <polygon
+            points={`${bx},12 ${bx},-19 ${emblemX},-26 ${bx + 11.5},-19 ${bx + 11.5},12`}
+            fill="#7C2D12"
+          />
+          <rect x={isLeft ? -20.5 : 12} y="-18" width="8.5" height="22" rx="3" fill={cushionTop} />
+          <polygon points={`${emblemX},-24.5 ${emblemX + 2.4},-22 ${emblemX},-19.5 ${emblemX - 2.4},-22`} fill="#FBBF24" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-6.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W10: Alpine Timber Heart-Cutout Chalet Chair
+    if (w === 10) {
+      return (
+        <g>
+          <rect x={bx} y="-21" width="11.5" height="34" rx="3" fill={worldTheme.chairLeg} />
+          <rect x={bx} y="-23" width="11.5" height="32" rx="3" fill={worldTheme.chairWood} />
+          <rect x={isLeft ? -20.5 : 12} y="-18.5" width="8.5" height="20" rx="3" fill={cushionTop} />
+          <circle cx={emblemX - 1.5} cy="-20.8" r="1.7" fill="#FFFDF7" />
+          <circle cx={emblemX + 1.5} cy="-20.8" r="1.7" fill="#FFFDF7" />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-7.5} size={0.6} />}
+        </g>
+      );
+    }
+
+    // W11: San Sebastián Harbor Scalloped Shell Chair
+    if (w === 11) {
+      return (
+        <g>
+          <ellipse cx={emblemX} cy="-7" rx="6.8" ry="15.5" fill={backShadow} stroke="#CBD5E1" strokeWidth="1.5" />
+          <ellipse cx={emblemX} cy="-8.5" rx="5.8" ry="14" fill={cushionFront} />
+          <ellipse cx={emblemX} cy="-9.5" rx="4.6" ry="11.5" fill={cushionTop} />
+          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-9} size={0.58} />}
+        </g>
+      );
+    }
+
+    // W12: Imperial Crown-Crested Plaza Real Throne Chair
+    return (
+      <g>
+        <path
+          d={`M ${bx - 0.5} 12 L ${bx - 0.5} -22 L ${emblemX} -29 L ${bx + 12} -22 L ${bx + 12} 12 Z`}
+          fill={backShadow}
+          stroke="#FDE047"
+          strokeWidth="1.4"
+        />
+        <rect x={isLeft ? -21 : 11.5} y="-21" width="9.5" height="23" rx="4" fill={cushionTop} />
+        <polygon
+          points={`${emblemX - 4},-22 ${emblemX - 2.5},-26.5 ${emblemX},-24.2 ${emblemX + 2.5},-26.5 ${emblemX + 4},-22`}
+          fill="#FDE047"
+        />
+        {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={emblemX} y={-8.5} size={0.62} />}
+      </g>
+    );
+  };
 
   return (
     <g transform={`translate(${x}, ${y}) scale(1.22)`}>
@@ -210,22 +449,41 @@ export const BoothChairSVG: React.FC<{
         </g>
       )}
 
-      {/* Lineless Wood Peg Legs */}
-      <rect x="-12" y="10" width="5" height="8" rx="2.2" fill={worldTheme.chairLeg} />
-      <rect x="7" y="10" width="5" height="8" rx="2.2" fill={worldTheme.chairLeg} />
+      {renderUpgradedLegs()}
 
-      {/* Lineless Wood Seat Base Lip */}
-      <rect x="-16" y="-2" width="32" height="15" rx="6.5" fill={worldTheme.chairWood} />
+      {/* Sculpted Seat Base */}
+      <rect
+        x="-16"
+        y="-2"
+        width="32"
+        height="15"
+        rx={isFurnitureUpgraded && (w === 6 || w === 11) ? 9 : 6.5}
+        fill={worldTheme.chairWood}
+      />
 
       {/* Extruded Front Cushion Depth & Bright Lit Top Cushion */}
-      <rect x="-15.5" y="-6" width="31" height="16.5" rx="7" fill={cushionFront} />
-      <rect x="-15.5" y="-11" width="31" height="15.5" rx="7" fill={cushionTop} />
+      <rect
+        x="-15.5"
+        y="-6"
+        width="31"
+        height="16.5"
+        rx={isFurnitureUpgraded && (w === 6 || w === 11) ? 9.5 : 7}
+        fill={cushionFront}
+      />
+      <rect
+        x="-15.5"
+        y="-11"
+        width="31"
+        height="15.5"
+        rx={isFurnitureUpgraded && (w === 6 || w === 11) ? 9.5 : 7}
+        fill={cushionTop}
+      />
       <rect x="-11" y="-9.2" width="22" height="4.2" rx="2.1" fill={cushionHighlight} fillOpacity="0.34" />
 
       {/* Darker-shade Chair Color Streak Multiplier (x2..x4; never shown at 1) */}
       {showStreakBadge && theme && (
         <text
-          x={side === 'left' ? 1.5 : -1.5}
+          x={isLeft ? 1.5 : -1.5}
           y="0.5"
           textAnchor="middle"
           fill={theme.darkHex}
@@ -238,25 +496,7 @@ export const BoothChairSVG: React.FC<{
         </text>
       )}
 
-      {side === 'left' ? (
-        <g>
-          {/* Sculpted Outer Backrest Block */}
-          <rect x="-22" y="-18" width="11.5" height="31" rx="5.5" fill={backShadow} />
-          <rect x="-22" y="-21" width="11.5" height="29" rx="5.5" fill={cushionFront} />
-          <rect x="-21" y="-21" width="9.5" height="22" rx="4.5" fill={cushionTop} />
-          <rect x="-19" y="-19.5" width="5" height="3" rx="1.5" fill={cushionHighlight} fillOpacity="0.4" />
-          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={-16.2} y={-5.5} size={0.62} />}
-        </g>
-      ) : (
-        <g>
-          {/* Sculpted Outer Backrest Block */}
-          <rect x="10.5" y="-18" width="11.5" height="31" rx="5.5" fill={backShadow} />
-          <rect x="10.5" y="-21" width="11.5" height="29" rx="5.5" fill={cushionFront} />
-          <rect x="11.5" y="-21" width="9.5" height="22" rx="4.5" fill={cushionTop} />
-          <rect x="14" y="-19.5" width="5" height="3" rx="1.5" fill={cushionHighlight} fillOpacity="0.4" />
-          {seatColor && <BistroSuitEmblemSVG colorId={seatColor} x={16.2} y={-5.5} size={0.62} />}
-        </g>
-      )}
+      {renderBackrest()}
     </g>
   );
 };

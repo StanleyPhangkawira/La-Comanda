@@ -189,8 +189,8 @@ export const SmokePuffLayerSVG: React.FC<SmokePuffLayerProps> = ({ puffs }) => {
         const t = Math.min(1, Math.max(0, puff.elapsedSec / Math.max(0.1, puff.durationSec)));
         const easeOut = 1 - Math.pow(1 - t, 3);
         const opacity = t < 0.1 ? t / 0.1 : Math.max(0, 1 - Math.pow((t - 0.1) / 0.9, 1.5));
-        const baseScale = puff.scale * (0.55 + easeOut * 0.72);
-        const liftY = -28 * easeOut;
+        const baseScale = puff.scale * (0.62 + easeOut * 0.8);
+        const liftY = -24 * easeOut;
 
         return (
           <g
@@ -201,21 +201,21 @@ export const SmokePuffLayerSVG: React.FC<SmokePuffLayerProps> = ({ puffs }) => {
             {/* Outer warm-slate cloud rim for depth */}
             {PUFF_LOBES.map((lobe, idx) => {
               const localT = Math.max(0, t - lobe.delay);
-              const spread = lobe.dist * (0.3 + easeOut * 0.95);
+              const spread = lobe.dist * (0.34 + easeOut * 1.02);
               const lx = Math.cos(lobe.angle) * spread;
-              const ly = Math.sin(lobe.angle) * spread - localT * 12;
-              const lr = lobe.r * baseScale * (1 - localT * 0.25);
+              const ly = Math.sin(lobe.angle) * spread - localT * 10;
+              const lr = lobe.r * baseScale * (1 - localT * 0.22);
               return (
                 <g key={idx}>
-                  <circle cx={lx} cy={ly + 2} r={Math.max(1, lr)} fill="#CBD5E1" fillOpacity="0.88" />
+                  <circle cx={lx} cy={ly + 2} r={Math.max(1, lr)} fill="#CBD5E1" fillOpacity="0.9" />
                   <circle cx={lx} cy={ly} r={Math.max(1, lr * 0.92)} fill="#F8FAFC" />
                 </g>
               );
             })}
 
             {/* Core plump cloud center */}
-            <circle cx="0" cy="2" r={Math.max(2, 22 * baseScale * (1 - t * 0.28))} fill="#D6D3D1" />
-            <circle cx="0" cy="-1" r={Math.max(2, 20 * baseScale * (1 - t * 0.3))} fill="#FFFDF7" />
+            <circle cx="0" cy="2" r={Math.max(2, 23 * baseScale * (1 - t * 0.24))} fill="#D6D3D1" />
+            <circle cx="0" cy="-1" r={Math.max(2, 21 * baseScale * (1 - t * 0.26))} fill="#FFFDF7" />
 
             {/* Cartoon swirl wisps & little star pop */}
             <path

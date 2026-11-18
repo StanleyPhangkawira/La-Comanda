@@ -389,14 +389,10 @@ export const DiningFloorArtSVG: React.FC<{
         return (
           <g>
             <defs>
-              <pattern id="w6-concrete-base" width="152" height="100" patternUnits="userSpaceOnUse">
-                <rect width="152" height="100" fill="#D9C5B2" />
-                <rect x="2" y="2" width="72" height="46" fill="#E2D2C1" />
-                <rect x="78" y="2" width="72" height="46" fill="#D3BEB0" />
-                <rect x="-34" y="52" width="72" height="46" fill="#D3BEB0" />
-                <rect x="42" y="52" width="72" height="46" fill="#E4D5C5" />
-                <rect x="118" y="52" width="72" height="46" fill="#D9C5B2" />
-                <line x1="0" y1="50" x2="152" y2="50" stroke="#9E8775" strokeOpacity="0.35" strokeWidth="1.6" />
+              <pattern id="w6-concrete-base" width="144" height="96" patternUnits="userSpaceOnUse">
+                <rect width="144" height="96" fill="#D5C4B4" />
+                <line x1="0" y1="48" x2="144" y2="48" stroke="#A69382" strokeOpacity="0.32" strokeWidth="1.4" />
+                <line x1="72" y1="0" x2="72" y2="96" stroke="#A69382" strokeOpacity="0.28" strokeWidth="1.4" />
               </pattern>
             </defs>
             <rect x="0" y="70" width="1200" height="740" fill="url(#w6-concrete-base)" />
@@ -406,18 +402,25 @@ export const DiningFloorArtSVG: React.FC<{
       return (
         <g>
           <defs>
-            <pattern id="w6-terrazzo-up" width="108" height="82" patternUnits="userSpaceOnUse">
-              <rect width="108" height="82" fill="#E4D4C3" />
-              <line x1="0" y1="0" x2="108" y2="0" stroke="#F59E0B" strokeOpacity="0.45" strokeWidth="1.8" />
-              <line x1="0" y1="0" x2="0" y2="82" stroke="#F59E0B" strokeOpacity="0.45" strokeWidth="1.8" />
-              <polygon points="18,14 28,18 22,26" fill="#0F766E" fillOpacity="0.52" />
-              <polygon points="60,22 72,18 67,31" fill="#3F3F46" fillOpacity="0.46" />
-              <polygon points="82,52 94,56 85,64" fill="#4F46E5" fillOpacity="0.42" />
-              <polygon points="32,58 42,50 45,64" fill="#D97706" fillOpacity="0.48" />
-              <circle cx="50" cy="46" r="2.6" fill="#14B8A6" fillOpacity="0.5" />
+            <pattern id="w6-concrete-up" width="152" height="100" patternUnits="userSpaceOnUse">
+              <rect width="152" height="100" fill="#CEB9A6" />
+              <rect x="2" y="2" width="72" height="46" rx="2" fill="#E4D5C5" />
+              <rect x="78" y="2" width="72" height="46" rx="2" fill="#D4C0AE" />
+              <rect x="-34" y="52" width="72" height="46" rx="2" fill="#D4C0AE" />
+              <rect x="42" y="52" width="72" height="46" rx="2" fill="#E7D8C9" />
+              <rect x="118" y="52" width="72" height="46" rx="2" fill="#DBC8B6" />
+              {/* Elevated Brass Architectural Divider Inlays + Subtle Mineral Flecks */}
+              <line x1="0" y1="50" x2="152" y2="50" stroke="#D97706" strokeOpacity="0.48" strokeWidth="1.8" />
+              <line x1="76" y1="0" x2="76" y2="50" stroke="#D97706" strokeOpacity="0.38" strokeWidth="1.4" />
+              <line x1="40" y1="50" x2="40" y2="100" stroke="#D97706" strokeOpacity="0.38" strokeWidth="1.4" />
+              <line x1="116" y1="50" x2="116" y2="100" stroke="#D97706" strokeOpacity="0.38" strokeWidth="1.4" />
+              <circle cx="24" cy="20" r="1.8" fill="#0F766E" fillOpacity="0.35" />
+              <circle cx="114" cy="28" r="2.1" fill="#3F3F46" fillOpacity="0.28" />
+              <circle cx="78" cy="76" r="1.9" fill="#0F766E" fillOpacity="0.32" />
+              <circle cx="16" cy="74" r="1.6" fill="#B45309" fillOpacity="0.3" />
             </pattern>
           </defs>
-          <rect x="0" y="70" width="1200" height="740" fill="url(#w6-terrazzo-up)" />
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w6-concrete-up)" />
           {/* Organic Mid-Century Modernist Kidney Studio Carpet */}
           <g transform="translate(670, 405)" pointerEvents="none">
             <path
@@ -444,35 +447,38 @@ export const DiningFloorArtSVG: React.FC<{
         return (
           <g>
             <defs>
-              <pattern id="w7-flagstone-base" width="108" height="80" patternUnits="userSpaceOnUse">
-                <rect width="108" height="80" fill="#B8C59B" />
-                <path d="M 4 8 L 48 4 L 52 38 L 6 42 Z" fill="#F3F4E4" />
-                <path d="M 56 5 L 103 10 L 99 45 L 56 38 Z" fill="#DCE2C8" />
-                <path d="M 8 46 L 64 43 L 68 76 L 4 74 Z" fill="#DCE2C8" />
-                <path d="M 72 48 L 104 50 L 102 77 L 73 75 Z" fill="#F3F4E4" />
-                <ellipse cx="52" cy="41" rx="3.4" ry="2" fill="#4D7C0F" fillOpacity="0.45" />
+              <pattern id="w7-limestone-base" width="108" height="84" patternUnits="userSpaceOnUse">
+                <rect width="108" height="84" fill="#B5C39A" />
+                <rect x="2" y="2" width="50" height="38" rx="3" fill="#E7ECD6" />
+                <rect x="56" y="2" width="50" height="38" rx="3" fill="#DDE4CA" />
+                <rect x="-25" y="44" width="50" height="38" rx="3" fill="#DDE4CA" />
+                <rect x="29" y="44" width="50" height="38" rx="3" fill="#E7ECD6" />
+                <rect x="83" y="44" width="50" height="38" rx="3" fill="#DDE4CA" />
               </pattern>
             </defs>
-            <rect x="0" y="70" width="1200" height="740" fill="url(#w7-flagstone-base)" />
+            <rect x="0" y="70" width="1200" height="740" fill="url(#w7-limestone-base)" />
           </g>
         );
       }
       return (
         <g>
           <defs>
-            <pattern id="w7-basketweave-up" width="80" height="80" patternUnits="userSpaceOnUse">
-              <rect width="80" height="80" fill="#A6B889" />
-              <rect x="2" y="2" width="36" height="17" rx="2" fill="#F3F4E4" />
-              <rect x="2" y="21" width="36" height="17" rx="2" fill="#E3E9D2" />
-              <rect x="42" y="2" width="17" height="36" rx="2" fill="#CED8B6" />
-              <rect x="61" y="2" width="17" height="36" rx="2" fill="#F3F4E4" />
-              <rect x="2" y="42" width="17" height="36" rx="2" fill="#CED8B6" />
-              <rect x="21" y="42" width="17" height="36" rx="2" fill="#F3F4E4" />
-              <rect x="42" y="42" width="36" height="17" rx="2" fill="#F3F4E4" />
-              <rect x="42" y="61" width="36" height="17" rx="2" fill="#E3E9D2" />
+            <pattern id="w7-flagstone-up" width="136" height="104" patternUnits="userSpaceOnUse">
+              <rect width="136" height="104" fill="#8FA46D" />
+              <path d="M 5 9 L 60 5 L 66 47 L 8 52 Z" fill="#F4F5E5" />
+              <path d="M 71 6 L 131 12 L 126 56 L 72 47 Z" fill="#DDE4CA" />
+              <path d="M 10 58 L 80 54 L 84 97 L 6 94 Z" fill="#E4E9D4" />
+              <path d="M 90 61 L 132 64 L 129 99 L 91 96 Z" fill="#F4F5E5" />
+              <path d="M 38 6 L 54 6 L 58 26 L 38 26 Z" fill="#E8ECD9" fillOpacity="0.5" />
+              {/* Lush Moss Mortar Tufts & Garden Pebbles */}
+              <ellipse cx="68" cy="51" rx="5.2" ry="3" fill="#4D7C0F" fillOpacity="0.58" />
+              <ellipse cx="86" cy="59" rx="4.2" ry="2.4" fill="#65A30D" fillOpacity="0.48" />
+              <circle cx="67" cy="24" r="2.2" fill="#4D7C0F" fillOpacity="0.46" />
+              <circle cx="8" cy="55" r="2.4" fill="#65A30D" fillOpacity="0.45" />
+              <circle cx="87" cy="84" r="2.1" fill="#A3B18A" />
             </pattern>
           </defs>
-          <rect x="0" y="70" width="1200" height="740" fill="url(#w7-basketweave-up)" />
+          <rect x="0" y="70" width="1200" height="740" fill="url(#w7-flagstone-up)" />
           {/* Grand Oval Botanical Tapestry Carpet */}
           <g transform="translate(670, 405)" pointerEvents="none">
             <ellipse cx="6" cy="9" rx="294" ry="196" fill="#132018" fillOpacity="0.2" />

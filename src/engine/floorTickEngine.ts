@@ -18,6 +18,7 @@ import {
   FloorSimState,
   MAX_WAITING_QUEUE,
   PendingPartySpec,
+  STYLIST_FINISH_SEC,
   STYLIST_SETUP_SEC,
   VINYL_COOLDOWN_SEC,
 } from './floorSimHelpers';
@@ -419,41 +420,75 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     }
   }
 
-  // Bistro Stylist 12s Table Decorating -> Continuous Cartoon Smoke Puffs + Draped Cloth & Candelabra + Dynamic Respawn
+  // Bistro Stylist 12s Table Decorating -> Faster Full-Table Cartoon Smoke + Proud Jump Finish + Customer-Like Poof Out
   ctx.slots = ctx.slots.map((slot) => {
-    if (!slot.decorSetupTimerSec || slot.decorSetupTimerSec <= 0) return slot;
-    const prevSetup = slot.decorSetupTimerSec;
-    const nextSetup = prevSetup - dt;
-    if (nextSetup <= 0) {
-      ctx.smokePuffs.push(
-        createSmokePuff(slot.x, slot.y - 14, 1.45),
-        createSmokePuff(slot.x - 28, slot.y - 4, 1.18),
-        createSmokePuff(slot.x + 28, slot.y - 4, 1.18),
-        createSmokePuff(slot.x, slot.y + 12, 1.1)
-      );
-      ctx.soundEvents.push(() => soundFX.playStylistDecoratePoof());
-      const remainingAppearances = ctx.stylistMaxPerShift - ctx.stylistUsedCount;
-      if (remainingAppearances > 0 && ctx.stylistRespawnSec <= 0) {
-        const remainingWindow =
-          ctx.stylistTargetFinishSec -
-          ctx.elapsedShiftSec -
-          remainingAppearances * STYLIST_SETUP_SEC;
-        ctx.stylistRespawnSec = Math.max(3.5, remainingWindow / remainingAppearances);
+    // Active proud celebration jump before poofing out
+    if (slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0) {
+      const nextFinish = slot.decorFinishTimerSec - dt;
+      if (nextFinish <= 0) {
+        const frontY = slot.capacity === 6 ? 88 : slot.capacity === 4 ? 78 : 58;
+        ctx.smokePuffs.push(
+          createSmokePuff(slot.x, slot.y + frontY - 8, 1.32, 0.56),
+          createSmokePuff(slot.x - 16, slot.y + frontY, 1.05, 0.52),
+          createSmokePuff(slot.x + 16, slot.y + frontY, 1.05, 0.52)
+        );
+        ctx.soundEvents.push(() => soundFX.playCustomerPoof());
+        const remainingAppearances = ctx.stylistMaxPerShift - ctx.stylistUsedCount;
+        if (remainingAppearances > 0 && ctx.stylistRespawnSec <= 0) {
+          const remainingWindow =
+            ctx.stylistTargetFinishSec -
+            ctx.elapsedShiftSec -
+            remainingAppearances * STYLIST_SETUP_SEC;
+          ctx.stylistRespawnSec = Math.max(3.5, remainingWindow / remainingAppearances);
+        }
+        return {
+          ...slot,
+          decorFinishTimerSec: 0,
+        };
       }
       return {
         ...slot,
+        decorFinishTimerSec: nextFinish,
+      };
+    }
+
+    if (!slot.decorSetupTimerSec || slot.decorSetupTimerSec <= 0) return slot;
+    const prevSetup = slot.decorSetupTimerSec;
+    const nextSetup = prevSetup - dt;
+    const spanX = slot.capacity === 6 ? 132 : slot.capacity === 4 ? 126 : 110;
+    const spanY = slot.capacity === 6 ? 112 : slot.capacity === 4 ? 96 : 66;
+
+    if (nextSetup <= 0) {
+      ctx.smokePuffs.push(
+        createSmokePuff(slot.x, slot.y - 10, 1.85, 0.56),
+        createSmokePuff(slot.x - spanX * 0.34, slot.y - spanY * 0.18, 1.5, 0.52),
+        createSmokePuff(slot.x + spanX * 0.34, slot.y - spanY * 0.18, 1.5, 0.52),
+        createSmokePuff(slot.x - spanX * 0.28, slot.y + spanY * 0.2, 1.42, 0.52),
+        createSmokePuff(slot.x + spanX * 0.28, slot.y + spanY * 0.2, 1.42, 0.52)
+      );
+      ctx.soundEvents.push(() => soundFX.playStylistDecorateComplete());
+      return {
+        ...slot,
         decorSetupTimerSec: 0,
+        decorFinishTimerSec: STYLIST_FINISH_SEC,
         isDecorated: true,
       };
     }
-    if (Math.floor(prevSetup / 0.46) !== Math.floor(nextSetup / 0.46)) {
-      const rx1 = (ctx.rng() - 0.5) * 68;
-      const ry1 = (ctx.rng() - 0.5) * 44 - 6;
-      const rx2 = (ctx.rng() - 0.5) * 64;
-      const ry2 = (ctx.rng() - 0.5) * 40 - 4;
+
+    if (
+      prevSetup >= STYLIST_SETUP_SEC - dt * 1.5 ||
+      Math.floor(prevSetup / 0.18) !== Math.floor(nextSetup / 0.18)
+    ) {
+      const rx1 = (ctx.rng() - 0.5) * spanX;
+      const ry1 = (ctx.rng() - 0.5) * spanY - 4;
+      const rx2 = (ctx.rng() - 0.5) * spanX;
+      const ry2 = (ctx.rng() - 0.5) * spanY - 4;
+      const rx3 = (ctx.rng() - 0.5) * (spanX * 0.72);
+      const ry3 = (ctx.rng() - 0.5) * (spanY * 0.72) - 6;
       ctx.smokePuffs.push(
-        createSmokePuff(slot.x + rx1, slot.y + ry1, 1.0 + ctx.rng() * 0.28),
-        createSmokePuff(slot.x + rx2, slot.y + ry2, 0.85 + ctx.rng() * 0.25)
+        createSmokePuff(slot.x + rx1, slot.y + ry1, 1.38 + ctx.rng() * 0.44, 0.44),
+        createSmokePuff(slot.x + rx2, slot.y + ry2, 1.34 + ctx.rng() * 0.44, 0.46),
+        createSmokePuff(slot.x + rx3, slot.y + ry3, 1.46 + ctx.rng() * 0.42, 0.48)
       );
     }
     return {
@@ -462,12 +497,14 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     };
   });
 
-  // Pause respawn countdown whenever Stylist is already waiting by the planter (stylistAvailable === true)
+  // Pause respawn countdown whenever Stylist is waiting, decorating, or doing her finish jump
   if (
     !ctx.stylistAvailable &&
     ctx.stylistUsedCount < ctx.stylistMaxPerShift &&
     ctx.stylistRespawnSec > 0 &&
-    !ctx.slots.some((s) => (s.decorSetupTimerSec ?? 0) > 0)
+    !ctx.slots.some(
+      (s) => (s.decorSetupTimerSec ?? 0) > 0 || (s.decorFinishTimerSec ?? 0) > 0
+    )
   ) {
     ctx.stylistRespawnSec = Math.max(0, ctx.stylistRespawnSec - dt);
     if (ctx.stylistRespawnSec <= 0) {

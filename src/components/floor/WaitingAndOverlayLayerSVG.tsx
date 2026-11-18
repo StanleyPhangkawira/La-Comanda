@@ -1,6 +1,7 @@
 import React from 'react';
-import { ChainActionType, CustomerParty } from '../../types/game';
+import { ChainActionType, CustomerParty, TableSlot } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
+import { STYLIST_SETUP_SEC } from '../../engine/floorSimHelpers';
 import { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
 import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../FloatingTipPopupSVG';
 import { BistroStylistSVG } from '../VoxelCustomerSVG';
@@ -22,6 +23,7 @@ import {
 } from './FloorSharedWidgetsSVGs';
 
 interface WaitingAndOverlayLayerSVGProps {
+  displaySlots: TableSlot[];
   waitingQueue: CustomerParty[];
   waitingSlotY: readonly number[];
   dragState: DragState | null;
@@ -47,6 +49,7 @@ interface WaitingAndOverlayLayerSVGProps {
 }
 
 export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps> = ({
+  displaySlots,
   waitingQueue,
   waitingSlotY,
   dragState,
@@ -284,6 +287,60 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
 
       {/* 11. UNIFIED 60FPS FLOATING TIP / REWARD / ALERT POPUPS & SMOKE POOFS */}
       {!showingPrevLayout && <SmokePuffLayerSVG puffs={smokePuffs} />}
+      {!showingPrevLayout &&
+        displaySlots.map((slot) => {
+          const setupTimerSec = slot.decorSetupTimerSec ?? 0;
+          if (setupTimerSec <= 0) return null;
+          const progress = Math.max(0, Math.min(1, 1 - setupTimerSec / STYLIST_SETUP_SEC));
+          const ringR = 17;
+          const ringCirc = 2 * Math.PI * ringR;
+          return (
+            <g
+              key={`stylist-timer-${slot.slotIndex}`}
+              transform={`translate(${slot.x}, ${slot.y - 16})`}
+              pointerEvents="none"
+            >
+              {/* Soft Shadow Halo Behind Badge */}
+              <circle cx="0" cy="2" r="21" fill="#0F0914" fillOpacity="0.45" />
+              <circle cx="0" cy="0" r="20" fill="#2A1824" fillOpacity="0.94" stroke="#78350F" strokeWidth="1.6" />
+              <circle cx="0" cy="0" r={ringR} fill="none" stroke="#451A03" strokeWidth="4" />
+              <circle
+                cx="0"
+                cy="0"
+                r={ringR}
+                fill="none"
+                stroke="#FACC15"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={ringCirc}
+                strokeDashoffset={ringCirc * (1 - progress)}
+                transform="rotate(-90)"
+              />
+              {/* Icon-Only Decorating Emblem (Cloth + Lit Candle + Sparkle) */}
+              <g transform="translate(0, 1)">
+                <path
+                  d="M -8 5 L 8 5 L 6 8.2 Q 0 10 -6 8.2 Z"
+                  fill="#F43F5E"
+                  stroke="#FDE68A"
+                  strokeWidth="0.9"
+                />
+                <rect x="-2.4" y="-3.8" width="4.8" height="8.6" rx="1.4" fill="#FFFBEB" />
+                <rect x="-2.4" y="-3.8" width="4.8" height="2.4" rx="1" fill="#FEF3C7" />
+                <g className="animate-spark-flicker">
+                  <path
+                    d="M 0 -5.2 C -2.1 -5.2 -2.1 -9.2 0 -11.2 C 2.1 -9.2 2.1 -5.2 0 -5.2 Z"
+                    fill="#F97316"
+                  />
+                  <circle cx="0" cy="-7.3" r="1.2" fill="#FEF9C3" />
+                </g>
+                <polygon
+                  points="8.5,-9.5 9.3,-7.6 11.2,-7.3 9.7,-6 10.2,-4.1 8.5,-5.2 6.8,-4.1 7.3,-6 5.8,-7.3 7.7,-7.6"
+                  fill="#FDE047"
+                />
+              </g>
+            </g>
+          );
+        })}
       {!showingPrevLayout && <FloatingTipPopupLayerSVG popups={floatingPopups} />}
 
       {/* SUBTLE COOL UNPOWERED AMBIENT TINT INSIDE FLASHLIGHT BEAM */}

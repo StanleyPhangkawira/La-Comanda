@@ -223,16 +223,34 @@
 
 @keyframes stylistWaveArm {
   0%, 100% {
-    transform: rotate(10deg);
+    transform: rotate(-12deg);
   }
   25% {
-    transform: rotate(42deg);
+    transform: rotate(-42deg);
   }
   50% {
-    transform: rotate(14deg);
+    transform: rotate(-16deg);
   }
   75% {
-    transform: rotate(44deg);
+    transform: rotate(-44deg);
+  }
+}
+
+@keyframes stylistProudJump {
+  0% {
+    transform: translateY(2px) scale(0.97);
+  }
+  28% {
+    transform: translateY(-13px) scale(1.05);
+  }
+  52% {
+    transform: translateY(-2px) scale(0.99);
+  }
+  74% {
+    transform: translateY(-9px) scale(1.03);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
   }
 }
 
@@ -581,9 +599,15 @@
 }
 
 .animate-stylist-wave {
-  animation: stylistWaveArm 0.92s ease-in-out infinite;
+  animation: stylistWaveArm 0.88s ease-in-out infinite;
   transform-box: fill-box;
-  transform-origin: 85% 90%;
+  transform-origin: 78% 88%;
+}
+
+.animate-stylist-proud-jump {
+  animation: stylistProudJump 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-box: fill-box;
+  transform-origin: center bottom;
 }
 
 .animate-hover-hand {
@@ -1009,7 +1033,9 @@
   .animate-seated-head-idle,
   .animate-server-walk-step,
   .animate-server-idle-breath,
-  .animate-arm-swing-alt {
+  .animate-arm-swing-alt,
+  .animate-stylist-wave,
+  .animate-stylist-proud-jump {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

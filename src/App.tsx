@@ -68,6 +68,8 @@ import {
 import { MainMenuView } from './components/MainMenuView';
 import { ServiceMapView } from './components/ServiceMapView';
 import { StudyShopHubView } from './components/StudyShopHubView';
+import { WorldViewerView } from './components/WorldViewerView';
+import { Bistro3DViewerView } from './components/Bistro3DViewerView';
 import {
   ScreenTransitionOverlay,
   ScreenTransitionPhase,
@@ -98,6 +100,14 @@ export default function App() {
   const [studyHubTab, setStudyHubTab] = useState<StudyHubTab>('SHOP');
   const [transitionPhase, setTransitionPhase] = useState<ScreenTransitionPhase>('IDLE');
   const [transitionLabel, setTransitionLabel] = useState<string>('Heading to the bistro...');
+  const [transitionShowLoader, setTransitionShowLoader] = useState<boolean>(false);
+  const [unlockAllLevels, setUnlockAllLevels] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('la_comanda_debug_unlock_all') === '1';
+    } catch {
+      return false;
+    }
+  });
   const transitionTimersRef = useRef<number[]>([]);
   const [currentLevel, setCurrentLevel] = useState<LevelConfig>(() => {
     const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, progress.lastShiftNumber - 1));
@@ -165,31 +175,38 @@ export default function App() {
     };
   }, []);
 
-  const runBlackTransition = useCallback((label: string, onMidpoint: () => void) => {
-    for (const tid of transitionTimersRef.current) {
-      window.clearTimeout(tid);
-    }
-    transitionTimersRef.current = [];
-    setTransitionLabel(label);
-    setTransitionPhase('FADING_IN');
+  const runBlackTransition = useCallback(
+    (label: string, onMidpoint: () => void, showLoader = false) => {
+      for (const tid of transitionTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      transitionTimersRef.current = [];
+      setTransitionLabel(label);
+      setTransitionShowLoader(showLoader);
+      setTransitionPhase('FADING_IN');
 
-    const t1 = window.setTimeout(() => {
-      setTransitionPhase('HOLDING');
-      onMidpoint();
-      const t2 = window.setTimeout(() => {
-        setTransitionPhase('FADING_OUT');
-        const t3 = window.setTimeout(() => {
-          setTransitionPhase('IDLE');
-        }, 210);
-        transitionTimersRef.current.push(t3);
-      }, 150);
-      transitionTimersRef.current.push(t2);
-    }, 210);
-    transitionTimersRef.current.push(t1);
-  }, []);
+      const t1 = window.setTimeout(() => {
+        setTransitionPhase('HOLDING');
+        onMidpoint();
+        const t2 = window.setTimeout(() => {
+          setTransitionPhase('FADING_OUT');
+          const t3 = window.setTimeout(() => {
+            setTransitionPhase('IDLE');
+          }, 210);
+          transitionTimersRef.current.push(t3);
+        }, showLoader ? 150 : 75);
+        transitionTimersRef.current.push(t2);
+      }, 210);
+      transitionTimersRef.current.push(t1);
+    },
+    []
+  );
 
   const navigateWithTransition = useCallback(
-    (targetScreen: GameScreen, options?: { studyTab?: StudyHubTab; label?: string }) => {
+    (
+      targetScreen: GameScreen,
+      options?: { studyTab?: StudyHubTab; label?: string; showLoader?: boolean }
+    ) => {
       const defaultLabel =
         targetScreen === 'SERVICE_MAP'
           ? 'Opening Service Map...'
@@ -198,17 +215,24 @@ export default function App() {
             ? 'Opening Bistro Shop...'
             : 'Opening Study Hub...'
           : 'Returning to Main Menu...';
+      // Loading screen (walking server + text) is shown only when entering or exiting levels;
+      // menu-to-menu switches use a clean black fade.
+      const shouldShowLoader = options?.showLoader ?? screen === 'PLAYING';
       soundFX.playUiClick();
-      runBlackTransition(options?.label || defaultLabel, () => {
-        if (options?.studyTab) {
-          setStudyHubTab(options.studyTab);
-        }
-        setShowServerIntro(false);
-        setIsTutorialOpen(false);
-        setScreen(targetScreen);
-      });
+      runBlackTransition(
+        options?.label || defaultLabel,
+        () => {
+          if (options?.studyTab) {
+            setStudyHubTab(options.studyTab);
+          }
+          setShowServerIntro(false);
+          setIsTutorialOpen(false);
+          setScreen(targetScreen);
+        },
+        shouldShowLoader
+      );
     },
-    [runBlackTransition]
+    [runBlackTransition, screen]
   );
 
   useEffect(() => {
@@ -608,7 +632,7 @@ export default function App() {
               ? `Opening Recipe #${sessionToRun.step.stepNumber}...`
               : 'Starting Almanac Drill...'
             : `Opening Shift ${levelToRun.levelNumber}...`);
-        runBlackTransition(label, executeStart);
+        runBlackTransition(label, executeStart, true);
       } else {
         executeStart();
       }
@@ -774,6 +798,10 @@ export default function App() {
     !showServerIntro &&
     !isTutorialOpen;
 
+  const hasActiveStylistDecorating = floorState.slots.some(
+    (slot) => (slot.decorSetupTimerSec ?? 0) > 0
+  );
+
   useEffect(() => {
     soundFX.setCookingLoopActive(
       isShiftSimulating &&
@@ -783,7 +811,15 @@ export default function App() {
     soundFX.setElectricOutageLoopActive(
       isShiftSimulating && floorState.electricityOutage
     );
-  }, [isShiftSimulating, floorState.chef.state, floorState.electricityOutage]);
+    soundFX.setStylistDecorateLoopActive(
+      isShiftSimulating && !floorState.electricityOutage && hasActiveStylistDecorating
+    );
+  }, [
+    isShiftSimulating,
+    floorState.chef.state,
+    floorState.electricityOutage,
+    hasActiveStylistDecorating,
+  ]);
 
   const coolerCooldownProgress = hasDrinkCooler
     ? floorState.coolerReady
@@ -870,7 +906,8 @@ export default function App() {
   let activeScreenView: React.ReactNode = null;
 
   if (screen === 'MAIN_MENU') {
-    const isNextWorldLocked = !isWorldUnlocked(currentLevel.sector, progress.starsByShift);
+    const isNextWorldLocked =
+      !unlockAllLevels && !isWorldUnlocked(currentLevel.sector, progress.starsByShift);
     const playableLevel = isNextWorldLocked ? CAMPAIGN_LEVELS[0] : currentLevel;
 
     activeScreenView = (
@@ -889,12 +926,13 @@ export default function App() {
           });
         }}
         onOpenServiceMap={() =>
-          navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' })
+          navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...', showLoader: false })
         }
         onOpenStudyHub={(tab) =>
           navigateWithTransition('STUDY_HUB', {
             studyTab: tab,
             label: tab === 'SHOP' ? 'Opening Bistro Shop...' : 'Opening Study & Shop...',
+            showLoader: false,
           })
         }
         onResetProgress={() => {
@@ -920,6 +958,36 @@ export default function App() {
         onToggleSfxMute={toggleSfxMute}
         onChangeMusicVolume={handleChangeMusicVolume}
         onChangeSfxVolume={handleChangeSfxVolume}
+        unlockAllLevels={unlockAllLevels}
+        onToggleUnlockAll={() => {
+          setUnlockAllLevels((prev) => {
+            const next = !prev;
+            try {
+              window.localStorage.setItem('la_comanda_debug_unlock_all', next ? '1' : '0');
+            } catch {
+              // ignore storage failures
+            }
+            return next;
+          });
+        }}
+        onOpenWorldViewer={() =>
+          navigateWithTransition('WORLD_VIEWER', { showLoader: false })
+        }
+        onOpen3DViewer={() =>
+          navigateWithTransition('VIEWER_3D', { showLoader: false })
+        }
+      />
+    );
+  } else if (screen === 'WORLD_VIEWER') {
+    activeScreenView = (
+      <WorldViewerView
+        onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
+      />
+    );
+  } else if (screen === 'VIEWER_3D') {
+    activeScreenView = (
+      <Bistro3DViewerView
+        onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
       />
     );
   } else if (screen === 'SERVICE_MAP') {
@@ -931,8 +999,9 @@ export default function App() {
         expertShifts={progress.expertShifts}
         currentLevelNumber={currentLevel.levelNumber}
         preferredDifficulty={selectedDifficulty}
+        unlockAllLevels={unlockAllLevels}
         onBack={() =>
-          navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' })
+          navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...', showLoader: false })
         }
         onSelectLevel={(lvl, difficulty) => {
           setCustomSession(null);
@@ -1303,7 +1372,11 @@ export default function App() {
   return (
     <>
       {activeScreenView}
-      <ScreenTransitionOverlay phase={transitionPhase} label={transitionLabel} />
+      <ScreenTransitionOverlay
+        phase={transitionPhase}
+        label={transitionLabel}
+        showLoader={transitionShowLoader}
+      />
     </>
   );
 }

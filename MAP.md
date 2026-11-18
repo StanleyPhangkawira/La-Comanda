@@ -16,6 +16,7 @@ Complete directory and file inventory of **The Pass (La Comanda)**, derived stri
 - `/scripts`
 - `/src`
 - `/src/components`
+- `/src/components/bistro3d`
 - `/src/components/characters`
 - `/src/components/decor`
 - `/src/components/floor`
@@ -117,9 +118,9 @@ React entry point mounting `<App />` and importing global styles from `./index.c
 
 ### `/src/App.tsx` (1309 lines)
 Top-level orchestrator composing `useShiftFloorController`, `useOrderTicketController`, and `shiftInitialization` helpers:
-- Manages persisted player progress, navigation (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`), walking-server transitions, menu/shift OST switching, and continuous cooking/outage audio loops.
+- Manages persisted player progress, navigation (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`, `WORLD_VIEWER`, `VIEWER_3D`), Playtest unlock-all override, level-only walking-server transitions vs. pure black fades for menu changes, menu/shift OST switching, and continuous cooking/outage audio loops.
 - Initializes per-restart randomized shifts via `buildShiftSetup` and monitors win/loss conditions (`angryDepartures`, pass/chef/phone completion), including forced-cloze Writer tickets and pre-meal Tapas checks.
-- Renders `MainMenuView`, `ServiceMapView`, `StudyShopHubView`, or full-screen `IsometricCafeFloor` paired with `ShiftHudConsole`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, `PowerOutageOverlay`, and `ScreenTransitionOverlay`.
+- Renders `MainMenuView`, `ServiceMapView`, `StudyShopHubView`, `WorldViewerView`, `Bistro3DViewerView`, or full-screen `IsometricCafeFloor` paired with `ShiftHudConsole`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, `PowerOutageOverlay`, and `ScreenTransitionOverlay`.
 
 ---
 
@@ -150,6 +151,9 @@ Reusable music & SFX mute toggle and volume slider control strip shared across m
 ### `/src/components/BistroShopModal.tsx` (219 lines)
 Exports reusable `BistroShopPanel` and `BistroShopModal` displaying Tips balance, 5-level upgrade pips (`Lv.1` base -> `Lv.5` max), rebalanced upgrade prices for the deflated Tips economy, and free `1..Owned` active tier toggles for custom challenge runs.
 
+### `/src/components/Bistro3DViewerView.tsx` (685 lines)
+Experimental Three.js WebGL 3D Bistro Diorama Viewer featuring a static curated isometric camera perspective (with desktop `16:9` / mobile `9:16` safe-frame preview guides and optional Orbit Inspect), automated PBR lighting + `RoomEnvironment` reflections, procedural `CanvasTexture` surfaces, and 6 selectable environments (*Classic Lounge*, *Abyssal Reef*, *Streetside*, *Moonlit Rooftop*, *Cyber Neon*, *Orbital Pod*).
+
 ### `/src/components/ElectricityWiringModal.tsx` (482 lines)
 Interactive Breaker Panel wire-matching modal (`ResizeObserver`-backed terminal coordinates, drag/click cable paths) pairing 3–5 Spanish–English wires to restore power.
 
@@ -159,11 +163,11 @@ Unified 60fps SVG renderer (`FloatingTipPopupLayerSVG` + `SmokePuffLayerSVG`) in
 ### `/src/components/HighlightableSpanishText.tsx` (390 lines)
 Bilingual (`language?: 'es' | 'en'`) phrase/word matcher against `ALMANAC_CATALOG`, highlighting vocabulary tokens with clamped translation tooltips.
 
-### `/src/components/IsometricCafeFloor.tsx` (1177 lines)
-Full interactive 2.5D isometric café stage handling coordinate transforms, drag/pointer interactions (waiting parties, trays, packaging, pre-meal Tapas, Bistro Stylist), `ResizeObserver` `lastPanelAnchorRef` epsilon guard, tabletop popups, starting-period diff banner, and orchestrating `/src/components/floor/*` layers (`KitchenZoneLayerSVG`, `DiningTablesLayerSVG`, `WaitingAndOverlayLayerSVG`, `FloorSharedWidgetsSVGs`). Re-exports `DrinkTarget`, `FLOOR_COORDS`, `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, `getWaitingClusterOffsets`, and `BistroSuitEmblemSVG`.
+### `/src/components/IsometricCafeFloor.tsx` (1197 lines)
+Full interactive 2.5D isometric café stage handling coordinate transforms, drag/pointer interactions (waiting parties, trays, packaging, pre-meal Tapas, Bistro Stylist), feathered radial golden ready-station gradients (`stationGoldenGlowGrad` / `stationGoldenOuterGrad`), `ResizeObserver` `lastPanelAnchorRef` epsilon guard, tabletop popups, starting-period diff banner, and orchestrating `/src/components/floor/*` layers (`KitchenZoneLayerSVG`, `DiningTablesLayerSVG`, `WaitingAndOverlayLayerSVG`, `FloorSharedWidgetsSVGs`). Re-exports `DrinkTarget`, `FLOOR_COORDS`, `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, `getWaitingClusterOffsets`, and `BistroSuitEmblemSVG`.
 
-### `/src/components/MainMenuView.tsx` (1062 lines)
-Zero-scroll (`100dvh` `overflow-hidden`) Main Menu hub with mobile voxel diorama and desktop 2.5D bistro counter stage, quick `Continue Shift` + difficulty pace selector, dedicated `Service Map` entry, grouped `Study & Shop` card (Shop, Almanac, 55 Topics, Recipes), and backup/audio Settings modal.
+### `/src/components/MainMenuView.tsx` (1195 lines)
+Zero-scroll (`100dvh` `overflow-hidden`) Main Menu hub with mobile voxel diorama and desktop 2.5D bistro counter stage, quick `Continue Shift` + difficulty pace selector, dedicated `Service Map` entry, grouped `Study & Shop` card (Shop, Almanac, 55 Topics, Recipes), backup/audio Settings modal, and Playtest & Viewers modal (`Unlock All Shifts & Worlds`, `2D World Viewer`, `3D Diorama Viewer`).
 
 ### `/src/components/OrderTicketDrawer.tsx` (601 lines)
 Extracted bilingual Order Ticket Drawer (`FeedbackBannerState`, `OrderTicketDrawer`) rendering guest speech bubble, Spanish/English prompt with vocabulary highlights, 2-choice / 4-choice / Scramble / Cloze / multi-blank `MESSAGE_CLOZE` inputs, accent toolbar, reveal-answer trigger, and Shift Guide shortcut.
@@ -171,14 +175,14 @@ Extracted bilingual Order Ticket Drawer (`FeedbackBannerState`, `OrderTicketDraw
 ### `/src/components/PowerOutageOverlay.tsx` (438 lines)
 Full-screen pitch-black blackout mask with `requestAnimationFrame`-synced cursor flashlight beam cutout and glowing SVG electrical arcs anchored at the Breaker Panel.
 
-### `/src/components/ScreenTransitionOverlay.tsx` (61 lines)
-Full-screen black screen transition curtain docking the animated walking `ServerWorkerSVG` sprite and loading badge in the bottom-right corner between menus and level entries.
+### `/src/components/ScreenTransitionOverlay.tsx` (66 lines)
+Full-screen black screen transition curtain that docks the animated walking `ServerWorkerSVG` sprite and loading label when entering/exiting gameplay shifts (`showLoader=true`) and performs a pure black fade (`showLoader=false`) for menu-to-menu navigation.
 
 ### `/src/components/ServerBriefingBubble.tsx` (116 lines)
 Tap-to-advance opening speech bubble presented by `ServerWorkerSVG` upon entering a shift, summarizing newly unlocked features, characters, floor additions, and lessons before opening the Shift Guide.
 
-### `/src/components/ServiceMapView.tsx` (928 lines)
-Dedicated Campaign Service Map screen (`100dvh` fullscreen scenic winding route with compact floating world/shift HUD overlays on mobile; serpentine tabletop board on desktop) across all 12 Worlds and 120 Shifts.
+### `/src/components/ServiceMapView.tsx` (932 lines)
+Dedicated Campaign Service Map screen (`100dvh` fullscreen scenic winding route with compact floating world/shift HUD overlays on mobile; serpentine tabletop board on desktop) across all 12 Worlds and 120 Shifts, supporting `unlockAllLevels` playtest override.
 
 ### `/src/components/ShiftHudConsole.tsx` (256 lines)
 Top-center floating shift HUD bar rendering guest progress gauge, 3 angry-strike hearts, animated score/tip pills, combo badge, Expert threshold bar, shift label, and Pause button.
@@ -201,15 +205,21 @@ Detailed inline SVG customer sprite renderer (`VoxelCustomerSVG` front & seated 
 ### `/src/components/WorldDecorSVGs.tsx` (16 lines)
 Re-export barrel unifying all `/src/components/decor/*` props, artwork, and station SVG components (`ChilledDrinkSVG`, `DessertPlateSVG`, `CriticRosetteSVG`, `DiningFloorArtSVG`, `HostCarpetArtSVG`, `WorldWindowArtSVG`, `WorldPlanterArtSVG`, `HostLecternSVG`, `BistroEntranceDoorSVG`, `PhoneStationSVG`, `PackagingTableSVG`, `AcousticVinylStationSVG`, `TapasStandSVG`, `TableCandleDecorSVG`).
 
+### `/src/components/WorldViewerView.tsx` (297 lines)
+Playtest 2D World Viewer rendering `IsometricCafeFloor` across Worlds 1–12 and shift upgrade stages (`x1`, `x3`, `x4`, `x5`, `x6`, `x7`, `x10`), with toggles for Stylist makeovers, demo guests, and counter stations.
+
 ---
 
-## Character, Decor & Floor Sub-Components (`/src/components/{characters,decor,floor}`)
+## Character, Decor, 3D & Floor Sub-Components (`/src/components/{bistro3d,characters,decor,floor}`)
+
+### `/src/components/bistro3d/bistro3dThemes.ts` (267 lines)
+Defines `Bistro3DThemeId`, `Bistro3DThemeSpec`, and `BISTRO_3D_THEMES` presets for the 6 experimental 3D diorama environments (*Classic Lounge*, *Abyssal Reef*, *Streetside*, *Moonlit Rooftop*, *Cyber Neon*, *Orbital Pod*).
 
 ### `/src/components/characters/characterPalettes.ts` (141 lines)
 Stores `EYE_INK`, `SHADOW_INK`, `CharacterStyle` palette specs, `REGULAR_SPRITE_VARIANT_INDICES` (`5` regular sprites), and `CHARACTER_STYLES` variant lookup shared across customer, stylist, and worker sprites.
 
-### `/src/components/characters/SpecialArchetypeSVGs.tsx` (550 lines)
-Exports rich multi-layered inline SVG character head/torso components for reworked & new special characters (`WriterCharacterSVG`, `NerdCharacterSVG`, `ArtistCharacterSVG`, `CouplePartnerSVG`, 4-directional waving `BistroStylistSVG`) with knit beanies, spectacles, bowties, crimson berets, paint smocks, striped couple attire, and stylist apron/candles.
+### `/src/components/characters/SpecialArchetypeSVGs.tsx` (616 lines)
+Exports rich multi-layered inline SVG character head/torso components for reworked & new special characters (`WriterCharacterSVG`, `NerdCharacterSVG`, `ArtistCharacterSVG`, `CouplePartnerSVG`, 4-directional waving `BistroStylistSVG`) with soft radial golden ready glow, knit beanies, spectacles, bowties, crimson berets, paint smocks, striped couple attire, and stylist apron/candles.
 
 ### `/src/components/characters/WorkerSpritesSVGs.tsx` (608 lines)
 Extracted `ChefWorkerSVG` and `ServerWorkerSVG` sprites with multi-directional facing, ladle/pan/tray/drink/dessert/tapas holding poses, and action animations.
@@ -223,14 +233,14 @@ Exports `DiningFloorArtSVG` custom-rendered isometric parquet/tile dining room f
 ### `/src/components/decor/HostCarpetArtSVG.tsx` (533 lines)
 Exports `HostCarpetArtSVG` woven host-stand runner and waiting-zone carpet designs per world.
 
-### `/src/components/decor/NewFloorPropsSVGs.tsx` (643 lines)
-Exports detailed inline SVG floor stations and luxury table makeover props (`AcousticVinylStationSVG` with emerald ready border, `TapasStandSVG`, `TapasPlateSVG`, and full draped velvet tablecloth + gold trim + 3-branch candelabra `TableCandleDecorSVG`).
+### `/src/components/decor/NewFloorPropsSVGs.tsx` (1067 lines)
+Exports detailed inline SVG floor stations and luxury table makeover props (`AcousticVinylStationSVG` with golden radial glow, `TapasStandSVG`, `TapasPlateSVG`, and full draped velvet tablecloth + gold trim + world centerpieces `TableCandleDecorSVG`).
 
 ### `/src/components/decor/WallBotanicalDecorSVGs.tsx` (466 lines)
 Exports `WorldWindowArtSVG` and `WorldPlanterArtSVG` world-themed bistro windows and potted botanicals.
 
-### `/src/components/decor/TakeoutAndHostStationsSVGs.tsx` (784 lines)
-Exports `HostLecternSVG` (with emerald ready glow outline), `BistroEntranceDoorSVG`, `PhoneStationSVG`, and `PackagingTableSVG` interactive floor station SVG sprites.
+### `/src/components/decor/TakeoutAndHostStationsSVGs.tsx` (747 lines)
+Exports `HostLecternSVG` (with golden radial ready glow), `BistroEntranceDoorSVG`, `PhoneStationSVG`, and `PackagingTableSVG` interactive floor station SVG sprites.
 
 ### `/src/components/floor/floorCoords.ts` (265 lines)
 Defines `DrinkTarget`, `FLOOR_COORDS` (including `VINYL`, `TAPAS`, `STYLIST` anchor coordinates), `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, `getWaitingClusterOffsets`, and shared floor geometry bounds.
