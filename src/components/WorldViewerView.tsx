@@ -11,12 +11,28 @@ import {
   TicketQuestion,
 } from '../types/game';
 import { IsometricCafeFloor } from './IsometricCafeFloor';
+import {
+  Diorama2DThemeId,
+  EXPERIMENTAL_2D_THEMES,
+} from './diorama2d/diorama2dThemes';
 import { soundFX } from '../utils/sound';
 import { ArrowLeft, ChevronLeft, ChevronRight, Users, Sparkles, Sliders } from 'lucide-react';
 
 interface WorldViewerViewProps {
   onBack: () => void;
 }
+
+type WorldViewerSelection =
+  | { kind: 'WORLD'; worldNumber: number }
+  | { kind: 'EXPERIMENTAL'; themeId: Diorama2DThemeId };
+
+const VIEWER_ENTRIES: WorldViewerSelection[] = [
+  ...WORLDS.map((w) => ({ kind: 'WORLD' as const, worldNumber: w.worldNumber })),
+  ...EXPERIMENTAL_2D_THEMES.map((t) => ({
+    kind: 'EXPERIMENTAL' as const,
+    themeId: t.id as Diorama2DThemeId,
+  })),
+];
 
 const UPGRADE_STAGES = [
   { id: 1, label: 'x1 Base', desc: 'Starting world furniture & floor' },
@@ -60,20 +76,32 @@ function makeDemoSeatedCustomers(
 }
 
 export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
-  const [worldNumber, setWorldNumber] = useState<number>(1);
+  const [selectionIdx, setSelectionIdx] = useState<number>(0);
   const [stageInWorld, setStageInWorld] = useState<number>(7);
   const [stylistDecorated, setStylistDecorated] = useState<boolean>(false);
   const [showDemoGuests, setShowDemoGuests] = useState<boolean>(true);
   const [showAllStations, setShowAllStations] = useState<boolean>(true);
   const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(false);
 
-  const levelNumber = (worldNumber - 1) * 10 + stageInWorld;
-  const worldMeta = WORLDS.find((w) => w.worldNumber === worldNumber) || WORLDS[0];
-  const worldTheme = getWorldTheme(worldNumber);
+  const selection = VIEWER_ENTRIES[selectionIdx] || VIEWER_ENTRIES[0];
+  const isExperimental = selection.kind === 'EXPERIMENTAL';
+  const activeExpTheme = isExperimental
+    ? EXPERIMENTAL_2D_THEMES.find((t) => t.id === selection.themeId) || EXPERIMENTAL_2D_THEMES[0]
+    : null;
+  const worldNumber = selection.kind === 'WORLD' ? selection.worldNumber : 0;
+  const levelNumber =
+    selection.kind === 'WORLD'
+      ? (selection.worldNumber - 1) * 10 + stageInWorld
+      : 60 + stageInWorld;
+  const worldMeta =
+    selection.kind === 'WORLD'
+      ? WORLDS.find((w) => w.worldNumber === selection.worldNumber) || WORLDS[0]
+      : null;
+  const worldTheme = activeExpTheme ? activeExpTheme.worldTheme : getWorldTheme(worldNumber);
 
   const { slots, waitingQueue } = useMemo(() => {
     const capacities: TableCapacity[] =
-      stageInWorld >= 7 || worldNumber >= 6
+      stageInWorld >= 7 || worldNumber >= 6 || isExperimental
         ? [2, 4, 2, 6, 4, 6]
         : stageInWorld >= 4
         ? [2, 4, 2, 4, 2, 4]
@@ -186,7 +214,7 @@ export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
       : [];
 
     return { slots: populatedSlots, waitingQueue: demoQueue };
-  }, [stageInWorld, stylistDecorated, showDemoGuests, worldNumber, levelNumber]);
+  }, [stageInWorld, stylistDecorated, showDemoGuests, worldNumber, isExperimental, levelNumber]);
 
   const noop = () => {};
 
@@ -217,10 +245,14 @@ export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
             />
             <div className="leading-tight">
               <div className="text-[11px] font-mono font-bold text-[#F7BA55]">
-                2D WORLD VIEWER · W{worldNumber} / Lv.{levelNumber}
+                {activeExpTheme
+                  ? `2D WORLD VIEWER · EXP / Stage ${stageInWorld}`
+                  : `2D WORLD VIEWER · W${worldNumber} / Lv.${levelNumber}`}
               </div>
               <div className="text-xs font-display font-bold text-[#FFFDF7] truncate max-w-[180px] sm:max-w-none">
-                {worldMeta.title}
+                {activeExpTheme
+                  ? `${activeExpTheme.name} · ${activeExpTheme.tag}`
+                  : worldMeta?.title}
               </div>
             </div>
           </div>
@@ -243,6 +275,7 @@ export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
       <main className="flex-1 min-h-0 relative flex items-center justify-center overflow-hidden">
         <IsometricCafeFloor
           worldNumber={worldNumber}
+          overrideWorldTheme={activeExpTheme?.worldTheme}
           levelNumber={levelNumber}
           hasMoreCustomers={showDemoGuests}
           slots={slots}
@@ -311,31 +344,31 @@ export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
       {!controlsCollapsed && (
         <footer className="relative z-20 px-3 pb-3 sm:px-5 sm:pb-4 flex justify-center pointer-events-none">
           <div className="pointer-events-auto max-w-[980px] w-full rounded-2xl bg-[#22121D]/95 border border-[#5E3E4D] shadow-2xl p-2.5 sm:p-3 space-y-2 text-[#FFFDF7]">
-            {/* World Selector Strip */}
+            {/* World + Experimental Theme Selector Strip */}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   soundFX.playUiClick();
-                  setWorldNumber((w) => (w <= 1 ? 12 : w - 1));
+                  setSelectionIdx((idx) => (idx <= 0 ? VIEWER_ENTRIES.length - 1 : idx - 1));
                 }}
-                aria-label="Previous world"
+                aria-label="Previous theme"
                 className="w-8 h-8 rounded-lg bg-[#3A2232] hover:bg-[#4B2C40] text-[#FDE68A] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
               <div className="flex-1 flex items-center gap-1 overflow-x-auto bistro-scroll-none">
-                {WORLDS.map((w) => {
+                {WORLDS.map((w, idx) => {
                   const theme = getWorldTheme(w.worldNumber);
-                  const active = worldNumber === w.worldNumber;
+                  const active = selectionIdx === idx;
                   return (
                     <button
                       key={w.worldNumber}
                       type="button"
                       onClick={() => {
                         soundFX.playUiNode();
-                        setWorldNumber(w.worldNumber);
+                        setSelectionIdx(idx);
                       }}
                       className={`px-2.5 py-1.5 rounded-lg font-mono font-bold text-xs shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
                         active
@@ -351,15 +384,43 @@ export const WorldViewerView: React.FC<WorldViewerViewProps> = ({ onBack }) => {
                     </button>
                   );
                 })}
+
+                <div className="w-px h-5 bg-[#5E3E4D] mx-1 shrink-0" />
+
+                {EXPERIMENTAL_2D_THEMES.map((exp, expIdx) => {
+                  const targetIdx = WORLDS.length + expIdx;
+                  const active = selectionIdx === targetIdx;
+                  return (
+                    <button
+                      key={exp.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playUiNode();
+                        setSelectionIdx(targetIdx);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg font-display font-bold text-xs shrink-0 flex items-center gap-1.5 transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#38BDF8] text-[#0F172A] shadow-[0_2px_0_#0284C7]'
+                          : 'bg-[#2C1A33] text-[#E0F2FE] hover:bg-[#3F254A]'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-black/25 shrink-0"
+                        style={{ backgroundColor: exp.worldTheme.floorBase }}
+                      />
+                      <span>{exp.name}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <button
                 type="button"
                 onClick={() => {
                   soundFX.playUiClick();
-                  setWorldNumber((w) => (w >= 12 ? 1 : w + 1));
+                  setSelectionIdx((idx) => (idx >= VIEWER_ENTRIES.length - 1 ? 0 : idx + 1));
                 }}
-                aria-label="Next world"
+                aria-label="Next theme"
                 className="w-8 h-8 rounded-lg bg-[#3A2232] hover:bg-[#4B2C40] text-[#FDE68A] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ChevronRight className="w-4 h-4" />

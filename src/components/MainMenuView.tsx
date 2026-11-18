@@ -34,7 +34,7 @@ import {
   FileText,
   Wrench,
   Eye,
-  Box,
+  Layers,
   Unlock,
   Lock,
 } from 'lucide-react';
@@ -60,7 +60,7 @@ interface MainMenuViewProps {
   unlockAllLevels: boolean;
   onToggleUnlockAll: () => void;
   onOpenWorldViewer: () => void;
-  onOpen3DViewer: () => void;
+  onOpenDioramaViewer: () => void;
 }
 
 const BistroCounterDioramaSVG: React.FC<{ idPrefix?: string; className?: string }> = ({
@@ -241,7 +241,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   unlockAllLevels,
   onToggleUnlockAll,
   onOpenWorldViewer,
-  onOpen3DViewer,
+  onOpenDioramaViewer,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1192,24 +1192,24 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 <ChevronRight className="w-4 h-4 text-[#8D4B28] shrink-0" />
               </button>
 
-              {/* Viewer 2: Experimental 3D Diorama Viewer */}
+              {/* Viewer 2: Experimental 2D Perspective Diorama Viewer */}
               <button
                 type="button"
                 onClick={() => {
                   soundFX.playUiNode();
                   setIsPlaytestOpen(false);
-                  onOpen3DViewer();
+                  onOpenDioramaViewer();
                 }}
                 className="w-full p-3 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] hover:brightness-105 text-white shadow-[0_3px_0_#17473B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 text-left">
-                  <Box className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                  <Layers className="w-4 h-4 text-[#FDE68A] shrink-0" />
                   <div>
                     <div className="font-display font-bold text-sm leading-tight">
-                      3D Diorama Viewer (Experimental)
+                      2D Diorama Viewer (Experimental)
                     </div>
                     <div className="text-[11px] text-[#E7F8F3]/90">
-                      Underwater, Streetside, Rooftop, Neon &amp; Orbital
+                      Taller wall, exterior border &amp; 5 2D themes
                     </div>
                   </div>
                 </div>

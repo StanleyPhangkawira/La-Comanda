@@ -15,6 +15,51 @@ export const DiningFloorArtSVG: React.FC<{
   const w = worldTheme.worldNumber;
 
   const renderBaseOrUpgraded = () => {
+    // EXPERIMENTAL THEMES (worldNumber === 0): use exact theme palette tiles & medallion rug
+    if (w === 0) {
+      return (
+        <g>
+          {perspectiveTiles.map((tile, tIdx) => (
+            <polygon
+              key={`dt-exp-${tIdx}`}
+              points={tile.points}
+              fill={tile.alt ? worldTheme.floorTileA : worldTheme.floorTileB}
+            />
+          ))}
+          {isFloorUpgraded && (
+            <g transform="translate(670, 405)" pointerEvents="none">
+              <ellipse cx="6" cy="10" rx="284" ry="188" fill="#1A0A14" fillOpacity="0.22" />
+              <ellipse cx="0" cy="0" rx="280" ry="186" fill={worldTheme.carpetBorder} />
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="266"
+                ry="175"
+                fill="none"
+                stroke={worldTheme.carpetFringe}
+                strokeOpacity="0.52"
+                strokeWidth="3.5"
+                strokeDasharray="10 6"
+              />
+              <ellipse cx="0" cy="0" rx="246" ry="160" fill={worldTheme.carpetOuter} />
+              <ellipse
+                cx="0"
+                cy="0"
+                rx="226"
+                ry="145"
+                fill="none"
+                stroke={worldTheme.carpetFringe}
+                strokeOpacity="0.45"
+                strokeWidth="2.5"
+              />
+              <ellipse cx="0" cy="0" rx="92" ry="60" fill={worldTheme.carpetInner} />
+              <circle cx="0" cy="0" r="18" fill={worldTheme.passAccent} fillOpacity="0.48" />
+            </g>
+          )}
+        </g>
+      );
+    }
+
     // WORLD 1: Terracotta Morning Café
     if (w === 1) {
       if (!isFloorUpgraded) {

@@ -69,7 +69,7 @@ import { MainMenuView } from './components/MainMenuView';
 import { ServiceMapView } from './components/ServiceMapView';
 import { StudyShopHubView } from './components/StudyShopHubView';
 import { WorldViewerView } from './components/WorldViewerView';
-import { Bistro3DViewerView } from './components/Bistro3DViewerView';
+import { Diorama2DViewerView } from './components/Diorama2DViewerView';
 import {
   ScreenTransitionOverlay,
   ScreenTransitionPhase,
@@ -973,8 +973,8 @@ export default function App() {
         onOpenWorldViewer={() =>
           navigateWithTransition('WORLD_VIEWER', { showLoader: false })
         }
-        onOpen3DViewer={() =>
-          navigateWithTransition('VIEWER_3D', { showLoader: false })
+        onOpenDioramaViewer={() =>
+          navigateWithTransition('DIORAMA_VIEWER', { showLoader: false })
         }
       />
     );
@@ -984,9 +984,9 @@ export default function App() {
         onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
       />
     );
-  } else if (screen === 'VIEWER_3D') {
+  } else if (screen === 'DIORAMA_VIEWER') {
     activeScreenView = (
-      <Bistro3DViewerView
+      <Diorama2DViewerView
         onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
       />
     );

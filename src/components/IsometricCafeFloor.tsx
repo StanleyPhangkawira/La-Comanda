@@ -55,6 +55,7 @@ export {
 
 interface BistroFloorProps {
   worldNumber?: number;
+  overrideWorldTheme?: import('../data/worldThemes').WorldThemePalette;
   levelNumber?: number;
   hasMoreCustomers?: boolean;
   slots: TableSlot[];
@@ -127,6 +128,7 @@ interface BistroFloorProps {
 
 export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   worldNumber = 1,
+  overrideWorldTheme,
   levelNumber = 1,
   hasMoreCustomers = true,
   slots,
@@ -193,7 +195,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   isMobileLayout = false,
 }) => {
   const floorPQ = getFloorPodiumAndQueueCoords(isMobileLayout);
-  const worldTheme = getWorldTheme(worldNumber);
+  const worldTheme = overrideWorldTheme ?? getWorldTheme(worldNumber);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const suppressNextSvgClickRef = useRef(false);
   const [dragState, setDragState] = useState<DragState | null>(null);

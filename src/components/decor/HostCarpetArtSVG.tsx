@@ -15,8 +15,8 @@ export const HostCarpetArtSVG: React.FC<{
 
   // Pick custom silhouette path per world (border path + inner path)
   const renderCarpetByWorld = () => {
-    // WORLD 1: Rounded Stadium-Pill Kilim Runner with Pinched Waist Notches & Corner Tassels
-    if (w === 1) {
+    // WORLD 1 & Experimental Themes: Rounded Stadium-Pill Kilim Runner with Pinched Waist Notches & Corner Tassels
+    if (w === 1 || w === 0) {
       const outerPath =
         'M 64 88 L 160 88 Q 204 88 206 132 L 204 242 Q 192 256 204 270 L 202 370 Q 190 384 202 398 L 200 498 Q 188 512 200 526 L 198 688 Q 196 728 154 728 L 58 728 Q 16 728 16 688 L 20 526 Q 32 512 20 498 L 22 398 Q 34 384 22 370 L 24 270 Q 36 256 24 242 L 22 132 Q 24 88 64 88 Z';
       return (

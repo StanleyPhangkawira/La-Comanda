@@ -494,7 +494,7 @@ export type GameScreen =
   | 'STUDY_HUB'
   | 'PLAYING'
   | 'WORLD_VIEWER'
-  | 'VIEWER_3D';
+  | 'DIORAMA_VIEWER';
 export type PracticeFilterMode = 'MIXED' | 'CHOICE_ONLY' | 'WRITING_CLOZE';
 export type AlmanacDrillInputMode = 'CHOICE_ONLY' | 'WRITING_CLOZE' | 'MIXED';
 

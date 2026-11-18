@@ -1111,4 +1111,7 @@
   cursor: grabbing;
 }
 
-
+.diorama-motion-paused,
+.diorama-motion-paused * {
+  animation-play-state: paused !important;
+}
