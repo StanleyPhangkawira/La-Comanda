@@ -4,8 +4,11 @@ import {
   ALL_PHRASES,
   ALL_VERBS,
   ALMANAC_CATALOG,
+  areVocabItemsEquivalent,
   VOCAB_BY_ID,
 } from '../src/data/vocabCatalog';
+import { getAlmanacWordDetails } from '../src/data/almanacDetails';
+import { getGrammarShiftFeaturedVerbs } from '../src/engine/verbShiftCards';
 import {
   CAMPAIGN_LEVELS,
   CURRICULUM_STEPS,
@@ -32,6 +35,8 @@ import {
   importProgressJson,
   sanitizeProgressState,
 } from '../src/utils/progressStorage';
+import { auditShiftPacing } from '../src/engine/spawnPacing';
+import { getLayoutForShiftNumber } from '../src/engine/tableProgression';
 import { StarDifficulty, TicketQuestion } from '../src/types/game';
 
 function assert(cond: boolean, message: string): void {
@@ -351,8 +356,66 @@ function main(): void {
     'v2 -> v3 save migration mismatch'
   );
 
+  // 9. Zero-upgrade spawn pacing & queue-capacity audit across all 120 shifts x 3 difficulties
+  let worstPeakQueue = 0;
+  let worstShiftLabel = '';
+  for (const level of CAMPAIGN_LEVELS) {
+    const capacities = getLayoutForShiftNumber(level.levelNumber);
+    for (const diff of difficulties) {
+      const profile = getDifficultyProfile(level, diff);
+      const weights = buildShiftWeightDeck(level, profile.targetWeight);
+      const audit = auditShiftPacing(level, diff, capacities, profile.targetOrders, weights);
+      if (audit.estimatedPeakQueue > worstPeakQueue) {
+        worstPeakQueue = audit.estimatedPeakQueue;
+        worstShiftLabel = `Shift ${level.levelNumber} (${diff}★, tables=${audit.tableCount}, interval=${audit.avgIntervalSec}s vs sustain=${audit.sustainableIntervalSec}s)`;
+      }
+      assert(
+        audit.estimatedPeakQueue <= 5,
+        `Queue overflow risk on Shift ${level.levelNumber} (${diff}★): peakQueue=${audit.estimatedPeakQueue}, tables=${audit.tableCount}, avgInterval=${audit.avgIntervalSec}s, sustain=${audit.sustainableIntervalSec}s`
+      );
+    }
+  }
+
+  // 10. Regression checks for vocabulary, Almanac details, commands & mass-noun filtering
+  const pedirVerb = ALL_VERBS.find((v) => v.id === 'vx_pedir');
+  assert(pedirVerb?.participle === 'pedido', `Expected vx_pedir participle "pedido", got "${pedirVerb?.participle}"`);
+  assert(VOCAB_BY_ID['p_saber']?.wordType === 'verb' && VOCAB_BY_ID['p_conocer']?.wordType === 'verb', 'saber and conocer must be full verb entries');
+  assert(!areVocabItemsEquivalent(VOCAB_BY_ID['p_saber'], VOCAB_BY_ID['p_conocer']), 'saber and conocer must not be treated as equivalent');
+  assert(!areVocabItemsEquivalent(VOCAB_BY_ID['v7'], VOCAB_BY_ID['vx_traer']), 'llevar and traer must not be treated as equivalent');
+
+  for (const step of CURRICULUM_STEPS) {
+    const featured = getGrammarShiftFeaturedVerbs(step);
+    for (const fv of featured) {
+      assert(Boolean(VOCAB_BY_ID[fv.id]), `Step ${step.stepNumber} featured unknown verb ${fv.id}`);
+    }
+  }
+
+  for (const item of ALMANAC_CATALOG) {
+    const details = getAlmanacWordDetails(item);
+    assert(details.forms.length > 0, `Almanac item ${item.id} has empty forms`);
+    assert(Boolean(details.usageTip.trim()), `Almanac item ${item.id} has empty usageTip`);
+    for (const f of details.forms) {
+      assertNoInvalidTokens(f.value, `Almanac form ${item.id}`);
+    }
+    for (const s of details.sentences) {
+      assertNoInvalidTokens(s.es, `Almanac sentence ${item.id}`);
+    }
+    if (details.verbTable) {
+      assert(details.verbTable.rows.length > 0, `Verb ${item.id} has empty verbTable`);
+      for (const r of details.verbTable.rows) {
+        assert(Boolean(r.imperfect), `Verb ${item.id} missing imperfect in verbTable`);
+        assert(Boolean(r.conditional), `Verb ${item.id} missing conditional in verbTable`);
+      }
+    }
+  }
+
+  const massFiebre = getAlmanacWordDetails(VOCAB_BY_ID['nx_fiebre']);
+  const massHambre = getAlmanacWordDetails(VOCAB_BY_ID['nx_hambre']);
+  assert(!massFiebre.forms.some((f) => /\buna fiebre\b/i.test(f.value)), 'nx_fiebre must not display "una fiebre"');
+  assert(!massHambre.forms.some((f) => /\bun hambre\b/i.test(f.value)), 'nx_hambre must not display "un hambre"');
+
   console.log(
-    `Verification passed: ${WORLDS.length} Worlds, ${CAMPAIGN_LEVELS.length} Shifts, ${CURRICULUM_STEPS.length} Steps, ${CURRICULUM_TOPICS.length} Topics, ${ALMANAC_CATALOG.length} Almanac items.`
+    `Verification passed: ${WORLDS.length} Worlds, ${CAMPAIGN_LEVELS.length} Shifts, ${CURRICULUM_STEPS.length} Steps, ${CURRICULUM_TOPICS.length} Topics, ${ALMANAC_CATALOG.length} Almanac items. Worst zero-upgrade peak queue: ${worstPeakQueue}/6 (${worstShiftLabel}).`
   );
 }
 

@@ -29,8 +29,8 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     maxLevel: 5,
     costs: [0, 120, 260, 520, 920],
     effectLabels: [
-      '5.2s cook time',
-      '4.4s cook time',
+      '4.5s cook time',
+      '4.0s cook time',
       '3.6s cook time',
       '2.0s cook time',
       '1.4s cook time',
@@ -44,10 +44,10 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     costs: [0, 140, 300, 580, 980],
     effectLabels: [
       'Standard cushions',
-      '+2.0s heart pace',
-      '+4.0s heart pace',
+      '+0.8s heart pace',
+      '+1.5s heart pace',
+      '+6.5s heart pace',
       '+9.0s heart pace',
-      '+11.5s heart pace',
     ],
   },
   {
@@ -57,8 +57,8 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     maxLevel: 5,
     costs: [0, 110, 240, 480, 840],
     effectLabels: [
-      '28s refresh (Shift 11+)',
       '24s refresh (Shift 11+)',
+      '22s refresh (Shift 11+)',
       '20s refresh (Shift 11+)',
       '11s refresh (Shift 1+)',
       '8s refresh (Shift 1+)',
@@ -71,8 +71,8 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     maxLevel: 5,
     costs: [0, 130, 280, 540, 900],
     effectLabels: [
-      '8.75s dine',
-      '7.75s dine',
+      '7.5s dine',
+      '7.1s dine',
       '6.75s dine',
       '4.2s dine · +10 bus',
       '3.3s dine · +16 bus',
@@ -86,10 +86,10 @@ export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
     costs: [0, 150, 320, 620, 1080],
     effectLabels: [
       'Base Tips',
-      '+17% Tips',
-      '+33% Tips',
-      '+73% Tips',
-      '+100% Tips',
+      '+8% Tips',
+      '+18% Tips',
+      '+53% Tips',
+      '+76% Tips',
     ],
   },
 ];
@@ -112,13 +112,13 @@ export function getUpgradeEffects(upgrades: Record<BistroUpgradeId, number>): Re
   const tipLv = Math.min(5, Math.max(1, upgrades.tip_jar || 1));
 
   return {
-    cookDurationSec: [5.2, 4.4, 3.6, 2.0, 1.4][passLv - 1],
-    extraHeartIntervalSec: [-4.0, -2.0, 0, 5.0, 7.5][cushLv - 1],
-    drinkCooldownSec: [28, 24, 20, 11, 8][drinkLv - 1],
+    cookDurationSec: [4.5, 4.0, 3.6, 2.0, 1.4][passLv - 1],
+    extraHeartIntervalSec: [-1.5, -0.75, 0, 5.0, 7.5][cushLv - 1],
+    drinkCooldownSec: [24, 22, 20, 11, 8][drinkLv - 1],
     coolerUnlockedFromStart: drinkLv >= 4,
-    eatDurationSec: [8.75, 7.75, 6.75, 4.2, 3.3][busLv - 1],
+    eatDurationSec: [7.5, 7.1, 6.75, 4.2, 3.3][busLv - 1],
     busBonusPoints: [0, 0, 0, 10, 16][busLv - 1],
-    tipMultiplier: [0.75, 0.88, 1.0, 1.3, 1.5][tipLv - 1],
+    tipMultiplier: [0.85, 0.92, 1.0, 1.3, 1.5][tipLv - 1],
   };
 }
 

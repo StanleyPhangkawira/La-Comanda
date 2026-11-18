@@ -3,7 +3,6 @@ import {
   CustomerArchetype,
   LevelConfig,
   SeatedCustomer,
-  ServerWaypoint,
   StarDifficulty,
   StepDefinition,
   TableCapacity,
@@ -14,6 +13,14 @@ import {
   computeBalancedSpawnIntervalMs,
   SpawnPacingContext,
 } from './spawnPacing';
+
+export type { ObstacleRect } from './floorPathfinding';
+export {
+  TAKEOUT_STATIONS_OBSTACLE,
+  computeOrthogonalPath,
+  getTableServiceAnchor,
+  resolveWalkableFloorPoint,
+} from './floorPathfinding';
 
 export const CUSTOMER_NAMES = [
   'Mateo',
@@ -99,9 +106,14 @@ export interface ArchetypeRuleSpec {
   readMultiplier: number;
   eatMultiplier: number;
   patienceDrainMultiplier: number;
+  plainDrainMultiplier?: number;
+  decoratedDrainMultiplier?: number;
   tipMultiplier: number;
   wrongAnswerCostsHeart: boolean;
   asksForPhotos: boolean;
+  forceTypedInput?: boolean;
+  phoneAnnoyanceHearts?: number;
+  prefersDifferentChairColor?: boolean;
   shortHint: string;
 }
 
@@ -118,6 +130,19 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
     asksForPhotos: false,
     shortHint: 'Balanced bistro guests',
   },
+  WRITER: {
+    id: 'WRITER',
+    label: 'Café Writers',
+    unlockLevel: 6,
+    readMultiplier: 1.45,
+    eatMultiplier: 1.45,
+    patienceDrainMultiplier: 0.8,
+    tipMultiplier: 1.05,
+    wrongAnswerCostsHeart: false,
+    asksForPhotos: false,
+    forceTypedInput: true,
+    shortHint: 'Very patient · Always typed answer',
+  },
   OLD_MAN: {
     id: 'OLD_MAN',
     label: 'Old Men',
@@ -130,17 +155,18 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
     asksForPhotos: false,
     shortHint: 'Slow reader & eater · 20% calmer patience',
   },
-  BUSINESS_WOMAN: {
-    id: 'BUSINESS_WOMAN',
-    label: 'Business Women',
-    unlockLevel: 21,
-    readMultiplier: 0.58,
-    eatMultiplier: 0.58,
-    patienceDrainMultiplier: 1.1,
+  NERD: {
+    id: 'NERD',
+    label: 'Nerds',
+    unlockLevel: 13,
+    readMultiplier: 1.45,
+    eatMultiplier: 1.45,
+    patienceDrainMultiplier: 0.8,
     tipMultiplier: 1.0,
     wrongAnswerCostsHeart: false,
     asksForPhotos: false,
-    shortHint: 'Fast reader & eater · 10% faster drain',
+    phoneAnnoyanceHearts: 2,
+    shortHint: 'Very patient · Hates noise (-2♥ on phone ring)',
   },
   BUSINESSMAN: {
     id: 'BUSINESSMAN',
@@ -154,6 +180,18 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
     asksForPhotos: false,
     shortHint: '+25% Tips · Wrong answer costs 1 heart',
   },
+  BUSINESS_WOMAN: {
+    id: 'BUSINESS_WOMAN',
+    label: 'Business Women',
+    unlockLevel: 33,
+    readMultiplier: 0.58,
+    eatMultiplier: 0.58,
+    patienceDrainMultiplier: 1.1,
+    tipMultiplier: 1.0,
+    wrongAnswerCostsHeart: false,
+    asksForPhotos: false,
+    shortHint: 'Fast reader & eater · 10% faster drain',
+  },
   TOURIST: {
     id: 'TOURIST',
     label: 'Tourists',
@@ -165,6 +203,33 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
     wrongAnswerCostsHeart: false,
     asksForPhotos: true,
     shortHint: '+10% Tips · Asks for 1s café photos',
+  },
+  ARTIST: {
+    id: 'ARTIST',
+    label: 'Artists',
+    unlockLevel: 44,
+    readMultiplier: 1.0,
+    eatMultiplier: 1.0,
+    patienceDrainMultiplier: 1.0,
+    tipMultiplier: 1.05,
+    wrongAnswerCostsHeart: false,
+    asksForPhotos: false,
+    prefersDifferentChairColor: true,
+    shortHint: 'Happy on different chair color or empty chair',
+  },
+  COUPLE: {
+    id: 'COUPLE',
+    label: 'Couples',
+    unlockLevel: 51,
+    readMultiplier: 1.0,
+    eatMultiplier: 1.0,
+    patienceDrainMultiplier: 1.0,
+    plainDrainMultiplier: 1.25,
+    decoratedDrainMultiplier: 0.75,
+    tipMultiplier: 1.1,
+    wrongAnswerCostsHeart: false,
+    asksForPhotos: false,
+    shortHint: '-25% patience plain · +25% on decorated table',
   },
   CRITIC: {
     id: 'CRITIC',
@@ -182,19 +247,29 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
 
 export function getUnlockedArchetypesForLevel(levelNumber: number): CustomerArchetype[] {
   const list: CustomerArchetype[] = ['REGULAR'];
+  if (levelNumber >= 6) list.push('WRITER');
   if (levelNumber >= 11) list.push('OLD_MAN');
-  if (levelNumber >= 21) list.push('BUSINESS_WOMAN');
+  if (levelNumber >= 13) list.push('NERD');
   if (levelNumber >= 31) list.push('BUSINESSMAN');
+  if (levelNumber >= 33) list.push('BUSINESS_WOMAN');
   if (levelNumber >= 41) list.push('TOURIST');
+  if (levelNumber >= 44) list.push('ARTIST');
+  if (levelNumber >= 51) list.push('COUPLE');
   return list;
 }
 
 export function pickArchetypeForParty(
   levelNumber: number,
-  rng: () => number
+  rng: () => number,
+  partySize?: number
 ): CustomerArchetype {
-  const unlocked = getUnlockedArchetypesForLevel(levelNumber);
-  if (unlocked.length === 1) return 'REGULAR';
+  const rawUnlocked = getUnlockedArchetypesForLevel(levelNumber);
+  const unlocked =
+    partySize === undefined || partySize === 2
+      ? rawUnlocked
+      : rawUnlocked.filter((a) => a !== 'COUPLE');
+
+  if (unlocked.length <= 1) return 'REGULAR';
 
   const newest = unlocked[unlocked.length - 1];
   const newestSpec = ARCHETYPE_RULES[newest];
@@ -360,15 +435,15 @@ export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
   const maxShift = CAMPAIGN_LEVELS.length;
   const n = Math.max(1, Math.min(maxShift, Math.floor(levelNumber)));
 
-  // World 1 (Lv 1-10): 2 -> 6 tables
-  if (n <= 2) return [2, 2];
-  if (n <= 4) return [2, 2, 4];
-  if (n <= 6) return [2, 2, 4, 2];
-  if (n <= 8) return [2, 2, 4, 2, 4];
-  if (n <= 10) return [2, 2, 4, 2, 4, 4];
+  // World 1 (Lv 1-10): 3 -> 6 tables (zero-upgrade 3★ balanced)
+  if (n <= 2) return [2, 2, 2];
+  if (n <= 4) return [2, 2, 2, 4];
+  if (n <= 6) return [2, 2, 2, 4, 2];
+  if (n <= 8) return [2, 2, 4, 4, 2];
+  if (n <= 10) return [2, 2, 4, 4, 2, 4];
 
-  // World 2 (Lv 11-20): 3 -> 7 tables
-  if (n <= 12) return [2, 2, 4];
+  // World 2 (Lv 11-20): 4 -> 7 tables
+  if (n <= 12) return [2, 2, 2, 4];
   if (n <= 14) return [2, 2, 4, 4];
   if (n <= 16) return [2, 2, 4, 4, 2];
   if (n <= 18) return [2, 2, 4, 4, 2, 4];
@@ -540,7 +615,59 @@ export function computeLevelFloorDiff(levelNumber: number): LevelFloorDiffSummar
  * - Center Amber Checkered Dining Floor: x = 230..1150, y = 110..660 (bottom center clear for HUD!)
  * - Right Teal Kitchen Pass & Chef Window: x = 1185..1410
  */
-export function buildInitialTableSlots(capacities: TableCapacity[]): TableSlot[] {
+function buildInitialSeatColorsForTable(
+  capacity: TableCapacity,
+  levelNumber: number,
+  rng: () => number,
+  forceColored = false
+): Array<BistroColor | null> {
+  const pool = getUnlockedColorsForLevel(levelNumber);
+  const patternRoll = rng();
+
+  // Uncolored (~24%), Fully Colored (~26%), Random/Checkered (~26%), Mixed Colored+Null (~24%)
+  if (!forceColored && patternRoll < 0.24) {
+    return Array.from({ length: capacity }, () => null);
+  }
+
+  const c1 = pool[Math.floor(rng() * pool.length)];
+  const others = pool.filter((c) => c !== c1);
+  const c2 = others.length > 0 ? others[Math.floor(rng() * others.length)] : c1;
+
+  if (patternRoll < 0.5) {
+    return Array.from({ length: capacity }, () => c1);
+  }
+
+  if (patternRoll < 0.76) {
+    // Alternating / checkered / random colored
+    if (rng() < 0.5) {
+      return Array.from({ length: capacity }, (_, i) => (i % 2 === 0 ? c1 : c2));
+    }
+    return Array.from({ length: capacity }, () => pool[Math.floor(rng() * pool.length)]);
+  }
+
+  // Mixed (colored + uncolored) — ensure at least 1 colored & 1 uncolored
+  const seats: Array<BistroColor | null> = Array.from({ length: capacity }, () =>
+    rng() < 0.55 ? pool[Math.floor(rng() * pool.length)] : null
+  );
+  let hasColored = false;
+  let hasEmpty = false;
+  for (const s of seats) {
+    if (s !== null) hasColored = true;
+    else hasEmpty = true;
+  }
+  if (!hasColored) {
+    seats[Math.floor(rng() * capacity)] = c1;
+  }
+  if (!hasEmpty) {
+    seats[Math.floor(rng() * capacity)] = null;
+  }
+  return seats;
+}
+
+export function buildInitialTableSlots(
+  capacities: TableCapacity[],
+  options?: { levelNumber?: number; rng?: () => number }
+): TableSlot[] {
   const count = capacities.length;
 
   const coords2 = [
@@ -614,386 +741,47 @@ export function buildInitialTableSlots(capacities: TableCapacity[]): TableSlot[]
       ? coords7
       : coords8;
 
-  return capacities.map((capacity, idx) => ({
-    slotIndex: idx,
-    tableNumber: idx + 1,
-    capacity,
-    seatColors: Array.from({ length: capacity }, () => null),
-    seatStreaks: Array.from({ length: capacity }, () => 0),
-    x: coords[idx].x,
-    y: coords[idx].y,
-    state: 'EMPTY',
-    party: null,
-  }));
-}
+  const levelNum = options?.levelNumber ?? 0;
+  const levelInWorld = levelNum > 0 ? ((levelNum - 1) % 10) + 1 : 0;
+  const shouldPreColorSeats = levelInWorld >= 6;
+  const rng = options?.rng ?? Math.random;
 
-export interface ObstacleRect {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
+  const preColoredPerTable = shouldPreColorSeats
+    ? capacities.map((cap) => buildInitialSeatColorsForTable(cap, levelNum, rng, false))
+    : null;
 
-export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
-  left: 520,
-  right: 850,
-  top: 640,
-  bottom: 726,
-};
-
-function getTableObstacleRect(sl: TableSlot): ObstacleRect {
-  const halfW = sl.capacity === 6 ? 142 : sl.capacity === 4 ? 140 : 132;
-  const topH = sl.capacity === 6 ? 70 : sl.capacity === 4 ? 64 : 52;
-  const bottomH = sl.capacity === 6 ? 84 : sl.capacity === 4 ? 80 : 68;
-  return {
-    left: sl.x - halfW,
-    right: sl.x + halfW,
-    top: sl.y - topH,
-    bottom: sl.y + bottomH,
-  };
-}
-
-function isPointBlocked(x: number, y: number, obstacles: ObstacleRect[]): boolean {
-  if (x < 192 || x > 1136 || y < 82 || y > 774) return true;
-  for (const r of obstacles) {
-    if (x > r.left && x < r.right && y > r.top && y < r.bottom) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isOrthogonalSegmentClear(
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  obstacles: ObstacleRect[]
-): boolean {
-  const minX = Math.min(x1, x2);
-  const maxX = Math.max(x1, x2);
-  const minY = Math.min(y1, y2);
-  const maxY = Math.max(y1, y2);
-  const EPS = 1.5;
-
-  for (const r of obstacles) {
-    if (Math.abs(y1 - y2) <= EPS) {
-      if (y1 > r.top && y1 < r.bottom && maxX > r.left && minX < r.right) return false;
-    } else if (Math.abs(x1 - x2) <= EPS) {
-      if (x1 > r.left && x1 < r.right && maxY > r.top && minY < r.bottom) return false;
-    } else {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
- * Picks the closest unblocked spot directly above or directly below a target table's
- * horizontal center (outside its full chair+customer+table hitbox) so the server
- * never stops at the left/right sides or diagonal corners.
- */
-export function getTableServiceAnchor(
-  fromX: number,
-  fromY: number,
-  targetSlot: TableSlot,
-  allSlots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
-): { x: number; y: number } {
-  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
-  const rect = getTableObstacleRect(targetSlot);
-  const pad = 12;
-
-  const candidates = [
-    { x: targetSlot.x, y: rect.bottom + pad },
-    { x: targetSlot.x, y: rect.top - pad },
-  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles));
-
-  if (candidates.length === 0) {
-    return { x: targetSlot.x, y: rect.bottom + pad };
-  }
-
-  candidates.sort(
-    (a, b) =>
-      Math.abs(a.x - fromX) +
-      Math.abs(a.y - fromY) -
-      (Math.abs(b.x - fromX) + Math.abs(b.y - fromY))
-  );
-  return candidates[0];
-}
-
-/**
- * Resolves a free dining-floor click into a valid obstacle-free destination inside the
- * server's walkable bounds, returning null for clicks outside the open dining floor.
- */
-export function resolveWalkableFloorPoint(
-  x: number,
-  y: number,
-  allSlots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
-): { x: number; y: number } | null {
-  if (x < 170 || x > 1160 || y < 72 || y > 798) return null;
-
-  const MIN_X = 192;
-  const MAX_X = 1136;
-  const MIN_Y = 82;
-  const MAX_Y = 770;
-  const cx = Math.max(MIN_X, Math.min(MAX_X, Math.round(x)));
-  const cy = Math.max(MIN_Y, Math.min(MAX_Y, Math.round(y)));
-
-  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
-  if (!isPointBlocked(cx, cy, obstacles)) {
-    return { x: cx, y: cy };
-  }
-
-  const STEP = 16;
-  let best: { x: number; y: number } | null = null;
-  let bestDist = Infinity;
-  for (let gy = MIN_Y; gy <= MAX_Y; gy += STEP) {
-    for (let gx = MIN_X; gx <= MAX_X; gx += STEP) {
-      if (isPointBlocked(gx, gy, obstacles)) continue;
-      const dist = Math.hypot(gx - cx, gy - cy);
-      if (dist <= 150 && dist < bestDist) {
-        bestDist = dist;
-        best = { x: gx, y: gy };
-      }
-    }
-  }
-  return best;
-}
-
-function simplifyOrthogonalWaypoints(
-  fromX: number,
-  fromY: number,
-  raw: ServerWaypoint[]
-): ServerWaypoint[] {
-  const EPS = 1.5;
-  const pts = [{ x: fromX, y: fromY }, ...raw];
-  const deduped: ServerWaypoint[] = [];
-  for (const p of pts) {
-    const prev = deduped[deduped.length - 1];
-    if (!prev || Math.abs(p.x - prev.x) > EPS || Math.abs(p.y - prev.y) > EPS) {
-      deduped.push({ x: p.x, y: p.y });
-    }
-  }
-
-  const simplified: ServerWaypoint[] = [];
-  for (let i = 0; i < deduped.length; i++) {
-    const curr = deduped[i];
-    if (simplified.length >= 2) {
-      const a = simplified[simplified.length - 2];
-      const b = simplified[simplified.length - 1];
-      const sameX = Math.abs(a.x - b.x) <= EPS && Math.abs(b.x - curr.x) <= EPS;
-      const sameY = Math.abs(a.y - b.y) <= EPS && Math.abs(b.y - curr.y) <= EPS;
-      if (sameX || sameY) {
-        simplified[simplified.length - 1] = curr;
-        continue;
-      }
-    }
-    simplified.push(curr);
-  }
-
-  // Drop starting position
-  return simplified.slice(1);
-}
-
-/**
- * Full-hitbox orthogonal pathfinder (strictly vertical/horizontal, zero table/customer overlaps).
- * Routes around ALL table+chair+customer bounding boxes using direct clear L-bends when unblocked
- * and a 16px-grid turn-penalized Dijkstra pathfinder otherwise.
- */
-export function computeOrthogonalPath(
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-  slots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
-): ServerWaypoint[] {
-  const EPS = 2;
-  if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
-
-  const obstacles = [...slots.map(getTableObstacleRect), ...extraObstacles];
-
-  // 1. Direct straight line
   if (
-    (Math.abs(fromX - toX) <= EPS || Math.abs(fromY - toY) <= EPS) &&
-    isOrthogonalSegmentClear(fromX, fromY, toX, toY, obstacles)
+    preColoredPerTable &&
+    preColoredPerTable.length > 0 &&
+    preColoredPerTable.every((seats) => !seats.some((s) => s !== null))
   ) {
-    return [{ x: toX, y: toY }];
+    const pickIdx = Math.floor(rng() * preColoredPerTable.length);
+    preColoredPerTable[pickIdx] = buildInitialSeatColorsForTable(
+      capacities[pickIdx],
+      levelNum,
+      rng,
+      true
+    );
   }
 
-  // 2. Clean 1-bend L-paths
-  const hvClear =
-    isOrthogonalSegmentClear(fromX, fromY, toX, fromY, obstacles) &&
-    isOrthogonalSegmentClear(toX, fromY, toX, toY, obstacles);
-  const vhClear =
-    isOrthogonalSegmentClear(fromX, fromY, fromX, toY, obstacles) &&
-    isOrthogonalSegmentClear(fromX, toY, toX, toY, obstacles);
-
-  if (hvClear && vhClear) {
-    return simplifyOrthogonalWaypoints(fromX, fromY, [
-      { x: toX, y: fromY },
-      { x: toX, y: toY },
-    ]);
-  }
-  if (hvClear) {
-    return simplifyOrthogonalWaypoints(fromX, fromY, [
-      { x: toX, y: fromY },
-      { x: toX, y: toY },
-    ]);
-  }
-  if (vhClear) {
-    return simplifyOrthogonalWaypoints(fromX, fromY, [
-      { x: fromX, y: toY },
-      { x: toX, y: toY },
-    ]);
-  }
-
-  // 3. Grid-based orthogonal Dijkstra with turn penalty across 16px walkable cells
-  const STEP = 16;
-  const MIN_X = 192;
-  const MAX_X = 1136;
-  const MIN_Y = 82;
-  const MAX_Y = 770;
-  const COLS = Math.floor((MAX_X - MIN_X) / STEP) + 1;
-  const ROWS = Math.floor((MAX_Y - MIN_Y) / STEP) + 1;
-
-  const cellX = (c: number) => MIN_X + c * STEP;
-  const cellY = (r: number) => MIN_Y + r * STEP;
-  const clampCol = (x: number) =>
-    Math.max(0, Math.min(COLS - 1, Math.round((x - MIN_X) / STEP)));
-  const clampRow = (y: number) =>
-    Math.max(0, Math.min(ROWS - 1, Math.round((y - MIN_Y) / STEP)));
-
-  const blocked = new Uint8Array(COLS * ROWS);
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      if (isPointBlocked(cellX(c), cellY(r), obstacles)) {
-        blocked[r * COLS + c] = 1;
-      }
-    }
-  }
-
-  const findNearestFreeCell = (targetX: number, targetY: number) => {
-    const baseC = clampCol(targetX);
-    const baseR = clampRow(targetY);
-    if (!blocked[baseR * COLS + baseC]) return { c: baseC, r: baseR };
-    let best = { c: baseC, r: baseR };
-    let bestD = Infinity;
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        if (blocked[r * COLS + c]) continue;
-        const d = Math.abs(cellX(c) - targetX) + Math.abs(cellY(r) - targetY);
-        if (d < bestD) {
-          bestD = d;
-          best = { c, r };
-        }
-      }
-    }
-    return best;
-  };
-
-  const startCell = findNearestFreeCell(fromX, fromY);
-  const goalCell = findNearestFreeCell(toX, toY);
-
-  // State index = (r * COLS + c) * 4 + dir (0=R, 1=L, 2=D, 3=U)
-  const totalStates = COLS * ROWS * 4;
-  const dist = new Float64Array(totalStates).fill(Infinity);
-  const parent = new Int32Array(totalStates).fill(-1);
-  const queue: number[] = [];
-
-  for (let d = 0; d < 4; d++) {
-    const sIdx = (startCell.r * COLS + startCell.c) * 4 + d;
-    dist[sIdx] = 0;
-    queue.push(sIdx);
-  }
-
-  const dirs = [
-    { dc: 1, dr: 0 },
-    { dc: -1, dr: 0 },
-    { dc: 0, dr: 1 },
-    { dc: 0, dr: -1 },
-  ];
-
-  let goalState = -1;
-  while (queue.length > 0) {
-    let bestPos = 0;
-    for (let i = 1; i < queue.length; i++) {
-      if (dist[queue[i]] < dist[queue[bestPos]]) bestPos = i;
-    }
-    const currState = queue.splice(bestPos, 1)[0];
-    const currCell = Math.floor(currState / 4);
-    const currDir = currState % 4;
-    const r = Math.floor(currCell / COLS);
-    const c = currCell % COLS;
-
-    if (c === goalCell.c && r === goalCell.r) {
-      goalState = currState;
-      break;
-    }
-
-    const currCost = dist[currState];
-    for (let nd = 0; nd < 4; nd++) {
-      const nc = c + dirs[nd].dc;
-      const nr = r + dirs[nd].dr;
-      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-      if (blocked[nr * COLS + nc]) continue;
-      if (
-        !isOrthogonalSegmentClear(cellX(c), cellY(r), cellX(nc), cellY(nr), obstacles)
-      ) {
-        continue;
-      }
-
-      const turnPenalty = nd === currDir ? 0 : 0.45;
-      const nextCost = currCost + 1 + turnPenalty;
-      const nextState = (nr * COLS + nc) * 4 + nd;
-      if (nextCost < dist[nextState]) {
-        dist[nextState] = nextCost;
-        parent[nextState] = currState;
-        queue.push(nextState);
-      }
-    }
-  }
-
-  const rawPoints: ServerWaypoint[] = [];
-  if (goalState !== -1) {
-    const cellCoords: ServerWaypoint[] = [];
-    let s = goalState;
-    while (s !== -1) {
-      const cell = Math.floor(s / 4);
-      const r = Math.floor(cell / COLS);
-      const c = cell % COLS;
-      cellCoords.push({ x: cellX(c), y: cellY(r) });
-      s = parent[s];
-    }
-    cellCoords.reverse();
-
-    // Orthogonally bridge exact start -> first grid cell -> ... -> last grid cell -> exact goal
-    const first = cellCoords[0];
-    if (first && Math.abs(first.x - fromX) > 0.5 && Math.abs(first.y - fromY) > 0.5) {
-      if (isOrthogonalSegmentClear(fromX, fromY, first.x, fromY, obstacles)) {
-        rawPoints.push({ x: first.x, y: fromY });
-      } else {
-        rawPoints.push({ x: fromX, y: first.y });
-      }
-    }
-    rawPoints.push(...cellCoords);
-    const last = cellCoords[cellCoords.length - 1];
-    if (last && Math.abs(last.x - toX) > 0.5 && Math.abs(last.y - toY) > 0.5) {
-      if (isOrthogonalSegmentClear(last.x, last.y, toX, last.y, obstacles)) {
-        rawPoints.push({ x: toX, y: last.y });
-      } else {
-        rawPoints.push({ x: last.x, y: toY });
-      }
-    }
-    rawPoints.push({ x: toX, y: toY });
-  } else {
-    // Fallback strict orthogonal step via outer perimeter corridor
-    rawPoints.push({ x: fromX, y: 105 }, { x: toX, y: 105 }, { x: toX, y: toY });
-  }
-
-  return simplifyOrthogonalWaypoints(fromX, fromY, rawPoints);
+  return capacities.map((capacity, idx) => {
+    const seatColors = preColoredPerTable
+      ? preColoredPerTable[idx]
+      : Array.from({ length: capacity }, () => null);
+    return {
+      slotIndex: idx,
+      tableNumber: idx + 1,
+      capacity,
+      seatColors,
+      seatStreaks: seatColors.map((c) => (c ? 1 : 0)),
+      isDecorated: false,
+      decorSetupTimerSec: 0,
+      x: coords[idx].x,
+      y: coords[idx].y,
+      state: 'EMPTY',
+      party: null,
+    };
+  });
 }
 
 /**
@@ -1095,7 +883,12 @@ export function getBalancedPartyIntervalMs(
   options?: Partial<
     Pick<
       SpawnPacingContext,
-      'levelNumber' | 'difficulty' | 'levelType' | 'hasPhoneOrders' | 'hasDessertStand'
+      | 'levelNumber'
+      | 'difficulty'
+      | 'levelType'
+      | 'hasPhoneOrders'
+      | 'hasDessertStand'
+      | 'hasTapasStand'
     >
   >
 ): number {
@@ -1108,5 +901,6 @@ export function getBalancedPartyIntervalMs(
     levelType: options?.levelType,
     hasPhoneOrders: options?.hasPhoneOrders,
     hasDessertStand: options?.hasDessertStand,
+    hasTapasStand: options?.hasTapasStand,
   });
 }

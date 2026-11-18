@@ -1,0 +1,385 @@
+import { getSeatOffsetsForCapacity } from '../../components/IsometricCafeFloor';
+import { soundFX } from '../../utils/sound';
+import {
+  ANNOYED_FACE_DURATION_SEC,
+  CELEBRATING_PAYMENT_SECONDS,
+} from '../floorSimHelpers';
+import {
+  createCheckoutFloatingPopup,
+  createSmokePuff,
+} from '../floatingPopups';
+import {
+  ARCHETYPE_RULES,
+  createInitialSeatedSlots,
+} from '../tableProgression';
+import { FloorTickContext } from './tickContext';
+
+export function tickSeatedTables(
+  ctx: FloorTickContext,
+  triggerRingAnnoyance: boolean
+): void {
+  const {
+    dt,
+    slowPatienceDt,
+    activeDeviceDt,
+    menuOpenNow,
+    selectedSlotIndexNow,
+    activeHeartIntervalSec,
+    upgradeEffects,
+    passSlots,
+    chef,
+    server,
+    floatingPopups,
+    smokePuffs,
+    soundEvents,
+  } = ctx;
+
+  const purgePartyKitchenTickets = (partyId: string) => {
+    for (let pIdx = 0; pIdx < passSlots.length; pIdx++) {
+      if (passSlots[pIdx]?.partyId === partyId) {
+        passSlots[pIdx] = null;
+      }
+    }
+    chef.orderQueue = chef.orderQueue.filter((t) => t.partyId !== partyId);
+    if (chef.activeOrder?.partyId === partyId) {
+      chef.activeOrder = null;
+      chef.dishName = null;
+      chef.state = 'IDLE';
+    }
+    if (chef.carryingOrder?.partyId === partyId) {
+      chef.carryingOrder = null;
+      chef.targetPassSlot = null;
+      chef.dishName = null;
+      chef.state = 'WALKING_TO_STOVE';
+    }
+    server.heldTrays = server.heldTrays.filter((t) => t.partyId !== partyId);
+  };
+
+  ctx.slots = ctx.slots.map((slot) => {
+    if (slot.state !== 'OCCUPIED' || !slot.party) return slot;
+    let party = slot.party;
+    const arch = ARCHETYPE_RULES[party.archetype];
+
+    if (party.annoyedTimerSec && party.annoyedTimerSec > 0) {
+      const nextAnnoyed = party.annoyedTimerSec - dt;
+      party = {
+        ...party,
+        annoyedTimerSec: nextAnnoyed > 0 ? nextAnnoyed : undefined,
+      };
+    }
+
+    if (party.calmFreezeSec && party.calmFreezeSec > 0) {
+      party = {
+        ...party,
+        calmFreezeSec: Math.max(0, party.calmFreezeSec - dt),
+      };
+    }
+
+    if (party.tapasEatTimerSec && party.tapasEatTimerSec > 0) {
+      const nextTapas = party.tapasEatTimerSec - activeDeviceDt;
+      party = {
+        ...party,
+        tapasEatTimerSec: nextTapas > 0 ? nextTapas : undefined,
+        tapasEatTotalSec: nextTapas > 0 ? party.tapasEatTotalSec : undefined,
+      };
+    }
+
+    const isFrozen = (party.calmFreezeSec ?? 0) > 0 || (party.tapasEatTimerSec ?? 0) > 0;
+    const baseArchDrain =
+      party.archetype === 'COUPLE'
+        ? slot.isDecorated
+          ? 0.75
+          : 1.25
+        : arch.patienceDrainMultiplier * (slot.isDecorated ? 0.75 : 1.0);
+    const vinylDrainMult = ctx.vinylActiveSec > 0 ? 0.75 : 1.0;
+    const effectiveDrainMultiplier = isFrozen ? 0 : baseArchDrain * vinylDrainMult;
+
+    if (triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
+      const isEatingPhase =
+        party.phase === 'EATING' ||
+        party.phase === 'EATING_DESSERT';
+      const heartDrop = arch.phoneAnnoyanceHearts ?? 1;
+      const reducedHearts = party.hearts - heartDrop;
+      if (!isEatingPhase && reducedHearts <= 0) {
+        ctx.angryDepartures += 1;
+        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seatedList =
+          party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+        seats.forEach((seat, sIdx) => {
+          if (!seatedList[sIdx]) return;
+          smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
+        });
+        purgePartyKitchenTickets(party.id);
+        return {
+          ...slot,
+          state: 'EMPTY' as const,
+          party: null,
+        };
+      }
+      party = {
+        ...party,
+        hearts: Math.max(1, reducedHearts),
+        annoyedTimerSec: ANNOYED_FACE_DURATION_SEC,
+      };
+    }
+
+    if (party.seatMatchPopups) {
+      let anyActivePopup = false;
+      const tickedPopups = party.seatMatchPopups.map((mp) => {
+        if (!mp) return null;
+        const nextT = mp.timerSec - dt;
+        if (nextT <= 0) return null;
+        anyActivePopup = true;
+        return { ...mp, timerSec: nextT };
+      });
+      party = {
+        ...party,
+        seatMatchPopups: anyActivePopup ? tickedPopups : undefined,
+      };
+    }
+
+    let photoPending = party.photoPending;
+    let photoCooldownSec = party.photoCooldownSec;
+    if (
+      arch.asksForPhotos &&
+      !party.photoCompleted &&
+      !photoPending &&
+      party.phase !== 'EATING' &&
+      party.phase !== 'WAITING_DESSERT' &&
+      party.phase !== 'EATING_DESSERT' &&
+      party.phase !== 'CELEBRATING_PAYMENT'
+    ) {
+      photoCooldownSec -= slowPatienceDt;
+      if (photoCooldownSec <= 0) {
+        photoPending = true;
+      }
+    }
+
+    if (party.phase === 'READING_MENU') {
+      const nextTimer = party.phaseTimerSec - slowPatienceDt;
+      if (nextTimer <= 0) {
+        soundEvents.push(() => soundFX.playMenuDoneReading());
+        return {
+          ...slot,
+          party: {
+            ...party,
+            photoPending,
+            photoCooldownSec,
+            phase: 'READY_TO_ORDER',
+            orderStatus: 'WAITING_ORDER',
+            phaseTimerSec: 0,
+          },
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          photoPending,
+          photoCooldownSec,
+          phaseTimerSec: nextTimer,
+        },
+      };
+    }
+
+    if (party.phase === 'READY_TO_ORDER') {
+      if (menuOpenNow && selectedSlotIndexNow === slot.slotIndex) {
+        return { ...slot, party };
+      }
+      const drainRate = slowPatienceDt * effectiveDrainMultiplier;
+      let timeLeft = party.secondsUntilHeartLoss - drainRate;
+      let hearts = party.hearts;
+      if (timeLeft <= 0) {
+        hearts -= 1;
+        timeLeft += activeHeartIntervalSec;
+      }
+      if (hearts <= 0) {
+        ctx.angryDepartures += 1;
+        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seatedList =
+          party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+        seats.forEach((seat, sIdx) => {
+          if (!seatedList[sIdx]) return;
+          smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
+        });
+        purgePartyKitchenTickets(party.id);
+        return {
+          ...slot,
+          state: 'EMPTY' as const,
+          party: null,
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          photoPending,
+          photoCooldownSec,
+          hearts,
+          secondsUntilHeartLoss: timeLeft,
+        },
+      };
+    }
+
+    if (party.phase === 'EATING') {
+      const nextTimer = party.phaseTimerSec - activeDeviceDt;
+      if (nextTimer <= 0) {
+        if (party.wantsDessert && !party.dessertServed) {
+          return {
+            ...slot,
+            party: {
+              ...party,
+              phase: 'WAITING_DESSERT' as const,
+              phaseTimerSec: 0,
+              secondsUntilHeartLoss: Math.max(
+                party.secondsUntilHeartLoss,
+                activeHeartIntervalSec * 0.85
+              ),
+            },
+          };
+        }
+
+        const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
+        const totalBill = party.pendingCheckoutScore ?? perCust * party.size;
+        const checkoutTips = party.pendingCheckoutTips ?? Math.floor(20 / 6);
+        ctx.scoreDelta += totalBill;
+        ctx.tipsDelta += checkoutTips;
+        soundEvents.push(() => soundFX.playChaChing());
+
+        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seatedList =
+          party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+        seats.forEach((seat, sIdx) => {
+          if (!seatedList[sIdx]) return;
+          floatingPopups.push(
+            createCheckoutFloatingPopup(
+              slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+              slot.y + seat.y - 58,
+              perCust
+            )
+          );
+        });
+
+        return {
+          ...slot,
+          party: {
+            ...party,
+            phase: 'CELEBRATING_PAYMENT' as const,
+            phaseTimerSec: CELEBRATING_PAYMENT_SECONDS,
+            phaseTotalSec: CELEBRATING_PAYMENT_SECONDS,
+            perCustomerPayment: perCust,
+          },
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          phaseTimerSec: nextTimer,
+        },
+      };
+    }
+
+    if (party.phase === 'WAITING_DESSERT') {
+      const drainRate = slowPatienceDt * effectiveDrainMultiplier;
+      let timeLeft = party.secondsUntilHeartLoss - drainRate;
+      let hearts = party.hearts;
+      if (timeLeft <= 0) {
+        hearts -= 1;
+        timeLeft += activeHeartIntervalSec;
+      }
+      if (hearts <= 0) {
+        ctx.angryDepartures += 1;
+        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seatedList =
+          party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+        seats.forEach((seat, sIdx) => {
+          if (!seatedList[sIdx]) return;
+          smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
+        });
+        return {
+          ...slot,
+          state: 'EMPTY' as const,
+          party: null,
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          hearts,
+          secondsUntilHeartLoss: timeLeft,
+        },
+      };
+    }
+
+    if (party.phase === 'EATING_DESSERT') {
+      const nextTimer = party.phaseTimerSec - activeDeviceDt;
+      if (nextTimer <= 0) {
+        const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
+        const sideBonus = Math.floor(80 / 6);
+        const finalPerCust = perCust + Math.floor(sideBonus / Math.max(1, party.size));
+        const totalBill = (party.pendingCheckoutScore ?? perCust * party.size) + sideBonus;
+        const sideTip = Math.floor(
+          (15 * arch.tipMultiplier * upgradeEffects.tipMultiplier) / 6
+        );
+        const checkoutTips = (party.pendingCheckoutTips ?? Math.floor(20 / 6)) + sideTip;
+        ctx.scoreDelta += totalBill;
+        ctx.tipsDelta += checkoutTips;
+        soundEvents.push(() => soundFX.playChaChing());
+
+        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seatedList =
+          party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
+        seats.forEach((seat, sIdx) => {
+          if (!seatedList[sIdx]) return;
+          floatingPopups.push(
+            createCheckoutFloatingPopup(
+              slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+              slot.y + seat.y - 58,
+              finalPerCust
+            )
+          );
+        });
+
+        return {
+          ...slot,
+          party: {
+            ...party,
+            phase: 'CELEBRATING_PAYMENT' as const,
+            phaseTimerSec: CELEBRATING_PAYMENT_SECONDS,
+            phaseTotalSec: CELEBRATING_PAYMENT_SECONDS,
+            perCustomerPayment: finalPerCust,
+          },
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          phaseTimerSec: nextTimer,
+        },
+      };
+    }
+
+    if (party.phase === 'CELEBRATING_PAYMENT') {
+      const nextTimer = party.phaseTimerSec - activeDeviceDt;
+      if (nextTimer <= 0) {
+        return {
+          ...slot,
+          state: 'DIRTY' as const,
+          party: null,
+        };
+      }
+      return {
+        ...slot,
+        party: {
+          ...party,
+          phaseTimerSec: nextTimer,
+        },
+      };
+    }
+
+    return { ...slot, party };
+  });
+}

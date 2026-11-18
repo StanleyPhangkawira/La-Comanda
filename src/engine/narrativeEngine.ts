@@ -32,9 +32,11 @@ import {
   getMatchingAdjectives,
   hasNounTag,
   indefArt,
+  isMassNoun,
   isPhysicalNoun,
   pickRandom,
   shuffleArray,
+  withIndefiniteArticle,
 } from './spanishHelpers';
 import { selectSpiralItem } from './spiralSelector';
 
@@ -106,6 +108,8 @@ function buildNarrativeContext(
     (n) =>
       n.id !== place.id &&
       isPhysicalNoun(n) &&
+      !n.invariablePlural &&
+      n.singular !== 'ropa' &&
       (n.category === 'food' || n.category === 'drink' || n.category === 'object' || n.category === 'kitchen')
   );
   const activeNoun = selectSpiralItem(physicalPool.length > 0 ? physicalPool : unlockedNouns, {
@@ -259,10 +263,11 @@ export function buildProceduralNarrativeScenario(
       const connector = pickRandom(connectorPool);
       const tenerConj = speaker.personKey === 'yo' ? 'tengo que' : speaker.personKey === 'nosotros' ? 'tenemos que' : 'tiene que';
 
+      const mustEn = speaker.personKey === 'él/ella/ud.' ? 'has to' : 'have to';
       return {
         frameId: `proc_w3_plan_${verb.id}_${place.id}`,
         title: 'Daily Plan Message',
-        englishPrompt: `Complete the message: "Today ${speaker.en} ${getEnglishVerbBase(verb)} ${comp.en} ${connector.en} ${connector.clauseEn}. Later, we must go to the ${place.englishSg}."`,
+        englishPrompt: `Complete the message: "Today ${speaker.en} ${speaker.personKey === 'él/ella/ud.' ? `${getEnglishVerbBase(verb)}s` : getEnglishVerbBase(verb)} ${comp.en} ${connector.en} ${connector.clauseEn}. Later, ${speaker.en} ${mustEn} go to the ${place.englishSg}."`,
         messageSegments: [
           `Hoy ${speaker.es} `,
           ` ${comp.es} `,
@@ -404,14 +409,18 @@ export function buildProceduralNarrativeScenario(
         { es: 'sed', en: 'thirsty', wrong: ['hambre', 'suerte', 'miedo'] },
       ]);
       const adjEn = cleanAdjEnglish(targetAdjective.english);
+      const massObj = isMassNoun(activeNoun);
+      const cleanObjEn = activeNoun.englishSg.split('/')[0].trim();
+      const needObjEn = massObj ? `some ${cleanObjEn}` : withIndefiniteArticle(cleanObjEn);
+      const needObjEs = massObj ? `un poco de ${activeNoun.singular}` : `${indefArt(activeNoun)} ${activeNoun.singular}`;
       return {
         frameId: `proc_w9_cal_${month.es}_${idiom.es}`,
         title: 'Appointment & Plan Note',
-        englishPrompt: `Complete the note: "In ${month.en} we have a meeting at ${clock.englishLabel}. Today I am ${idiom.en}, so I want ${activeNoun.englishSg} right away!"`,
+        englishPrompt: `Complete the note: "In ${month.en} we have a meeting at ${clock.englishLabel}. Today I am ${idiom.en}, so I need ${needObjEn} right away!"`,
         messageSegments: [
           `En ${month.es} tenemos una reunión a `,
           '. Hoy yo tengo mucha ',
-          ` y necesito ${indefArt(activeNoun)} ${activeNoun.singular} `,
+          ` y necesito ${needObjEs} `,
           '.',
         ],
         messageBlanks: [

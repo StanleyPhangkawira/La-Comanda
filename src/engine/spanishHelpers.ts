@@ -32,7 +32,7 @@ export function withIndefiniteArticle(phrase: string): string {
 }
 
 export function cleanAdjEnglish(eng: string): string {
-  return eng.split('/')[0].trim();
+  return eng.replace(/\s*\([^)]*\)/g, '').split('/')[0].trim();
 }
 
 export function getEnglishComparative(adjEnglish: string): string {
@@ -145,6 +145,23 @@ export function isPhysicalNoun(noun: NounEntry): boolean {
 
 export function isBodyPartNoun(noun: NounEntry): boolean {
   return hasNounTag(noun, 'body_part');
+}
+
+const MASS_NOUN_SINGULARS = new Set<string>([
+  'agua', 'leche', 'azúcar', 'pan', 'café', 'té', 'vino', 'cerveza', 'zumo', 'limonada',
+  'queso', 'carne', 'arroz', 'pescado', 'pollo', 'fruta', 'verdura', 'sopa', 'ensalada',
+  'dinero', 'basura', 'nieve', 'lluvia', 'viento', 'calor', 'frío', 'aire', 'sol',
+  'gente', 'ropa', 'madera', 'algodón', 'lana', 'cuero', 'oro', 'plata',
+  'hambre', 'sed', 'miedo', 'suerte', 'sueño', 'prisa', 'razón', 'fiebre',
+  'salud', 'música', 'fútbol', 'tiempo', 'ayuda', 'verdad', 'vida',
+]);
+
+export function isMassNoun(noun: NounEntry): boolean {
+  return MASS_NOUN_SINGULARS.has(noun.singular.toLowerCase());
+}
+
+export function isCountableConcreteNoun(noun: NounEntry): boolean {
+  return isPhysicalNoun(noun) && !noun.invariablePlural && !isMassNoun(noun) && !isBodyPartNoun(noun);
 }
 
 export function getAdjectiveForm(
@@ -342,7 +359,7 @@ export function getNaturalEnglishSubject(
 export function getEnglishVerbBase(verb: VerbEntry): string {
   const map: Record<string, string> = {
     tomar: 'drink',
-    llevar: 'bring',
+    llevar: 'carry',
     pensar: 'think',
     poder: 'can',
     probar: 'try',
@@ -362,8 +379,29 @@ export function getEnglishVerbBase(verb: VerbEntry): string {
     seguir: 'follow',
     costar: 'cost',
     valer: 'cost',
+    necesitar: 'need',
+    deber: 'should',
+    sentir: 'feel',
+    traer: 'bring',
+    enviar: 'send',
+    invitar: 'invite',
+    entrar: 'enter',
+    girar: 'turn',
+    cruzar: 'cross',
+    sonar: 'ring',
+    mirar: 'look at',
+    romper: 'break',
+    interesar: 'interest',
+    parecer: 'seem',
+    conducir: 'drive',
+    subir: 'go up',
+    bajar: 'go down',
+    desayunar: 'have breakfast',
+    cenar: 'have dinner',
+    saber: 'know',
+    conocer: 'know',
   };
-  return map[verb.infinitive] || verb.englishInf.split('/')[0].trim();
+  return map[verb.infinitive] || verb.englishInf.replace(/\s*\([^)]*\)/g, '').split('/')[0].trim();
 }
 
 export function conjugateEnglishPresent(verb: VerbEntry, is3rdSg: boolean): string {
@@ -416,6 +454,13 @@ export function getEnglishPastParticiple(verb: VerbEntry): string {
     ganar: 'won',
     seguir: 'followed',
     dormir: 'slept',
+    romper: 'broken',
+    traer: 'brought',
+    enviar: 'sent',
+    sentir: 'felt',
+    conducir: 'driven',
+    saber: 'known',
+    conocer: 'known',
   };
   return irregular[verb.infinitive] || verb.englishPast;
 }
@@ -483,18 +528,22 @@ export function getDynamicComplementsForVerb(
   activeNouns: NounEntry[]
 ): Array<{ es: string; en: string; dop: 'lo' | 'la' | 'los' | 'las' }> {
   const results = [...verb.sampleObjects];
-  const physicalObjects = activeNouns.filter(
-    (n) =>
-      (n.category === 'food' ||
-        n.category === 'drink' ||
-        n.category === 'object' ||
-        n.category === 'kitchen') &&
-      isPhysicalNoun(n)
+  const nonBuyableStructural = new Set(['basura', 'suelo', 'pared', 'techo', 'ropa']);
+  const physicalObjects = shuffleArray(
+    activeNouns.filter(
+      (n) =>
+        (n.category === 'food' ||
+          n.category === 'drink' ||
+          n.category === 'object' ||
+          n.category === 'kitchen') &&
+        isPhysicalNoun(n) &&
+        !nonBuyableStructural.has(n.singular.toLowerCase())
+    )
   );
-  const foods = activeNouns.filter((n) => n.category === 'food' || hasNounTag(n, 'edible'));
-  const drinks = activeNouns.filter((n) => n.category === 'drink' || hasNounTag(n, 'drinkable'));
-  const places = activeNouns.filter((n) => n.category === 'place' || hasNounTag(n, 'place'));
-  const clothing = activeNouns.filter((n) => hasNounTag(n, 'clothing'));
+  const foods = shuffleArray(activeNouns.filter((n) => n.category === 'food' || hasNounTag(n, 'edible')));
+  const drinks = shuffleArray(activeNouns.filter((n) => n.category === 'drink' || hasNounTag(n, 'drinkable')));
+  const places = shuffleArray(activeNouns.filter((n) => n.category === 'place' || hasNounTag(n, 'place')));
+  const clothing = shuffleArray(activeNouns.filter((n) => hasNounTag(n, 'clothing')));
 
   switch (verb.infinitive) {
     case 'tomar':
@@ -517,17 +566,27 @@ export function getDynamicComplementsForVerb(
         results.push({ es: `${defArt(n)} ${n.singular}`, en: `the ${n.englishSg}`, dop: getDop(n) });
       }
       break;
+    case 'pedir': {
+      const orderables = shuffleArray([
+        ...foods,
+        ...drinks,
+        ...activeNouns.filter((n) => n.singular === 'cuenta' || n.singular === 'menú'),
+      ]).slice(0, 14);
+      for (const n of orderables) {
+        results.push({ es: `${defArt(n)} ${n.singular}`, en: `the ${n.englishSg}`, dop: getDop(n) });
+      }
+      break;
+    }
     case 'comprar':
     case 'vender':
     case 'querer':
     case 'preferir':
     case 'buscar':
     case 'encontrar':
-    case 'pedir':
     case 'elegir':
     case 'tener':
       for (const n of physicalObjects.slice(0, 16)) {
-        const usePl = n.category === 'object' && Math.random() < 0.35;
+        const usePl = n.category === 'object' && !n.invariablePlural && !isMassNoun(n) && Math.random() < 0.35;
         results.push({
           es: `${defArt(n, usePl)} ${usePl ? n.plural : n.singular}`,
           en: `the ${usePl ? n.englishPl : n.englishSg}`,
@@ -537,6 +596,7 @@ export function getDynamicComplementsForVerb(
       break;
     case 'llevar':
     case 'usar':
+    case 'traer':
       for (const n of [...clothing, ...physicalObjects].slice(0, 14)) {
         results.push({ es: `${defArt(n)} ${n.singular}`, en: `the ${n.englishSg}`, dop: getDop(n) });
       }

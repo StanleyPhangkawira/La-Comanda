@@ -14,6 +14,7 @@ import {
   pickRandom,
   shuffleArray,
 } from '../spanishHelpers';
+import { getNegativeTuCommand } from '../spanishCommands';
 import { pickFreshId } from '../shiftSession';
 import { StepBuildContext, StepBuildOutput } from './types';
 
@@ -69,7 +70,7 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
           { singular: 'pie', plural: 'pies', gender: 'm', englishSg: 'foot', englishPl: 'feet', id: 'nx_pie', category: 'object' } as NounEntry,
         ];
         const part = pickNoun(bodyParts.length > 0 ? bodyParts : fallbackParts);
-        const isPl = Boolean(part.invariablePlural) || part.id === 'nx_pie' || part.id === 'nx_mano' || part.id === 'nx_ojo' || part.id === 'nx_oido';
+        const isPl = Boolean(part.invariablePlural) || part.id === 'nx_pie' || part.id === 'nx_mano' || part.id === 'nx_ojo' || part.id === 'nx_oreja';
         const ans = isPl ? 'duelen' : 'duele';
         const art = defArt(part, isPl);
         const targetNoun = isPl ? part.plural : part.singular;
@@ -181,8 +182,13 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
         };
       }
 
+      const unlikableStructural = new Set(['basura', 'pared', 'techo', 'suelo']);
       const gustarNouns = activeNouns.filter(
-        (n) => (n.category === 'food' || n.category === 'drink' || n.category === 'object') && isPhysicalNoun(n) && !n.invariablePlural
+        (n) =>
+          (n.category === 'food' || n.category === 'drink' || n.category === 'object') &&
+          isPhysicalNoun(n) &&
+          !n.invariablePlural &&
+          !unlikableStructural.has(n.singular.toLowerCase())
       );
       const noun = pickNoun(gustarNouns.length > 0 ? gustarNouns : activeNouns);
       const isPlural = Math.random() < 0.5;
@@ -266,42 +272,42 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
       ]);
       const routineVerbs = [
         {
-          id: 'ref_levantarse',
+          id: 'v_levantarse',
           enSg: `gets up ${timeSlot.en}`,
           enPl: `get up ${timeSlot.en}`,
           complement: timeSlot.es,
           forms: { 'yo': 'levanto', 'tú': 'levantas', 'él/ella/ud.': 'levanta', 'nosotros': 'levantamos', 'vosotros': 'levantáis', 'ellos/ellas/uds.': 'levantan' },
         },
         {
-          id: 'ref_despertarse',
+          id: 'vx_despertarse',
           enSg: `wakes up ${timeSlot.en}`,
           enPl: `wake up ${timeSlot.en}`,
           complement: timeSlot.es,
           forms: { 'yo': 'despierto', 'tú': 'despiertas', 'él/ella/ud.': 'despierta', 'nosotros': 'despertamos', 'vosotros': 'despertáis', 'ellos/ellas/uds.': 'despiertan' },
         },
         {
-          id: 'ref_lavarse',
+          id: 'v_lavarse',
           enSg: `washes ${nat.possessive} hands`,
           enPl: `wash ${nat.possessive} hands`,
           complement: 'las manos',
           forms: { 'yo': 'lavo', 'tú': 'lavas', 'él/ella/ud.': 'lava', 'nosotros': 'lavamos', 'vosotros': 'laváis', 'ellos/ellas/uds.': 'lavan' },
         },
         {
-          id: 'ref_sentarse',
+          id: 'v_sentarse',
           enSg: 'sits down in the living room',
           enPl: 'sit down in the living room',
           complement: 'en el salón',
           forms: { 'yo': 'siento', 'tú': 'sientas', 'él/ella/ud.': 'sienta', 'nosotros': 'sentamos', 'vosotros': 'sentáis', 'ellos/ellas/uds.': 'sientan' },
         },
         {
-          id: 'ref_quedarse',
+          id: 'vx_quedarse',
           enSg: 'stays at home today',
           enPl: 'stay at home today',
           complement: 'en casa hoy',
           forms: { 'yo': 'quedo', 'tú': 'quedas', 'él/ella/ud.': 'queda', 'nosotros': 'quedamos', 'vosotros': 'quedáis', 'ellos/ellas/uds.': 'quedan' },
         },
         {
-          id: 'ref_acostarse',
+          id: 'vx_acostarse',
           enSg: 'goes to bed at ten',
           enPl: 'go to bed at ten',
           complement: 'a las diez',
@@ -568,10 +574,16 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
       const verb = pickVerb(arErVerbs.length > 0 ? arErVerbs : personalAllVerbs.filter((v) => v.type === 'ar' || v.type === 'er'));
       const obj = pickRandom(
         getDynamicComplementsForVerb(verb, activeNouns).filter(
-          (o) => !o.es.startsWith('a ') && !o.es.startsWith('al ') && !o.es.startsWith('en ')
+          (o) =>
+            !o.es.startsWith('a ') &&
+            !o.es.startsWith('al ') &&
+            !o.es.startsWith('en ') &&
+            !o.es.startsWith('de ') &&
+            !o.es.startsWith('con ') &&
+            !o.es.startsWith('por ')
         )
       );
-      const safeObj = obj || verb.sampleObjects[0];
+      const safeObj = obj || { es: 'el menú', en: 'the menu', dop: 'lo' as const };
       const attached = `${verb.infinitive}${safeObj.dop}`;
       const wrong1 = `${verb.infinitive}${safeObj.dop === 'lo' ? 'la' : 'lo'}`;
       const wrong2 = `${safeObj.dop} ${verb.infinitive}`;
@@ -907,7 +919,7 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
         };
       }
 
-      const negCmds = [
+      const baseNegSpecs = [
         { id: 'hables', verb: 'hablar', ans: 'hables', rest: 'tan rápido, por favor.', en: 'Do not speak so fast, please.', wrong: ['habla', 'hablas', 'hable'] },
         { id: 'comas', verb: 'comer', ans: 'comas', rest: 'antes de cenar.', en: 'Do not eat before dinner.', wrong: ['come', 'comes', 'coma'] },
         { id: 'salgas', verb: 'salir', ans: 'salgas', rest: 'sin paraguas hoy.', en: 'Do not go out without an umbrella today.', wrong: ['sal', 'sales', 'salga'] },
@@ -915,6 +927,16 @@ export function buildPronounsCommandsStep(ctx: StepBuildContext): StepBuildOutpu
         { id: 'pongas', verb: 'poner', ans: 'pongas', rest: 'la maleta en la mesa.', en: 'Do not put the suitcase on the table.', wrong: ['pon', 'pones', 'ponga'] },
         { id: 'olvides', verb: 'olvidar', ans: 'olvides', rest: 'tu pasaporte en casa.', en: 'Do not forget your passport at home.', wrong: ['olvida', 'olvidas', 'olvide'] },
         { id: 'tomes', verb: 'tomar', ans: 'tomes', rest: 'café tan tarde.', en: 'Do not drink coffee so late.', wrong: ['toma', 'tomas', 'tome'] },
+      ];
+      // Add orthographic (-car/-gar/-zar) & irregular verbs built via spanishCommands
+      const buscarVerb = ALL_VERBS.find((v) => v.infinitive === 'buscar');
+      const pagarVerb = ALL_VERBS.find((v) => v.infinitive === 'pagar');
+      const empezarVerb = ALL_VERBS.find((v) => v.infinitive === 'empezar');
+      const negCmds = [
+        ...baseNegSpecs,
+        ...(buscarVerb ? [{ id: 'busques', verb: 'buscar', ans: getNegativeTuCommand(buscarVerb).replace(/^no\s+/, ''), rest: 'el libro ahora.', en: 'Do not look for the book now.', wrong: ['busca', 'busces', 'buscas'] }] : []),
+        ...(pagarVerb ? [{ id: 'pagues', verb: 'pagar', ans: getNegativeTuCommand(pagarVerb).replace(/^no\s+/, ''), rest: 'la cuenta todavía.', en: 'Do not pay the bill yet.', wrong: ['paga', 'pages', 'pagas'] }] : []),
+        ...(empezarVerb ? [{ id: 'empieces', verb: 'empezar', ans: getNegativeTuCommand(empezarVerb).replace(/^no\s+/, ''), rest: 'sin nosotros.', en: 'Do not start without us.', wrong: ['empieza', 'empiezes', 'empiezas'] }] : []),
       ];
       const pickedId = pickFreshId(
         negCmds.map((c) => c.id),

@@ -5,6 +5,11 @@ import {
   getConditionalConjugation,
   getFutureConjugation,
 } from './spanishHelpers';
+import {
+  getAffirmativeTuCommand,
+  getNegativeTuCommand,
+  getUstedCommand,
+} from './spanishCommands';
 
 export interface SituationalVerbPill {
   situation: string;
@@ -125,9 +130,9 @@ function buildSpecialCatalogVerbCard(
     };
   }
 
-  if (hw === 'gustar' || hw === 'encantar' || hw === 'doler') {
-    const sg = hw === 'gustar' ? 'gusta' : hw === 'encantar' ? 'encanta' : 'duele';
-    const pl = hw === 'gustar' ? 'gustan' : hw === 'encantar' ? 'encantan' : 'duelen';
+  if (hw === 'gustar' || hw === 'encantar' || hw === 'doler' || hw === 'interesar') {
+    const sg = hw === 'gustar' ? 'gusta' : hw === 'encantar' ? 'encanta' : hw === 'interesar' ? 'interesa' : 'duele';
+    const pl = hw === 'gustar' ? 'gustan' : hw === 'encantar' ? 'encantan' : hw === 'interesar' ? 'interesan' : 'duelen';
     const sgSample = hw === 'doler' ? 'me duele la cabeza' : `me ${sg} el té`;
     const plSample = hw === 'doler' ? 'me duelen los pies' : `me ${pl} los cafés`;
     const thirdSample = hw === 'doler' ? 'le duele...' : `le ${sg} / nos ${pl}`;
@@ -375,37 +380,9 @@ export function buildSituationalVerbCard(
 
   // Commands (Steps 36, 50)
   if (stepNum === 36 || stepNum === 50) {
-    const posTu =
-      verb.infinitive === 'tener'
-        ? 'ten'
-        : verb.infinitive === 'poner'
-        ? 'pon'
-        : verb.infinitive === 'salir'
-        ? 'sal'
-        : verb.infinitive === 'venir'
-        ? 'ven'
-        : verb.infinitive === 'hacer'
-        ? 'haz'
-        : verb.infinitive === 'ir'
-        ? 've'
-        : verb.infinitive === 'decir'
-        ? 'di'
-        : verb.present['él/ella/ud.'];
-    const baseSubjStem = verb.present['yo'].replace(/o$/, '');
-    const negEnding = verb.infinitive.endsWith('ar') ? 'es' : 'as';
-    const udEnding = verb.infinitive.endsWith('ar') ? 'e' : 'a';
-    const negTu =
-      verb.infinitive === 'ir'
-        ? 'no vayas'
-        : verb.infinitive === 'dar'
-        ? 'no des'
-        : `no ${baseSubjStem}${negEnding}`;
-    const ustedCmd =
-      verb.infinitive === 'ir'
-        ? 'vaya'
-        : verb.infinitive === 'dar'
-        ? 'dé'
-        : `${baseSubjStem}${udEnding}`;
+    const posTu = getAffirmativeTuCommand(verb);
+    const negTu = getNegativeTuCommand(verb);
+    const ustedCmd = getUstedCommand(verb);
 
     return {
       id: item.id,
@@ -470,23 +447,23 @@ const STEP_FEATURED_VERB_IDS: Record<number, string[]> = {
   6: ['v_ser'],
   7: ['v_estar'],
   8: ['v_hay'],
-  9: ['v1', 'v3', 'v4'], // hablar, trabajar, preparar
-  10: ['v6', 'v7', 'v_vivir'], // comer, beber, vivir
+  9: ['v5', 'v_trabajar', 'v1'], // hablar, trabajar, preparar
+  10: ['v8', 'v9', 'v_vivir'], // comer, beber, vivir
   11: ['v16', 'v19', 'v20'], // querer, preferir, cerrar
   12: ['v21', 'v22', 'v23'], // poder, volver, dormir
   13: ['v25', 'v26', 'v30'], // tener, hacer, ir
   14: ['v_gustar'],
-  15: ['v_encantar', 'v_doler'],
+  15: ['v_encantar', 'v_doler', 'v_interesar'],
   16: ['v_levantarse', 'v_lavarse', 'v_sentarse'],
-  22: ['v_estar', 'v6', 'v1'],
-  23: ['v30', 'v6', 'v2'],
-  24: ['v1', 'v3', 'v_compr'],
-  25: ['v6', 'v7', 'v12'],
+  22: ['v_estar', 'v8', 'v1'],
+  23: ['v30', 'v8', 'v2'],
+  24: ['v5', 'v_trabajar', 'v4'],
+  25: ['v8', 'v9', 'v12'],
   26: ['v30', 'v25', 'v26'],
-  27: ['v1', 'v6', 'v_vivir'],
+  27: ['v1', 'v8', 'v_vivir'],
   28: ['v26', 'v12', 'v27'],
   29: ['v_ser', 'v30', 'v_vivir'],
-  30: ['v30', 'v25', 'v6'],
+  30: ['v30', 'v25', 'v8'],
   34: ['v25', 'v_hay'],
   36: ['v1', 'v13', 'v30'],
   37: ['p_saber', 'p_conocer'],
@@ -495,7 +472,7 @@ const STEP_FEATURED_VERB_IDS: Record<number, string[]> = {
   47: ['vx_buscar', 'vx_llegar', 'vx_pedir'],
   48: ['v25', 'v21', 'v26'],
   49: ['v_gustar', 'v21', 'v25'],
-  50: ['v1', 'v6', 'v26'],
+  50: ['v5', 'v8', 'v26'],
 };
 
 /**

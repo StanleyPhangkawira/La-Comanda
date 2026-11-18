@@ -1,0 +1,290 @@
+import { AdjectiveEntry, NounEntry, PhraseEntry, VerbEntry } from '../types/game';
+
+/**
+ * High-frequency CEFR A2 additions + full VerbEntry upgrades for saber, conocer,
+ * levantarse, lavarse, and sentarse (kept in a separate module to avoid bloating legacy files).
+ */
+export const EXTRA_A2_NOUNS: NounEntry[] = [
+  // World 1 · Shift 3 & 5: Core Meals, Staples & Everyday Things
+  { id: 'nx_comida', singular: 'comida', plural: 'comidas', gender: 'f', englishSg: 'food / meal', englishPl: 'meals', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_desayuno', singular: 'desayuno', plural: 'desayunos', gender: 'm', englishSg: 'breakfast', englishPl: 'breakfasts', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_almuerzo', singular: 'almuerzo', plural: 'almuerzos', gender: 'm', englishSg: 'lunch', englishPl: 'lunches', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_cena', singular: 'cena', plural: 'cenas', gender: 'f', englishSg: 'dinner', englishPl: 'dinners', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_carne', singular: 'carne', plural: 'carnes', gender: 'f', englishSg: 'meat', englishPl: 'meats', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_arroz', singular: 'arroz', plural: 'arroces', gender: 'm', englishSg: 'rice', englishPl: 'rices', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_fruta', singular: 'fruta', plural: 'frutas', gender: 'f', englishSg: 'fruit', englishPl: 'fruits', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_verdura', singular: 'verdura', plural: 'verduras', gender: 'f', englishSg: 'vegetable', englishPl: 'vegetables', category: 'food', semanticTags: ['physical', 'edible'], domain: 'food_drink', world: 1, unlockShift: 3 },
+  { id: 'nx_cosa', singular: 'cosa', plural: 'cosas', gender: 'f', englishSg: 'thing', englishPl: 'things', category: 'object', semanticTags: ['abstract'], domain: 'greetings', world: 1, unlockShift: 5 },
+  { id: 'nx_momento', singular: 'momento', plural: 'momentos', gender: 'm', englishSg: 'moment', englishPl: 'moments', category: 'object', semanticTags: ['time_unit', 'abstract'], domain: 'numbers_time', world: 1, unlockShift: 5 },
+
+  // World 2 · Shift 11 & 15: People, Names, Places & Phone
+  { id: 'nx_nombre', singular: 'nombre', plural: 'nombres', gender: 'm', englishSg: 'name', englishPl: 'names', category: 'object', semanticTags: ['abstract'], domain: 'greetings', world: 2, unlockShift: 11 },
+  { id: 'nx_gente', singular: 'gente', plural: 'gente', gender: 'f', englishSg: 'people', englishPl: 'people', category: 'person', semanticTags: ['abstract'], domain: 'family', world: 2, unlockShift: 11, exampleEs: 'Hay mucha gente en el café.', exampleEn: 'There are many people in the café.' },
+  { id: 'nx_lugar', singular: 'lugar', plural: 'lugares', gender: 'm', englishSg: 'place', englishPl: 'places', category: 'place', semanticTags: ['place'], domain: 'home', world: 2, unlockShift: 15 },
+  { id: 'nx_telefono', singular: 'teléfono', plural: 'teléfonos', gender: 'm', englishSg: 'phone', englishPl: 'phones', category: 'object', semanticTags: ['physical', 'tech'], domain: 'home', world: 2, unlockShift: 15 },
+
+  // World 3 · Shift 21 & 23: Morning, Occasions, World & Truth
+  { id: 'nx_manana_n', singular: 'mañana', plural: 'mañanas', gender: 'f', englishSg: 'morning', englishPl: 'mornings', category: 'object', semanticTags: ['time_unit'], domain: 'numbers_time', world: 3, unlockShift: 21, exampleEs: 'Trabajo por la mañana.', exampleEn: 'I work in the morning.' },
+  { id: 'nx_vez', singular: 'vez', plural: 'veces', gender: 'f', englishSg: 'time (occasion)', englishPl: 'times', category: 'object', semanticTags: ['time_unit', 'abstract'], domain: 'numbers_time', world: 3, unlockShift: 21, exampleEs: 'Otra vez, por favor.', exampleEn: 'One more time, please.' },
+  { id: 'nx_mundo', singular: 'mundo', plural: 'mundos', gender: 'm', englishSg: 'world', englishPl: 'worlds', category: 'place', semanticTags: ['place'], domain: 'travel', world: 3, unlockShift: 23 },
+  { id: 'nx_verdad', singular: 'verdad', plural: 'verdades', gender: 'f', englishSg: 'truth', englishPl: 'truths', category: 'object', semanticTags: ['abstract'], domain: 'greetings', world: 3, unlockShift: 23 },
+
+  // World 4 · Shift 31: Country
+  { id: 'nx_pais', singular: 'país', plural: 'países', gender: 'm', englishSg: 'country', englishPl: 'countries', category: 'place', semanticTags: ['place'], domain: 'travel', world: 4, unlockShift: 31 },
+
+  // World 5 · Shift 43: Clothing & Colors (umbrella nouns)
+  { id: 'nx_ropa', singular: 'ropa', plural: 'ropas', gender: 'f', englishSg: 'clothes', englishPl: 'clothes', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
+  { id: 'nx_color', singular: 'color', plural: 'colores', gender: 'm', englishSg: 'color', englishPl: 'colors', category: 'object', semanticTags: ['abstract'], domain: 'shopping', world: 5, unlockShift: 43 },
+
+  // World 6 · Shift 53: Body & Health
+  { id: 'nx_cuerpo', singular: 'cuerpo', plural: 'cuerpos', gender: 'm', englishSg: 'body', englishPl: 'bodies', category: 'object', semanticTags: ['body_part'], domain: 'health', world: 6, unlockShift: 53 },
+  { id: 'nx_salud', singular: 'salud', plural: 'saludes', gender: 'f', englishSg: 'health', englishPl: 'health', category: 'object', semanticTags: ['abstract'], domain: 'health', world: 6, unlockShift: 53 },
+
+  // World 7 · Shift 61 & 64: Language, Problem (-ma masc.), Idea, Life
+  { id: 'nx_idioma', singular: 'idioma', plural: 'idiomas', gender: 'm', englishSg: 'language', englishPl: 'languages', category: 'object', semanticTags: ['abstract', 'study_work'], domain: 'work_school', world: 7, unlockShift: 61, exampleEs: 'Estudio dos idiomas.', exampleEn: 'I study two languages.' },
+  { id: 'nx_problema', singular: 'problema', plural: 'problemas', gender: 'm', englishSg: 'problem', englishPl: 'problems', category: 'object', semanticTags: ['abstract', 'study_work'], domain: 'work_school', world: 7, unlockShift: 61, exampleEs: 'No hay problema.', exampleEn: 'There is no problem.' },
+  { id: 'nx_idea', singular: 'idea', plural: 'ideas', gender: 'f', englishSg: 'idea', englishPl: 'ideas', category: 'object', semanticTags: ['abstract', 'study_work'], domain: 'work_school', world: 7, unlockShift: 61 },
+  { id: 'nx_vida', singular: 'vida', plural: 'vidas', gender: 'f', englishSg: 'life', englishPl: 'lives', category: 'object', semanticTags: ['abstract'], domain: 'family', world: 7, unlockShift: 64 },
+];
+
+export const EXTRA_A2_ADJECTIVES: AdjectiveEntry[] = [
+  { id: 'ax_libre', m_sg: 'libre', f_sg: 'libre', m_pl: 'libres', f_pl: 'libres', english: 'free / available', copula: 'estar', applicableCategories: ['kitchen', 'place', 'person'], domain: 'food_drink', world: 1, unlockShift: 6, invariableGender: true },
+  { id: 'ax_alto', m_sg: 'alto', f_sg: 'alta', m_pl: 'altos', f_pl: 'altas', english: 'tall / high', copula: 'ser', applicableCategories: ['person', 'place', 'object'], domain: 'family', world: 2, unlockShift: 11 },
+  { id: 'ax_bajo', m_sg: 'bajo', f_sg: 'baja', m_pl: 'bajos', f_pl: 'bajas', english: 'short (height) / low', copula: 'ser', applicableCategories: ['person', 'object'], domain: 'family', world: 2, unlockShift: 11 },
+  { id: 'ax_junto', m_sg: 'junto', f_sg: 'junta', m_pl: 'juntos', f_pl: 'juntas', english: 'together', copula: 'estar', applicableCategories: ['person', 'object'], domain: 'family', world: 2, unlockShift: 11 },
+  { id: 'ax_siguiente', m_sg: 'siguiente', f_sg: 'siguiente', m_pl: 'siguientes', f_pl: 'siguientes', english: 'next / following', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'travel', world: 4, unlockShift: 31, invariableGender: true },
+  { id: 'ax_largo', m_sg: 'largo', f_sg: 'larga', m_pl: 'largos', f_pl: 'largas', english: 'long', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'shopping', world: 5, unlockShift: 43 },
+  { id: 'ax_corto', m_sg: 'corto', f_sg: 'corta', m_pl: 'cortos', f_pl: 'cortas', english: 'short (length)', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'shopping', world: 5, unlockShift: 43 },
+  { id: 'ax_mismo', m_sg: 'mismo', f_sg: 'misma', m_pl: 'mismos', f_pl: 'mismas', english: 'same', copula: 'ser', applicableCategories: ['object', 'place', 'person'], domain: 'grammar_words', world: 5, unlockShift: 46 },
+  { id: 'ax_fuerte', m_sg: 'fuerte', f_sg: 'fuerte', m_pl: 'fuertes', f_pl: 'fuertes', english: 'strong', copula: 'both', applicableCategories: ['person', 'drink', 'food'], domain: 'health', world: 6, unlockShift: 53, invariableGender: true },
+  { id: 'ax_debil', m_sg: 'débil', f_sg: 'débil', m_pl: 'débiles', f_pl: 'débiles', english: 'weak', copula: 'both', applicableCategories: ['person', 'drink'], domain: 'health', world: 6, unlockShift: 53, invariableGender: true },
+  { id: 'ax_solo', m_sg: 'solo', f_sg: 'sola', m_pl: 'solos', f_pl: 'solas', english: 'alone / single', copula: 'estar', applicableCategories: ['person'], domain: 'home', world: 6, unlockShift: 55 },
+  { id: 'ax_ultimo', m_sg: 'último', f_sg: 'última', m_pl: 'últimos', f_pl: 'últimas', english: 'last / final', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'numbers_time', world: 8, unlockShift: 71 },
+  { id: 'ax_proximo', m_sg: 'próximo', f_sg: 'próxima', m_pl: 'próximos', f_pl: 'próximas', english: 'next (upcoming)', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'numbers_time', world: 10, unlockShift: 94 },
+  { id: 'ax_propio', m_sg: 'propio', f_sg: 'propia', m_pl: 'propios', f_pl: 'propias', english: 'own', copula: 'ser', applicableCategories: ['object', 'place'], domain: 'work_school', world: 10, unlockShift: 94 },
+  { id: 'ax_mayor', m_sg: 'mayor', f_sg: 'mayor', m_pl: 'mayores', f_pl: 'mayores', english: 'older / greater', copula: 'ser', applicableCategories: ['person', 'object'], domain: 'family', world: 10, unlockShift: 94, invariableGender: true, supportsComparative: false },
+  { id: 'ax_menor', m_sg: 'menor', f_sg: 'menor', m_pl: 'menores', f_pl: 'menores', english: 'younger / minor', copula: 'ser', applicableCategories: ['person', 'object'], domain: 'family', world: 10, unlockShift: 94, invariableGender: true, supportsComparative: false },
+];
+
+export const EXTRA_A2_VERBS: VerbEntry[] = [
+  // Upgraded full VerbEntries (retaining canonical IDs)
+  {
+    id: 'v_levantarse', infinitive: 'levantar', englishInf: 'get up', englishGerund: 'getting up', englishPast: 'got up',
+    type: 'ar', gerund: 'levantando', participle: 'levantado', isReflexive: true, domain: 'hobbies', world: 6, unlockShift: 55,
+    present: { 'yo': 'levanto', 'tú': 'levantas', 'él/ella/ud.': 'levanta', 'nosotros': 'levantamos', 'vosotros': 'levantáis', 'ellos/ellas/uds.': 'levantan' },
+    preterite: { 'yo': 'levanté', 'tú': 'levantaste', 'él/ella/ud.': 'levantó', 'nosotros': 'levantamos', 'vosotros': 'levantasteis', 'ellos/ellas/uds.': 'levantaron' },
+    imperfect: { 'yo': 'levantaba', 'tú': 'levantabas', 'él/ella/ud.': 'levantaba', 'nosotros': 'levantábamos', 'vosotros': 'levantabais', 'ellos/ellas/uds.': 'levantaban' },
+    sampleObjects: [{ es: 'temprano', en: 'early', dop: 'lo' }],
+    exampleEs: 'Me levanto temprano.', exampleEn: 'I get up early.',
+  },
+  {
+    id: 'v_lavarse', infinitive: 'lavar', englishInf: 'wash oneself', englishGerund: 'washing up', englishPast: 'washed up',
+    type: 'ar', gerund: 'lavando', participle: 'lavado', isReflexive: true, domain: 'health', world: 6, unlockShift: 55,
+    present: { 'yo': 'lavo', 'tú': 'lavas', 'él/ella/ud.': 'lava', 'nosotros': 'lavamos', 'vosotros': 'laváis', 'ellos/ellas/uds.': 'lavan' },
+    preterite: { 'yo': 'lavé', 'tú': 'lavaste', 'él/ella/ud.': 'lavó', 'nosotros': 'lavamos', 'vosotros': 'lavasteis', 'ellos/ellas/uds.': 'lavaron' },
+    imperfect: { 'yo': 'lavaba', 'tú': 'lavabas', 'él/ella/ud.': 'lavaba', 'nosotros': 'lavábamos', 'vosotros': 'lavabais', 'ellos/ellas/uds.': 'lavaban' },
+    sampleObjects: [{ es: 'las manos', en: 'my hands', dop: 'las' }],
+    exampleEs: 'Me lavo las manos.', exampleEn: 'I wash my hands.',
+  },
+  {
+    id: 'v_sentarse', infinitive: 'sentar', englishInf: 'sit down', englishGerund: 'sitting down', englishPast: 'sat down',
+    type: 'stem_e_ie', gerund: 'sentando', participle: 'sentado', isReflexive: true, domain: 'home', world: 6, unlockShift: 55,
+    present: { 'yo': 'siento', 'tú': 'sientas', 'él/ella/ud.': 'sienta', 'nosotros': 'sentamos', 'vosotros': 'sentáis', 'ellos/ellas/uds.': 'sientan' },
+    preterite: { 'yo': 'senté', 'tú': 'sentaste', 'él/ella/ud.': 'sentó', 'nosotros': 'sentamos', 'vosotros': 'sentasteis', 'ellos/ellas/uds.': 'sentaron' },
+    imperfect: { 'yo': 'sentaba', 'tú': 'sentabas', 'él/ella/ud.': 'sentaba', 'nosotros': 'sentábamos', 'vosotros': 'sentabais', 'ellos/ellas/uds.': 'sentaban' },
+    sampleObjects: [{ es: 'en el sofá', en: 'on the sofa', dop: 'lo' }],
+    exampleEs: 'Nos sentamos en el salón.', exampleEn: 'We sit down in the living room.',
+  },
+  {
+    id: 'p_saber', infinitive: 'saber', englishInf: 'know (facts / how to)', englishGerund: 'knowing', englishPast: 'knew',
+    type: 'irregular', gerund: 'sabiendo', participle: 'sabido', futureStem: 'sabr', domain: 'work_school', world: 7, unlockShift: 61,
+    present: { 'yo': 'sé', 'tú': 'sabes', 'él/ella/ud.': 'sabe', 'nosotros': 'sabemos', 'vosotros': 'sabéis', 'ellos/ellas/uds.': 'saben' },
+    preterite: { 'yo': 'supe', 'tú': 'supiste', 'él/ella/ud.': 'supo', 'nosotros': 'supimos', 'vosotros': 'supisteis', 'ellos/ellas/uds.': 'supieron' },
+    imperfect: { 'yo': 'sabía', 'tú': 'sabías', 'él/ella/ud.': 'sabía', 'nosotros': 'sabíamos', 'vosotros': 'sabíais', 'ellos/ellas/uds.': 'sabían' },
+    sampleObjects: [{ es: 'la respuesta', en: 'the answer', dop: 'la' }, { es: 'cocinar bien', en: 'how to cook well', dop: 'lo' }],
+    exampleEs: 'Yo sé cocinar bien.', exampleEn: 'I know how to cook well.',
+  },
+  {
+    id: 'p_conocer', infinitive: 'conocer', englishInf: 'know (people / places)', englishGerund: 'knowing', englishPast: 'met / knew',
+    type: 'irregular', gerund: 'conociendo', participle: 'conocido', domain: 'work_school', world: 7, unlockShift: 61,
+    present: { 'yo': 'conozco', 'tú': 'conoces', 'él/ella/ud.': 'conoce', 'nosotros': 'conocemos', 'vosotros': 'conocéis', 'ellos/ellas/uds.': 'conocen' },
+    preterite: { 'yo': 'conocí', 'tú': 'conociste', 'él/ella/ud.': 'conoció', 'nosotros': 'conocimos', 'vosotros': 'conocisteis', 'ellos/ellas/uds.': 'conocieron' },
+    imperfect: { 'yo': 'conocía', 'tú': 'conocías', 'él/ella/ud.': 'conocía', 'nosotros': 'conocíamos', 'vosotros': 'conocíais', 'ellos/ellas/uds.': 'conocían' },
+    sampleObjects: [{ es: 'Madrid', en: 'Madrid', dop: 'lo' }, { es: 'el museo', en: 'the museum', dop: 'lo' }],
+    exampleEs: 'Conozco Madrid.', exampleEn: 'I know Madrid.',
+  },
+
+  // Missing high-frequency A2 Verbs
+  {
+    id: 'vx_necesitar', infinitive: 'necesitar', englishInf: 'need', englishGerund: 'needing', englishPast: 'needed',
+    type: 'ar', gerund: 'necesitando', participle: 'necesitado', domain: 'greetings', world: 2, unlockShift: 15,
+    present: { 'yo': 'necesito', 'tú': 'necesitas', 'él/ella/ud.': 'necesita', 'nosotros': 'necesitamos', 'vosotros': 'necesitáis', 'ellos/ellas/uds.': 'necesitan' },
+    preterite: { 'yo': 'necesité', 'tú': 'necesitaste', 'él/ella/ud.': 'necesitó', 'nosotros': 'necesitamos', 'vosotros': 'necesitasteis', 'ellos/ellas/uds.': 'necesitaron' },
+    imperfect: { 'yo': 'necesitaba', 'tú': 'necesitabas', 'él/ella/ud.': 'necesitaba', 'nosotros': 'necesitábamos', 'vosotros': 'necesitabais', 'ellos/ellas/uds.': 'necesitaban' },
+    sampleObjects: [{ es: 'la llave', en: 'the key', dop: 'la' }, { es: 'ayuda', en: 'help', dop: 'la' }],
+  },
+  {
+    id: 'vx_desayunar', infinitive: 'desayunar', englishInf: 'have breakfast', englishGerund: 'having breakfast', englishPast: 'had breakfast',
+    type: 'ar', gerund: 'desayunando', participle: 'desayunado', domain: 'food_drink', world: 3, unlockShift: 23,
+    present: { 'yo': 'desayuno', 'tú': 'desayunas', 'él/ella/ud.': 'desayuna', 'nosotros': 'desayunamos', 'vosotros': 'desayunáis', 'ellos/ellas/uds.': 'desayunan' },
+    preterite: { 'yo': 'desayuné', 'tú': 'desayunaste', 'él/ella/ud.': 'desayunó', 'nosotros': 'desayunamos', 'vosotros': 'desayunasteis', 'ellos/ellas/uds.': 'desayunaron' },
+    imperfect: { 'yo': 'desayunaba', 'tú': 'desayunabas', 'él/ella/ud.': 'desayunaba', 'nosotros': 'desayunábamos', 'vosotros': 'desayunabais', 'ellos/ellas/uds.': 'desayunaban' },
+    sampleObjects: [{ es: 'pan con queso', en: 'bread with cheese', dop: 'lo' }],
+  },
+  {
+    id: 'vx_cenar', infinitive: 'cenar', englishInf: 'have dinner', englishGerund: 'having dinner', englishPast: 'had dinner',
+    type: 'ar', gerund: 'cenando', participle: 'cenado', domain: 'food_drink', world: 3, unlockShift: 23,
+    present: { 'yo': 'ceno', 'tú': 'cenas', 'él/ella/ud.': 'cena', 'nosotros': 'cenamos', 'vosotros': 'cenáis', 'ellos/ellas/uds.': 'cenan' },
+    preterite: { 'yo': 'cené', 'tú': 'cenaste', 'él/ella/ud.': 'cenó', 'nosotros': 'cenamos', 'vosotros': 'cenasteis', 'ellos/ellas/uds.': 'cenaron' },
+    imperfect: { 'yo': 'cenaba', 'tú': 'cenabas', 'él/ella/ud.': 'cenaba', 'nosotros': 'cenábamos', 'vosotros': 'cenabais', 'ellos/ellas/uds.': 'cenaban' },
+    sampleObjects: [{ es: 'en casa', en: 'at home', dop: 'la' }],
+  },
+  {
+    id: 'vx_mirar', infinitive: 'mirar', englishInf: 'look at / watch', englishGerund: 'watching', englishPast: 'watched',
+    type: 'ar', gerund: 'mirando', participle: 'mirado', domain: 'hobbies', world: 3, unlockShift: 23,
+    present: { 'yo': 'miro', 'tú': 'miras', 'él/ella/ud.': 'mira', 'nosotros': 'miramos', 'vosotros': 'miráis', 'ellos/ellas/uds.': 'miran' },
+    preterite: { 'yo': 'miré', 'tú': 'miraste', 'él/ella/ud.': 'miró', 'nosotros': 'miramos', 'vosotros': 'mirasteis', 'ellos/ellas/uds.': 'miraron' },
+    imperfect: { 'yo': 'miraba', 'tú': 'mirabas', 'él/ella/ud.': 'miraba', 'nosotros': 'mirábamos', 'vosotros': 'mirabais', 'ellos/ellas/uds.': 'miraban' },
+    sampleObjects: [{ es: 'el menú', en: 'the menu', dop: 'lo' }],
+  },
+  {
+    id: 'vx_deber', infinitive: 'deber', englishInf: 'should / must / owe', englishGerund: 'having to', englishPast: 'had to / owed',
+    type: 'er', gerund: 'debiendo', participle: 'debido', domain: 'grammar_words', world: 3, unlockShift: 27,
+    present: { 'yo': 'debo', 'tú': 'debes', 'él/ella/ud.': 'debe', 'nosotros': 'debemos', 'vosotros': 'debéis', 'ellos/ellas/uds.': 'deben' },
+    preterite: { 'yo': 'debí', 'tú': 'debiste', 'él/ella/ud.': 'debió', 'nosotros': 'debimos', 'vosotros': 'debisteis', 'ellos/ellas/uds.': 'debieron' },
+    imperfect: { 'yo': 'debía', 'tú': 'debías', 'él/ella/ud.': 'debía', 'nosotros': 'debíamos', 'vosotros': 'debíais', 'ellos/ellas/uds.': 'debían' },
+    sampleObjects: [{ es: 'estudiar más', en: 'study more', dop: 'lo' }],
+  },
+  {
+    id: 'vx_entrar', infinitive: 'entrar', englishInf: 'enter / go in', englishGerund: 'entering', englishPast: 'entered',
+    type: 'ar', gerund: 'entrando', participle: 'entrado', domain: 'travel', world: 4, unlockShift: 31,
+    present: { 'yo': 'entro', 'tú': 'entras', 'él/ella/ud.': 'entra', 'nosotros': 'entramos', 'vosotros': 'entráis', 'ellos/ellas/uds.': 'entran' },
+    preterite: { 'yo': 'entré', 'tú': 'entraste', 'él/ella/ud.': 'entró', 'nosotros': 'entramos', 'vosotros': 'entrasteis', 'ellos/ellas/uds.': 'entraron' },
+    imperfect: { 'yo': 'entraba', 'tú': 'entrabas', 'él/ella/ud.': 'entraba', 'nosotros': 'entrábamos', 'vosotros': 'entrabais', 'ellos/ellas/uds.': 'entraban' },
+    sampleObjects: [{ es: 'en el museo', en: 'into the museum', dop: 'lo' }],
+  },
+  {
+    id: 'vx_girar', infinitive: 'girar', englishInf: 'turn', englishGerund: 'turning', englishPast: 'turned',
+    type: 'ar', gerund: 'girando', participle: 'girado', domain: 'travel', world: 4, unlockShift: 31,
+    present: { 'yo': 'giro', 'tú': 'giras', 'él/ella/ud.': 'gira', 'nosotros': 'giramos', 'vosotros': 'giráis', 'ellos/ellas/uds.': 'giran' },
+    preterite: { 'yo': 'giré', 'tú': 'giraste', 'él/ella/ud.': 'giró', 'nosotros': 'giramos', 'vosotros': 'girasteis', 'ellos/ellas/uds.': 'giraron' },
+    imperfect: { 'yo': 'giraba', 'tú': 'girabas', 'él/ella/ud.': 'giraba', 'nosotros': 'girábamos', 'vosotros': 'girabais', 'ellos/ellas/uds.': 'giraban' },
+    sampleObjects: [{ es: 'a la izquierda', en: 'to the left', dop: 'la' }],
+  },
+  {
+    id: 'vx_cruzar', infinitive: 'cruzar', englishInf: 'cross', englishGerund: 'crossing', englishPast: 'crossed',
+    type: 'ar', gerund: 'cruzando', participle: 'cruzado', preteriteRule: 'car_gar_zar', domain: 'travel', world: 4, unlockShift: 31,
+    present: { 'yo': 'cruzo', 'tú': 'cruzas', 'él/ella/ud.': 'cruza', 'nosotros': 'cruzamos', 'vosotros': 'cruzáis', 'ellos/ellas/uds.': 'cruzan' },
+    preterite: { 'yo': 'crucé', 'tú': 'cruzaste', 'él/ella/ud.': 'cruzó', 'nosotros': 'cruzamos', 'vosotros': 'cruzasteis', 'ellos/ellas/uds.': 'cruzaron' },
+    imperfect: { 'yo': 'cruzaba', 'tú': 'cruzabas', 'él/ella/ud.': 'cruzaba', 'nosotros': 'cruzábamos', 'vosotros': 'cruzabais', 'ellos/ellas/uds.': 'cruzaban' },
+    sampleObjects: [{ es: 'la calle', en: 'the street', dop: 'la' }],
+  },
+  {
+    id: 'vx_subir', infinitive: 'subir', englishInf: 'go up / get on', englishGerund: 'going up', englishPast: 'went up',
+    type: 'ir', gerund: 'subiendo', participle: 'subido', domain: 'travel', world: 4, unlockShift: 31,
+    present: { 'yo': 'subo', 'tú': 'subes', 'él/ella/ud.': 'sube', 'nosotros': 'subimos', 'vosotros': 'subís', 'ellos/ellas/uds.': 'suben' },
+    preterite: { 'yo': 'subí', 'tú': 'subiste', 'él/ella/ud.': 'subió', 'nosotros': 'subimos', 'vosotros': 'subisteis', 'ellos/ellas/uds.': 'subieron' },
+    imperfect: { 'yo': 'subía', 'tú': 'subías', 'él/ella/ud.': 'subía', 'nosotros': 'subíamos', 'vosotros': 'subíais', 'ellos/ellas/uds.': 'subían' },
+    sampleObjects: [{ es: 'al autobús', en: 'on the bus', dop: 'lo' }],
+  },
+  {
+    id: 'vx_bajar', infinitive: 'bajar', englishInf: 'go down / get off', englishGerund: 'going down', englishPast: 'went down',
+    type: 'ar', gerund: 'bajando', participle: 'bajado', domain: 'travel', world: 4, unlockShift: 31,
+    present: { 'yo': 'bajo', 'tú': 'bajas', 'él/ella/ud.': 'baja', 'nosotros': 'bajamos', 'vosotros': 'bajáis', 'ellos/ellas/uds.': 'bajan' },
+    preterite: { 'yo': 'bajé', 'tú': 'bajaste', 'él/ella/ud.': 'bajó', 'nosotros': 'bajamos', 'vosotros': 'bajasteis', 'ellos/ellas/uds.': 'bajaron' },
+    imperfect: { 'yo': 'bajaba', 'tú': 'bajabas', 'él/ella/ud.': 'bajaba', 'nosotros': 'bajábamos', 'vosotros': 'bajabais', 'ellos/ellas/uds.': 'bajaban' },
+    sampleObjects: [{ es: 'del metro', en: 'off the subway', dop: 'lo' }],
+  },
+  {
+    id: 'vx_sentir', infinitive: 'sentir', englishInf: 'feel / regret', englishGerund: 'feeling', englishPast: 'felt',
+    type: 'stem_e_ie', gerund: 'sintiendo', participle: 'sentido', preteriteRule: 'sandal_e_i', domain: 'health', world: 6, unlockShift: 53,
+    present: { 'yo': 'siento', 'tú': 'sientes', 'él/ella/ud.': 'siente', 'nosotros': 'sentimos', 'vosotros': 'sentís', 'ellos/ellas/uds.': 'sienten' },
+    preterite: { 'yo': 'sentí', 'tú': 'sentiste', 'él/ella/ud.': 'sintió', 'nosotros': 'sentimos', 'vosotros': 'sentisteis', 'ellos/ellas/uds.': 'sintieron' },
+    imperfect: { 'yo': 'sentía', 'tú': 'sentías', 'él/ella/ud.': 'sentía', 'nosotros': 'sentíamos', 'vosotros': 'sentíais', 'ellos/ellas/uds.': 'sentían' },
+    sampleObjects: [{ es: 'mucho frío', en: 'very cold', dop: 'lo' }],
+  },
+  {
+    id: 'vx_despertarse', infinitive: 'despertar', englishInf: 'wake up', englishGerund: 'waking up', englishPast: 'woke up',
+    type: 'stem_e_ie', gerund: 'despertando', participle: 'despertado', isReflexive: true, domain: 'hobbies', world: 6, unlockShift: 55,
+    present: { 'yo': 'despierto', 'tú': 'despiertas', 'él/ella/ud.': 'despierta', 'nosotros': 'despertamos', 'vosotros': 'despertáis', 'ellos/ellas/uds.': 'despiertan' },
+    preterite: { 'yo': 'desperté', 'tú': 'despertaste', 'él/ella/ud.': 'despertó', 'nosotros': 'despertamos', 'vosotros': 'despertasteis', 'ellos/ellas/uds.': 'despertaron' },
+    imperfect: { 'yo': 'despertaba', 'tú': 'despertabas', 'él/ella/ud.': 'despertaba', 'nosotros': 'despertábamos', 'vosotros': 'despertabais', 'ellos/ellas/uds.': 'despertaban' },
+    sampleObjects: [{ es: 'a las siete', en: 'at seven', dop: 'las' }],
+  },
+  {
+    id: 'vx_quedarse', infinitive: 'quedar', englishInf: 'stay', englishGerund: 'staying', englishPast: 'stayed',
+    type: 'ar', gerund: 'quedando', participle: 'quedado', isReflexive: true, domain: 'home', world: 6, unlockShift: 55,
+    present: { 'yo': 'quedo', 'tú': 'quedas', 'él/ella/ud.': 'queda', 'nosotros': 'quedamos', 'vosotros': 'quedáis', 'ellos/ellas/uds.': 'quedan' },
+    preterite: { 'yo': 'quedé', 'tú': 'quedaste', 'él/ella/ud.': 'quedó', 'nosotros': 'quedamos', 'vosotros': 'quedasteis', 'ellos/ellas/uds.': 'quedaron' },
+    imperfect: { 'yo': 'quedaba', 'tú': 'quedabas', 'él/ella/ud.': 'quedaba', 'nosotros': 'quedábamos', 'vosotros': 'quedabais', 'ellos/ellas/uds.': 'quedaban' },
+    sampleObjects: [{ es: 'en casa', en: 'at home', dop: 'la' }],
+  },
+  {
+    id: 'vx_sonar', infinitive: 'sonar', englishInf: 'ring / sound', englishGerund: 'ringing', englishPast: 'rang',
+    type: 'stem_o_ue', gerund: 'sonando', participle: 'sonado', domain: 'home', world: 6, unlockShift: 55,
+    present: { 'yo': 'sueno', 'tú': 'suenas', 'él/ella/ud.': 'suena', 'nosotros': 'sonamos', 'vosotros': 'sonáis', 'ellos/ellas/uds.': 'suenan' },
+    preterite: { 'yo': 'soné', 'tú': 'sonaste', 'él/ella/ud.': 'sonó', 'nosotros': 'sonamos', 'vosotros': 'sonasteis', 'ellos/ellas/uds.': 'sonaron' },
+    imperfect: { 'yo': 'sonaba', 'tú': 'sonabas', 'él/ella/ud.': 'sonaba', 'nosotros': 'sonábamos', 'vosotros': 'sonabais', 'ellos/ellas/uds.': 'sonaban' },
+    sampleObjects: [{ es: 'bien', en: 'good', dop: 'lo' }],
+  },
+  {
+    id: 'vx_enviar', infinitive: 'enviar', englishInf: 'send', englishGerund: 'sending', englishPast: 'sent',
+    type: 'ar', gerund: 'enviando', participle: 'enviado', domain: 'work_school', world: 7, unlockShift: 61,
+    present: { 'yo': 'envío', 'tú': 'envías', 'él/ella/ud.': 'envía', 'nosotros': 'enviamos', 'vosotros': 'enviáis', 'ellos/ellas/uds.': 'envían' },
+    preterite: { 'yo': 'envié', 'tú': 'enviaste', 'él/ella/ud.': 'envió', 'nosotros': 'enviamos', 'vosotros': 'enviasteis', 'ellos/ellas/uds.': 'enviaron' },
+    imperfect: { 'yo': 'enviaba', 'tú': 'enviabas', 'él/ella/ud.': 'enviaba', 'nosotros': 'enviábamos', 'vosotros': 'enviabais', 'ellos/ellas/uds.': 'enviaban' },
+    sampleObjects: [{ es: 'el correo', en: 'the email', dop: 'lo' }],
+  },
+  {
+    id: 'vx_traer', infinitive: 'traer', englishInf: 'bring', englishGerund: 'bringing', englishPast: 'brought',
+    type: 'irregular', gerund: 'trayendo', participle: 'traído', domain: 'food_drink', world: 7, unlockShift: 64,
+    present: { 'yo': 'traigo', 'tú': 'traes', 'él/ella/ud.': 'trae', 'nosotros': 'traemos', 'vosotros': 'traéis', 'ellos/ellas/uds.': 'traen' },
+    preterite: { 'yo': 'traje', 'tú': 'trajiste', 'él/ella/ud.': 'trajo', 'nosotros': 'trajimos', 'vosotros': 'trajisteis', 'ellos/ellas/uds.': 'trajeron' },
+    imperfect: { 'yo': 'traía', 'tú': 'traías', 'él/ella/ud.': 'traía', 'nosotros': 'traíamos', 'vosotros': 'traíais', 'ellos/ellas/uds.': 'traían' },
+    sampleObjects: [{ es: 'la cuenta', en: 'the bill', dop: 'la' }, { es: 'un regalo', en: 'a gift', dop: 'lo' }],
+  },
+  {
+    id: 'vx_invitar', infinitive: 'invitar', englishInf: 'invite', englishGerund: 'inviting', englishPast: 'invited',
+    type: 'ar', gerund: 'invitando', participle: 'invitado', domain: 'greetings', world: 7, unlockShift: 64,
+    present: { 'yo': 'invito', 'tú': 'invitas', 'él/ella/ud.': 'invita', 'nosotros': 'invitamos', 'vosotros': 'invitáis', 'ellos/ellas/uds.': 'invitan' },
+    preterite: { 'yo': 'invité', 'tú': 'invitaste', 'él/ella/ud.': 'invitó', 'nosotros': 'invitamos', 'vosotros': 'invitasteis', 'ellos/ellas/uds.': 'invitaron' },
+    imperfect: { 'yo': 'invitaba', 'tú': 'invitabas', 'él/ella/ud.': 'invitaba', 'nosotros': 'invitábamos', 'vosotros': 'invitabais', 'ellos/ellas/uds.': 'invitaban' },
+    sampleObjects: [{ es: 'a mis amigos', en: 'my friends', dop: 'los' }],
+  },
+  {
+    id: 'vx_romper', infinitive: 'romper', englishInf: 'break', englishGerund: 'breaking', englishPast: 'broke',
+    type: 'er', gerund: 'rompiendo', participle: 'roto', isIrregularParticiple: true, domain: 'home', world: 8, unlockShift: 76,
+    present: { 'yo': 'rompo', 'tú': 'rompes', 'él/ella/ud.': 'rompe', 'nosotros': 'rompemos', 'vosotros': 'rompéis', 'ellos/ellas/uds.': 'rompen' },
+    preterite: { 'yo': 'rompí', 'tú': 'rompiste', 'él/ella/ud.': 'rompió', 'nosotros': 'rompimos', 'vosotros': 'rompisteis', 'ellos/ellas/uds.': 'rompieron' },
+    imperfect: { 'yo': 'rompía', 'tú': 'rompías', 'él/ella/ud.': 'rompía', 'nosotros': 'rompíamos', 'vosotros': 'rompíais', 'ellos/ellas/uds.': 'rompían' },
+    sampleObjects: [{ es: 'el vaso', en: 'the glass', dop: 'lo' }, { es: 'un plato', en: 'a plate', dop: 'lo' }],
+  },
+  {
+    id: 'vx_parecer', infinitive: 'parecer', englishInf: 'seem / look like', englishGerund: 'seeming', englishPast: 'seemed',
+    type: 'irregular', gerund: 'pareciendo', participle: 'parecido', domain: 'grammar_words', world: 9, unlockShift: 84,
+    present: { 'yo': 'parezco', 'tú': 'pareces', 'él/ella/ud.': 'parece', 'nosotros': 'parecemos', 'vosotros': 'parecéis', 'ellos/ellas/uds.': 'parecen' },
+    preterite: { 'yo': 'parecí', 'tú': 'pareciste', 'él/ella/ud.': 'pareció', 'nosotros': 'parecimos', 'vosotros': 'parecisteis', 'ellos/ellas/uds.': 'parecieron' },
+    imperfect: { 'yo': 'parecía', 'tú': 'parecías', 'él/ella/ud.': 'parecía', 'nosotros': 'parecíamos', 'vosotros': 'parecíais', 'ellos/ellas/uds.': 'parecían' },
+    sampleObjects: [{ es: 'una buena idea', en: 'a good idea', dop: 'la' }],
+  },
+  {
+    id: 'vx_conducir', infinitive: 'conducir', englishInf: 'drive', englishGerund: 'driving', englishPast: 'drove',
+    type: 'irregular', gerund: 'conduciendo', participle: 'conducido', domain: 'travel', world: 10, unlockShift: 91,
+    present: { 'yo': 'conduzco', 'tú': 'conduces', 'él/ella/ud.': 'conduce', 'nosotros': 'conducimos', 'vosotros': 'conducís', 'ellos/ellas/uds.': 'conducen' },
+    preterite: { 'yo': 'conduje', 'tú': 'condujiste', 'él/ella/ud.': 'condujo', 'nosotros': 'condujimos', 'vosotros': 'condujisteis', 'ellos/ellas/uds.': 'condujeron' },
+    imperfect: { 'yo': 'conducía', 'tú': 'conducías', 'él/ella/ud.': 'conducía', 'nosotros': 'conducíamos', 'vosotros': 'conducíais', 'ellos/ellas/uds.': 'conducían' },
+    sampleObjects: [{ es: 'el coche', en: 'the car', dop: 'lo' }],
+  },
+];
+
+export const EXTRA_A2_PHRASES: PhraseEntry[] = [
+  { id: 'p_o', spanish: 'o', english: 'or', wordType: 'phrase', domain: 'connectors', world: 1, unlockShift: 5, partOfSpeechLabel: 'conjunction', exampleEs: '¿Café o té?', exampleEn: 'Coffee or tea?' },
+  { id: 'p_luego', spanish: 'luego', english: 'later / then', wordType: 'phrase', domain: 'numbers_time', world: 3, unlockShift: 21, partOfSpeechLabel: 'adverb', exampleEs: 'Comemos y luego salimos.', exampleEn: 'We eat and then go out.' },
+  { id: 'p_cada', spanish: 'cada', english: 'each / every', wordType: 'phrase', domain: 'grammar_words', world: 3, unlockShift: 23, partOfSpeechLabel: 'quantifier', exampleEs: 'Estudio cada día.', exampleEn: 'I study every day.' },
+  { id: 'p_si_cond', spanish: 'si', english: 'if', wordType: 'phrase', domain: 'connectors', world: 3, unlockShift: 27, partOfSpeechLabel: 'conjunction', exampleEs: 'Si llueve, vamos en metro.', exampleEn: 'If it rains, we take the subway.' },
+  { id: 'p_todo', spanish: 'todo', english: 'all / everything', wordType: 'phrase', domain: 'grammar_words', world: 5, unlockShift: 46, partOfSpeechLabel: 'quantifier', exampleEs: 'Todo está listo.', exampleEn: 'Everything is ready.', extraForms: ['toda', 'todos', 'todas'] },
+  { id: 'p_ni', spanish: 'ni', english: 'neither / nor', wordType: 'phrase', domain: 'connectors', world: 7, unlockShift: 63, partOfSpeechLabel: 'conjunction', exampleEs: 'No tomo ni café ni té.', exampleEn: 'I drink neither coffee nor tea.' },
+  { id: 'p_alguno', spanish: 'alguno', english: 'some / any', wordType: 'phrase', domain: 'grammar_words', world: 7, unlockShift: 63, partOfSpeechLabel: 'indefinite', exampleEs: '¿Tienes algún problema?', exampleEn: 'Do you have any problem?', extraForms: ['algún', 'alguna', 'algunos', 'algunas'] },
+  { id: 'p_ninguno', spanish: 'ninguno', english: 'none / not any', wordType: 'phrase', domain: 'grammar_words', world: 7, unlockShift: 63, partOfSpeechLabel: 'negative', exampleEs: 'No tengo ningún libro.', exampleEn: 'I do not have any book.', extraForms: ['ningún', 'ninguna', 'ningunos', 'ningunas'] },
+  { id: 'p_entonces', spanish: 'entonces', english: 'then / so', wordType: 'phrase', domain: 'connectors', world: 8, unlockShift: 71, partOfSpeechLabel: 'connector', exampleEs: 'Entonces volví a casa.', exampleEn: 'Then I returned home.' },
+];

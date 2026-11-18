@@ -12,6 +12,17 @@ import {
   PHRASE_LEXICON,
 } from './vocabExpansion';
 import {
+  EXTRA_A2_ADJECTIVES,
+  EXTRA_A2_NOUNS,
+  EXTRA_A2_PHRASES,
+  EXTRA_A2_VERBS,
+} from './vocabExtrasA2';
+import {
+  SPANISH_SYNONYM_GROUPS,
+  getSpanishSynonyms,
+} from './spanishSynonyms';
+export { SPANISH_SYNONYM_GROUPS, getSpanishSynonyms };
+import {
   defArt,
   getConditionalConjugation,
   getFutureConjugation,
@@ -25,10 +36,10 @@ import {
   VocabDomain,
 } from '../types/game';
 
-export const ALL_NOUNS: NounEntry[] = [...NOUN_LEXICON, ...EXPANSION_NOUNS];
-export const ALL_ADJECTIVES: AdjectiveEntry[] = [...ADJECTIVE_LEXICON, ...EXPANSION_ADJECTIVES];
-export const ALL_VERBS: VerbEntry[] = [...VERB_LEXICON, ...EXPANSION_VERBS];
-export const ALL_PHRASES = PHRASE_LEXICON;
+export const ALL_NOUNS: NounEntry[] = [...NOUN_LEXICON, ...EXPANSION_NOUNS, ...EXTRA_A2_NOUNS];
+export const ALL_ADJECTIVES: AdjectiveEntry[] = [...ADJECTIVE_LEXICON, ...EXPANSION_ADJECTIVES, ...EXTRA_A2_ADJECTIVES];
+export const ALL_VERBS: VerbEntry[] = [...VERB_LEXICON, ...EXPANSION_VERBS, ...EXTRA_A2_VERBS];
+export const ALL_PHRASES = [...PHRASE_LEXICON, ...EXTRA_A2_PHRASES];
 
 export const DOMAIN_LABELS: Record<VocabDomain, string> = {
   greetings: 'Greetings & Daily Talk',
@@ -147,7 +158,7 @@ function buildCatalog(): VocabItem[] {
     });
   }
 
-  // Add core irregular copulas & reflexive/gustar verbs so they show in Almanac
+  // Add core irregular copulas & gustar-type verbs so they show in Almanac
   items.push(
     {
       id: 'v_ser',
@@ -160,7 +171,14 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Soy estudiante.',
       exampleEn: 'I am a student.',
-      forms: ['ser', 'siendo', 'sido', ...Object.values(SER_CONJUGATION), 'era', 'eras', 'éramos', 'eran'],
+      forms: [
+        'ser', 'siendo', 'sido',
+        ...Object.values(SER_CONJUGATION),
+        'fui', 'fuiste', 'fue', 'fuimos', 'fuisteis', 'fueron',
+        'era', 'eras', 'éramos', 'erais', 'eran',
+        'seré', 'serás', 'será', 'seremos', 'seréis', 'serán',
+        'sería', 'serías', 'seríamos', 'seríais', 'serían',
+      ],
     },
     {
       id: 'v_estar',
@@ -173,7 +191,14 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Estoy en casa.',
       exampleEn: 'I am at home.',
-      forms: ['estar', 'estando', 'estado', ...Object.values(ESTAR_CONJUGATION), 'estaba', 'estabas', 'estábamos', 'estaban', 'estuve', 'estuvo', 'estuvieron'],
+      forms: [
+        'estar', 'estando', 'estado',
+        ...Object.values(ESTAR_CONJUGATION),
+        'estuve', 'estuviste', 'estuvo', 'estuvimos', 'estuvisteis', 'estuvieron',
+        'estaba', 'estabas', 'estábamos', 'estabais', 'estaban',
+        'estaré', 'estarás', 'estará', 'estaremos', 'estaréis', 'estarán',
+        'estaría', 'estarías', 'estaríamos', 'estaríais', 'estarían',
+      ],
     },
     {
       id: 'v_hay',
@@ -186,7 +211,7 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Hay un parque cerca.',
       exampleEn: 'There is a park nearby.',
-      forms: ['hay', 'había', 'hubo'],
+      forms: ['hay', 'haber', 'habiendo', 'habido', 'había', 'hubo', 'habrá', 'habría'],
     },
     {
       id: 'v_gustar',
@@ -199,7 +224,11 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Me gusta el café.',
       exampleEn: 'I like coffee.',
-      forms: ['gustar', 'gusta', 'gustan', 'gustaba', 'gustó'],
+      forms: [
+        'gustar', 'gustando', 'gustado',
+        'gusta', 'gustan', 'gustó', 'gustaron', 'gustaba', 'gustaban',
+        'gustará', 'gustarán', 'gustaría', 'gustarían',
+      ],
     },
     {
       id: 'v_encantar',
@@ -212,7 +241,11 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Nos encantan los postres.',
       exampleEn: 'We love desserts.',
-      forms: ['encantar', 'encanta', 'encantan'],
+      forms: [
+        'encantar', 'encantando', 'encantado',
+        'encanta', 'encantan', 'encantó', 'encantaron', 'encantaba', 'encantaban',
+        'encantará', 'encantarán', 'encantaría', 'encantarían',
+      ],
     },
     {
       id: 'v_doler',
@@ -225,50 +258,32 @@ function buildCatalog(): VocabItem[] {
       partOfSpeechLabel: 'verb',
       exampleEs: 'Me duele la cabeza.',
       exampleEn: 'My head hurts.',
-      forms: ['doler', 'duele', 'duelen'],
+      forms: [
+        'doler', 'doliendo', 'dolido',
+        'duele', 'duelen', 'dolió', 'dolieron', 'dolía', 'dolían',
+        'dolerá', 'dolerán', 'dolería', 'dolerían',
+      ],
     },
     {
-      id: 'v_levantarse',
-      headword: 'levantarse',
-      english: 'to get up',
+      id: 'v_interesar',
+      headword: 'interesar',
+      english: 'to interest / be interesting to',
       wordType: 'verb',
-      domain: 'hobbies',
+      domain: 'grammar_words',
       world: 6,
-      unlockShift: 55,
-      partOfSpeechLabel: 'reflexive verb',
-      exampleEs: 'Me levanto temprano.',
-      exampleEn: 'I get up early.',
-      forms: ['levantarse', 'levanto', 'levantas', 'levanta', 'levantamos', 'levantáis', 'levantan'],
-    },
-    {
-      id: 'v_lavarse',
-      headword: 'lavarse',
-      english: 'to wash oneself',
-      wordType: 'verb',
-      domain: 'health',
-      world: 6,
-      unlockShift: 55,
-      partOfSpeechLabel: 'reflexive verb',
-      exampleEs: 'Me lavo las manos.',
-      exampleEn: 'I wash my hands.',
-      forms: ['lavarse', 'lavo', 'lavas', 'lava', 'lavamos', 'laváis', 'lavan'],
-    },
-    {
-      id: 'v_sentarse',
-      headword: 'sentarse',
-      english: 'to sit down',
-      wordType: 'verb',
-      domain: 'home',
-      world: 6,
-      unlockShift: 55,
-      partOfSpeechLabel: 'reflexive verb',
-      exampleEs: 'Nos sentamos en el salón.',
-      exampleEn: 'We sit down in the living room.',
-      forms: ['sentarse', 'siento', 'sientas', 'sienta', 'sentamos', 'sentáis', 'sientan'],
+      unlockShift: 51,
+      partOfSpeechLabel: 'verb',
+      exampleEs: 'Me interesa la música.',
+      exampleEn: 'Music interests me.',
+      forms: [
+        'interesar', 'interesando', 'interesado',
+        'interesa', 'interesan', 'interesó', 'interesaron', 'interesaba', 'interesaban',
+        'interesará', 'interesarán', 'interesaría', 'interesarían',
+      ],
     }
   );
 
-  for (const p of PHRASE_LEXICON) {
+  for (const p of ALL_PHRASES) {
     const baseWords = p.spanish.toLowerCase().split(' ');
     const forms = Array.from(
       new Set([
@@ -537,9 +552,7 @@ const { ENGLISH_FORM_TO_VOCAB_MAP, ENGLISH_MULTIWORD_PHRASES } = (() => {
           v_gustar: ['like', 'likes', 'liked'],
           v_encantar: ['love', 'loves', 'loved'],
           v_doler: ['hurt', 'hurts', 'ache', 'aches', 'ached'],
-          v_levantarse: ['get up', 'gets up', 'got up'],
-          v_lavarse: ['wash oneself', 'wash', 'washes', 'washed', 'washing'],
-          v_sentarse: ['sit down', 'sits down', 'sat down'],
+          v_interesar: ['interest', 'interests', 'interested', 'interesting'],
         };
         const extras = extraVerbForms[item.id];
         if (extras) {
@@ -617,125 +630,7 @@ export function getUnlockedVerbsUpToShift(shiftNumber: number): VerbEntry[] {
   return list.length > 0 ? list : ALL_VERBS.slice(0, 6);
 }
 
-export const SPANISH_SYNONYM_GROUPS: string[][] = [
-  ['tomar', 'beber', 'coger', 'agarrar'],
-  ['tomo', 'bebo', 'cojo', 'agarro'],
-  ['tomas', 'bebes', 'coges', 'agarras'],
-  ['toma', 'bebe', 'coge', 'agarra'],
-  ['tomamos', 'bebemos', 'cogemos', 'agarramos'],
-  ['tomáis', 'bebéis', 'cogéis', 'agarráis'],
-  ['toman', 'beben', 'cogen', 'agarran'],
-  ['tomé', 'bebí', 'cogí'],
-  ['tomaste', 'bebiste', 'cogiste'],
-  ['tomó', 'bebió', 'cogió'],
-  ['tomaron', 'bebieron', 'cogieron'],
-  ['tomando', 'bebiendo', 'cogiendo'],
-  ['tomado', 'bebido', 'cogido'],
-  ['llevar', 'traer'],
-  ['contento', 'feliz', 'alegre'],
-  ['contenta', 'feliz', 'alegre'],
-  ['contentos', 'felices', 'alegres'],
-  ['contentas', 'felices', 'alegres'],
-  ['rico', 'delicioso', 'sabroso'],
-  ['rica', 'deliciosa', 'sabrosa'],
-  ['ricos', 'deliciosos', 'sabrosos'],
-  ['ricas', 'deliciosas', 'sabrosas'],
-  ['pequeño', 'chico'],
-  ['pequeña', 'chica'],
-  ['pequeños', 'chicos'],
-  ['pequeñas', 'chicas'],
-  ['rápido', 'veloz'],
-  ['rápida', 'veloz'],
-  ['bonito', 'lindo', 'hermoso'],
-  ['bonita', 'linda', 'hermosa'],
-  ['simpático', 'amable', 'majo'],
-  ['simpática', 'amable', 'maja'],
-  ['caminar', 'andar'],
-  ['volver', 'regresar'],
-  ['empezar', 'comenzar'],
-  ['empiezo', 'comienzo'],
-  ['empiezas', 'comienzas'],
-  ['empieza', 'comienza'],
-  ['empezamos', 'comenzamos'],
-  ['empiezan', 'comienzan'],
-  ['empecé', 'comencé'],
-  ['terminar', 'acabar'],
-  ['termino', 'acabo'],
-  ['termina', 'acaba'],
-  ['terminé', 'acabé'],
-  ['responder', 'contestar'],
-  ['respondo', 'contesto'],
-  ['responde', 'contesta'],
-  ['costar', 'valer'],
-  ['cuesta', 'vale'],
-  ['cuestan', 'valen'],
-  ['entender', 'comprender'],
-  ['escuchar', 'oír'],
-  ['mirar', 'ver'],
-  ['escuela', 'colegio'],
-  ['piso', 'apartamento', 'departamento'],
-  ['pisos', 'apartamentos', 'departamentos'],
-  ['ordenador', 'computadora', 'computador'],
-  ['ordenadores', 'computadoras', 'computadores'],
-  ['coche', 'auto', 'carro'],
-  ['coches', 'autos', 'carros'],
-  ['autobús', 'bus', 'colectivo', 'guagua'],
-  ['billete', 'boleto', 'pasaje'],
-  ['billetes', 'boletos', 'pasajes'],
-  ['zumo', 'jugo'],
-  ['zumos', 'jugos'],
-  ['patata', 'papa'],
-  ['patatas', 'papas'],
-  ['bocadillo', 'sándwich', 'torta'],
-  ['médico', 'doctor'],
-  ['médica', 'doctora'],
-  ['profesor', 'maestro'],
-  ['profesora', 'maestra'],
-  ['marido', 'esposo'],
-  ['mujer', 'esposa'],
-  ['gafa', 'lente', 'anteojo'],
-  ['gafas', 'lentes', 'anteojos'],
-  ['bolígrafo', 'pluma', 'lapicero', 'esfero'],
-  ['bolígrafos', 'plumas', 'lapiceros', 'esferos'],
-  ['falda', 'pollera'],
-  ['faldas', 'polleras'],
-  ['jersey', 'suéter', 'chompa'],
-  ['jerséis', 'suéteres'],
-  ['chaqueta', 'campera', 'chamarra'],
-  ['nevera', 'refrigerador', 'heladera'],
-  ['dinero', 'plata'],
-  ['bicicleta', 'bici'],
-  ['foto', 'fotografía'],
-  ['marrón', 'castaño'],
-  ['todavía', 'aún'],
-  ['saber', 'conocer'],
-  ['listo', 'preparado'],
-  ['lista', 'preparada'],
-];
 
-const SYNONYM_LOOKUP: Map<string, Set<string>> = (() => {
-  const map = new Map<string, Set<string>>();
-  for (const group of SPANISH_SYNONYM_GROUPS) {
-    const lowerGroup = group.map((w) => w.trim().toLowerCase());
-    for (const word of lowerGroup) {
-      let existing = map.get(word);
-      if (!existing) {
-        existing = new Set<string>();
-        map.set(word, existing);
-      }
-      for (const peer of lowerGroup) {
-        existing.add(peer);
-      }
-    }
-  }
-  return map;
-})();
-
-export function getSpanishSynonyms(word: string): string[] {
-  const key = word.trim().toLowerCase();
-  const peers = SYNONYM_LOOKUP.get(key);
-  return peers ? Array.from(peers).filter((w) => w !== key) : [];
-}
 
 export function getEnglishMeaningVariants(english: string): string[] {
   const cleaned = english.trim().toLowerCase();
@@ -757,6 +652,17 @@ export function getEnglishMeaningVariants(english: string): string[] {
 
 export function areVocabItemsEquivalent(a: VocabItem, b: VocabItem): boolean {
   if (a.id === b.id) return true;
+  // Explicit semantic distinctions that must stay separate even if English glosses overlap
+  const distinctPairs = new Set([
+    'p_saber|p_conocer',
+    'p_conocer|p_saber',
+    'v7|vx_traer',
+    'vx_traer|v7',
+    'v_ser|v_estar',
+    'v_estar|v_ser',
+  ]);
+  if (distinctPairs.has(`${a.id}|${b.id}`)) return false;
+
   const aEs = a.headword.replace(/^(el|la|los|las|un|una)\s+/i, '').trim().toLowerCase();
   const bEs = b.headword.replace(/^(el|la|los|las|un|una)\s+/i, '').trim().toLowerCase();
   if (aEs === bEs) return true;

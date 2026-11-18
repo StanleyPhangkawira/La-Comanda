@@ -78,6 +78,8 @@ export function buildLevelIntroBrief(params: {
   const chips: IntroHighlightChip[] = [];
   const highlights: string[] = [];
 
+  const shiftInWorld = ((n - 1) % 10) + 1;
+
   // 1. Exact shift mechanic & character unlocks (single-source milestone sync)
   if (n === 1) {
     highlights.push('Match Red & Blue guests to same-color chairs for heart & tip bonuses!');
@@ -86,20 +88,26 @@ export function buildLevelIntroBrief(params: {
   } else if (n === 5) {
     highlights.push('Watch the Breaker Box! If the lights go out, drag matching wires to restore power.');
     chips.push({ kind: 'FEATURE', label: 'Breaker Box Outages' });
+  } else if (n === 6) {
+    highlights.push('Café Writers arrive (very patient, typed answers) & some chairs already carry colors!');
+    chips.push({ kind: 'CHARACTER', label: 'Café Writers' });
+    chips.push({ kind: 'FLOOR', label: 'Pre-Colored Chairs' });
   } else if (n === 7) {
     highlights.push('The Rotary Phone is ringing! Answer To-Go calls and box orders at the Packaging Table.');
     chips.push({ kind: 'FEATURE', label: 'Phone Takeout' });
   } else if (n === 11) {
-    highlights.push('Chilled Drink Cooler ready, and Old Men guests join (slower pace, calmer patience).');
-    chips.push({ kind: 'FEATURE', label: 'Drink Cooler' });
+    highlights.push('Chilled Drink Cooler freezes patience for 10s (+1♥), and patient Old Men join!');
+    chips.push({ kind: 'FEATURE', label: 'Drink Cooler (10s Chill)' });
     chips.push({ kind: 'CHARACTER', label: 'Old Men' });
+  } else if (n === 13) {
+    highlights.push('Nerds visit the bistro — super patient, but unanswered Phone rings cost them 2♥!');
+    chips.push({ kind: 'CHARACTER', label: 'Nerds (-2♥ Noise)' });
   } else if (n === 16) {
     highlights.push('Food Critics arrive! Clear past mistakes at their table for 2× Tips.');
     chips.push({ kind: 'CHARACTER', label: 'Food Critics (2× Tips)' });
   } else if (n === 21) {
-    highlights.push('Yellow booths open and Business Women stop by — fast readers, brisk pace!');
+    highlights.push('Sunny Yellow booths open across the dining room!');
     chips.push({ kind: 'FEATURE', label: 'Yellow Tables' });
-    chips.push({ kind: 'CHARACTER', label: 'Business Women' });
   } else if (n === 26) {
     highlights.push('Use the Host Podium anytime the door queue gets long to calm waiting guests!');
     chips.push({ kind: 'FEATURE', label: 'Host Podium' });
@@ -107,13 +115,34 @@ export function buildLevelIntroBrief(params: {
     highlights.push('Businessmen join (+25% Tips, mistakes cost 1♥) alongside roomy 6-seat tables!');
     chips.push({ kind: 'CHARACTER', label: 'Businessmen (+25%)' });
     chips.push({ kind: 'FLOOR', label: '6-Seat Tables' });
+  } else if (n === 33) {
+    highlights.push('Business Women stop by — fast readers & eaters who move at a brisk pace!');
+    chips.push({ kind: 'CHARACTER', label: 'Business Women' });
+  } else if (n === 34) {
+    highlights.push('Acoustic Vinyl Player ready! Spin a record (2× per shift) to block phone noise & ease patience.');
+    chips.push({ kind: 'FEATURE', label: 'Acoustic Vinyl' });
   } else if (n === 41) {
     highlights.push('Sweet Dessert Stand, Purple booths, and photo-loving Tourists arrive!');
     chips.push({ kind: 'FEATURE', label: 'Dessert Stand' });
     chips.push({ kind: 'CHARACTER', label: 'Tourists' });
+  } else if (n === 44) {
+    highlights.push('Artists arrive! Seat them on an empty or contrasting-color chair for full bonus rewards.');
+    chips.push({ kind: 'CHARACTER', label: 'Artists (Contrast)' });
+  } else if (n === 47) {
+    highlights.push('Drag the Bistro Stylist onto an empty table — she drapes cloth & candles for +25% patience!');
+    chips.push({ kind: 'FEATURE', label: 'Bistro Stylist' });
+  } else if (n === 51) {
+    highlights.push('Date-Night Couples arrive! Decorated candle tables boost their patience +25% (plain -25%).');
+    chips.push({ kind: 'CHARACTER', label: 'Couples' });
+  } else if (n === 55) {
+    highlights.push('Savory Tapas Stand opens — serve appetizers to craving guests before their main meal!');
+    chips.push({ kind: 'FEATURE', label: 'Pre-Meal Tapas' });
   } else if (n === 61) {
     highlights.push('Green booths open across the floor — keep chaining matching seat colors!');
     chips.push({ kind: 'FEATURE', label: 'Green Tables' });
+  } else if (shiftInWorld === 6) {
+    highlights.push('Notice pre-colored chairs across the dining room this shift — match or remix smartly!');
+    chips.push({ kind: 'FLOOR', label: 'Pre-Colored Chairs' });
   }
 
   // 2. Floor layout change summary (when not Shift 1)

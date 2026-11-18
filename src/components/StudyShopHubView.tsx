@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
 import { CURRICULUM_TOPICS } from '../data/topics';
-import { ALMANAC_CATALOG } from '../data/vocabCatalog';
+import { ALMANAC_CATALOG, DOMAIN_LABELS } from '../data/vocabCatalog';
 import { getTotalStars, isWorldUnlocked } from '../utils/progressStorage';
 import {
   AlmanacDrillInputMode,
@@ -12,6 +12,7 @@ import {
   StepDefinition,
   StudyHubTab,
   TopicDefinition,
+  VocabDomain,
 } from '../types/game';
 import { AlmanacView } from './AlmanacView';
 import { BistroShopPanel } from './BistroShopModal';
@@ -71,6 +72,8 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
 }) => {
   const initialWorld = Math.min(WORLDS.length, Math.max(1, Math.ceil(currentLevelNumber / 10)));
   const [topicWorldFilter, setTopicWorldFilter] = useState<number | 'ALL'>(initialWorld);
+  const [topicDomainFilter, setTopicDomainFilter] = useState<VocabDomain | 'ALL'>('ALL');
+  const [almanacDomainFilter, setAlmanacDomainFilter] = useState<VocabDomain | 'ALL'>('ALL');
   const [practiceSearchQuery, setPracticeSearchQuery] = useState<string>('');
   const [practiceInputMode, setPracticeInputMode] = useState<PracticeFilterMode>('MIXED');
   const [pendingPracticeTarget, setPendingPracticeTarget] = useState<
@@ -92,6 +95,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
     const q = practiceSearchQuery.trim().toLowerCase();
     return CURRICULUM_TOPICS.filter((t) => {
       if (topicWorldFilter !== 'ALL' && t.sector !== topicWorldFilter) return false;
+      if (topicDomainFilter !== 'ALL' && !t.domains.includes(topicDomainFilter)) return false;
       if (!q) return true;
       return (
         t.title.toLowerCase().includes(q) ||
@@ -100,7 +104,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
         String(t.topicNumber) === q
       );
     });
-  }, [topicWorldFilter, practiceSearchQuery]);
+  }, [topicWorldFilter, topicDomainFilter, practiceSearchQuery]);
 
   const filteredSteps = useMemo(() => {
     const q = practiceSearchQuery.trim().toLowerCase();
@@ -391,6 +395,13 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
               discoveredWordIds={progress.discoveredWordIds}
               unlockedWorlds={unlockedWorlds}
               preferredDifficulty={progress.preferredDifficulty}
+              wrongQuestions={progress.wrongQuestions}
+              initialDomainFilter={almanacDomainFilter}
+              onJumpToTopicForDomain={(domain) => {
+                setTopicDomainFilter(domain);
+                setTopicWorldFilter('ALL');
+                setActiveTab('STEPS');
+              }}
               onStartAlmanacDrill={onStartAlmanacDrill}
             />
           </div>
@@ -459,6 +470,22 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
               </div>
             </div>
 
+            {activeTab === 'STEPS' && topicDomainFilter !== 'ALL' && (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setTopicDomainFilter('ALL');
+                  }}
+                  className="px-3 py-1 rounded-xl bg-[#FDE68A] text-[#2A1824] font-display font-bold text-xs inline-flex items-center gap-1.5 shadow-[0_2px_0_#9A571A] cursor-pointer"
+                >
+                  <span>Domain: {DOMAIN_LABELS[topicDomainFilter]}</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {activeTab === 'STEPS' &&
               (filteredTopics.length === 0 ? (
                 <div className="rounded-3xl p-6 desktop:p-10 cozy-slab-cream text-center text-[#5E3E4D] space-y-3 my-auto">
@@ -514,9 +541,25 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-2 desktop:pt-3 border-t-2 border-dashed border-[#DFCEB2] shrink-0">
-                        <span className="text-[11px] desktop:text-xs font-mono font-bold text-[#694656] shrink-0">
-                          {topic.vocabIds.length} Words
-                        </span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] desktop:text-xs font-mono font-bold text-[#694656] shrink-0">
+                            {topic.vocabIds.length} Words
+                          </span>
+                          {topic.domains[0] && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                soundFX.playUiClick();
+                                setAlmanacDomainFilter(topic.domains[0]);
+                                setActiveTab('ALMANAC');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-[#EFE4D1] hover:bg-[#E5D4B7] text-[#5C3A21] font-display font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            >
+                              <BookOpen className="w-3 h-3" />
+                              <span>Words</span>
+                            </button>
+                          )}
+                        </div>
                         <button
                           type="button"
                           onClick={() => {

@@ -113,3 +113,44 @@ export function tickFloatingPopups(
   }
   return next;
 }
+
+export const SMOKE_PUFF_DURATION_SEC = 0.72;
+
+export interface SmokePuffParticle {
+  id: string;
+  x: number;
+  y: number;
+  scale: number;
+  elapsedSec: number;
+  durationSec: number;
+}
+
+export function createSmokePuff(
+  x: number,
+  y: number,
+  scale: number = 1
+): SmokePuffParticle {
+  return {
+    id: nextPopupId('poof'),
+    x,
+    y,
+    scale,
+    elapsedSec: 0,
+    durationSec: SMOKE_PUFF_DURATION_SEC,
+  };
+}
+
+export function tickSmokePuffs(
+  puffs: SmokePuffParticle[],
+  dt: number
+): SmokePuffParticle[] {
+  if (puffs.length === 0) return puffs;
+  const next: SmokePuffParticle[] = [];
+  for (const puff of puffs) {
+    const elapsedSec = puff.elapsedSec + dt;
+    if (elapsedSec < puff.durationSec) {
+      next.push({ ...puff, elapsedSec });
+    }
+  }
+  return next;
+}

@@ -48,7 +48,7 @@ export const EXPANSION_NOUNS: NounEntry[] = [
   { id: 'nx_noche', singular: 'noche', plural: 'noches', gender: 'f', englishSg: 'night', englishPl: 'nights', category: 'object', semanticTags: ['time_unit'], domain: 'numbers_time', world: 3, unlockShift: 21 },
   { id: 'nx_mes', singular: 'mes', plural: 'meses', gender: 'm', englishSg: 'month', englishPl: 'months', category: 'object', semanticTags: ['time_unit', 'calendar'], domain: 'numbers_time', world: 3, unlockShift: 21 },
   { id: 'nx_ano', singular: 'año', plural: 'años', gender: 'm', englishSg: 'year', englishPl: 'years', category: 'object', semanticTags: ['time_unit', 'calendar'], domain: 'numbers_time', world: 3, unlockShift: 21 },
-  { id: 'nx_estacion_ano', singular: 'estación del año', plural: 'estaciones del año', gender: 'f', englishSg: 'season', englishPl: 'seasons', category: 'object', semanticTags: ['calendar', 'weather'], domain: 'numbers_time', world: 3, unlockShift: 21 },
+  { id: 'nx_estacion_ano', singular: 'estación', plural: 'estaciones', gender: 'f', englishSg: 'season', englishPl: 'seasons', category: 'object', semanticTags: ['calendar', 'weather'], domain: 'numbers_time', world: 3, unlockShift: 21, exampleEs: 'La primavera es mi estación favorita.', exampleEn: 'Spring is my favorite season.' },
 
   // World 5 · Shift 41 & 43: Money, Shopping & Clothes
   { id: 'nx_euro', singular: 'euro', plural: 'euros', gender: 'm', englishSg: 'euro', englishPl: 'euros', category: 'object', semanticTags: ['currency'], domain: 'shopping', world: 5, unlockShift: 41 },
@@ -130,7 +130,7 @@ export const EXPANSION_NOUNS: NounEntry[] = [
   { id: 'nx_nino', singular: 'niño', plural: 'niños', gender: 'm', englishSg: 'child / boy', englishPl: 'children', category: 'person', domain: 'family', world: 9, unlockShift: 81 },
   { id: 'nx_barrio', singular: 'barrio', plural: 'barrios', gender: 'm', englishSg: 'neighborhood', englishPl: 'neighborhoods', category: 'place', semanticTags: ['place'], domain: 'home', world: 9, unlockShift: 81 },
   { id: 'nx_colegio', singular: 'colegio', plural: 'colegios', gender: 'm', englishSg: 'school', englishPl: 'schools', category: 'place', semanticTags: ['place', 'study_work'], domain: 'work_school', world: 9, unlockShift: 81 },
-  { id: 'nx_vacaciones', singular: 'vacación', plural: 'vacaciones', gender: 'f', englishSg: 'vacation', englishPl: 'vacations', category: 'object', semanticTags: ['abstract'], domain: 'travel', world: 8, unlockShift: 71 },
+  { id: 'nx_vacaciones', singular: 'vacaciones', plural: 'vacaciones', gender: 'f', invariablePlural: true, englishSg: 'vacation', englishPl: 'vacations', category: 'object', semanticTags: ['abstract'], domain: 'travel', world: 8, unlockShift: 71 },
   { id: 'nx_recuerdo', singular: 'recuerdo', plural: 'recuerdos', gender: 'm', englishSg: 'memory', englishPl: 'memories', category: 'object', semanticTags: ['abstract'], domain: 'family', world: 8, unlockShift: 71 },
   { id: 'nx_costumbre', singular: 'costumbre', plural: 'costumbres', gender: 'f', englishSg: 'habit / custom', englishPl: 'customs', category: 'object', semanticTags: ['abstract'], domain: 'family', world: 8, unlockShift: 71 },
   { id: 'nx_cumpleanos', singular: 'cumpleaños', plural: 'cumpleaños', gender: 'm', invariablePlural: true, englishSg: 'birthday', englishPl: 'birthdays', category: 'object', semanticTags: ['calendar', 'abstract'], domain: 'family', world: 8, unlockShift: 71 },
@@ -151,7 +151,7 @@ export const EXPANSION_NOUNS: NounEntry[] = [
   { id: 'nx_falda', singular: 'falda', plural: 'faldas', gender: 'f', englishSg: 'skirt', englishPl: 'skirts', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
   { id: 'nx_jersey', singular: 'jersey', plural: 'jerséis', gender: 'm', englishSg: 'sweater', englishPl: 'sweaters', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
   { id: 'nx_sombrero', singular: 'sombrero', plural: 'sombreros', gender: 'm', englishSg: 'hat', englishPl: 'hats', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
-  { id: 'nx_gafas', singular: 'gafa', plural: 'gafas', gender: 'f', englishSg: 'glasses', englishPl: 'glasses', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
+  { id: 'nx_gafas', singular: 'gafas', plural: 'gafas', gender: 'f', invariablePlural: true, englishSg: 'glasses', englishPl: 'glasses', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
   { id: 'nx_reloj', singular: 'reloj', plural: 'relojes', gender: 'm', englishSg: 'watch / clock', englishPl: 'watches / clocks', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
   { id: 'nx_bota', singular: 'bota', plural: 'botas', gender: 'f', englishSg: 'boot', englishPl: 'boots', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
   { id: 'nx_guante', singular: 'guante', plural: 'guantes', gender: 'm', englishSg: 'glove', englishPl: 'gloves', category: 'object', semanticTags: ['physical', 'clothing'], domain: 'shopping', world: 5, unlockShift: 43 },
@@ -330,7 +330,7 @@ export const EXPANSION_VERBS: VerbEntry[] = [
   // World 9 · Shift 86 & World 8 · Shift 71: e->i, u->ue, -car/-gar/-zar, i->y
   {
     id: 'vx_pedir', infinitive: 'pedir', englishInf: 'ask for / order', englishGerund: 'ordering', englishPast: 'ordered',
-    type: 'stem_e_i', gerund: 'pidiendo', participle: 'pedida', preteriteRule: 'sandal_e_i', domain: 'food_drink', world: 9, unlockShift: 86,
+    type: 'stem_e_i', gerund: 'pidiendo', participle: 'pedido', preteriteRule: 'sandal_e_i', domain: 'food_drink', world: 9, unlockShift: 86,
     present: { 'yo': 'pido', 'tú': 'pides', 'él/ella/ud.': 'pide', 'nosotros': 'pedimos', 'vosotros': 'pedís', 'ellos/ellas/uds.': 'piden' },
     preterite: { 'yo': 'pedí', 'tú': 'pediste', 'él/ella/ud.': 'pidió', 'nosotros': 'pedimos', 'vosotros': 'pedisteis', 'ellos/ellas/uds.': 'pidieron' },
     imperfect: { 'yo': 'pedía', 'tú': 'pedías', 'él/ella/ud.': 'pedía', 'nosotros': 'pedíamos', 'vosotros': 'pedíais', 'ellos/ellas/uds.': 'pedían' },
@@ -696,9 +696,7 @@ export const PHRASE_LEXICON: PhraseEntry[] = [
   { id: 'p_hace_frio', spanish: 'hace frío', english: 'it is cold (weather)', wordType: 'phrase', domain: 'weather', world: 4, unlockShift: 36, partOfSpeechLabel: 'weather', exampleEs: 'En invierno hace frío.', exampleEn: 'In winter it is cold.' },
   { id: 'p_llueve', spanish: 'llueve', english: 'it rains / is raining', wordType: 'phrase', domain: 'weather', world: 4, unlockShift: 36, partOfSpeechLabel: 'weather', exampleEs: 'Llueve mucho en otoño.', exampleEn: 'It rains a lot in autumn.', extraForms: ['llover', 'llovía'] },
 
-  // World 7 · Shift 61 & 63: Saber/Conocer & Indefinites
-  { id: 'p_saber', spanish: 'saber', english: 'to know (facts / how to)', wordType: 'verb', domain: 'work_school', world: 7, unlockShift: 61, partOfSpeechLabel: 'verb', exampleEs: 'Yo sé cocinar bien.', exampleEn: 'I know how to cook well.', extraForms: ['sé', 'sabes', 'sabe', 'sabemos', 'saben'] },
-  { id: 'p_conocer', spanish: 'conocer', english: 'to know (people / places)', wordType: 'verb', domain: 'work_school', world: 7, unlockShift: 61, partOfSpeechLabel: 'verb', exampleEs: 'Conozco Madrid.', exampleEn: 'I know Madrid.', extraForms: ['conozco', 'conoces', 'conoce', 'conocemos', 'conocen'] },
+  // World 7 · Shift 63: Indefinites (p_saber and p_conocer live in vocabExtrasA2 as full VerbEntries)
   { id: 'p_algo', spanish: 'algo', english: 'something', wordType: 'phrase', domain: 'grammar_words', world: 7, unlockShift: 63, partOfSpeechLabel: 'indefinite', exampleEs: '¿Quieres comer algo?', exampleEn: 'Do you want to eat something?' },
   { id: 'p_nada', spanish: 'nada', english: 'nothing', wordType: 'phrase', domain: 'grammar_words', world: 7, unlockShift: 63, partOfSpeechLabel: 'negative', exampleEs: 'No tengo nada.', exampleEn: 'I have nothing.' },
   { id: 'p_alguien', spanish: 'alguien', english: 'someone', wordType: 'phrase', domain: 'grammar_words', world: 7, unlockShift: 63, partOfSpeechLabel: 'indefinite', exampleEs: 'Hay alguien en la puerta.', exampleEn: 'Someone is at the door.' },

@@ -1,5 +1,5 @@
 import { FLOOR_COORDS } from '../components/IsometricCafeFloor';
-import { FloatingTipPopup } from './floatingPopups';
+import { FloatingTipPopup, SmokePuffParticle } from './floatingPopups';
 import {
   ObstacleRect,
   computeOrthogonalPath,
@@ -40,6 +40,15 @@ export interface FloorSimState {
   podiumReady: boolean;
   podiumCooldownSec: number;
   podiumActiveSec: number;
+  vinylUsesRemaining: number;
+  vinylActiveSec: number;
+  vinylCooldownSec: number;
+  stylistAvailable: boolean;
+  stylistUsedCount: number;
+  stylistMaxPerShift: number;
+  stylistRespawnSec: number;
+  stylistTargetFinishSec: number;
+  elapsedShiftSec: number;
   electricityOutage: boolean;
   electricityTriggered: boolean;
   electricityTriggerParty: number;
@@ -50,6 +59,7 @@ export interface FloorSimState {
   activePhoneCall: ActivePhoneCall | null;
   packagingSlot: PackagingOrderState | null;
   floatingPopups: FloatingTipPopup[];
+  smokePuffs: SmokePuffParticle[];
   floorTapRing: FloorTapRing | null;
   passSlots: Array<CookingTicket | null>;
   server: ServerWorkerState;
@@ -63,6 +73,14 @@ export const READ_MENU_SECONDS = 5.7;
 export const STARTING_PERIOD_SECONDS = 3.0;
 export const CELEBRATING_PAYMENT_SECONDS = 1.0;
 export const DESSERT_EATING_SECONDS = 2.6;
+export const TAPAS_EATING_SECONDS = 2.2;
+export const DRINK_CALM_FREEZE_SEC = 10.0;
+export const VINYL_ACTIVE_SEC = 12.0;
+export const VINYL_COOLDOWN_SEC = 28.0;
+export const VINYL_MAX_USES = 2;
+export const VINYL_MAX_USES_PER_SHIFT = VINYL_MAX_USES;
+export const STYLIST_SETUP_SEC = 12.0;
+export const STYLIST_RESPAWN_SEC = 12.0;
 export const PODIUM_RECHARGE_SEC = 28.0;
 export const PODIUM_USE_SEC = 7.0;
 export const SERVICE_BONUS_SECONDS = 28;
@@ -109,6 +127,7 @@ export function createInitialServer(): ServerWorkerState {
     heldTrays: [],
     carryingDrink: false,
     carryingDessert: false,
+    carryingTapas: false,
     activeTask: null,
     waypoints: [],
     taskWaitSec: 0,
@@ -126,12 +145,14 @@ export function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
     case 'BUS':
     case 'DRINK_TABLE':
     case 'SERVE_DESSERT':
+    case 'SERVE_TAPAS':
       return 'slotIndex' in b && a.slotIndex === b.slotIndex;
     case 'PICKUP_TRAY':
       return b.type === 'PICKUP_TRAY' && a.ticketId === b.ticketId;
     case 'DRINK_WAITING':
       return b.type === 'DRINK_WAITING' && a.partyId === b.partyId;
     case 'USE_PODIUM':
+    case 'USE_VINYL':
     case 'FIX_ELECTRICITY':
     case 'SERVE_PACKAGING':
       return true;
@@ -179,6 +200,10 @@ export function resolveStationWalkDestination(
       return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
     case 'DESSERT':
       return { x: FLOOR_COORDS.DESSERT_WALK_X, y: FLOOR_COORDS.DESSERT_WALK_Y };
+    case 'TAPAS':
+      return { x: FLOOR_COORDS.TAPAS_WALK_X, y: FLOOR_COORDS.TAPAS_WALK_Y };
+    case 'VINYL':
+      return { x: FLOOR_COORDS.VINYL_WALK_X, y: FLOOR_COORDS.VINYL_WALK_Y };
     case 'PHONE':
       return { x: FLOOR_COORDS.PHONE_WALK_X, y: FLOOR_COORDS.PHONE_WALK_Y };
     case 'PACKAGING':
@@ -203,10 +228,12 @@ export function resolveStationArrivalFacing(
     case 'PASS':
     case 'COOLER':
     case 'DESSERT':
+    case 'TAPAS':
     case 'PANEL':
       return { direction: 'right', facing: 'right' };
     case 'PODIUM':
       return { direction: 'left', facing: 'left' };
+    case 'VINYL':
     case 'PHONE':
     case 'PACKAGING':
       return { direction: 'down' };

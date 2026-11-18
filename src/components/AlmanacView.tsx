@@ -1,14 +1,45 @@
-import React, { useState, useMemo } from 'react';
-import { ALMANAC_CATALOG, DOMAIN_LABELS } from '../data/vocabCatalog';
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  ALMANAC_CATALOG,
+  ALL_VERBS,
+  DOMAIN_LABELS,
+  extractVocabItemsFromText,
+  VOCAB_BY_ID,
+} from '../data/vocabCatalog';
+import { getAlmanacWordDetails } from '../data/almanacDetails';
 import { WORLDS } from '../data/curriculum';
-import { AlmanacDrillInputMode, StarDifficulty, VocabWordType } from '../types/game';
+import {
+  AlmanacDrillInputMode,
+  StarDifficulty,
+  TicketQuestion,
+  VerbEntry,
+  VocabDomain,
+  VocabWordType,
+} from '../types/game';
 import { soundFX } from '../utils/sound';
-import { Search, Lock, BookOpen, Play, ArrowLeftRight, Star, RotateCcw } from 'lucide-react';
+import { isSpanishTtsSupported, speakSpanish } from '../utils/spanishTts';
+import { AlmanacWordModal } from './AlmanacWordModal';
+import {
+  Search,
+  Lock,
+  BookOpen,
+  Play,
+  ArrowLeftRight,
+  Star,
+  RotateCcw,
+  ChevronRight,
+  Volume2,
+  AlertCircle,
+  MessageSquare,
+} from 'lucide-react';
 
 interface AlmanacViewProps {
   discoveredWordIds: string[];
   unlockedWorlds: number[];
   preferredDifficulty?: StarDifficulty;
+  wrongQuestions?: TicketQuestion[];
+  initialDomainFilter?: VocabDomain | 'ALL';
+  onJumpToTopicForDomain?: (domain: VocabDomain) => void;
   onStartAlmanacDrill?: (
     wordIds: string[],
     inputMode: AlmanacDrillInputMode,
@@ -19,22 +50,86 @@ interface AlmanacViewProps {
 }
 
 type WordTypeTab = 'ALL' | VocabWordType;
+type AlmanacSortMode = 'SHIFT' | 'AZ' | 'DOMAIN';
+type VerbPatternFilter = 'ALL' | 'REGULAR' | 'BOOT' | 'IRREGULAR' | 'REFLEXIVE';
+
+const VERB_ENTRY_BY_ID = new Map<string, VerbEntry>(ALL_VERBS.map((v) => [v.id, v]));
+
+function matchesVerbPattern(itemId: string, filter: VerbPatternFilter): boolean {
+  if (filter === 'ALL') return true;
+  if (itemId === 'v_ser' || itemId === 'v_estar' || itemId === 'v_hay') {
+    return filter === 'IRREGULAR';
+  }
+  const verb = VERB_ENTRY_BY_ID.get(itemId);
+  if (!verb) {
+    return filter === 'IRREGULAR';
+  }
+  if (filter === 'REFLEXIVE') return Boolean(verb.isReflexive);
+  if (filter === 'REGULAR') return verb.type === 'ar' || verb.type === 'er' || verb.type === 'ir';
+  if (filter === 'BOOT') {
+    return (
+      verb.type === 'stem_e_ie' ||
+      verb.type === 'stem_o_ue' ||
+      verb.type === 'stem_e_i' ||
+      verb.type === 'stem_u_ue'
+    );
+  }
+  if (filter === 'IRREGULAR') return verb.type === 'irregular';
+  return true;
+}
 
 export const AlmanacView: React.FC<AlmanacViewProps> = ({
   discoveredWordIds,
   unlockedWorlds,
   preferredDifficulty = 1,
+  wrongQuestions = [],
+  initialDomainFilter = 'ALL',
+  onJumpToTopicForDomain,
   onStartAlmanacDrill,
 }) => {
   const [selectedWorld, setSelectedWorld] = useState<number | 'ALL'>('ALL');
   const [selectedType, setSelectedType] = useState<WordTypeTab>('ALL');
+  const [selectedDomain, setSelectedDomain] = useState<VocabDomain | 'ALL'>(initialDomainFilter);
+  const [sortBy, setSortBy] = useState<AlmanacSortMode>('SHIFT');
+  const [verbPattern, setVerbPattern] = useState<VerbPatternFilter>('ALL');
+  const [weakOnly, setWeakOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showUndiscovered, setShowUndiscovered] = useState<boolean>(true);
   const [drillInputMode, setDrillInputMode] = useState<AlmanacDrillInputMode>('MIXED');
   const [drillDifficulty, setDrillDifficulty] = useState<StarDifficulty>(preferredDifficulty);
+  const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedDomain(initialDomainFilter);
+  }, [initialDomainFilter]);
 
   const discoveredSet = useMemo(() => new Set(discoveredWordIds), [discoveredWordIds]);
   const unlockedWorldSet = useMemo(() => new Set(unlockedWorlds), [unlockedWorlds]);
+  const ttsAvailable = isSpanishTtsSupported();
+
+  const weakWordIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const q of wrongQuestions) {
+      for (const fid of q.featuredWordIds || []) {
+        if (VOCAB_BY_ID[fid]) ids.add(fid);
+      }
+      for (const item of extractVocabItemsFromText(q.spanishPrompt)) {
+        ids.add(item.id);
+      }
+      for (const item of extractVocabItemsFromText(q.correctAnswer)) {
+        ids.add(item.id);
+      }
+    }
+    return Array.from(ids);
+  }, [wrongQuestions]);
+
+  const weakWordSet = useMemo(() => new Set(weakWordIds), [weakWordIds]);
+
+  useEffect(() => {
+    if (weakWordIds.length === 0 && weakOnly) {
+      setWeakOnly(false);
+    }
+  }, [weakWordIds.length, weakOnly]);
 
   const totalCatalog = ALMANAC_CATALOG.length;
   const allDiscoveredItems = useMemo(
@@ -48,14 +143,22 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
     { id: 'noun', label: 'Nouns' },
     { id: 'verb', label: 'Verbs' },
     { id: 'adjective', label: 'Adjectives' },
-    { id: 'phrase', label: 'Phrases & Connectors' },
+    { id: 'phrase', label: 'Phrases' },
   ];
+
+  const domainOptions = useMemo(
+    () => Object.entries(DOMAIN_LABELS) as Array<[VocabDomain, string]>,
+    []
+  );
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return ALMANAC_CATALOG.filter((item) => {
       if (selectedWorld !== 'ALL' && item.world !== selectedWorld) return false;
       if (selectedType !== 'ALL' && item.wordType !== selectedType) return false;
+      if (selectedDomain !== 'ALL' && item.domain !== selectedDomain) return false;
+      if (selectedType === 'verb' && !matchesVerbPattern(item.id, verbPattern)) return false;
+      if (weakOnly && !weakWordSet.has(item.id)) return false;
       const isFound = discoveredSet.has(item.id);
       if (!showUndiscovered && !isFound) return false;
       if (q) {
@@ -71,9 +174,27 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
       const aFound = discoveredSet.has(a.id) ? 0 : 1;
       const bFound = discoveredSet.has(b.id) ? 0 : 1;
       if (aFound !== bFound) return aFound - bFound;
+      if (sortBy === 'AZ') {
+        return a.headword.localeCompare(b.headword, 'es');
+      }
+      if (sortBy === 'DOMAIN') {
+        const domCmp = DOMAIN_LABELS[a.domain].localeCompare(DOMAIN_LABELS[b.domain]);
+        if (domCmp !== 0) return domCmp;
+      }
       return a.unlockShift - b.unlockShift;
     });
-  }, [selectedWorld, selectedType, searchQuery, showUndiscovered, discoveredSet]);
+  }, [
+    selectedWorld,
+    selectedType,
+    selectedDomain,
+    verbPattern,
+    weakOnly,
+    weakWordSet,
+    searchQuery,
+    showUndiscovered,
+    discoveredSet,
+    sortBy,
+  ]);
 
   const discoveredFilteredIds = useMemo(
     () => filteredItems.filter((item) => discoveredSet.has(item.id)).map((item) => item.id),
@@ -81,12 +202,28 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
   );
 
   const hasActiveFilter =
-    selectedWorld !== 'ALL' || selectedType !== 'ALL' || searchQuery.trim().length > 0;
+    selectedWorld !== 'ALL' ||
+    selectedType !== 'ALL' ||
+    selectedDomain !== 'ALL' ||
+    verbPattern !== 'ALL' ||
+    weakOnly ||
+    searchQuery.trim().length > 0;
 
   const drillDeck = useMemo(() => {
-    if (totalDiscovered === 0) {
+    if (weakOnly && weakWordIds.length > 0) {
       return {
-        wordIds: ALMANAC_CATALOG.slice(0, 12).map((w) => w.id),
+        wordIds: weakWordIds,
+        deckLabel: `Weak Words (${weakWordIds.length})`,
+        title: 'Weak Words Review',
+        subtitle: `${weakWordIds.length} missed words · ES ↔ EN`,
+      };
+    }
+    if (totalDiscovered === 0) {
+      const starterWords = [...ALMANAC_CATALOG]
+        .sort((a, b) => a.unlockShift - b.unlockShift)
+        .slice(0, 12);
+      return {
+        wordIds: starterWords.map((w) => w.id),
         deckLabel: 'Starter Pack (12)',
         title: 'Almanac Starter Pack',
         subtitle: '12 World-1 words · ES ↔ EN',
@@ -95,6 +232,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
     if (hasActiveFilter && discoveredFilteredIds.length > 0 && discoveredFilteredIds.length < totalDiscovered) {
       const parts: string[] = [];
       if (selectedWorld !== 'ALL') parts.push(`W${selectedWorld}`);
+      if (selectedDomain !== 'ALL') parts.push(DOMAIN_LABELS[selectedDomain]);
       if (selectedType !== 'ALL') parts.push(`${selectedType}s`);
       if (searchQuery.trim()) parts.push(`"${searchQuery.trim()}"`);
       return {
@@ -111,16 +249,59 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
       subtitle: `${totalDiscovered} collected words · ES ↔ EN`,
     };
   }, [
+    weakOnly,
+    weakWordIds,
     totalDiscovered,
     hasActiveFilter,
     discoveredFilteredIds,
     selectedWorld,
+    selectedDomain,
     selectedType,
     searchQuery,
     allDiscoveredItems,
   ]);
 
   const pct = totalCatalog > 0 ? Math.round((totalDiscovered / totalCatalog) * 100) : 0;
+
+  const selectedItem = useMemo(
+    () => (selectedWordId && discoveredSet.has(selectedWordId) ? VOCAB_BY_ID[selectedWordId] || null : null),
+    [selectedWordId, discoveredSet]
+  );
+
+  const selectedDetails = useMemo(
+    () => (selectedItem ? getAlmanacWordDetails(selectedItem) : null),
+    [selectedItem]
+  );
+
+  const selectedFilteredIdx = useMemo(
+    () => (selectedItem ? discoveredFilteredIds.indexOf(selectedItem.id) : -1),
+    [selectedItem, discoveredFilteredIds]
+  );
+
+  useEffect(() => {
+    if (!selectedItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        soundFX.playUiBack();
+        setSelectedWordId(null);
+      } else if (e.key === 'ArrowLeft' && selectedFilteredIdx > 0) {
+        e.preventDefault();
+        soundFX.playUiClick();
+        setSelectedWordId(discoveredFilteredIds[selectedFilteredIdx - 1]);
+      } else if (
+        e.key === 'ArrowRight' &&
+        selectedFilteredIdx >= 0 &&
+        selectedFilteredIdx < discoveredFilteredIds.length - 1
+      ) {
+        e.preventDefault();
+        soundFX.playUiClick();
+        setSelectedWordId(discoveredFilteredIds[selectedFilteredIdx + 1]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedItem, selectedFilteredIdx, discoveredFilteredIds]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 desktop:block desktop:space-y-5">
@@ -141,7 +322,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 desktop:gap-3 flex-1 max-w-md justify-end">
+          <div className="flex items-center gap-1.5 desktop:gap-3 flex-1 max-w-lg justify-end">
             <div className="relative flex-1 min-w-[120px]">
               <Search className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-[#694656] absolute left-2.5 desktop:left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -169,7 +350,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
           </div>
         </div>
 
-        {/* Collection Progress Bar (Desktop only or ultra-slim on mobile) */}
+        {/* Collection Progress Bar (Desktop only) */}
         <div className="hidden desktop:block h-3.5 w-full rounded-full bg-[#E8DBC5] p-[3px] shadow-[inset_0_2px_3px_rgba(42,24,36,0.14)] overflow-hidden">
           <div
             className="h-full rounded-full bg-gradient-to-r from-[#38A88D] via-[#4FD1B8] to-[#83E4D1] transition-all duration-300"
@@ -268,7 +449,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
         )}
       </div>
 
-      {/* World Filter Tabs (hidden scrollbar on mobile) */}
+      {/* World Filter Tabs */}
       <div className="flex items-center gap-1.5 desktop:gap-2 overflow-x-auto desktop:flex-wrap bistro-scroll-none shrink-0">
         <button
           type="button"
@@ -307,39 +488,136 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
         })}
       </div>
 
-      {/* Word Type Tabs (hidden scrollbar on mobile) */}
-      <div className="flex items-center gap-1.5 desktop:gap-2 overflow-x-auto desktop:flex-wrap bistro-scroll-none shrink-0">
-        {typeTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => {
+      {/* Word Type, Domain, Sort & Weak Words Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 desktop:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto bistro-scroll-none min-w-0">
+          {typeTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setSelectedType(tab.id);
+                if (tab.id !== 'verb') setVerbPattern('ALL');
+              }}
+              className={`px-2.5 py-1 desktop:px-3.5 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer active:translate-y-[2px] ${
+                selectedType === tab.id
+                  ? 'bg-gradient-to-b from-[#8CE0D5] to-[#58B9AD] text-[#0E332B] shadow-[0_2px_0_#2E7D73] desktop:shadow-[0_3px_0_#2E7D73,inset_0_1.5px_0_rgba(255,255,255,0.7)]'
+                  : 'bg-gradient-to-b from-[#452A39] to-[#341E2B] text-[#E8D8C0] hover:brightness-110 shadow-[0_2px_0_#1E1018] desktop:shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.1)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+
+          {weakWordIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setWeakOnly((prev) => !prev);
+              }}
+              className={`px-2.5 py-1 desktop:px-3 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer flex items-center gap-1 ${
+                weakOnly
+                  ? 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
+                  : 'bg-[#452A39] text-[#FDE68A] hover:brightness-110 shadow-[0_2px_0_#1E1018]'
+              }`}
+            >
+              <AlertCircle className="w-3 h-3" />
+              <span>Weak ({weakWordIds.length})</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <select
+            aria-label="Filter by domain"
+            value={selectedDomain}
+            onChange={(e) => {
               soundFX.playUiClick();
-              setSelectedType(tab.id);
+              setSelectedDomain(e.target.value as VocabDomain | 'ALL');
             }}
-            className={`px-2.5 py-1 desktop:px-3.5 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer active:translate-y-[2px] ${
-              selectedType === tab.id
-                ? 'bg-gradient-to-b from-[#8CE0D5] to-[#58B9AD] text-[#0E332B] shadow-[0_2px_0_#2E7D73] desktop:shadow-[0_3px_0_#2E7D73,inset_0_1.5px_0_rgba(255,255,255,0.7)]'
-                : 'bg-gradient-to-b from-[#452A39] to-[#341E2B] text-[#E8D8C0] hover:brightness-110 shadow-[0_2px_0_#1E1018] desktop:shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.1)]'
-            }`}
+            className="px-2 py-1 desktop:px-2.5 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-[#412735] border border-[#694656] text-[#FFFDF7] font-display font-bold text-[11px] desktop:text-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
           >
-            {tab.label}
-          </button>
-        ))}
+            <option value="ALL">All Domains</option>
+            {domainOptions.map(([dom, label]) => (
+              <option key={dom} value={dom}>
+                {label}
+              </option>
+            ))}
+          </select>
+
+          {selectedDomain !== 'ALL' && onJumpToTopicForDomain && (
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onJumpToTopicForDomain(selectedDomain);
+              }}
+              className="px-2 py-1 desktop:px-2.5 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-[#2E856E] hover:brightness-110 text-white font-display font-bold text-[11px] desktop:text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <MessageSquare className="w-3 h-3" />
+              <span>Topics</span>
+            </button>
+          )}
+
+          <select
+            aria-label="Sort words"
+            value={sortBy}
+            onChange={(e) => {
+              soundFX.playUiClick();
+              setSortBy(e.target.value as AlmanacSortMode);
+            }}
+            className="px-2 py-1 desktop:px-2.5 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-[#412735] border border-[#694656] text-[#FDE68A] font-display font-bold text-[11px] desktop:text-xs cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
+          >
+            <option value="SHIFT">Order: Shift</option>
+            <option value="AZ">Order: A–Z</option>
+            <option value="DOMAIN">Order: Domain</option>
+          </select>
+        </div>
       </div>
 
-      {/* Word Deck (Horizontal swipe on mobile with transient scrollbar, 3-col grid on desktop) */}
+      {/* Verb Pattern Sub-Filter (only when Verbs tab is active) */}
+      {selectedType === 'verb' && (
+        <div className="flex items-center gap-1.5 overflow-x-auto bistro-scroll-none shrink-0">
+          {(
+            [
+              { id: 'ALL', label: 'All Verbs' },
+              { id: 'REGULAR', label: 'Regular' },
+              { id: 'BOOT', label: 'Boot / Stem-Change' },
+              { id: 'IRREGULAR', label: 'Irregular' },
+              { id: 'REFLEXIVE', label: 'Reflexive' },
+            ] as Array<{ id: VerbPatternFilter; label: string }>
+          ).map((pat) => (
+            <button
+              key={pat.id}
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setVerbPattern(pat.id);
+              }}
+              className={`px-2.5 py-1 rounded-lg font-display font-bold text-[11px] whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                verbPattern === pat.id
+                  ? 'bg-[#FDE68A] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
+                  : 'bg-[#341E2B] text-[#E8D8C0]/85 hover:text-white'
+              }`}
+            >
+              {pat.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Word Deck */}
       {filteredItems.length === 0 ? (
         <div className="rounded-3xl cozy-slab-cream text-[#2A1824] p-6 desktop:p-10 text-center space-y-3 my-auto">
           <div className="text-lg desktop:text-xl font-display font-bold">
-            {totalDiscovered === 0
-              ? 'No Collected Words Yet'
-              : 'No Matching Words'}
+            {totalDiscovered === 0 ? 'No Collected Words Yet' : 'No Matching Words'}
           </div>
           <p className="text-xs desktop:text-sm font-semibold text-[#5E3E4D]">
             {totalDiscovered === 0
               ? 'Serve Shift 1 orders to collect words—or press Play above to practice the Starter Pack.'
-              : 'Clear search or switch World / Type filters.'}
+              : 'Clear search or adjust World / Type / Domain filters.'}
           </p>
           {hasActiveFilter && (
             <button
@@ -348,6 +626,9 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
                 soundFX.playUiClick();
                 setSelectedWorld('ALL');
                 setSelectedType('ALL');
+                setSelectedDomain('ALL');
+                setVerbPattern('ALL');
+                setWeakOnly(false);
                 setSearchQuery('');
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] font-display font-bold text-xs shadow-[0_3px_0_#9A571A] cursor-pointer"
@@ -379,9 +660,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
                     ??? ({item.partOfSpeechLabel})
                   </div>
                   <div className="text-[11px] desktop:text-xs font-medium text-[#C8B28E]/80 truncate">
-                    {isWorldOpen
-                      ? `Shift ${item.unlockShift}`
-                      : `Unlock World ${item.world}`}
+                    {isWorldOpen ? `Shift ${item.unlockShift}` : `Unlock World ${item.world}`}
                   </div>
                 </div>
               );
@@ -390,11 +669,43 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
             return (
               <div
                 key={item.id}
-                className="snap-start rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 desktop:gap-2.5 min-h-0"
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  soundFX.playUiClick();
+                  setSelectedWordId(item.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    soundFX.playUiClick();
+                    setSelectedWordId(item.id);
+                  }
+                }}
+                className="snap-start text-left rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] hover:brightness-[1.02] active:translate-y-[2px] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 desktop:gap-2.5 min-h-0 cursor-pointer transition-all"
               >
-                <div className="min-h-0">
-                  <div className="text-[10px] desktop:text-[11px] font-mono font-semibold text-[#694656] truncate">
-                    {item.partOfSpeechLabel} · W{item.world} · {DOMAIN_LABELS[item.domain]}
+                <div className="min-h-0 w-full">
+                  <div className="flex items-center justify-between gap-1.5 text-[10px] desktop:text-[11px] font-mono font-semibold text-[#694656]">
+                    <span className="truncate">
+                      {item.partOfSpeechLabel} · W{item.world} · {DOMAIN_LABELS[item.domain]}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {ttsAvailable && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            soundFX.playUiClick();
+                            speakSpanish(item.headword);
+                          }}
+                          aria-label={`Listen to ${item.headword}`}
+                          className="w-6 h-6 rounded-lg bg-[#E7F8F3] hover:bg-[#CBEFE5] text-[#143D33] flex items-center justify-center cursor-pointer"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                        </button>
+                      )}
+                      <ChevronRight className="w-3.5 h-3.5 text-[#9A571A]" />
+                    </div>
                   </div>
                   <div className="flex items-baseline justify-between gap-2 mt-0.5 desktop:mt-1">
                     <h3 className="text-base desktop:text-xl font-display font-bold text-[#163A2E] truncate">
@@ -406,7 +717,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-1.5 desktop:pt-2 border-t border-dashed border-[#DFCEB2] text-[11px] desktop:text-xs space-y-0.5">
+                <div className="pt-1.5 desktop:pt-2 border-t border-dashed border-[#DFCEB2] text-[11px] desktop:text-xs space-y-0.5 w-full">
                   <div className="font-bold text-[#2A1824] truncate">{item.exampleEs}</div>
                   <div className="font-medium text-[#694656] truncate">{item.exampleEn}</div>
                 </div>
@@ -414,6 +725,19 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Detailed Word Inspector Modal */}
+      {selectedItem && selectedDetails && (
+        <AlmanacWordModal
+          item={selectedItem}
+          details={selectedDetails}
+          currentIndex={selectedFilteredIdx}
+          totalCount={discoveredFilteredIds.length}
+          onClose={() => setSelectedWordId(null)}
+          onPrev={() => setSelectedWordId(discoveredFilteredIds[selectedFilteredIdx - 1])}
+          onNext={() => setSelectedWordId(discoveredFilteredIds[selectedFilteredIdx + 1])}
+        />
       )}
     </div>
   );

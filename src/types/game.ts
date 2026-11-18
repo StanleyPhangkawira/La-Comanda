@@ -163,10 +163,14 @@ export type CustomerWeightTier = 1 | 3 | 5;
 
 export type CustomerArchetype =
   | 'REGULAR'
+  | 'WRITER'
+  | 'NERD'
   | 'OLD_MAN'
   | 'BUSINESS_WOMAN'
   | 'BUSINESSMAN'
   | 'TOURIST'
+  | 'ARTIST'
+  | 'COUPLE'
   | 'CRITIC';
 
 export type BistroColor = 'CORAL' | 'TEAL' | 'GOLD' | 'PLUM' | 'GREEN';
@@ -247,6 +251,7 @@ export interface SeatedCustomer {
   avatarVariant: number;
   archetype: CustomerArchetype;
   colorId: BistroColor;
+  genderHint?: 'man' | 'woman';
 }
 
 export interface SeatMatchPopup {
@@ -273,6 +278,11 @@ export interface CustomerParty {
   criticSourceWrongId?: string;
   wantsDessert?: boolean;
   dessertServed?: boolean;
+  wantsTapas?: boolean;
+  tapasServed?: boolean;
+  tapasEatTimerSec?: number;
+  tapasEatTotalSec?: number;
+  calmFreezeSec?: number;
   phase: PartyPhase;
   phaseTimerSec: number;
   phaseTotalSec?: number;
@@ -298,6 +308,8 @@ export interface TableSlot {
   capacity: TableCapacity;
   seatColors: Array<BistroColor | null>;
   seatStreaks: number[];
+  isDecorated?: boolean;
+  decorSetupTimerSec?: number;
   x: number;
   y: number;
   state: TableState;
@@ -374,6 +386,8 @@ export type StationWalkKind =
   | 'PODIUM'
   | 'COOLER'
   | 'DESSERT'
+  | 'TAPAS'
+  | 'VINYL'
   | 'PHONE'
   | 'PACKAGING'
   | 'PANEL';
@@ -387,7 +401,9 @@ export type ServerTask =
   | { type: 'DRINK_WAITING'; partyId: string }
   | { type: 'DRINK_TABLE'; slotIndex: number }
   | { type: 'USE_PODIUM' }
+  | { type: 'USE_VINYL' }
   | { type: 'SERVE_DESSERT'; slotIndex: number }
+  | { type: 'SERVE_TAPAS'; slotIndex: number }
   | { type: 'FIX_ELECTRICITY' }
   | { type: 'ANSWER_PHONE'; phoneOrderId: string }
   | { type: 'SERVE_PACKAGING' }
@@ -414,6 +430,7 @@ export interface ServerWorkerState {
   heldTrays: CookingTicket[];
   carryingDrink: boolean;
   carryingDessert: boolean;
+  carryingTapas: boolean;
   activeTask: ServerTask | null;
   waypoints: ServerWaypoint[];
   taskWaitSec: number;

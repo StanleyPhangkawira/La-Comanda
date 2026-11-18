@@ -655,6 +655,16 @@ class SoundEngine {
     this.playSfx('angryStrike', 0.92, 1.0);
   }
 
+  /** Soft cartoon smoke-cloud "poof" when an angry customer vanishes */
+  public playCustomerPoof() {
+    if (this.isMuted || this.isSfxMuted || this.sfxVolume <= 0) return;
+    // Layered air-puff burst + soft descending hollow pop
+    this.playFilteredNoise(0.24, 620, 0.22, 0);
+    this.playFilteredNoise(0.18, 1280, 0.14, 0.015);
+    this.playTone(235, 0.13, { type: 'sine', gain: 0.18, delaySec: 0, freqEnd: 68 });
+    this.playTone(360, 0.07, { type: 'triangle', gain: 0.08, delaySec: 0.01, freqEnd: 140 });
+  }
+
   public playShiftVictory() {
     this.stopEndChimes();
     this.stopMusic(650, false);
@@ -752,6 +762,33 @@ class SoundEngine {
     window.setTimeout(() => {
       this.playSfx('seasoning', 1.28, 0.6);
     }, 65);
+  }
+
+  /** Savory Tapas warmer plate serve */
+  public playTapasServe() {
+    this.playSfx('platePut1', 1.08, 0.88);
+    window.setTimeout(() => {
+      this.playSfx('seasoning', 1.06, 0.65);
+    }, 65);
+  }
+
+  /** Acoustic Vinyl Turntable tonearm drop & warm vinyl shimmer */
+  public playVinylStart() {
+    this.playSfx('stoveIgnite', 1.32, 0.45);
+    window.setTimeout(() => {
+      this.playSfx('seatMatchBling', 0.94, 0.55);
+    }, 80);
+  }
+
+  /** Bistro Stylist smoke-cloud puff + candle sparkle transformation */
+  public playStylistDecoratePoof() {
+    this.playCustomerPoof();
+    window.setTimeout(() => {
+      this.playSfx('seatMatchBling', 1.12, 0.58);
+    }, 75);
+    window.setTimeout(() => {
+      this.playSfx('orderBell', 1.34, 0.68);
+    }, 150);
   }
 
   private audioCtx: AudioContext | null = null;

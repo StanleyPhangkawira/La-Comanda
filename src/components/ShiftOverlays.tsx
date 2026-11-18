@@ -1,0 +1,294 @@
+import React from 'react';
+import { BookOpen, RotateCcw, XCircle } from 'lucide-react';
+import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
+import {
+  CustomPracticeSession,
+  LevelConfig,
+  PlayerProgressState,
+  StarDifficulty,
+  StudyHubTab,
+} from '../types/game';
+import { isWorldUnlocked } from '../utils/progressStorage';
+import { OstTrackInfo } from '../utils/sound';
+import { AudioVolumeControl } from './AudioVolumeControl';
+import { VictoryBillModal } from './VictoryBillModal';
+
+interface ShiftOverlaysProps {
+  shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
+  customSession: CustomPracticeSession | null;
+  currentLevel: LevelConfig;
+  selectedDifficulty: StarDifficulty;
+  progress: PlayerProgressState;
+  musicVolume: number;
+  sfxVolume: number;
+  isMusicMuted: boolean;
+  isSfxMuted: boolean;
+  currentOst: OstTrackInfo | null;
+  score: number;
+  shiftTipsEarned: number;
+  maxCombo: number;
+  sessionNewWordsCount: number;
+  correctAnswersCount: number;
+  wrongAnswersCount: number;
+  goalScore: number;
+  expertScore: number;
+  isExpertAchieved: boolean;
+  customReturnTab: StudyHubTab;
+  customReturnLabel: string;
+  onToggleMusicMute: () => void;
+  onToggleSfxMute: () => void;
+  onChangeMusicVolume: (volume: number) => void;
+  onChangeSfxVolume: (volume: number) => void;
+  onOpenShiftGuide: () => void;
+  onResumeService: () => void;
+  onRestartShift: () => void;
+  onStartNextLevel: (nextLevel: LevelConfig) => void;
+  onNavigateToServiceMap: () => void;
+  onNavigateToStudyHub: (tab: StudyHubTab, label: string) => void;
+  onNavigateToMainMenu: () => void;
+}
+
+export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
+  shiftStatus,
+  customSession,
+  currentLevel,
+  selectedDifficulty,
+  progress,
+  musicVolume,
+  sfxVolume,
+  isMusicMuted,
+  isSfxMuted,
+  currentOst,
+  score,
+  shiftTipsEarned,
+  maxCombo,
+  sessionNewWordsCount,
+  correctAnswersCount,
+  wrongAnswersCount,
+  goalScore,
+  expertScore,
+  isExpertAchieved,
+  customReturnTab,
+  customReturnLabel,
+  onToggleMusicMute,
+  onToggleSfxMute,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
+  onOpenShiftGuide,
+  onResumeService,
+  onRestartShift,
+  onStartNextLevel,
+  onNavigateToServiceMap,
+  onNavigateToStudyHub,
+  onNavigateToMainMenu,
+}) => {
+  return (
+    <>
+      {shiftStatus === 'PAUSED' && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 desktop:p-4 z-40">
+          <div className="max-w-[320px] mobile-landscape:max-w-[540px] desktop:max-w-md w-full cozy-slab-plum rounded-[20px] desktop:rounded-[32px] p-1.5 desktop:p-3">
+            <div className="cozy-slab-cream rounded-[15px] desktop:rounded-[24px] p-2.5 mobile-landscape:p-3 desktop:p-6 text-center space-y-2 mobile-landscape:space-y-0 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-2.5 mobile-landscape:items-stretch desktop:block desktop:space-y-4 overflow-hidden desktop:overflow-y-auto">
+              <div className="mobile-landscape:col-span-7 desktop:contents space-y-1.5 desktop:space-y-4 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-base mobile-landscape:text-lg desktop:text-3xl font-display font-bold text-[#2A1824] leading-tight">
+                    Café Paused
+                  </h3>
+                  <p className="text-[10px] desktop:text-xs font-display font-bold text-[#694656] mt-0.5 desktop:mt-1 truncate">
+                    {customSession
+                      ? customSession.kind === 'TOPIC'
+                        ? `Topic ${customSession.topic.topicNumber}: ${customSession.topic.title}`
+                        : customSession.kind === 'RECIPE'
+                        ? `Recipe #${customSession.step.stepNumber}: ${customSession.step.title}`
+                        : customSession.title
+                      : `Shift ${currentLevel.levelNumber}: ${currentLevel.title}`}
+                  </p>
+                </div>
+
+                <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2 desktop:p-3.5 space-y-1 desktop:space-y-2.5 text-left">
+                  <div className="hidden desktop:block text-[11px] font-display font-bold uppercase tracking-wider text-[#694656]">
+                    Settings &amp; Utilities
+                  </div>
+                  <div className="space-y-1 desktop:space-y-2">
+                    <AudioVolumeControl
+                      kind="music"
+                      variant="panel"
+                      volume={musicVolume}
+                      isMuted={isMusicMuted}
+                      onToggleMute={onToggleMusicMute}
+                      onChangeVolume={onChangeMusicVolume}
+                    />
+                    <AudioVolumeControl
+                      kind="sfx"
+                      variant="panel"
+                      volume={sfxVolume}
+                      isMuted={isSfxMuted}
+                      onToggleMute={onToggleSfxMute}
+                      onChangeVolume={onChangeSfxVolume}
+                    />
+                  </div>
+                  {currentOst && (
+                    <div className="text-[9px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
+                      Track: {currentOst.title}
+                    </div>
+                  )}
+                  <button
+                    onClick={onOpenShiftGuide}
+                    className="w-full mobile-landscape:hidden py-1.5 desktop:py-2.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_1px_0_#C9832B] font-display font-bold text-[11px] desktop:text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Open Shift Guide &amp; Vocab</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mobile-landscape:col-span-5 desktop:contents flex flex-col justify-between gap-1.5">
+                <div className="flex flex-col gap-1.5 desktop:gap-3 my-auto desktop:my-0">
+                  <button
+                    onClick={onResumeService}
+                    className="w-full py-2 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 text-white font-display font-bold text-sm desktop:text-lg shadow-[0_3px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:shadow-[0_1px_0_#17473B] active:translate-y-[2px] desktop:active:translate-y-[4px] transition-all cursor-pointer"
+                  >
+                    Resume Service
+                  </button>
+                  <button
+                    onClick={onOpenShiftGuide}
+                    className="hidden mobile-landscape:flex desktop:hidden w-full py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] active:translate-y-[2px] font-display font-bold text-[11px] items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Shift Guide &amp; Vocab</span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-1.5 desktop:gap-3">
+                    <button
+                      onClick={onRestartShift}
+                      className="py-1.5 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] hover:brightness-105 text-[#2A1824] font-display font-bold text-[11px] desktop:text-sm shadow-[0_2px_0_#9A571A] desktop:shadow-[0_4px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] active:shadow-[0_1px_0_#9A571A] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
+                    >
+                      Restart Shift
+                    </button>
+                    <button
+                      onClick={() =>
+                        customSession
+                          ? onNavigateToStudyHub(customReturnTab, `Opening ${customReturnLabel}...`)
+                          : onNavigateToMainMenu()
+                      }
+                      className="py-1.5 desktop:py-2.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-[11px] desktop:text-sm shadow-[0_2px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer truncate px-1"
+                    >
+                      {customSession ? customReturnLabel : 'Main Menu'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {shiftStatus === 'VICTORY' &&
+        (() => {
+          const nextLvl =
+            !customSession && currentLevel.levelNumber < CAMPAIGN_LEVELS.length
+              ? CAMPAIGN_LEVELS[currentLevel.levelNumber]
+              : null;
+          const nextWorldMeta = nextLvl
+            ? WORLDS.find((w) => w.worldNumber === nextLvl.sector)
+            : undefined;
+          const nextLevelInfo = nextLvl
+            ? {
+                levelNumber: nextLvl.levelNumber,
+                unlocked: isWorldUnlocked(nextLvl.sector, progress.starsByShift),
+                requiredStars: nextWorldMeta?.requiredTotalStars,
+                worldNumber: nextLvl.sector,
+              }
+            : null;
+
+          return (
+            <VictoryBillModal
+              selectedDifficulty={selectedDifficulty}
+              isExpertAchieved={isExpertAchieved}
+              headerTitle={
+                customSession
+                  ? customSession.kind === 'TOPIC'
+                    ? `${customSession.topic.title} Cleared!`
+                    : customSession.kind === 'RECIPE'
+                    ? `${customSession.step.title} Cleared!`
+                    : `${customSession.title} Cleared!`
+                  : `Shift ${currentLevel.levelNumber} Complete!`
+              }
+              score={score}
+              tipsEarned={shiftTipsEarned}
+              maxCombo={maxCombo}
+              newWordsCount={sessionNewWordsCount}
+              correctCount={correctAnswersCount}
+              wrongCount={wrongAnswersCount}
+              goalScore={goalScore}
+              expertScore={expertScore}
+              isCustomSession={Boolean(customSession)}
+              customReturnLabel={customReturnLabel}
+              nextLevelInfo={nextLevelInfo}
+              onNextShift={() => {
+                if (nextLvl) onStartNextLevel(nextLvl);
+              }}
+              onOpenMap={onNavigateToServiceMap}
+              onReplay={onRestartShift}
+              onOpenSecondary={() =>
+                onNavigateToStudyHub(
+                  customSession ? customReturnTab : 'ALMANAC',
+                  customSession ? `Opening ${customReturnLabel}...` : 'Opening Almanac...'
+                )
+              }
+              onMainMenu={onNavigateToMainMenu}
+            />
+          );
+        })()}
+
+      {shiftStatus === 'GAME_OVER' && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 desktop:p-4 z-40">
+          <div className="max-w-[320px] mobile-landscape:max-w-[500px] desktop:max-w-md w-full cozy-slab-plum rounded-[20px] desktop:rounded-[32px] p-1.5 desktop:p-3 animate-customer-pop">
+            <div className="cozy-slab-cream rounded-[15px] desktop:rounded-[24px] p-3 desktop:p-7 text-center space-y-2.5 mobile-landscape:space-y-0 mobile-landscape:grid mobile-landscape:grid-cols-12 mobile-landscape:gap-3 mobile-landscape:items-center desktop:block desktop:space-y-5 overflow-hidden desktop:overflow-y-auto">
+              <div className="mobile-landscape:col-span-6 desktop:contents space-y-2 desktop:space-y-4">
+                <div className="w-10 h-10 desktop:w-16 desktop:h-16 rounded-xl desktop:rounded-3xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-700 shadow-[0_3px_0_#CF8A97] desktop:shadow-[0_4px_0_#CF8A97,inset_0_2px_0_rgba(255,255,255,0.8)] flex items-center justify-center mx-auto">
+                  <XCircle className="w-6 h-6 desktop:w-9 desktop:h-9" />
+                </div>
+                <div>
+                  <span className="text-[10px] desktop:text-xs font-display font-bold uppercase tracking-wider text-rose-700">
+                    3 Angry Departures
+                  </span>
+                  <h3 className="text-lg desktop:text-3xl font-display font-bold text-[#2A1824] mt-0.5 desktop:mt-1 leading-tight">
+                    3 Customer Sets Left!
+                  </h3>
+                  <p className="text-[11px] desktop:text-sm font-semibold text-[#5E3E4D] mt-0.5 desktop:mt-1 leading-snug">
+                    Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!
+                  </p>
+                </div>
+              </div>
+
+              <div className="mobile-landscape:col-span-6 desktop:contents flex flex-col gap-2 desktop:gap-3">
+                <button
+                  onClick={onRestartShift}
+                  className="w-full py-2.5 desktop:py-4 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-rose-500 to-rose-700 hover:brightness-105 text-white font-display font-bold text-sm desktop:text-lg shadow-[0_4px_0_#881337] desktop:shadow-[0_6px_0_#881337,inset_0_2px_0_rgba(255,255,255,0.3)] active:shadow-[0_2px_0_#881337] active:translate-y-[3px] desktop:active:translate-y-[4px] transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4 desktop:w-5 desktop:h-5" />
+                  <span>Try Shift Again</span>
+                </button>
+                {customSession && (
+                  <button
+                    onClick={() =>
+                      onNavigateToStudyHub(customReturnTab, `Opening ${customReturnLabel}...`)
+                    }
+                    className="w-full py-2 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] hover:brightness-105 text-[#143D33] font-display font-bold text-xs desktop:text-base shadow-[0_2px_0_#469A90] desktop:shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#469A90] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
+                  >
+                    {customReturnLabel}
+                  </button>
+                )}
+                <button
+                  onClick={onNavigateToMainMenu}
+                  className="w-full py-2 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] font-display font-bold text-xs desktop:text-base shadow-[0_2px_0_#BEA986] desktop:shadow-[0_4px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:shadow-[0_1px_0_#BEA986] active:translate-y-[2px] desktop:active:translate-y-[3px] transition-all cursor-pointer"
+                >
+                  Back to Main Menu
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
