@@ -1,8 +1,8 @@
 import {
-  FLOOR_COORDS,
-  getFloorPodiumAndQueueCoords,
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
   getWaitingClusterOffsets,
-} from '../components/IsometricCafeFloor';
+} from '../components/floor/floorCoords';
 import {
   ActivePhoneCall,
   ChainActionType,
@@ -29,7 +29,6 @@ import {
 } from './floatingPopups';
 import {
   ObstacleRect,
-  TAKEOUT_STATIONS_OBSTACLE,
   getBalancedPartyIntervalMs,
 } from './tableProgression';
 import { tickChefAndPhoneOrders } from './floor/chefAndPhoneTick';
@@ -38,6 +37,7 @@ import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext } from './floor/tickContext';
 
 export interface FloorTickInput {
+  roomSize?: FloorRoomSize;
   prev: FloorSimState;
   dt: number;
   menuOpenNow: boolean;
@@ -45,6 +45,7 @@ export interface FloorTickInput {
   selectedSlotIndexNow: number | null;
   wiringModalNow: boolean;
   isMobileViewportNow: boolean;
+  infinitePatience?: boolean;
   activeHeartIntervalSec: number;
   hasDrinkCooler: boolean;
   hasPodium: boolean;
@@ -88,6 +89,7 @@ export interface FloorTickOutput {
 
 export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   const {
+    roomSize = 'STANDARD',
     prev,
     dt,
     menuOpenNow,
@@ -95,6 +97,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     selectedSlotIndexNow,
     wiringModalNow,
     isMobileViewportNow,
+    infinitePatience = false,
     activeHeartIntervalSec,
     hasDrinkCooler,
     hasPodium,
@@ -227,20 +230,21 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     visibleSec: Math.max(0, prev.actionChain.visibleSec - dt),
   };
 
-  const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [TAKEOUT_STATIONS_OBSTACLE] : [];
+  const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow);
+  const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [roomCoords.takeoutObstacle] : [];
 
   // 1. Waiting Queue Patience (10s chilled drink freeze pauses drain)
-  const waitingFloorPQ = getFloorPodiumAndQueueCoords(isMobileViewportNow);
   const survivingWaiting: CustomerParty[] = [];
   for (let wIdx = 0; wIdx < nextWaiting.length; wIdx++) {
     const party = nextWaiting[wIdx];
-    const isFrozen = (party.calmFreezeSec ?? 0) > 0;
-    const nextCalmFreeze = isFrozen ? Math.max(0, (party.calmFreezeSec ?? 0) - dt) : 0;
+    const isFrozen = infinitePatience || (party.calmFreezeSec ?? 0) > 0;
+    const nextCalmFreeze =
+      (party.calmFreezeSec ?? 0) > 0 ? Math.max(0, (party.calmFreezeSec ?? 0) - dt) : 0;
     let timeLeft = isFrozen
       ? party.secondsUntilHeartLoss
       : party.secondsUntilHeartLoss - slowPatienceDt;
-    let hearts = party.hearts;
-    if (timeLeft <= 0) {
+    let hearts = infinitePatience ? Math.max(party.hearts, party.maxHearts) : party.hearts;
+    if (!infinitePatience && timeLeft <= 0) {
       hearts -= 1;
       timeLeft += activeHeartIntervalSec;
     }
@@ -250,11 +254,13 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
         : undefined;
     if (hearts <= 0) {
       nextAngry += 1;
-      const wy = waitingFloorPQ.waitingSlotY[wIdx] ?? 664;
+      const wy =
+        roomCoords.waitingSlotY[wIdx] ??
+        roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
       const clusterOffsets = getWaitingClusterOffsets(party.customers.length);
       clusterOffsets.forEach((off) => {
         nextSmokePuffs.push(
-          createSmokePuff(FLOOR_COORDS.WAITING_X + off.dx, wy + off.dy - 14, 0.92)
+          createSmokePuff(roomCoords.waitingX + off.dx, wy + off.dy - 14, 0.92)
         );
       });
     } else {
@@ -301,6 +307,8 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   }
 
   const ctx: FloorTickContext = {
+    roomSize,
+    roomCoords,
     dt,
     slowPatienceDt,
     spawnDt,
@@ -311,6 +319,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     selectedSlotIndexNow,
     wiringModalNow,
     isMobileViewportNow,
+    infinitePatience,
     activeHeartIntervalSec,
     hasDrinkCooler,
     hasPodium,

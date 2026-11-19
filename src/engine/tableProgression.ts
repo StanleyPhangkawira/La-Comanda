@@ -666,9 +666,10 @@ function buildInitialSeatColorsForTable(
 
 export function buildInitialTableSlots(
   capacities: TableCapacity[],
-  options?: { levelNumber?: number; rng?: () => number }
+  options?: { levelNumber?: number; rng?: () => number; roomSize?: 'STANDARD' | 'EXPANDED' }
 ): TableSlot[] {
   const count = capacities.length;
+  const roomSize = options?.roomSize ?? 'STANDARD';
 
   const coords2 = [
     { x: 470, y: 375 },
@@ -697,37 +698,51 @@ export function buildInitialTableSlots(
   ];
 
   const coords6 = [
-    { x: 366, y: 205 },
-    { x: 668, y: 205 },
-    { x: 970, y: 205 },
-    { x: 366, y: 515 },
-    { x: 668, y: 515 },
-    { x: 970, y: 515 },
+    { x: 346, y: 202 },
+    { x: 656, y: 202 },
+    { x: 966, y: 202 },
+    { x: 346, y: 508 },
+    { x: 656, y: 508 },
+    { x: 966, y: 508 },
   ];
 
   const coords7 = [
-    { x: 364, y: 162 },
-    { x: 667, y: 162 },
-    { x: 970, y: 162 },
-    { x: 667, y: 348 },
-    { x: 364, y: 534 },
-    { x: 667, y: 534 },
-    { x: 970, y: 534 },
+    { x: 346, y: 150 },
+    { x: 656, y: 150 },
+    { x: 966, y: 150 },
+    { x: 656, y: 346 },
+    { x: 346, y: 542 },
+    { x: 656, y: 542 },
+    { x: 966, y: 542 },
   ];
 
   const coords8 = [
-    { x: 364, y: 162 },
-    { x: 667, y: 162 },
-    { x: 970, y: 162 },
-    { x: 495, y: 348 },
-    { x: 840, y: 348 },
-    { x: 364, y: 534 },
-    { x: 667, y: 534 },
-    { x: 970, y: 534 },
+    { x: 346, y: 150 },
+    { x: 656, y: 150 },
+    { x: 966, y: 150 },
+    { x: 492, y: 346 },
+    { x: 820, y: 346 },
+    { x: 346, y: 542 },
+    { x: 656, y: 542 },
+    { x: 966, y: 542 },
+  ];
+
+  const coordsExpanded9 = [
+    { x: 255, y: 142 },
+    { x: 640, y: 142 },
+    { x: 1025, y: 142 },
+    { x: 255, y: 374 },
+    { x: 640, y: 374 },
+    { x: 1025, y: 374 },
+    { x: 255, y: 604 },
+    { x: 640, y: 604 },
+    { x: 1025, y: 604 },
   ];
 
   const coords =
-    count <= 2
+    roomSize === 'EXPANDED'
+      ? coordsExpanded9
+      : count <= 2
       ? coords2
       : count === 3
       ? coords3
@@ -768,6 +783,7 @@ export function buildInitialTableSlots(
     const seatColors = preColoredPerTable
       ? preColoredPerTable[idx]
       : Array.from({ length: capacity }, () => null);
+    const pt = coords[idx] ?? coords[coords.length - 1];
     return {
       slotIndex: idx,
       tableNumber: idx + 1,
@@ -776,8 +792,8 @@ export function buildInitialTableSlots(
       seatStreaks: seatColors.map((c) => (c ? 1 : 0)),
       isDecorated: false,
       decorSetupTimerSec: 0,
-      x: coords[idx].x,
-      y: coords[idx].y,
+      x: pt.x,
+      y: pt.y,
       state: 'EMPTY',
       party: null,
     };

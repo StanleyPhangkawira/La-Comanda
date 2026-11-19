@@ -84,7 +84,10 @@ export function tickSeatedTables(
       };
     }
 
-    const isFrozen = (party.calmFreezeSec ?? 0) > 0 || (party.tapasEatTimerSec ?? 0) > 0;
+    const isFrozen =
+      ctx.infinitePatience ||
+      (party.calmFreezeSec ?? 0) > 0 ||
+      (party.tapasEatTimerSec ?? 0) > 0;
     const baseArchDrain =
       party.archetype === 'COUPLE'
         ? slot.isDecorated
@@ -94,7 +97,7 @@ export function tickSeatedTables(
     const vinylDrainMult = ctx.vinylActiveSec > 0 ? 0.75 : 1.0;
     const effectiveDrainMultiplier = isFrozen ? 0 : baseArchDrain * vinylDrainMult;
 
-    if (triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
+    if (!ctx.infinitePatience && triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
       const isEatingPhase =
         party.phase === 'EATING' ||
         party.phase === 'EATING_DESSERT';
@@ -186,10 +189,10 @@ export function tickSeatedTables(
       if (menuOpenNow && selectedSlotIndexNow === slot.slotIndex) {
         return { ...slot, party };
       }
-      const drainRate = slowPatienceDt * effectiveDrainMultiplier;
+      const drainRate = ctx.infinitePatience ? 0 : slowPatienceDt * effectiveDrainMultiplier;
       let timeLeft = party.secondsUntilHeartLoss - drainRate;
-      let hearts = party.hearts;
-      if (timeLeft <= 0) {
+      let hearts = ctx.infinitePatience ? Math.max(party.hearts, party.maxHearts) : party.hearts;
+      if (!ctx.infinitePatience && timeLeft <= 0) {
         hearts -= 1;
         timeLeft += activeHeartIntervalSec;
       }
@@ -281,10 +284,10 @@ export function tickSeatedTables(
     }
 
     if (party.phase === 'WAITING_DESSERT') {
-      const drainRate = slowPatienceDt * effectiveDrainMultiplier;
+      const drainRate = ctx.infinitePatience ? 0 : slowPatienceDt * effectiveDrainMultiplier;
       let timeLeft = party.secondsUntilHeartLoss - drainRate;
-      let hearts = party.hearts;
-      if (timeLeft <= 0) {
+      let hearts = ctx.infinitePatience ? Math.max(party.hearts, party.maxHearts) : party.hearts;
+      if (!ctx.infinitePatience && timeLeft <= 0) {
         hearts -= 1;
         timeLeft += activeHeartIntervalSec;
       }

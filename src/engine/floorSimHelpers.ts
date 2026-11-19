@@ -1,4 +1,8 @@
-import { FLOOR_COORDS } from '../components/IsometricCafeFloor';
+import {
+  FLOOR_COORDS,
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
+} from '../components/floor/floorCoords';
 import { FloatingTipPopup, SmokePuffParticle } from './floatingPopups';
 import {
   ObstacleRect,
@@ -104,11 +108,12 @@ export function createInitialPassSlots(): Array<CookingTicket | null> {
   return [null, null, null, null];
 }
 
-export function createInitialChef(): ChefWorkerState {
+export function createInitialChef(roomSize: FloorRoomSize = 'STANDARD'): ChefWorkerState {
+  const room = getFloorRoomLayoutCoords(roomSize);
   return {
     state: 'IDLE',
-    x: CHEF_STOVE_X,
-    y: CHEF_STOVE_Y,
+    x: room.chefStoveX,
+    y: room.chefStoveY,
     direction: 'down',
     dishName: null,
     bellGlowSec: 0,
@@ -119,10 +124,11 @@ export function createInitialChef(): ChefWorkerState {
   };
 }
 
-export function createInitialServer(): ServerWorkerState {
+export function createInitialServer(roomSize: FloorRoomSize = 'STANDARD'): ServerWorkerState {
+  const room = getFloorRoomLayoutCoords(roomSize);
   return {
-    x: 1118,
-    y: 390,
+    x: room.serverSpawnX,
+    y: room.serverSpawnY,
     facing: 'left',
     direction: 'left',
     heldTrays: [],
@@ -179,42 +185,44 @@ export function resolveStationWalkDestination(
   extraObstacles: ObstacleRect[] = [],
   slotIndex?: number,
   passSlotIndex?: number,
-  isMobile = false
+  isMobile = false,
+  roomSize: FloorRoomSize = 'STANDARD'
 ): { x: number; y: number } {
+  const room = getFloorRoomLayoutCoords(roomSize, isMobile);
   switch (stationKind) {
     case 'PASS': {
       const idx =
         typeof passSlotIndex === 'number'
-          ? Math.max(0, Math.min(PASS_DROP_Y.length - 1, passSlotIndex))
+          ? Math.max(0, Math.min(room.passDropY.length - 1, passSlotIndex))
           : 1;
       return {
-        x: FLOOR_COORDS.PASS_WALK_X,
-        y: PASS_DROP_Y[idx] ?? FLOOR_COORDS.PASS_WALK_Y,
+        x: room.passWalkX,
+        y: room.passDropY[idx] ?? room.passWalkY,
       };
     }
     case 'PODIUM':
       return {
-        x: FLOOR_COORDS.PODIUM_WALK_X,
-        y: isMobile ? 164 : FLOOR_COORDS.PODIUM_WALK_Y,
+        x: room.podiumWalkX,
+        y: room.podiumWalkY,
       };
     case 'COOLER':
-      return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
+      return { x: room.coolerWalkX, y: room.coolerWalkY };
     case 'DESSERT':
-      return { x: FLOOR_COORDS.DESSERT_WALK_X, y: FLOOR_COORDS.DESSERT_WALK_Y };
+      return { x: room.dessertWalkX, y: room.dessertWalkY };
     case 'TAPAS':
-      return { x: FLOOR_COORDS.TAPAS_WALK_X, y: FLOOR_COORDS.TAPAS_WALK_Y };
+      return { x: room.tapasWalkX, y: room.tapasWalkY };
     case 'VINYL':
-      return { x: FLOOR_COORDS.VINYL_WALK_X, y: FLOOR_COORDS.VINYL_WALK_Y };
+      return { x: room.vinylWalkX, y: room.vinylWalkY };
     case 'PHONE':
-      return { x: FLOOR_COORDS.PHONE_WALK_X, y: FLOOR_COORDS.PHONE_WALK_Y };
+      return { x: room.phoneWalkX, y: room.phoneWalkY };
     case 'PACKAGING':
-      return { x: FLOOR_COORDS.PACKAGING_WALK_X, y: FLOOR_COORDS.PACKAGING_WALK_Y };
+      return { x: room.packagingWalkX, y: room.packagingWalkY };
     case 'PANEL':
-      return { x: FLOOR_COORDS.PANEL_WALK_X, y: FLOOR_COORDS.PANEL_WALK_Y };
+      return { x: room.panelWalkX, y: room.panelWalkY };
     case 'TABLE': {
       const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
       if (!targetSlot) return { x: fromX, y: fromY };
-      return getTableServiceAnchor(fromX, fromY, targetSlot, slots, extraObstacles);
+      return getTableServiceAnchor(fromX, fromY, targetSlot, slots, extraObstacles, roomSize);
     }
   }
 }
@@ -254,28 +262,39 @@ export function computeServerWaypoints(
   destX: number,
   destY: number,
   slots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
+  extraObstacles: ObstacleRect[] = [],
+  roomSize: FloorRoomSize = 'STANDARD'
 ) {
+  const room = getFloorRoomLayoutCoords(roomSize);
   const prefix: Array<{ x: number; y: number }> = [];
   let startX = fromX;
   const startY = fromY;
-  if (fromX > 1136) {
-    startX = FLOOR_COORDS.PASS_WALK_X;
+  if (fromX > room.walkMaxX) {
+    startX = room.passWalkX;
     prefix.push({ x: startX, y: startY });
   }
 
-  if (destX > 1136) {
+  if (destX > room.walkMaxX) {
     const core = computeOrthogonalPath(
       startX,
       startY,
-      FLOOR_COORDS.PASS_WALK_X,
+      room.passWalkX,
       destY,
       slots,
-      extraObstacles
+      extraObstacles,
+      roomSize
     );
     return [...prefix, ...core, { x: destX, y: destY }];
   }
 
-  const core = computeOrthogonalPath(startX, startY, destX, destY, slots, extraObstacles);
+  const core = computeOrthogonalPath(
+    startX,
+    startY,
+    destX,
+    destY,
+    slots,
+    extraObstacles,
+    roomSize
+  );
   return [...prefix, ...core];
 }

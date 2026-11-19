@@ -152,17 +152,239 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
   const rugCY = roomSize === 'EXPANDED' ? 425 : 405;
 
   const renderDiningFloorPattern = () => {
-    // EXPERIMENTAL THEMES (w === 0): Exact checkerboard + theme colors matching DiningFloorArtSVG
+    // EXPERIMENTAL THEMES (w === 0): Bespoke reference-inspired projected floors
     if (w === 0) {
+      if (id === 'streetside') {
+        const pw = 68;
+        const ph = 38;
+        const tones = ['#CE966E', '#C38860', '#D7A179', '#BC8159', '#CA9067'];
+        const stones: React.ReactNode[] = [];
+        let rowIdx = 0;
+        for (let y = yStartFloor; y < yEndFloor; y += ph) {
+          const offset = rowIdx % 2 === 1 ? pw * 0.48 : 0;
+          let colIdx = 0;
+          for (let x = xStart - pw; x < xEnd + pw; x += pw) {
+            const hash = Math.abs((rowIdx * 17 + colIdx * 31) % tones.length);
+            stones.push(
+              <path
+                key={`st-cob-${rowIdx}-${colIdx}`}
+                d={projectRoundedRectPathD(x + offset + 3, y + 3, pw - 6, ph - 6, 9, roomSize)}
+                fill={tones[hash]}
+              />
+            );
+            colIdx++;
+          }
+          rowIdx++;
+        }
+        return (
+          <g>
+            <path d={floorPaths.diningClipD} fill="#9C6A4A" />
+            {stones}
+          </g>
+        );
+      }
+
+      if (id === 'rooftop') {
+        const plankH = 26;
+        const plankW = 220;
+        const woodTones = ['#C9905C', '#D29A67', '#BF8551', '#CE9561', '#C48A56'];
+        const planks: React.ReactNode[] = [];
+        let rIdx = 0;
+        for (let y = yStartFloor; y < yEndFloor; y += plankH) {
+          const stagger = (rIdx % 3) * 72;
+          let cIdx = 0;
+          for (let x = xStart - plankW; x < xEnd + plankW; x += plankW) {
+            const tone = woodTones[(rIdx * 5 + cIdx * 3) % woodTones.length];
+            planks.push(
+              <polygon
+                key={`rt-plk-${rIdx}-${cIdx}`}
+                points={projectQuadPoints(
+                  [
+                    [x + stagger + 1.5, y + 1.2],
+                    [x + stagger + plankW - 1.5, y + 1.2],
+                    [x + stagger + plankW - 1.5, y + plankH - 1.2],
+                    [x + stagger + 1.5, y + plankH - 1.2],
+                  ],
+                  roomSize
+                )}
+                fill={tone}
+              />
+            );
+            cIdx++;
+          }
+          rIdx++;
+        }
+        return (
+          <g>
+            <path d={floorPaths.diningClipD} fill="#7B4B2A" />
+            {planks}
+          </g>
+        );
+      }
+
+      if (id === 'underwater') {
+        const portholeA = projectFloor(roomSize === 'EXPANDED' ? 445 : 418, roomSize === 'EXPANDED' ? 280 : 302, roomSize);
+        const portholeB = projectFloor(roomSize === 'EXPANDED' ? 1055 : 990, roomSize === 'EXPANDED' ? 758 : 695, roomSize);
+        const wave1 = `M ${bounds.diningLeftX} 290 Q 430 220 670 315 T 1180 285`;
+        const wave2 = `M ${bounds.diningLeftX} 610 Q 450 540 720 640 T 1180 615`;
+        return (
+          <g>
+            {basePerspectiveTiles.map((tile, tIdx) => (
+              <polygon
+                key={`dt-uw-${tIdx}`}
+                points={tile.points}
+                fill={tile.alt ? worldTheme.floorTileA : worldTheme.floorTileB}
+                stroke="#155D75"
+                strokeOpacity="0.28"
+                strokeWidth="1.2"
+              />
+            ))}
+            {/* Flowing aqua mosaic wave ribbons */}
+            <path
+              d={projectSvgPathD(wave1, roomSize)}
+              fill="none"
+              stroke="#7CE8F8"
+              strokeOpacity="0.32"
+              strokeWidth="22"
+              strokeDasharray="10 6"
+              strokeLinecap="round"
+            />
+            <path
+              d={projectSvgPathD(wave2, roomSize)}
+              fill="none"
+              stroke="#5EEAD4"
+              strokeOpacity="0.26"
+              strokeWidth="18"
+              strokeDasharray="9 6"
+              strokeLinecap="round"
+            />
+            {/* Two recessed circular glass floor portholes revealing glowing coral & fish underneath */}
+            {[
+              { pt: portholeA, rx: 58, ry: 34, key: 'ph-a' },
+              { pt: portholeB, rx: 74, ry: 44, key: 'ph-b' },
+            ].map(({ pt, rx, ry, key }) => (
+              <g key={key} transform={`translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) scale(${pt.scale.toFixed(3)})`}>
+                <ellipse cx="0" cy="4" rx={rx + 10} ry={ry + 6} fill="#08324A" fillOpacity="0.48" />
+                <ellipse cx="0" cy="0" rx={rx + 9} ry={ry + 6} fill="#3F6E82" stroke="#164257" strokeWidth="2.5" />
+                <ellipse cx="0" cy="0" rx={rx} ry={ry} fill="#0E6B8A" />
+                <ellipse cx="0" cy="2" rx={rx - 6} ry={ry - 4} fill="#1887A6" />
+                {/* Mini submerged reef & fish inside porthole */}
+                <path d={`M ${-rx * 0.52} ${ry * 0.4} C ${-rx * 0.6} 0 ${-rx * 0.35} ${-ry * 0.4} ${-rx * 0.2} ${-ry * 0.25} C ${-rx * 0.1} 0 ${-rx * 0.15} ${ry * 0.3} ${-rx * 0.2} ${ry * 0.45} Z`} fill="#FB7185" fillOpacity="0.88" />
+                <path d={`M ${rx * 0.15} ${ry * 0.45} C ${rx * 0.22} 0 ${rx * 0.48} ${-ry * 0.3} ${rx * 0.56} ${-ry * 0.1} C ${rx * 0.6} ${ry * 0.15} ${rx * 0.38} ${ry * 0.35} ${rx * 0.3} ${ry * 0.48} Z`} fill="#2DD4BF" fillOpacity="0.88" />
+                <ellipse cx={rx * 0.02} cy={-ry * 0.08} rx="9" ry="4.5" fill="#FDE047" />
+                <polygon points={`${-9},${-ry * 0.08} ${-15},${-ry * 0.08 - 4} ${-15},${-ry * 0.08 + 4}`} fill="#FB923C" />
+                <ellipse cx={-rx * 0.25} cy={-ry * 0.34} rx={rx * 0.38} ry={ry * 0.16} fill="#ECFEFF" fillOpacity="0.28" />
+                {/* Rivets around steel porthole bezel */}
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                  const rad = (deg * Math.PI) / 180;
+                  return (
+                    <circle
+                      key={deg}
+                      cx={Math.cos(rad) * (rx + 4.5)}
+                      cy={Math.sin(rad) * (ry + 3)}
+                      r="2.4"
+                      fill="#9BD4E5"
+                    />
+                  );
+                })}
+              </g>
+            ))}
+          </g>
+        );
+      }
+
+      if (id === 'neon') {
+        const circuits: Array<Array<[number, number]>> = [
+          [[260, 292], [580, 292], [580, 355], [965, 355], [965, 292], [1120, 292]],
+          [[260, 565], [520, 565], [520, 622], [875, 622], [875, 565], [1120, 565]],
+          [[430, 145], [430, 292]],
+          [[825, 145], [825, 355]],
+          [[685, 355], [685, 622]],
+          [[990, 565], [990, 748]],
+          [[315, 565], [315, 748]],
+        ];
+        return (
+          <g>
+            {basePerspectiveTiles.map((tile, tIdx) => (
+              <polygon
+                key={`dt-neon-${tIdx}`}
+                points={tile.points}
+                fill={tile.alt ? '#1F2036' : '#17182B'}
+                stroke="#2B2E4D"
+                strokeOpacity="0.45"
+                strokeWidth="1.1"
+              />
+            ))}
+            {/* Glowing cyan circuit-board floor traces */}
+            {circuits.map((pts, cIdx) => {
+              const d = pts
+                .map(([cx, cy], pIdx) => {
+                  const p = projectFloor(cx, cy, roomSize);
+                  return `${pIdx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+                })
+                .join(' ');
+              const startPt = projectFloor(pts[0][0], pts[0][1], roomSize);
+              const endPt = projectFloor(pts[pts.length - 1][0], pts[pts.length - 1][1], roomSize);
+              return (
+                <g key={`nc-${cIdx}`} pointerEvents="none">
+                  <path d={d} fill="none" stroke="#22D3EE" strokeOpacity="0.26" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={d} fill="none" stroke="#67E8F9" strokeOpacity="0.88" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle cx={startPt.x} cy={startPt.y} r="3.4" fill="#67E8F9" />
+                  <circle cx={endPt.x} cy={endPt.y} r="3.4" fill="#EC4899" />
+                </g>
+              );
+            })}
+          </g>
+        );
+      }
+
+      // Futuristic: Metallic spacecraft deck plates with hull seams & cyan conduit traces
+      const plateCols = roomSize === 'EXPANDED' ? 11 : 9;
+      const plateRows = roomSize === 'EXPANDED' ? 9 : 8;
+      const plates: React.ReactNode[] = [];
+      for (let r = 0; r < plateRows; r++) {
+        const y0 = lerp(bounds.canonTopY, bounds.canonBotY, r / plateRows);
+        const y1 = lerp(bounds.canonTopY, bounds.canonBotY, (r + 1) / plateRows);
+        for (let c = 0; c < plateCols; c++) {
+          const x0 = lerp(bounds.diningLeftX, bounds.diningRightX, c / plateCols);
+          const x1 = lerp(bounds.diningLeftX, bounds.diningRightX, (c + 1) / plateCols);
+          plates.push(
+            <polygon
+              key={`sf-pl-${r}-${c}`}
+              points={projectQuadPoints([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], roomSize)}
+              fill={(r + c) % 2 === 0 ? '#65788F' : '#5A6C82'}
+              stroke="#3B4B5E"
+              strokeWidth="1.6"
+            />
+          );
+        }
+      }
       return (
         <g>
-          {basePerspectiveTiles.map((tile, tIdx) => (
-            <polygon
-              key={`dt-exp-${tIdx}`}
-              points={tile.points}
-              fill={tile.alt ? worldTheme.floorTileA : worldTheme.floorTileB}
-            />
-          ))}
+          {plates}
+          {/* Subtle cyan tech conduit lines along central aisles */}
+          {[
+            [[250, 305], [1120, 305]],
+            [[250, 585], [1120, 585]],
+            [[560, 120], [560, 760]],
+            [[880, 120], [880, 760]],
+          ].map(([[x0, y0], [x1, y1]], idx) => {
+            const a = projectFloor(x0, y0, roomSize);
+            const b = projectFloor(x1, y1, roomSize);
+            return (
+              <line
+                key={`sf-ln-${idx}`}
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                stroke="#38BDF8"
+                strokeOpacity="0.28"
+                strokeWidth="2.4"
+                strokeDasharray="16 10"
+              />
+            );
+          })}
         </g>
       );
     }
@@ -867,30 +1089,47 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
   const renderCenterRug = () => {
     if (!isFloorUpgraded) return null;
 
-    // Experimental (w === 0): exact DiningFloorArtSVG 4-ring medallion rug
+    // Experimental (w === 0): Tailored center accents (no cluttered indoor rug on outdoor/ocean floors)
     if (w === 0) {
+      if (id === 'streetside') {
+        return (
+          <g pointerEvents="none">
+            <path d={projectEllipsePathD(rugCX, rugCY, 150, 96, roomSize)} fill="none" stroke="#E8D2B5" strokeOpacity="0.42" strokeWidth="3.5" strokeDasharray="12 8" />
+            <path d={projectEllipsePathD(rugCX, rugCY, 118, 74, roomSize)} fill="#B67C56" fillOpacity="0.28" />
+          </g>
+        );
+      }
+      if (id === 'underwater' || id === 'neon') {
+        return null;
+      }
+      if (id === 'rooftop') {
+        // Warm woven deck mat in front of bottom stations (inspired by rooftop reference)
+        return (
+          <g pointerEvents="none">
+            <path
+              d={projectRoundedRectPathD(rugCX - 140, rugCY + 290, 280, 68, 8, roomSize)}
+              fill="#9E4A36"
+              fillOpacity="0.92"
+              stroke="#EAB308"
+              strokeOpacity="0.65"
+              strokeWidth="2.4"
+            />
+            <path
+              d={projectRoundedRectPathD(rugCX - 126, rugCY + 300, 252, 48, 5, roomSize)}
+              fill="none"
+              stroke="#FDE68A"
+              strokeOpacity="0.42"
+              strokeWidth="1.6"
+              strokeDasharray="6 4"
+            />
+          </g>
+        );
+      }
+      // Futuristic: Subtle orbital star-chart medallion
       return (
         <g pointerEvents="none">
-          <path d={projectEllipsePathD(rugCX + 6, rugCY + 10, 284, 188, roomSize)} fill="#1A0A14" fillOpacity="0.22" />
-          <path d={projectEllipsePathD(rugCX, rugCY, 280, 186, roomSize)} fill={worldTheme.carpetBorder} />
-          <path
-            d={projectEllipsePathD(rugCX, rugCY, 266, 175, roomSize)}
-            fill="none"
-            stroke={worldTheme.carpetFringe}
-            strokeOpacity="0.52"
-            strokeWidth="3.2"
-            strokeDasharray="10 6"
-          />
-          <path d={projectEllipsePathD(rugCX, rugCY, 246, 160, roomSize)} fill={worldTheme.carpetOuter} />
-          <path
-            d={projectEllipsePathD(rugCX, rugCY, 226, 145, roomSize)}
-            fill="none"
-            stroke={worldTheme.carpetFringe}
-            strokeOpacity="0.45"
-            strokeWidth="2.4"
-          />
-          <path d={projectEllipsePathD(rugCX, rugCY, 92, 60, roomSize)} fill={worldTheme.carpetInner} />
-          <path d={projectEllipsePathD(rugCX, rugCY, 18, 15, roomSize)} fill={worldTheme.passAccent} fillOpacity="0.48" />
+          <path d={projectEllipsePathD(rugCX, rugCY, 165, 108, roomSize)} fill="#25216E" fillOpacity="0.34" stroke="#38BDF8" strokeOpacity="0.45" strokeWidth="2.2" />
+          <path d={projectEllipsePathD(rugCX, rugCY, 112, 72, roomSize)} fill="none" stroke="#7DD3FC" strokeOpacity="0.38" strokeWidth="1.6" strokeDasharray="8 6" />
         </g>
       );
     }
@@ -1247,8 +1486,116 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
     const tyOff = roomSize === 'EXPANDED' ? -36 : 0;
     const xform = { tx: txOff, ty: tyOff };
 
-    // W1 & Experimental (w === 0): Exact stadium-pill kilim runner with pinched waist notches & corner tassels
-    if (w === 1 || w === 0) {
+    // Experimental (w === 0): Theme-specific waiting runners (Constellation, Neon VIP, Rooftop Velvet, Underwater Seafoam, Streetside Sidewalk)
+    if (w === 0) {
+      if (id === 'futuristic') {
+        const starNodes: Array<[number, number]> = [
+          [qX - 38, 142 + tyOff],
+          [qX + 26, 185 + tyOff],
+          [qX - 18, 255 + tyOff],
+          [qX + 34, 322 + tyOff],
+          [qX - 42, 396 + tyOff],
+          [qX + 18, 464 + tyOff],
+          [qX - 28, 536 + tyOff],
+          [qX + 36, 605 + tyOff],
+          [qX - 14, 678 + tyOff],
+        ];
+        return (
+          <g pointerEvents="none">
+            <path d={projectRoundedRectPathD(qX - 88, 88 + tyOff, 176, 642, 22, roomSize)} fill="#1B1954" />
+            <path d={projectRoundedRectPathD(qX - 82, 94 + tyOff, 164, 630, 18, roomSize)} fill="#2E2984" stroke="#7DD3FC" strokeOpacity="0.72" strokeWidth="2.4" />
+            {/* Glowing constellation line & starfield */}
+            <path
+              d={starNodes
+                .map(([sx, sy], i) => {
+                  const p = projectFloor(sx, sy, roomSize);
+                  return `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`;
+                })
+                .join(' ')}
+              fill="none"
+              stroke="#BAE6FD"
+              strokeOpacity="0.65"
+              strokeWidth="1.8"
+            />
+            {starNodes.map(([sx, sy], i) => {
+              const p = projectFloor(sx, sy, roomSize);
+              return (
+                <g key={`cstar-${i}`}>
+                  <circle cx={p.x} cy={p.y} r={5.2 * p.scale} fill="#38BDF8" fillOpacity="0.35" />
+                  <circle cx={p.x} cy={p.y} r={2.4 * p.scale} fill="#FFFFFF" />
+                </g>
+              );
+            })}
+          </g>
+        );
+      }
+
+      if (id === 'neon') {
+        return (
+          <g pointerEvents="none">
+            <path d={projectRoundedRectPathD(qX - 86, 88 + tyOff, 172, 642, 18, roomSize)} fill="#27144D" stroke="#EC4899" strokeWidth="3.2" />
+            <path d={projectRoundedRectPathD(qX - 76, 98 + tyOff, 152, 622, 14, roomSize)} fill="#3B1E70" stroke="#22D3EE" strokeOpacity="0.65" strokeWidth="1.8" />
+            {waitingSlotY.map((cy, i) => {
+              const p = projectFloor(qX + 86, cy, roomSize);
+              return (
+                <g key={`n-st-${i}`}>
+                  <circle cx={p.x} cy={p.y} r={5 * p.scale} fill="#1E1B4B" stroke="#22D3EE" strokeWidth="1.8" />
+                </g>
+              );
+            })}
+          </g>
+        );
+      }
+
+      if (id === 'rooftop') {
+        return (
+          <g pointerEvents="none">
+            <path d={projectRoundedRectPathD(qX - 88, 88 + tyOff, 176, 642, 12, roomSize)} fill="#7F1D1D" />
+            <path d={projectRoundedRectPathD(qX - 80, 96 + tyOff, 160, 626, 8, roomSize)} fill="#B93535" stroke="#FDE047" strokeOpacity="0.72" strokeWidth="2.4" />
+            {/* Brass velvet-rope stanchion posts along right side of waiting carpet */}
+            {[155, 290, 425, 560, 695].map((sy, idx) => {
+              const p = projectFloor(qX + 86, sy + tyOff, roomSize);
+              const nextP = idx < 4 ? projectFloor(qX + 86, sy + 135 + tyOff, roomSize) : null;
+              return (
+                <g key={`rt-st-${idx}`}>
+                  {nextP && (
+                    <path
+                      d={`M ${p.x.toFixed(1)} ${(p.y - 18 * p.scale).toFixed(1)} Q ${((p.x + nextP.x) / 2).toFixed(1)} ${((p.y + nextP.y) / 2 - 4 * p.scale).toFixed(1)} ${nextP.x.toFixed(1)} ${(nextP.y - 18 * nextP.scale).toFixed(1)}`}
+                      fill="none"
+                      stroke="#991B1B"
+                      strokeWidth="3.5"
+                    />
+                  )}
+                  <ellipse cx={p.x} cy={p.y} rx={7 * p.scale} ry={3.2 * p.scale} fill="#92400E" />
+                  <rect x={p.x - 2.4 * p.scale} y={p.y - 22 * p.scale} width={4.8 * p.scale} height={22 * p.scale} rx="2" fill="#D97706" />
+                  <circle cx={p.x} cy={p.y - 23 * p.scale} r={4.2 * p.scale} fill="#FDE047" />
+                </g>
+              );
+            })}
+          </g>
+        );
+      }
+
+      if (id === 'underwater') {
+        return (
+          <g pointerEvents="none">
+            <path d={projectRoundedRectPathD(qX - 84, 88 + tyOff, 168, 642, 42, roomSize)} fill="#0E5A73" fillOpacity="0.78" stroke="#67E8F9" strokeOpacity="0.58" strokeWidth="2.4" />
+            <path d={projectRoundedRectPathD(qX - 74, 98 + tyOff, 148, 622, 34, roomSize)} fill="#157A96" fillOpacity="0.62" />
+          </g>
+        );
+      }
+
+      // Streetside: Clean sandstone sidewalk promenade for the waiting queue
+      return (
+        <g pointerEvents="none">
+          <path d={projectRoundedRectPathD(qX - 92, 86 + tyOff, 184, 648, 12, roomSize)} fill="#D6BE9E" stroke="#AD9070" strokeWidth="2.4" />
+          <path d={projectRoundedRectPathD(qX - 84, 94 + tyOff, 168, 632, 8, roomSize)} fill="#E2CCB0" fillOpacity="0.7" />
+        </g>
+      );
+    }
+
+    // W1: Exact stadium-pill kilim runner with pinched waist notches & corner tassels
+    if (w === 1) {
       const outerPath =
         'M 64 88 L 160 88 Q 204 88 206 132 L 204 242 Q 192 256 204 270 L 202 370 Q 190 384 202 398 L 200 498 Q 188 512 200 526 L 198 688 Q 196 728 154 728 L 58 728 Q 16 728 16 688 L 20 526 Q 32 512 20 498 L 22 398 Q 34 384 22 370 L 24 270 Q 36 256 24 242 L 22 132 Q 24 88 64 88 Z';
       const innerClipId = `diorama-hc1-${id}-${roomSize}`;

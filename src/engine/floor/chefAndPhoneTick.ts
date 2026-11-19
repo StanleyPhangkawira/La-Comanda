@@ -1,13 +1,7 @@
-import { FLOOR_COORDS } from '../../components/IsometricCafeFloor';
 import { CookingTicket } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import {
-  CHEF_AISLE_X,
-  CHEF_PLACE_X,
   CHEF_SPEED_PX_PER_SEC,
-  CHEF_STOVE_X,
-  CHEF_STOVE_Y,
-  PASS_DROP_Y,
   PHONE_RING_ANNOYANCE_INTERVAL_SEC,
   PHONE_RING_SOUND_INTERVAL_SEC,
 } from '../floorSimHelpers';
@@ -43,7 +37,16 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
     electricityOutage,
     soundEvents,
     createIncomingPhoneCall,
+    roomCoords,
   } = ctx;
+
+  const {
+    chefStoveX: CHEF_STOVE_X,
+    chefStoveY: CHEF_STOVE_Y,
+    chefAisleX: CHEF_AISLE_X,
+    chefPlaceX: CHEF_PLACE_X,
+    passDropY: PASS_DROP_Y,
+  } = roomCoords;
 
   // 3. Tick Chef Cooking, Orthogonal Delivery Walk, & Pass-Full Waiting
   const stepChefAlong = (destX: number, destY: number, maxStep: number) => {
@@ -268,7 +271,9 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
 
   if (ctx.activePhoneCall) {
     const phoneMenuBlocking = isPhoneMenuOpenNow && ctx.activePhoneCall.stage === 'ANSWERED';
-    const phoneDrainDt = electricityOutage
+    const phoneDrainDt = ctx.infinitePatience
+      ? 0
+      : electricityOutage
       ? wiringModalNow
         ? dt * 0.45
         : dt * 0.9
@@ -278,17 +283,20 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
       ? dt * 0.4
       : dt;
     ctx.activePhoneCall.secondsUntilHeartLoss -= phoneDrainDt;
-    if (ctx.activePhoneCall.secondsUntilHeartLoss <= 0) {
+    if (!ctx.infinitePatience && ctx.activePhoneCall.secondsUntilHeartLoss <= 0) {
       ctx.activePhoneCall.hearts -= 1;
       ctx.activePhoneCall.secondsUntilHeartLoss += activeHeartIntervalSec * 2;
     }
-    if (ctx.activePhoneCall.hearts <= 0) {
+    if (ctx.infinitePatience) {
+      ctx.activePhoneCall.hearts = Math.max(ctx.activePhoneCall.hearts, ctx.activePhoneCall.maxHearts);
+    }
+    if (!ctx.infinitePatience && ctx.activePhoneCall.hearts <= 0) {
       const deadPhoneId = ctx.activePhoneCall.id;
       ctx.angryDepartures += 1;
       ctx.activePhoneCall = null;
-      smokePuffs.push(createSmokePuff(FLOOR_COORDS.PHONE_X, FLOOR_COORDS.PHONE_Y - 26, 0.9));
+      smokePuffs.push(createSmokePuff(roomCoords.phoneX, roomCoords.phoneY - 26, 0.9));
       floatingPopups.push(
-        createAlertFloatingPopup(FLOOR_COORDS.PHONE_X, FLOOR_COORDS.PHONE_Y - 50, '✕')
+        createAlertFloatingPopup(roomCoords.phoneX, roomCoords.phoneY - 50, '✕')
       );
       soundEvents.push(() => soundFX.playPhoneHangup());
       for (let pIdx = 0; pIdx < passSlots.length; pIdx++) {
@@ -320,8 +328,8 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
       ctx.servedDelta += 1;
       floatingPopups.push(
         createCheckoutFloatingPopup(
-          FLOOR_COORDS.PACKAGING_X,
-          FLOOR_COORDS.PACKAGING_Y - 50,
+          roomCoords.packagingX,
+          roomCoords.packagingY - 50,
           ctx.packagingSlot.payoutAmount
         )
       );

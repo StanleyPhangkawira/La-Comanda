@@ -15,9 +15,15 @@ import {
   FloatingTipPopup,
   SmokePuffParticle,
 } from '../floatingPopups';
+import {
+  FloorRoomLayoutCoords,
+  FloorRoomSize,
+} from '../../components/floor/floorCoords';
 import { ObstacleRect } from '../floorPathfinding';
 
 export interface FloorTickContext {
+  roomSize: FloorRoomSize;
+  roomCoords: FloorRoomLayoutCoords;
   dt: number;
   slowPatienceDt: number;
   spawnDt: number;
@@ -28,6 +34,7 @@ export interface FloorTickContext {
   selectedSlotIndexNow: number | null;
   wiringModalNow: boolean;
   isMobileViewportNow: boolean;
+  infinitePatience: boolean;
   activeHeartIntervalSec: number;
   hasDrinkCooler: boolean;
   hasPodium: boolean;

@@ -76,6 +76,7 @@ import {
 } from './components/ScreenTransitionOverlay';
 import { ServerBriefingBubble } from './components/ServerBriefingBubble';
 import { IsometricCafeFloor } from './components/IsometricCafeFloor';
+import { DioramaCafeFloor } from './components/DioramaCafeFloor';
 import { TutorialRecipeModal } from './components/TutorialRecipeModal';
 import { AlmanacCaptureOverlay } from './components/AlmanacCaptureOverlay';
 import { ElectricityWiringModal } from './components/ElectricityWiringModal';
@@ -108,6 +109,38 @@ export default function App() {
       return false;
     }
   });
+  const [playtestMode, setPlaytestMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('la_comanda_playtest_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [playtestInfPatience, setPlaytestInfPatience] = useState<boolean>(true);
+  const [playtestAutoFill, setPlaytestAutoFill] = useState<boolean>(true);
+  const [playtestSpeed, setPlaytestSpeed] = useState<1 | 2>(1);
+  const [playtestBarOpen, setPlaytestBarOpen] = useState<boolean>(true);
+  const [visualStyle, setVisualStyle] = useState<'CLASSIC' | 'DIORAMA'>(() => {
+    try {
+      return window.localStorage.getItem('la_comanda_visual_style') === 'DIORAMA'
+        ? 'DIORAMA'
+        : 'CLASSIC';
+    } catch {
+      return 'CLASSIC';
+    }
+  });
+  const handleToggleVisualStyle = useCallback(() => {
+    soundFX.playUiClick();
+    setVisualStyle((prev) => {
+      const next = prev === 'DIORAMA' ? 'CLASSIC' : 'DIORAMA';
+      try {
+        window.localStorage.setItem('la_comanda_visual_style', next);
+      } catch {
+        // Ignore storage write errors
+      }
+      return next;
+    });
+  }, []);
   const transitionTimersRef = useRef<number[]>([]);
   const [currentLevel, setCurrentLevel] = useState<LevelConfig>(() => {
     const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, progress.lastShiftNumber - 1));
@@ -341,6 +374,21 @@ export default function App() {
     []
   );
 
+  // Refs bridging auto-fill order/outage handlers between floor controller & ticket controller
+  const autoFillSlotHandlerRef = useRef<(slotIndex: number) => void>(() => {});
+  const autoFillPhoneHandlerRef = useRef<() => void>(() => {});
+  const autoResolveOutageHandlerRef = useRef<() => void>(() => {});
+
+  const handleAutoFillOrderSlot = useCallback((slotIndex: number) => {
+    autoFillSlotHandlerRef.current(slotIndex);
+  }, []);
+  const handleAutoFillPhoneOrder = useCallback(() => {
+    autoFillPhoneHandlerRef.current();
+  }, []);
+  const handleAutoResolveOutage = useCallback(() => {
+    autoResolveOutageHandlerRef.current();
+  }, []);
+
   const {
     floorState,
     floorStateRef,
@@ -413,6 +461,12 @@ export default function App() {
     onAddTips: handleAddTips,
     onAddServed: handleAddServed,
     onSubtractDailyParties: handleSubtractDailyParties,
+    infinitePatience: playtestMode && playtestInfPatience,
+    simSpeedMultiplier: playtestMode ? playtestSpeed : 1,
+    autoFillOrders: playtestMode && playtestAutoFill,
+    onAutoFillOrderSlot: handleAutoFillOrderSlot,
+    onAutoFillPhoneOrder: handleAutoFillPhoneOrder,
+    onAutoResolveOutage: handleAutoResolveOutage,
   });
 
   const tutorialStep: StepDefinition | null = customSession
@@ -513,6 +567,8 @@ export default function App() {
     handleRevealWrongAnswer,
     handleAnswerSubmit,
     handleInsertAccent,
+    finalizePartyOrder,
+    finalizePhoneOrder,
   } = useOrderTicketController({
     screen,
     shiftStatus,
@@ -549,6 +605,37 @@ export default function App() {
     onRecordWrongQuestion: handleRecordWrong,
     onRemoveWrongQuestion: handleRemoveWrong,
   });
+
+  // Wire Playtest auto-fill handlers directly to finalizePartyOrder / finalizePhoneOrder / outage restore
+  autoFillSlotHandlerRef.current = (slotIndex: number) => {
+    const slot = floorStateRef.current.slots[slotIndex];
+    if (
+      slot?.state === 'OCCUPIED' &&
+      slot.party &&
+      slot.party.phase === 'READY_TO_ORDER' &&
+      slot.party.orderStatus === 'WAITING_ORDER' &&
+      slot.party.question
+    ) {
+      setCorrectAnswersCount((c) => c + 1);
+      finalizePartyOrder(slot.party.question, slotIndex, slot.party);
+    }
+  };
+  autoFillPhoneHandlerRef.current = () => {
+    const call = floorStateRef.current.activePhoneCall;
+    if (call && call.stage === 'ANSWERED' && call.question) {
+      setCorrectAnswersCount((c) => c + 1);
+      finalizePhoneOrder(call.question, call);
+    }
+  };
+  autoResolveOutageHandlerRef.current = () => {
+    const prev = floorStateRef.current;
+    if (!prev.electricityOutage) return;
+    soundFX.playPowerRestore();
+    commitFloorState({ ...prev, electricityOutage: false });
+    setScore((s) => s + Math.floor(75 / 6));
+    setShiftTipsEarned((t) => t + Math.floor((12 * upgradeEffects.tipMultiplier) / 6));
+    setIsWiringModalOpen(false);
+  };
 
   // Start or Restart a Shift (Campaign or Exclusive Custom Practice)
   const startNewShift = useCallback(
@@ -610,11 +697,18 @@ export default function App() {
         const pickedOst = soundFX.playRandomShiftOst();
         setCurrentOst(pickedOst);
 
-        if (showEntryIntro) {
+        if (showEntryIntro && !playtestMode) {
           soundFX.playRestaurantOpenBell();
           setShowServerIntro(true);
           setIsPreShiftTutorial(false);
           setIsTutorialOpen(false);
+        } else if (playtestMode) {
+          soundFX.playRestaurantOpenBell();
+          setShowServerIntro(false);
+          setIsPreShiftTutorial(false);
+          setIsTutorialOpen(false);
+          // Skip starting countdown immediately in playtest mode
+          commitFloorState({ ...setup.initialFloorState, startingPeriodSec: 0.001 });
         } else {
           setShowServerIntro(false);
           setIsPreShiftTutorial(true);
@@ -647,6 +741,7 @@ export default function App() {
       resetFloorSelectionForNewShift,
       resetTicketInputState,
       runBlackTransition,
+      playtestMode,
     ]
   );
 
@@ -970,6 +1065,33 @@ export default function App() {
             return next;
           });
         }}
+        playtestMode={playtestMode}
+        onTogglePlaytestMode={() => {
+          setPlaytestMode((prev) => {
+            const next = !prev;
+            try {
+              window.localStorage.setItem('la_comanda_playtest_mode', next ? '1' : '0');
+            } catch {
+              // ignore storage failures
+            }
+            return next;
+          });
+        }}
+        onLaunchPlaytestShift={() => {
+          setPlaytestMode(true);
+          try {
+            window.localStorage.setItem('la_comanda_playtest_mode', '1');
+          } catch {
+            // ignore storage failures
+          }
+          setCustomSession(null);
+          setCurrentLevel(playableLevel);
+          startNewShift(playableLevel, null, selectedDifficulty, {
+            showEntryIntro: false,
+            withTransition: true,
+            transitionLabel: `Playtesting Shift ${playableLevel.levelNumber}...`,
+          });
+        }}
         onOpenWorldViewer={() =>
           navigateWithTransition('WORLD_VIEWER', { showLoader: false })
         }
@@ -1153,92 +1275,98 @@ export default function App() {
             WebkitTouchCallout: 'none',
           }}
         >
-          <IsometricCafeFloor
-            worldNumber={effectiveLevelConfig.sector}
-            levelNumber={effectiveLevelConfig.levelNumber}
-            hasMoreCustomers={
-              floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
-            }
-            slots={floorState.slots}
-            waitingQueue={floorState.waitingQueue}
-            selectedSlotIndex={selectedSlotIndex}
-            selectedTrayId={selectedTrayId}
-            isDrinkArmed={isDrinkArmed}
-            server={floorState.server}
-            chef={floorState.chef}
-            passSlots={floorState.passSlots}
-            actionChain={floorState.actionChain}
-            onSelectReadyTray={handleSelectReadyTray}
-            onClickPassSlot={handleClickPassSlot}
-            onToggleDrinkArmed={() => {
-              soundFX.playUiClick();
-              setIsDrinkArmed((prev) => !prev);
-            }}
-            onClickCoolerStation={handleClickCoolerStation}
-            onSeatPartyImmediate={handleSeatPartyImmediate}
-            onClickTable={handleClickTable}
-            onClickFloor={handleClickFloor}
-            onDragServeTray={handleDragServeTray}
-            hasDrinkCooler={hasDrinkCooler}
-            coolerReady={floorState.coolerReady}
-            coolerCooldownProgress={coolerCooldownProgress}
-            onGiveDrink={handleGiveDrink}
-            hasPodium={hasPodium}
-            podiumReady={floorState.podiumReady}
-            podiumCooldownProgress={podiumCooldownProgress}
-            podiumActiveSec={floorState.podiumActiveSec}
-            onUsePodium={handleUsePodium}
-            hasDessertStand={hasDessertStand}
-            isDessertArmed={isDessertArmed}
-            onToggleDessertArmed={() => {
-              soundFX.playUiClick();
-              setIsDessertArmed((prev) => !prev);
-            }}
-            onClickDessertStation={handleClickDessertStation}
-            onGiveDessert={handleGiveDessert}
-            hasTapasStand={hasTapasStand}
-            isTapasArmed={isTapasArmed}
-            onToggleTapasArmed={() => {
-              soundFX.playUiClick();
-              setIsTapasArmed((prev) => !prev);
-            }}
-            onClickTapasStation={handleClickTapasStation}
-            onGiveTapas={handleGiveTapas}
-            hasVinylPlayer={hasVinylPlayer}
-            vinylUsesRemaining={floorState.vinylUsesRemaining}
-            vinylActiveSec={floorState.vinylActiveSec}
-            vinylCooldownSec={floorState.vinylCooldownSec}
-            onUseVinyl={handleUseVinyl}
-            stylistAvailable={floorState.stylistAvailable}
-            isStylistArmed={isStylistArmed}
-            onToggleStylistArmed={() => {
-              soundFX.playUiClick();
-              setIsStylistArmed((prev) => !prev);
-            }}
-            onAssignStylist={handleAssignStylist}
-            hasElectricityPanel={hasElectricityPanel}
-            electricityOutage={floorState.electricityOutage}
-            onClickElectricityPanel={handleClickElectricityPanel}
-            onPanelAnchorChange={setPanelAnchor}
-            hasPhoneOrders={hasPhoneOrders}
-            activePhoneCall={floorState.activePhoneCall}
-            packagingSlot={floorState.packagingSlot}
-            floatingPopups={floorState.floatingPopups}
-            smokePuffs={floorState.smokePuffs}
-            floorTapRing={floorState.floorTapRing}
-            onClickPhone={handleClickPhone}
-            onClickPackagingTable={handleClickPackagingTable}
-            onDragServePackaging={handleDragServePackaging}
-            startingPeriodSec={floorState.startingPeriodSec}
-            floorDiff={currentFloorDiff}
-            onSkipStartingPeriod={() => {
-              const prev = floorStateRef.current;
-              if (prev.startingPeriodSec <= 0) return;
-              soundFX.playUiClick();
-              commitFloorState({ ...prev, startingPeriodSec: 0.001 });
-            }}
-            isMobileLayout={isMobileViewport}
-          />
+          {(() => {
+            const FloorComponent =
+              visualStyle === 'DIORAMA' ? DioramaCafeFloor : IsometricCafeFloor;
+            return (
+              <FloorComponent
+                worldNumber={effectiveLevelConfig.sector}
+                levelNumber={effectiveLevelConfig.levelNumber}
+                hasMoreCustomers={
+                  floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
+                }
+                slots={floorState.slots}
+                waitingQueue={floorState.waitingQueue}
+                selectedSlotIndex={selectedSlotIndex}
+                selectedTrayId={selectedTrayId}
+                isDrinkArmed={isDrinkArmed}
+                server={floorState.server}
+                chef={floorState.chef}
+                passSlots={floorState.passSlots}
+                actionChain={floorState.actionChain}
+                onSelectReadyTray={handleSelectReadyTray}
+                onClickPassSlot={handleClickPassSlot}
+                onToggleDrinkArmed={() => {
+                  soundFX.playUiClick();
+                  setIsDrinkArmed((prev) => !prev);
+                }}
+                onClickCoolerStation={handleClickCoolerStation}
+                onSeatPartyImmediate={handleSeatPartyImmediate}
+                onClickTable={handleClickTable}
+                onClickFloor={handleClickFloor}
+                onDragServeTray={handleDragServeTray}
+                hasDrinkCooler={hasDrinkCooler}
+                coolerReady={floorState.coolerReady}
+                coolerCooldownProgress={coolerCooldownProgress}
+                onGiveDrink={handleGiveDrink}
+                hasPodium={hasPodium}
+                podiumReady={floorState.podiumReady}
+                podiumCooldownProgress={podiumCooldownProgress}
+                podiumActiveSec={floorState.podiumActiveSec}
+                onUsePodium={handleUsePodium}
+                hasDessertStand={hasDessertStand}
+                isDessertArmed={isDessertArmed}
+                onToggleDessertArmed={() => {
+                  soundFX.playUiClick();
+                  setIsDessertArmed((prev) => !prev);
+                }}
+                onClickDessertStation={handleClickDessertStation}
+                onGiveDessert={handleGiveDessert}
+                hasTapasStand={hasTapasStand}
+                isTapasArmed={isTapasArmed}
+                onToggleTapasArmed={() => {
+                  soundFX.playUiClick();
+                  setIsTapasArmed((prev) => !prev);
+                }}
+                onClickTapasStation={handleClickTapasStation}
+                onGiveTapas={handleGiveTapas}
+                hasVinylPlayer={hasVinylPlayer}
+                vinylUsesRemaining={floorState.vinylUsesRemaining}
+                vinylActiveSec={floorState.vinylActiveSec}
+                vinylCooldownSec={floorState.vinylCooldownSec}
+                onUseVinyl={handleUseVinyl}
+                stylistAvailable={floorState.stylistAvailable}
+                isStylistArmed={isStylistArmed}
+                onToggleStylistArmed={() => {
+                  soundFX.playUiClick();
+                  setIsStylistArmed((prev) => !prev);
+                }}
+                onAssignStylist={handleAssignStylist}
+                hasElectricityPanel={hasElectricityPanel}
+                electricityOutage={floorState.electricityOutage}
+                onClickElectricityPanel={handleClickElectricityPanel}
+                onPanelAnchorChange={setPanelAnchor}
+                hasPhoneOrders={hasPhoneOrders}
+                activePhoneCall={floorState.activePhoneCall}
+                packagingSlot={floorState.packagingSlot}
+                floatingPopups={floorState.floatingPopups}
+                smokePuffs={floorState.smokePuffs}
+                floorTapRing={floorState.floorTapRing}
+                onClickPhone={handleClickPhone}
+                onClickPackagingTable={handleClickPackagingTable}
+                onDragServePackaging={handleDragServePackaging}
+                startingPeriodSec={floorState.startingPeriodSec}
+                floorDiff={currentFloorDiff}
+                onSkipStartingPeriod={() => {
+                  const prev = floorStateRef.current;
+                  if (prev.startingPeriodSec <= 0) return;
+                  soundFX.playUiClick();
+                  commitFloorState({ ...prev, startingPeriodSec: 0.001 });
+                }}
+                isMobileLayout={isMobileViewport}
+              />
+            );
+          })()}
         </main>
 
         <ShiftHudConsole
@@ -1258,10 +1386,202 @@ export default function App() {
           customSession={customSession}
           currentLevelNumber={currentLevel.levelNumber}
           selectedDifficulty={selectedDifficulty}
+          visualStyle={visualStyle}
+          onToggleVisualStyle={handleToggleVisualStyle}
           onTogglePause={() =>
             setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING'))
           }
         />
+
+        {/* Floating Collapsible Playtest Debug Toolbar */}
+        {playtestMode && shiftStatus === 'PLAYING' && (
+          <div className="fixed bottom-2.5 left-2.5 z-40 flex items-center gap-1.5 max-w-[calc(100vw-20px)]">
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setPlaytestBarOpen((v) => !v);
+              }}
+              className="min-h-[36px] px-2.5 rounded-xl bg-[#1E1118]/92 backdrop-blur-md text-[#FDE68A] border border-[#5E3E4D] font-mono font-bold text-[11px] shadow-lg cursor-pointer whitespace-nowrap"
+            >
+              {playtestBarOpen ? 'Playtest ▾' : 'Playtest ▸'}
+            </button>
+
+            {playtestBarOpen && (
+              <div className="flex items-center gap-1 overflow-x-auto bistro-scroll-none px-2 py-1 rounded-xl bg-[#1E1118]/92 backdrop-blur-md border border-[#5E3E4D] shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setPlaytestInfPatience((v) => !v);
+                  }}
+                  className={`min-h-[30px] px-2 rounded-lg font-mono font-bold text-[11px] whitespace-nowrap cursor-pointer ${
+                    playtestInfPatience
+                      ? 'bg-[#2E856E] text-white'
+                      : 'bg-[#311B29] text-[#D7C4AB]'
+                  }`}
+                >
+                  ∞ Patience
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setPlaytestAutoFill((v) => !v);
+                  }}
+                  className={`min-h-[30px] px-2 rounded-lg font-mono font-bold text-[11px] whitespace-nowrap cursor-pointer ${
+                    playtestAutoFill
+                      ? 'bg-[#2E856E] text-white'
+                      : 'bg-[#311B29] text-[#D7C4AB]'
+                  }`}
+                >
+                  Auto-Fill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setPlaytestSpeed((s) => (s === 1 ? 2 : 1));
+                  }}
+                  className={`min-h-[30px] px-2 rounded-lg font-mono font-bold text-[11px] whitespace-nowrap cursor-pointer ${
+                    playtestSpeed === 2
+                      ? 'bg-[#F59E0B] text-[#2A1824]'
+                      : 'bg-[#311B29] text-[#D7C4AB]'
+                  }`}
+                >
+                  {playtestSpeed}x
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = floorStateRef.current;
+                    if (prev.waitingQueue.length >= 6) return;
+                    soundFX.playGuestArrive();
+                    if (prev.pendingParties.length > 0) {
+                      const [first, ...rest] = prev.pendingParties;
+                      const spawned = createWaitingParty(
+                        first,
+                        effectiveLevelConfig,
+                        customSession,
+                        activeHeartIntervalSec,
+                        rngRef.current
+                      );
+                      commitFloorState({
+                        ...prev,
+                        pendingParties: rest,
+                        waitingQueue: [...prev.waitingQueue, spawned],
+                      });
+                    } else {
+                      const extra = createWaitingParty(
+                        { size: 2, weightTier: 3 },
+                        effectiveLevelConfig,
+                        customSession,
+                        activeHeartIntervalSec,
+                        rngRef.current
+                      );
+                      setDailyTotalParties((d) => d + 1);
+                      commitFloorState({
+                        ...prev,
+                        waitingQueue: [...prev.waitingQueue, extra],
+                      });
+                    }
+                  }}
+                  className="min-h-[30px] px-2 rounded-lg bg-[#38BDF8] text-[#0F172A] font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  +Guest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = floorStateRef.current;
+                    const nextChef = {
+                      ...prev.chef,
+                      activeOrder: prev.chef.activeOrder
+                        ? { ...prev.chef.activeOrder, remainingCookSec: 0.01 }
+                        : null,
+                      orderQueue: prev.chef.orderQueue.map((t) => ({
+                        ...t,
+                        remainingCookSec: 0.01,
+                      })),
+                    };
+                    soundFX.playKitchenReady();
+                    commitFloorState({ ...prev, chef: nextChef });
+                  }}
+                  className="min-h-[30px] px-2 rounded-lg bg-[#311B29] hover:bg-[#422638] text-[#FDE68A] font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  Fast Cook
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = floorStateRef.current;
+                    const nextSlots = prev.slots.map((s) =>
+                      s.state === 'DIRTY' ? { ...s, state: 'EMPTY' as const } : s
+                    );
+                    soundFX.playTableWipe();
+                    commitFloorState({ ...prev, slots: nextSlots });
+                  }}
+                  className="min-h-[30px] px-2 rounded-lg bg-[#311B29] hover:bg-[#422638] text-[#BCECE3] font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  Bus All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const prev = floorStateRef.current;
+                    if (prev.electricityOutage) {
+                      soundFX.playPowerRestore();
+                      commitFloorState({ ...prev, electricityOutage: false });
+                    } else {
+                      soundFX.playPowerOutage();
+                      commitFloorState({ ...prev, electricityOutage: true, electricityTriggered: true });
+                    }
+                  }}
+                  className="min-h-[30px] px-2 rounded-lg bg-[#311B29] hover:bg-[#422638] text-[#FDBA74] font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  {floorState.electricityOutage ? 'Fix Power' : 'Outage'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playChaChing();
+                    setScore((s) => s + Math.max(200, shiftProfile.expertScore));
+                    setShiftTipsEarned((t) => t + 100);
+                    commitFloorState({
+                      ...floorStateRef.current,
+                      electricityOutage: false,
+                      pendingParties: [],
+                      waitingQueue: [],
+                      pendingPhoneCalls: 0,
+                      activePhoneCall: null,
+                      packagingSlot: null,
+                      passSlots: [null, null, null, null],
+                      slots: floorStateRef.current.slots.map((s) => ({
+                        ...s,
+                        state: 'EMPTY',
+                        party: null,
+                      })),
+                      chef: {
+                        ...floorStateRef.current.chef,
+                        activeOrder: null,
+                        carryingOrder: null,
+                        orderQueue: [],
+                        state: 'IDLE',
+                      },
+                      server: {
+                        ...floorStateRef.current.server,
+                        heldTrays: [],
+                      },
+                    });
+                  }}
+                  className="min-h-[30px] px-2 rounded-lg bg-[#F7BA55] text-[#2A1824] font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
+                >
+                  Win Shift
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         <OrderTicketDrawer
           isMenuOpen={isMenuOpen}

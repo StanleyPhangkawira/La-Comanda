@@ -1,7 +1,3 @@
-import {
-  FLOOR_COORDS,
-  getFloorPodiumAndQueueCoords,
-} from '../../components/IsometricCafeFloor';
 import { ServerTask } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import {
@@ -9,7 +5,6 @@ import {
   DESSERT_EATING_SECONDS,
   DRINK_CALM_FREEZE_SEC,
   PACKAGING_WRAP_SECONDS,
-  PASS_DROP_Y,
   PHOTO_SNAP_WAIT_SEC,
   PODIUM_RECHARGE_SEC,
   PODIUM_USE_SEC,
@@ -43,6 +38,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     soundEvents,
     extraObstacles,
     advanceChain,
+    roomSize,
+    roomCoords,
   } = ctx;
 
   const isTaskStillValid = (task: ServerTask): boolean => {
@@ -135,8 +132,6 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     }
   };
 
-  const mobileFloorPQ = getFloorPodiumAndQueueCoords(isMobileViewportNow);
-
   const getTaskDestination = (
     task: ServerTask,
     carryingDrinkFlag: boolean,
@@ -152,38 +147,39 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         extraObstacles,
         task.slotIndex,
         task.passSlotIndex,
-        isMobileViewportNow
+        isMobileViewportNow,
+        roomSize
       );
     }
     if (task.type === 'DRINK_WAITING' || task.type === 'DRINK_TABLE') {
       if (!carryingDrinkFlag) {
-        return { x: FLOOR_COORDS.COOLER_WALK_X, y: FLOOR_COORDS.COOLER_WALK_Y };
+        return { x: roomCoords.coolerWalkX, y: roomCoords.coolerWalkY };
       }
     }
     if (task.type === 'SERVE_DESSERT') {
       if (!carryingDessertFlag) {
-        return { x: FLOOR_COORDS.DESSERT_WALK_X, y: FLOOR_COORDS.DESSERT_WALK_Y };
+        return { x: roomCoords.dessertWalkX, y: roomCoords.dessertWalkY };
       }
     }
     if (task.type === 'SERVE_TAPAS') {
       if (!carryingTapasFlag) {
-        return { x: FLOOR_COORDS.TAPAS_WALK_X, y: FLOOR_COORDS.TAPAS_WALK_Y };
+        return { x: roomCoords.tapasWalkX, y: roomCoords.tapasWalkY };
       }
     }
     if (task.type === 'USE_PODIUM') {
-      return { x: mobileFloorPQ.podiumWalkX, y: mobileFloorPQ.podiumWalkY };
+      return { x: roomCoords.podiumWalkX, y: roomCoords.podiumWalkY };
     }
     if (task.type === 'USE_VINYL') {
-      return { x: FLOOR_COORDS.VINYL_WALK_X, y: FLOOR_COORDS.VINYL_WALK_Y };
+      return { x: roomCoords.vinylWalkX, y: roomCoords.vinylWalkY };
     }
     if (task.type === 'FIX_ELECTRICITY') {
-      return { x: FLOOR_COORDS.PANEL_WALK_X, y: FLOOR_COORDS.PANEL_WALK_Y };
+      return { x: roomCoords.panelWalkX, y: roomCoords.panelWalkY };
     }
     if (task.type === 'ANSWER_PHONE') {
-      return { x: FLOOR_COORDS.PHONE_WALK_X, y: FLOOR_COORDS.PHONE_WALK_Y };
+      return { x: roomCoords.phoneWalkX, y: roomCoords.phoneWalkY };
     }
     if (task.type === 'SERVE_PACKAGING') {
-      return { x: FLOOR_COORDS.PACKAGING_WALK_X, y: FLOOR_COORDS.PACKAGING_WALK_Y };
+      return { x: roomCoords.packagingWalkX, y: roomCoords.packagingWalkY };
     }
     if (
       task.type === 'ORDER' ||
@@ -196,14 +192,21 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     ) {
       const targetSlot = slots[task.slotIndex];
       if (!targetSlot) return { x: server.x, y: server.y };
-      return getTableServiceAnchor(server.x, server.y, targetSlot, slots, extraObstacles);
+      return getTableServiceAnchor(
+        server.x,
+        server.y,
+        targetSlot,
+        slots,
+        extraObstacles,
+        roomSize
+      );
     }
     if (task.type === 'PICKUP_TRAY') {
       const actualIdx = passSlots.findIndex((t) => t !== null && t.id === task.ticketId);
       const slotIdx = actualIdx >= 0 ? actualIdx : task.passSlotIndex;
       return {
-        x: FLOOR_COORDS.PASS_WALK_X,
-        y: PASS_DROP_Y[slotIdx] ?? FLOOR_COORDS.PASS_WALK_Y,
+        x: roomCoords.passWalkX,
+        y: roomCoords.passDropY[slotIdx] ?? roomCoords.passWalkY,
       };
     }
     if (task.type === 'MOVE_TO') {
@@ -211,8 +214,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     }
     const wIdx = ctx.waitingQueue.findIndex((p) => p.id === task.partyId);
     return {
-      x: FLOOR_COORDS.WAITING_X + 74,
-      y: mobileFloorPQ.waitingSlotY[wIdx >= 0 ? wIdx : 0] ?? mobileFloorPQ.waitingSlotY[0],
+      x: roomCoords.waitingWalkX,
+      y: roomCoords.waitingSlotY[wIdx >= 0 ? wIdx : 0] ?? roomCoords.waitingSlotY[0],
     };
   };
 
@@ -233,7 +236,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         dest.x,
         dest.y,
         slots,
-        extraObstacles
+        extraObstacles,
+        roomSize
       );
     }
   }
@@ -291,10 +295,10 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         ctx.podiumCooldownSec = PODIUM_RECHARGE_SEC;
         ctx.waitingQueue = ctx.waitingQueue.map((p, wIdx) => {
           const wy =
-            mobileFloorPQ.waitingSlotY[wIdx] ??
-            mobileFloorPQ.waitingSlotY[mobileFloorPQ.waitingSlotY.length - 1];
+            roomCoords.waitingSlotY[wIdx] ??
+            roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
           floatingPopups.push(
-            createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1', 'heart')
+            createBadgeFloatingPopup(roomCoords.waitingX, wy - 50, 'heart', '+1', 'heart')
           );
           return {
             ...p,
@@ -510,7 +514,7 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         ctx.vinylActiveSec = VINYL_ACTIVE_SEC;
         soundEvents.push(() => soundFX.playVinylStart());
         floatingPopups.push(
-          createBadgeFloatingPopup(FLOOR_COORDS.VINYL_X, FLOOR_COORDS.VINYL_Y - 38, 'star', '♪', 'gold')
+          createBadgeFloatingPopup(roomCoords.vinylX, roomCoords.vinylY - 38, 'star', '♪', 'gold')
         );
       }
       server.activeTask = null;
@@ -609,7 +613,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.x,
           dest.y,
           slots,
-          extraObstacles
+          extraObstacles,
+          roomSize
         );
       } else {
         server.carryingDrink = false;
@@ -618,9 +623,9 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     } else {
       const wIdx = ctx.waitingQueue.findIndex((p) => p.id === task.partyId);
       if (wIdx >= 0) {
-        const wy = mobileFloorPQ.waitingSlotY[wIdx] ?? mobileFloorPQ.waitingSlotY[0];
+        const wy = roomCoords.waitingSlotY[wIdx] ?? roomCoords.waitingSlotY[0];
         floatingPopups.push(
-          createBadgeFloatingPopup(FLOOR_COORDS.WAITING_X, wy - 50, 'heart', '+1 ❄', 'heart')
+          createBadgeFloatingPopup(roomCoords.waitingX, wy - 50, 'heart', '+1 ❄', 'heart')
         );
       }
       ctx.waitingQueue = ctx.waitingQueue.map((p) =>
@@ -651,7 +656,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.x,
           dest.y,
           slots,
-          extraObstacles
+          extraObstacles,
+          roomSize
         );
       } else {
         server.carryingDrink = false;
@@ -693,7 +699,7 @@ export function tickServerWorker(ctx: FloorTickContext): void {
       ctx.vinylActiveSec = VINYL_ACTIVE_SEC;
       soundEvents.push(() => soundFX.playVinylStart());
       floatingPopups.push(
-        createBadgeFloatingPopup(FLOOR_COORDS.VINYL_X, FLOOR_COORDS.VINYL_Y - 38, 'star', '♪', 'gold')
+        createBadgeFloatingPopup(roomCoords.vinylX, roomCoords.vinylY - 38, 'star', '♪', 'gold')
       );
     }
     server.activeTask = null;
@@ -709,7 +715,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.x,
           dest.y,
           slots,
-          extraObstacles
+          extraObstacles,
+          roomSize
         );
       } else {
         server.carryingDessert = false;
@@ -750,7 +757,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.x,
           dest.y,
           slots,
-          extraObstacles
+          extraObstacles,
+          roomSize
         );
       } else {
         server.carryingTapas = false;

@@ -59,6 +59,9 @@ interface MainMenuViewProps {
   onChangeSfxVolume: (volume: number) => void;
   unlockAllLevels: boolean;
   onToggleUnlockAll: () => void;
+  playtestMode: boolean;
+  onTogglePlaytestMode: () => void;
+  onLaunchPlaytestShift: () => void;
   onOpenWorldViewer: () => void;
   onOpenDioramaViewer: () => void;
 }
@@ -240,6 +243,9 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   onChangeSfxVolume,
   unlockAllLevels,
   onToggleUnlockAll,
+  playtestMode,
+  onTogglePlaytestMode,
+  onLaunchPlaytestShift,
   onOpenWorldViewer,
   onOpenDioramaViewer,
 }) => {
@@ -729,10 +735,14 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
               }}
               aria-label="Playtest & Debug Tools"
               title="Playtest & Viewers"
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#492C3C] to-[#341E2B] hover:brightness-110 shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-display font-bold text-xs text-[#E8D8C0] flex items-center gap-1.5 cursor-pointer active:translate-y-[2px] transition-all"
+              className={`px-3 py-1.5 rounded-xl hover:brightness-110 shadow-[0_4px_0_#1E1018,inset_0_1.5px_0_rgba(255,255,255,0.12)] font-display font-bold text-xs flex items-center gap-1.5 cursor-pointer active:translate-y-[2px] transition-all ${
+                playtestMode
+                  ? 'bg-gradient-to-b from-[#2E856E] to-[#1E5C4B] text-[#FFFDF7]'
+                  : 'bg-gradient-to-b from-[#492C3C] to-[#341E2B] text-[#E8D8C0]'
+              }`}
             >
-              <Wrench className="w-3.5 h-3.5 text-[#F7BA55]" />
-              <span>Playtest</span>
+              <Wrench className="w-3.5 h-3.5 text-[#FDE68A]" />
+              <span>{playtestMode ? 'Playtest ON' : 'Playtest'}</span>
             </button>
           </div>
         </header>
@@ -1131,7 +1141,68 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 </button>
               </div>
 
-              {/* Setting 1: Unlock All Shifts & Worlds */}
+              {/* Setting 1: Playtest Shift Mode (Infinite Patience + Auto-Fill Orders) */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiClick();
+                  onTogglePlaytestMode();
+                }}
+                className={`w-full p-3 rounded-xl flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  playtestMode
+                    ? 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#469A90]'
+                    : 'bg-[#F4EBD9] text-[#2A1824] shadow-[0_3px_0_#D1BFA0]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Sparkles
+                    className={`w-4 h-4 shrink-0 ${
+                      playtestMode ? 'text-[#2E856E]' : 'text-[#8C5B38]'
+                    }`}
+                  />
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      Playtest Shift Mode
+                    </div>
+                    <div className="text-[11px] font-semibold opacity-80">
+                      Infinite patience, auto-fill orders &amp; debug bar
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`px-2.5 py-1 rounded-lg font-mono font-bold text-xs shrink-0 ${
+                    playtestMode ? 'bg-[#2E856E] text-white' : 'bg-[#DFCEB2] text-[#5E3E4D]'
+                  }`}
+                >
+                  {playtestMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              {/* Quick Launch Playtest Shift */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  setIsPlaytestOpen(false);
+                  onLaunchPlaytestShift();
+                }}
+                className="w-full p-3 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] hover:brightness-105 text-white shadow-[0_3px_0_#17473B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Play className="w-4 h-4 text-[#FDE68A] fill-current shrink-0" />
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      Playtest Shift {playableLevel.levelNumber} Now
+                    </div>
+                    <div className="text-[11px] text-[#E7F8F3]/90">
+                      Instant launch · no questions · infinite patience
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-white shrink-0" />
+              </button>
+
+              {/* Setting 2: Unlock All Shifts & Worlds */}
               <button
                 type="button"
                 onClick={() => {
@@ -1168,7 +1239,31 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                 </span>
               </button>
 
-              {/* Viewer 1: Current 2D Worlds Inspector */}
+              {/* Viewer 1: Playable 2D Diorama Sandbox */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  setIsPlaytestOpen(false);
+                  onOpenDioramaViewer();
+                }}
+                className="w-full p-3 rounded-xl bg-gradient-to-b from-[#4F46E5] to-[#3730A3] hover:brightness-105 text-white shadow-[0_3px_0_#1E1B4B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 text-left">
+                  <Layers className="w-4 h-4 text-[#FDE68A] shrink-0" />
+                  <div>
+                    <div className="font-display font-bold text-sm leading-tight">
+                      2D Diorama Playtest Sandbox
+                    </div>
+                    <div className="text-[11px] text-[#E0E7FF]/90">
+                      Playable infinite-patience floor · W1–W12 &amp; 5 bonus themes
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-white shrink-0" />
+              </button>
+
+              {/* Viewer 2: Current 2D Worlds Inspector */}
               <button
                 type="button"
                 onClick={() => {
@@ -1190,30 +1285,6 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[#8D4B28] shrink-0" />
-              </button>
-
-              {/* Viewer 2: Experimental 2D Perspective Diorama Viewer */}
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiNode();
-                  setIsPlaytestOpen(false);
-                  onOpenDioramaViewer();
-                }}
-                className="w-full p-3 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] hover:brightness-105 text-white shadow-[0_3px_0_#17473B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 text-left">
-                  <Layers className="w-4 h-4 text-[#FDE68A] shrink-0" />
-                  <div>
-                    <div className="font-display font-bold text-sm leading-tight">
-                      2D Diorama Viewer (Experimental)
-                    </div>
-                    <div className="text-[11px] text-[#E7F8F3]/90">
-                      Taller wall, exterior border &amp; 5 2D themes
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-white shrink-0" />
               </button>
             </div>
           </div>

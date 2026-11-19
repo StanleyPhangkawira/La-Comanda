@@ -13,7 +13,7 @@ import { WorldWindowArtSVG } from '../WorldDecorSVGs';
 interface DioramaLayerProps {
   theme: Diorama2DThemeSpec;
   roomSize: DioramaRoomSize;
-  tallWall: boolean;
+  tallWall?: boolean;
   exteriorBorder: boolean;
   animateMotion: boolean;
   isDecorUpgraded?: boolean;
@@ -39,7 +39,7 @@ function quadPts(
 export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
   theme,
   roomSize,
-  tallWall,
+  tallWall = true,
   exteriorBorder,
   animateMotion,
   isDecorUpgraded = true,
@@ -226,364 +226,325 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
         {/* THEME-SPECIFIC FULL-BLEED PANORAMA */}
         {id === 'streetside' && (
           <g>
-            {/* Sunlit Distant European Townhouse Skyline & Clocktower */}
+            {/* Sunlit Distant European Townhouse Row & Café Storefronts Across the Street */}
             <g>
-              {/* Soft warm sky sun glow */}
-              <circle cx="720" cy={horizonY - 250} r="280" fill="#FEF08A" fillOpacity="0.16" />
-              {/* Distant skyline blocks with pitched gables */}
-              {[-680, -480, -290, -90, 110, 310, 510, 710, 910, 1110, 1310, 1510, 1710].map(
-                (bx, i) => {
-                  const bh = 165 + ((i * 41) % 95);
-                  const wSeg = 178;
-                  const topY = horizonY - bh - 26;
-                  const wallCol = i % 3 === 0 ? '#9F7470' : i % 3 === 1 ? '#B88977' : '#8A6775';
-                  return (
-                    <g key={`sky-b-${i}`} fillOpacity="0.72">
-                      <rect x={bx} y={topY} width={wSeg} height={bh + 32} rx="6" fill={wallCol} />
-                      <polygon
-                        points={`${bx - 6},${topY + 4} ${bx + wSeg / 2},${topY - 34} ${bx + wSeg + 6},${topY + 4}`}
-                        fill="#7B4344"
-                      />
-                      {/* Distant sunlit windows */}
-                      {[0, 1, 2].map((col) =>
-                        [0, 1].map((row) => (
-                          <rect
-                            key={`${col}-${row}`}
-                            x={bx + 24 + col * 50}
-                            y={topY + 26 + row * 42}
-                            width="26"
-                            height="28"
-                            rx="5"
-                            fill="#FDE68A"
-                            fillOpacity="0.58"
-                          />
-                        ))
-                      )}
-                    </g>
-                  );
-                }
-              )}
-              {/* Clocktower accent silhouette */}
-              <g transform={`translate(720, ${horizonY - 235})`} opacity="0.62">
-                <rect x="-26" y="-75" width="52" height="110" rx="4" fill="#8C595D" />
-                <polygon points="-32,-75 0,-122 32,-75" fill="#5D353A" />
-                <circle cx="0" cy="-42" r="12" fill="#FEF3C7" />
-              </g>
+              <circle cx="720" cy={horizonY - 260} r="320" fill="#FEF08A" fillOpacity="0.18" />
+              {/* Distant Street Storefronts with Striped Awnings & Outdoor Café Tables */}
+              {[
+                { bx: -540, w: 205, col: '#D6A488', awnA: '#D9485B', awnB: '#FFFDF7' },
+                { bx: -325, w: 195, col: '#E5BE9E', awnA: '#EA7B34', awnB: '#FFFDF7' },
+                { bx: -120, w: 210, col: '#CC8B74', awnA: '#D9485B', awnB: '#FFFDF7' },
+                { bx: 100, w: 215, col: '#E0B594', awnA: '#2E856E', awnB: '#FFFDF7' },
+                { bx: 325, w: 210, col: '#D49A7C', awnA: '#D9485B', awnB: '#FFFDF7' },
+                { bx: 545, w: 225, col: '#E8C5A0', awnA: '#EA7B34', awnB: '#FFFDF7' },
+                { bx: 780, w: 210, col: '#C98972', awnA: '#D9485B', awnB: '#FFFDF7' },
+                { bx: 1000, w: 215, col: '#E2BA97', awnA: '#2E856E', awnB: '#FFFDF7' },
+                { bx: 1225, w: 210, col: '#D4987A', awnA: '#EA7B34', awnB: '#FFFDF7' },
+                { bx: 1445, w: 215, col: '#C8856F', awnA: '#D9485B', awnB: '#FFFDF7' },
+                { bx: 1670, w: 210, col: '#DFB290', awnA: '#2E856E', awnB: '#FFFDF7' },
+              ].map((b, i) => {
+                const bh = 165 + ((i * 29) % 55);
+                const topY = horizonY - bh - 34;
+                return (
+                  <g key={`sky-st-${i}`}>
+                    <rect x={b.bx} y={topY} width={b.w} height={bh + 30} rx="5" fill={b.col} />
+                    <rect x={b.bx - 3} y={topY} width={b.w + 6} height="10" rx="3" fill="#B5755C" />
+                    {/* Upper arched shuttered windows */}
+                    {[0, 1, 2].map((col) => (
+                      <g key={col} transform={`translate(${b.bx + 32 + col * 62}, ${topY + 34})`}>
+                        <rect x="-15" y="-12" width="30" height="42" rx="12" fill="#8DB8D6" stroke="#FFFDF7" strokeWidth="2.5" />
+                        <rect x="-17" y="26" width="34" height="8" rx="3" fill="#7D4532" />
+                        <circle cx="-8" cy="24" r="5" fill="#4A8E4D" />
+                        <circle cx="2" cy="23" r="5" fill="#FB7185" />
+                        <circle cx="10" cy="24" r="4.5" fill="#70B56E" />
+                      </g>
+                    ))}
+                    {/* Ground-floor striped café awning */}
+                    {[0, 1, 2, 3, 4, 5].map((sIdx) => {
+                      const sw = (b.w - 28) / 6;
+                      return (
+                        <rect
+                          key={sIdx}
+                          x={b.bx + 14 + sIdx * sw}
+                          y={horizonY - 92}
+                          width={sw + 0.5}
+                          height="24"
+                          rx="2"
+                          fill={sIdx % 2 === 0 ? b.awnA : b.awnB}
+                        />
+                      );
+                    })}
+                    {/* Storefront window + warm café interior */}
+                    <rect x={b.bx + 22} y={horizonY - 68} width={b.w - 44} height="34" rx="4" fill="#6E4A3A" />
+                    <rect x={b.bx + 28} y={horizonY - 62} width={b.w - 56} height="24" rx="3" fill="#FDE68A" fillOpacity="0.62" />
+                  </g>
+                );
+              })}
             </g>
 
-            {/* Distant Sidewalk & Back Avenue Roadway Behind Open-Air Terrace */}
-            <rect
-              x="-1800"
-              y={horizonY - 46}
-              width="5040"
-              height="48"
-              fill={exterior.panoramaSidewalk}
-            />
-            <rect x="-1800" y={horizonY - 46} width="5040" height="7" fill="#D5C1A5" />
-            <rect x="-1800" y={horizonY + 2} width="5040" height="92" fill="#464E69" />
-            {/* Back Avenue Dashed Lane Lines */}
-            <g fill="#FDE68A" fillOpacity="0.75">
-              {[-620, -440, -260, -80, 100, 280, 460, 640, 820, 1000, 1180, 1360, 1540, 1720].map(
-                (lx, idx) => (
-                  <rect key={`back-dash-${idx}`} x={lx} y={horizonY + 42} width="84" height="7" rx="3.5" />
-                )
-              )}
+            {/* Distant Sidewalk & European Cobble/Asphalt Street with Zebra Crosswalks */}
+            <rect x="-1800" y={horizonY - 40} width="5040" height="44" fill="#DFC9AE" />
+            <rect x="-1800" y={horizonY - 40} width="5040" height="6" fill="#C4AB8D" />
+            <rect x="-1800" y={horizonY + 4} width="5040" height="78" fill="#7A818E" />
+            {/* Left & Right Corner Zebra Crosswalks (matching reference street feel) */}
+            <g fill="#F5F0E4" fillOpacity="0.88">
+              {[86, 134, 182, 230].map((cx, i) => (
+                <polygon key={`cw-tl-${i}`} points={`${cx},${horizonY + 12} ${cx + 28},${horizonY + 12} ${cx + 16},${horizonY + 62} ${cx - 12},${horizonY + 62}`} />
+              ))}
+              {[1045, 1093, 1141, 1189].map((cx, i) => (
+                <polygon key={`cw-tr-${i}`} points={`${cx},${horizonY + 12} ${cx + 28},${horizonY + 12} ${cx + 40},${horizonY + 62} ${cx + 12},${horizonY + 62}`} />
+              ))}
             </g>
 
-            {/* Lush Boulevard Chestnut Trees along Distant Sidewalk (Layered Lineless Crowns) */}
-            {[-540, -310, -70, 160, 430, 990, 1260, 1490, 1720].map((tx, i) => (
-              <g key={`st-tree-${i}`} transform={`translate(${tx}, ${horizonY - 38})`}>
-                <ellipse cx="0" cy="6" rx="22" ry="6" fill="#7A6558" />
-                <rect x="-8" y="-26" width="16" height="34" rx="5" fill="#5C3D2E" />
-                <circle cx="-20" cy="-44" r="28" fill="#2A6232" />
-                <circle cx="20" cy="-42" r="27" fill="#2F6E37" />
-                <circle cx="0" cy="-62" r="36" fill="#3C8444" />
-                <circle cx="-10" cy="-70" r="22" fill="#63AD64" />
-                <circle cx="14" cy="-66" r="16" fill="#82C97D" />
+            {/* Lush Street Chestnut Trees & Parked Mint Scooter along Back Sidewalk */}
+            {[-420, -140, 145, 725, 1010, 1340, 1650].map((tx, i) => (
+              <g key={`st-tree-${i}`} transform={`translate(${tx}, ${horizonY - 36})`}>
+                <ellipse cx="0" cy="6" rx="22" ry="6" fill="#8C745D" fillOpacity="0.55" />
+                <rect x="-7" y="-32" width="14" height="38" rx="4" fill="#6E4735" />
+                <circle cx="-22" cy="-54" r="28" fill="#3E7C41" />
+                <circle cx="22" cy="-52" r="26" fill="#468C48" />
+                <circle cx="0" cy="-72" r="36" fill="#5CA359" />
+                <circle cx="-10" cy="-80" r="20" fill="#7FC476" />
               </g>
             ))}
 
-            {/* Side Boulevard Asphalt & Zebra Crosswalks Framing Left, Right & Front */}
-            <polygon points="88,120 268,120 140,1240 -210,1240" fill="#464E69" />
-            <polygon points="1172,120 1352,120 1650,1240 1300,1240" fill="#464E69" />
-            <g fill="#F5F0E4" fillOpacity="0.76">
-              {[-520, -380, -240, 1540, 1680, 1820].map((cx, i) => (
-                <polygon
-                  key={`cw-side-${i}`}
-                  points={`${cx},455 ${cx + 82},455 ${cx + 68},536 ${cx - 18},536`}
-                />
-              ))}
-              {/* Foreground Avenue Zebra Crosswalk */}
-              {[110, 240, 370, 500, 630, 760, 890, 1020, 1150, 1280].map((cx, i) => (
-                <polygon
-                  key={`cw-bot-${i}`}
-                  points={`${cx},892 ${cx + 76},892 ${cx + 86},978 ${cx - 10},978`}
-                />
-              ))}
+            {/* Cute Vintage Mint Scooter parked across the street */}
+            <g transform={`translate(930, ${horizonY - 14})`}>
+              <circle cx="-14" cy="10" r="7" fill="#334155" />
+              <circle cx="14" cy="10" r="7" fill="#334155" />
+              <path d="M -18 6 Q -10 -12 8 -6 L 16 6 Z" fill="#5EEAD4" />
+              <rect x="6" y="-20" width="4" height="16" rx="2" fill="#2DD4BF" />
+              <circle cx="12" cy="-16" r="4" fill="#FEF08A" />
             </g>
 
-            {/* Left Neighboring European Café & Bakery Facade (Cornice, Shuttered Windows, Striped Awning) */}
+            {/* Flanking Left European Townhouse Facade (Terracotta + Red/White Striped Awning + Balcony) */}
             <g>
-              {/* Warm Flagstone Boulevard Sidewalk + Granite Curb */}
-              <polygon points="-1800,72 135,72 12,1240 -1800,1240" fill={exterior.panoramaSidewalk} />
-              <polygon points="108,72 136,72 12,1240 -18,1240" fill="#BDA88E" />
-              {/* Main Sandstone & Terracotta Storefront Mass */}
-              <polygon points="-1800,-620 44,-620 44,340 -128,980 -1800,980" fill="#9A5442" />
-              <polygon points="-580,-460 12,-460 12,315 -142,880 -580,880" fill="#B56852" />
-              {/* Stone Cornice Band */}
-              <polygon points="-580,-90 18,-90 -142,275 -580,275" fill="#E6D2B8" fillOpacity="0.24" />
-              {/* Arched Shuttered 2nd-Story Windows + Flower Boxes */}
+              <polygon points="-1800,66 125,66 12,1240 -1800,1240" fill="#DFC9AE" />
+              <polygon points="104,66 128,66 16,1240 -12,1240" fill="#BEA488" />
+              <polygon points="-1800,-620 44,-620 44,320 -132,980 -1800,980" fill="#C4856A" />
+              <polygon points="-580,-460 12,-460 12,295 -146,880 -580,880" fill="#D99C7E" />
+              {/* Arched Shuttered Windows & Flower Boxes */}
               {[
-                { x: -120, y: 120 },
-                { x: -168, y: 365 },
-                { x: -215, y: 615 },
+                { x: -102, y: 110 },
+                { x: -152, y: 345 },
+                { x: -202, y: 585 },
               ].map((win, idx) => (
                 <g key={`l-shop-${idx}`} transform={`translate(${win.x}, ${win.y}) skewY(-16)`}>
-                  <rect x="-78" y="-58" width="142" height="106" rx="12" fill="#4A2721" />
-                  <rect x="-70" y="-50" width="126" height="90" rx="8" fill="#FDE68A" fillOpacity="0.88" />
-                  <rect x="-12" y="-50" width="8" height="90" fill="#6E3C31" />
-                  <rect x="-70" y="-8" width="126" height="7" fill="#6E3C31" />
-                  {/* Shutters */}
-                  <rect x="-102" y="-50" width="24" height="90" rx="4" fill="#2E856E" />
-                  <rect x="64" y="-50" width="24" height="90" rx="4" fill="#2E856E" />
-                  {/* Window Flower Box */}
-                  <rect x="-76" y="34" width="138" height="18" rx="5" fill="#6D3F2B" />
-                  <circle cx="-46" cy="30" r="8" fill="#22C55E" />
-                  <circle cx="-22" cy="28" r="9" fill="#FB7185" />
-                  <circle cx="4" cy="30" r="8" fill="#4ADE80" />
-                  <circle cx="28" cy="28" r="9" fill="#FBBF24" />
-                  <circle cx="48" cy="31" r="7" fill="#FB7185" />
+                  <rect x="-72" y="-56" width="132" height="104" rx="18" fill="#5C3428" />
+                  <rect x="-64" y="-48" width="116" height="88" rx="12" fill="#BAE6FD" fillOpacity="0.88" />
+                  <rect x="-10" y="-48" width="7" height="88" fill="#FFFDF7" />
+                  <rect x="-64" y="-6" width="116" height="6" fill="#FFFDF7" />
+                  <rect x="-72" y="34" width="132" height="18" rx="5" fill="#7D432B" />
+                  <circle cx="-42" cy="30" r="8" fill="#4A8E4D" />
+                  <circle cx="-18" cy="27" r="9" fill="#FB7185" />
+                  <circle cx="8" cy="29" r="8" fill="#70B56E" />
+                  <circle cx="32" cy="27" r="9" fill="#FBBF24" />
                 </g>
               ))}
-              {/* Boutique Striped Sidewalk Awning along Curb */}
-              <g transform="translate(-52, 470) skewY(-16)">
+              {/* Red & White Striped Café Storefront Awning */}
+              <g transform="translate(-32, 232) skewY(-16)">
                 {[0, 1, 2, 3, 4, 5].map((sIdx) => (
                   <rect
                     key={`l-awn-${sIdx}`}
                     x={-84 + sIdx * 28}
                     y="-22"
                     width="28"
-                    height="36"
+                    height="38"
                     rx="3"
                     fill={sIdx % 2 === 0 ? '#D9485B' : '#FFFDF7'}
                   />
                 ))}
               </g>
-            </g>
-
-            {/* Right Neighboring Bistro & Florist Facade */}
-            <g>
-              <polygon points="1305,72 3240,72 3240,1240 1428,1240" fill={exterior.panoramaSidewalk} />
-              <polygon points="1304,72 1332,72 1458,1240 1428,1240" fill="#BDA88E" />
-              <polygon points="1396,-620 3240,-620 3240,980 1568,980 1396,340" fill="#783E3A" />
-              <polygon points="1428,-460 2020,-460 2020,880 1582,880 1428,315" fill="#924F49" />
-              <polygon points="1422,-90 2020,-90 2020,275 1582,275" fill="#E6D2B8" fillOpacity="0.2" />
-              {[
-                { x: 1560, y: 120 },
-                { x: 1608, y: 365 },
-                { x: 1655, y: 615 },
-              ].map((win, idx) => (
-                <g key={`r-shop-${idx}`} transform={`translate(${win.x}, ${win.y}) skewY(16)`}>
-                  <rect x="-64" y="-58" width="142" height="106" rx="12" fill="#3B1E1D" />
-                  <rect x="-56" y="-50" width="126" height="90" rx="8" fill="#FDE68A" fillOpacity="0.88" />
-                  <rect x="3" y="-50" width="8" height="90" fill="#5D322E" />
-                  <rect x="-56" y="-8" width="126" height="7" fill="#5D322E" />
-                  <rect x="-88" y="-50" width="24" height="90" rx="4" fill="#B45309" />
-                  <rect x="78" y="-50" width="24" height="90" rx="4" fill="#B45309" />
-                  <rect x="-62" y="34" width="138" height="18" rx="5" fill="#5C3224" />
-                  <circle cx="-36" cy="30" r="8" fill="#4ADE80" />
-                  <circle cx="-12" cy="28" r="9" fill="#F59E0B" />
-                  <circle cx="14" cy="30" r="8" fill="#22C55E" />
-                  <circle cx="38" cy="28" r="9" fill="#FB7185" />
-                  <circle cx="58" cy="31" r="7" fill="#FDE047" />
-                </g>
-              ))}
-              <g transform="translate(1492, 470) skewY(16)">
-                {[0, 1, 2, 3, 4, 5].map((sIdx) => (
-                  <rect
-                    key={`r-awn-${sIdx}`}
-                    x={-84 + sIdx * 28}
-                    y="-22"
-                    width="28"
-                    height="36"
-                    rx="3"
-                    fill={sIdx % 2 === 0 ? '#2E856E' : '#FFFDF7'}
-                  />
-                ))}
+              {/* Lush Foreground Boulevard Tree & European Street Sign on Left Sidewalk */}
+              <g transform="translate(-52, 540)">
+                <ellipse cx="0" cy="68" rx="34" ry="11" fill="#7A6558" fillOpacity="0.45" />
+                <rect x="-10" y="0" width="20" height="72" rx="6" fill="#6D4432" />
+                <circle cx="-32" cy="-24" r="38" fill="#3A7A3D" />
+                <circle cx="30" cy="-20" r="34" fill="#468C48" />
+                <circle cx="0" cy="-54" r="46" fill="#5CA359" />
+                <circle cx="-14" cy="-64" r="24" fill="#7FC476" />
+              </g>
+              <g transform="translate(-14, 675)">
+                <rect x="-2.5" y="0" width="5" height="54" rx="2" fill="#475569" />
+                <circle cx="0" cy="-6" r="15" fill="#DC2626" stroke="#FFFDF7" strokeWidth="2.5" />
+                <rect x="-9" y="-9" width="18" height="6" rx="2" fill="#FFFDF7" />
               </g>
             </g>
 
-            {/* Open-Air Back Terrace Bistro Pergola Canopy & Low Brick Balustrade (ZERO Enclosed Walls!) */}
-            <g transform={`translate(720, ${g.floorBackLeft.y - 4})`}>
-              {/* Low Brick & Stone Knee Balustrade + Herb Planters Behind Pass (Sky & Trees Open Above!) */}
-              <rect
-                x={g.floorBackLeft.x - 726}
-                y="-34"
-                width={backWallSpan + 12}
-                height="34"
-                rx="6"
-                fill="#B86852"
-              />
-              <rect
-                x={g.floorBackLeft.x - 730}
-                y="-40"
-                width={backWallSpan + 20}
-                height="10"
-                rx="4"
-                fill="#E8D8C0"
-              />
-              {[-330, -135, 65, 260].map((hx, idx) => (
-                <g key={`back-herb-${idx}`} transform={`translate(${hx}, -44)`}>
-                  <rect x="-48" y="-12" width="96" height="16" rx="5" fill="#8C4B3B" />
-                  <circle cx="-26" cy="-16" r="11" fill="#2E856E" />
-                  <circle cx="-8" cy="-20" r="12" fill="#4ADE80" />
-                  <circle cx="12" cy="-17" r="11" fill="#22C55E" />
-                  <circle cx="28" cy="-15" r="10" fill="#FB7185" />
+            {/* Flanking Right European Townhouse Facade with Wrought-Iron Balconies */}
+            <g>
+              <polygon points="1315,66 3240,66 3240,1240 1435,1240" fill="#DFC9AE" />
+              <polygon points="1312,66 1336,66 1460,1240 1432,1240" fill="#BEA488" />
+              <polygon points="1396,-620 3240,-620 3240,980 1568,980 1396,320" fill="#B5745C" />
+              <polygon points="1428,-460 2020,-460 2020,880 1582,880 1428,295" fill="#CE8E74" />
+              {[
+                { x: 1545, y: 120 },
+                { x: 1592, y: 355 },
+                { x: 1640, y: 590 },
+              ].map((win, idx) => (
+                <g key={`r-shop-${idx}`} transform={`translate(${win.x}, ${win.y}) skewY(16)`}>
+                  <rect x="-64" y="-56" width="132" height="104" rx="16" fill="#4A2A22" />
+                  <rect x="-56" y="-48" width="116" height="88" rx="10" fill="#BAE6FD" fillOpacity="0.86" />
+                  <rect x="0" y="-48" width="7" height="88" fill="#FFFDF7" />
+                  <rect x="-56" y="-6" width="116" height="6" fill="#FFFDF7" />
+                  {/* Wrought-iron balcony railing */}
+                  <rect x="-66" y="24" width="136" height="24" rx="3" fill="none" stroke="#1F2937" strokeWidth="3.5" />
+                  {[-48, -28, -8, 12, 32, 52].map((bx) => (
+                    <line key={bx} x1={bx} y1="24" x2={bx} y2="48" stroke="#1F2937" strokeWidth="2.5" />
+                  ))}
+                </g>
+              ))}
+            </g>
+
+            {/* Open-Air Piazza Back Edge: Ornate Low Wrought-Iron Fence, Parked Bicycles, Cast-Iron Streetlamps & Overhead String Lights */}
+            <g transform={`translate(720, ${g.floorBackLeft.y - 2})`}>
+              {/* Low ornate wrought-iron fence segments & brick planters */}
+              {[-380, -45, 210].map((fx, idx) => (
+                <g key={`st-fen-${idx}`} transform={`translate(${fx}, -32)`}>
+                  <rect x="-86" y="0" width="172" height="6" rx="2" fill="#27272A" />
+                  <rect x="-86" y="22" width="172" height="6" rx="2" fill="#27272A" />
+                  {[-78, -56, -34, -12, 10, 32, 54, 76].map((bx) => (
+                    <rect key={bx} x={bx} y="-4" width="4" height="34" rx="1.5" fill="#27272A" />
+                  ))}
+                </g>
+              ))}
+              {/* Leafy terracotta planter boxes separating fence sections */}
+              {[-215, 118].map((px, idx) => (
+                <g key={`st-plt-${idx}`} transform={`translate(${px}, -26)`}>
+                  <rect x="-46" y="0" width="92" height="26" rx="5" fill="#B5684C" />
+                  <rect x="-50" y="-4" width="100" height="7" rx="3" fill="#D48C6C" />
+                  <circle cx="-26" cy="-10" r="12" fill="#3E7C41" />
+                  <circle cx="-6" cy="-14" r="13" fill="#5CA359" />
+                  <circle cx="14" cy="-11" r="12" fill="#468C48" />
+                  <circle cx="30" cy="-9" r="10" fill="#FB7185" />
                 </g>
               ))}
 
-              {/* Timber Pergola Columns Supporting Open-Air Bistro Awning */}
-              {[-0.5, -0.17, 0.17, 0.5].map((frac, idx) => {
-                const px = frac * (backWallSpan - 12);
+              {/* Cute Parked Coral & Teal Bicycles leaning against the back fence */}
+              {[
+                { x: -340, col: '#E11D48' },
+                { x: 255, col: '#0D9488' },
+              ].map((bike, bIdx) => (
+                <g key={`bike-${bIdx}`} transform={`translate(${bike.x}, -16)`}>
+                  <circle cx="-18" cy="6" r="12" fill="none" stroke="#27272A" strokeWidth="3" />
+                  <circle cx="18" cy="6" r="12" fill="none" stroke="#27272A" strokeWidth="3" />
+                  <path d="M -18 6 L -2 -12 L 18 6 M -2 -12 L -14 -12 M 12 -16 L 18 6" fill="none" stroke={bike.col} strokeWidth="3.2" strokeLinecap="round" />
+                </g>
+              ))}
+
+              {/* Right-Side Open-Air Timber Kitchen Kiosk with Orange & White Striped Awning */}
+              <g transform={`translate(${(backWallSpan * 0.36).toFixed(1)}, -6)`}>
+                <rect x="-125" y="-116" width="270" height="16" rx="4" fill="#6D4432" />
+                <rect x="-120" y="-102" width="12" height="106" rx="3" fill="#5A3628" />
+                <rect x="130" y="-102" width="12" height="106" rx="3" fill="#5A3628" />
+                {Array.from({ length: 10 }, (_, sIdx) => (
+                  <rect
+                    key={`k-awn-${sIdx}`}
+                    x={-112 + sIdx * 24.4}
+                    y="-102"
+                    width="24.6"
+                    height="34"
+                    rx="2"
+                    fill={sIdx % 2 === 0 ? '#EA7B34' : '#FFFDF7'}
+                  />
+                ))}
+              </g>
+
+              {/* Cast-Iron Boulevard Streetlamps with Warm Draped Bistro Fairy Lights */}
+              {[-0.48, 0.08, 0.48].map((frac, sIdx) => {
+                const lx = frac * (backWallSpan + 40);
                 return (
-                  <g key={`perg-col-${idx}`} transform={`translate(${px.toFixed(1)}, 0)`}>
-                    <rect x="-9" y="-186" width="18" height="190" rx="4" fill="#3A1F1E" />
-                    <rect x="-13" y="-14" width="26" height="16" rx="4" fill="#6D4438" />
+                  <g key={`st-lamp-${sIdx}`} transform={`translate(${lx.toFixed(1)}, 0)`}>
+                    <rect x="-5" y="-142" width="10" height="146" rx="3" fill="#27272A" />
+                    <rect x="-10" y="-16" width="20" height="18" rx="4" fill="#3F3F46" />
+                    <polygon points="-12,-142 12,-142 8,-168 -8,-168" fill="#FEF08A" stroke="#27272A" strokeWidth="3" />
+                    <polygon points="-16,-168 16,-168 0,-182" fill="#27272A" />
+                    <circle cx="0" cy="-154" r="32" fill={`url(#dioramaLampGlow-${id})`} />
                   </g>
                 );
               })}
-
-              {/* Top Pergola Header Beam + Sloped Striped Bistro Awning Canopy */}
-              <rect
-                x={g.floorBackLeft.x - 742}
-                y="-196"
-                width={backWallSpan + 44}
-                height="20"
-                rx="6"
-                fill="#422223"
-              />
-              {Array.from({ length: 18 }, (_, aIdx) => {
-                const spanW = backWallSpan + 26;
-                const wSeg = spanW / 18;
-                const ax = g.floorBackLeft.x - 733 + aIdx * wSeg;
-                const isRed = aIdx % 2 === 0;
+              {/* Draped string lights between streetlamps */}
+              {[
+                [-0.48, 0.08],
+                [0.08, 0.48],
+              ].map(([fA, fB], segIdx) => {
+                const x1 = fA * (backWallSpan + 40);
+                const x2 = fB * (backWallSpan + 40);
+                const midX = (x1 + x2) / 2;
+                const yTop = -146;
                 return (
-                  <g key={`open-awn-${aIdx}`}>
-                    <rect
-                      x={ax}
-                      y="-178"
-                      width={wSeg + 0.6}
-                      height="58"
-                      fill={isRed ? '#D9485B' : '#FFFDF7'}
-                    />
-                    <rect
-                      x={ax}
-                      y="-126"
-                      width={wSeg + 0.6}
-                      height="10"
-                      fill={isRed ? '#B53345' : '#E7DCC6'}
-                    />
-                    <path
-                      d={`M ${ax} -116 A ${wSeg / 2} 12 0 0 0 ${ax + wSeg} -116 Z`}
-                      fill={isRed ? '#A82E3F' : '#EAE0CC'}
-                    />
+                  <g key={`st-str-${segIdx}`}>
+                    <path d={`M ${x1} ${yTop} Q ${midX} ${yTop + 42} ${x2} ${yTop}`} fill="none" stroke="#3F3F46" strokeWidth="2.4" />
+                    {[0.16, 0.33, 0.5, 0.67, 0.84].map((t, bi) => {
+                      const bx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
+                      const by = (1 - t) * (1 - t) * yTop + 2 * (1 - t) * t * (yTop + 42) + t * t * yTop;
+                      return (
+                        <g key={bi} transform={`translate(${bx.toFixed(1)}, ${(by + 5).toFixed(1)})`}>
+                          <circle cx="0" cy="0" r="14" fill={`url(#dioramaLampGlow-${id})`} />
+                          <circle cx="0" cy="0" r="4.5" fill="#FEF08A" />
+                        </g>
+                      );
+                    })}
                   </g>
                 );
               })}
-
-              {/* Warm Hanging String Bulbs Under Pergola Canopy */}
-              {[-0.38, -0.24, -0.1, 0.1, 0.24, 0.38].map((frac, bIdx) => {
-                const bx = frac * backWallSpan;
-                return (
-                  <g key={`perg-bulb-${bIdx}`} transform={`translate(${bx.toFixed(1)}, -96)`}>
-                    <line x1="0" y1="-22" x2="0" y2="0" stroke="#3A1F1E" strokeWidth="2.5" />
-                    <circle cx="0" cy="4" r="18" fill={`url(#dioramaLampGlow-${id})`} />
-                    <circle cx="0" cy="4" r="5.5" fill="#FEF08A" />
-                  </g>
-                );
-              })}
-
-              {/* Crisp Café Awning Sign */}
-              <rect x="-126" y="-140" width="252" height="44" rx="10" fill="#3A1F1E" />
-              <rect x="-120" y="-134" width="240" height="32" rx="7" fill="#1F2937" />
-              <text
-                x="0"
-                y="-112"
-                textAnchor="middle"
-                fill="#FDE68A"
-                fontSize="16"
-                fontWeight="900"
-                fontFamily="Fredoka, sans-serif"
-              >
-                LA COMANDA · TERRAZA
-              </text>
             </g>
           </g>
         )}
 
         {id === 'rooftop' && (
           <g>
-            {/* Starry Night Sky + Crescent Moon */}
-            <g fill="#FFFDF7">
+            {/* Golden-Hour Sunset Sky Clouds & Warm Sun Glow (matches reference sunset mood!) */}
+            <g>
+              <circle cx="720" cy={horizonY - 120} r="440" fill="#FDE68A" fillOpacity="0.22" />
               {[
-                [-950, -320, 2.5],
-                [-640, -180, 2.2],
-                [-320, -290, 2.8],
-                [-80, -140, 2.1],
-                [210, -260, 2.6],
-                [510, -195, 2.2],
-                [840, -280, 2.8],
-                [1120, -170, 2.0],
-                [1460, -250, 2.7],
-                [1790, -190, 2.3],
-                [2120, -310, 2.6],
-              ].map(([sx, sy, sr], idx) => (
-                <circle key={`rf-star-${idx}`} cx={sx} cy={sy} r={sr} fillOpacity="0.82">
-                  {animateMotion && idx % 2 === 0 && (
-                    <animate
-                      attributeName="fill-opacity"
-                      values="0.85;0.3;0.85"
-                      dur={`${2.5 + (idx % 3) * 0.7}s`}
-                      repeatCount="indefinite"
-                    />
-                  )}
-                </circle>
+                { cx: -320, cy: -165, rx: 190, ry: 42 },
+                { cx: 180, cy: -210, rx: 220, ry: 46 },
+                { cx: 740, cy: -185, rx: 240, ry: 48 },
+                { cx: 1320, cy: -200, rx: 210, ry: 44 },
+                { cx: 1780, cy: -160, rx: 180, ry: 40 },
+              ].map((cl, idx) => (
+                <ellipse
+                  key={`rt-cld-${idx}`}
+                  cx={cl.cx}
+                  cy={cl.cy}
+                  rx={cl.rx}
+                  ry={cl.ry}
+                  fill="#FFF7ED"
+                  fillOpacity="0.45"
+                />
               ))}
             </g>
-            <g transform="translate(1150, -180)">
-              <circle cx="0" cy="0" r="54" fill="#FDE047" fillOpacity="0.16" />
-              <path d="M -12 -30 A 32 32 0 1 0 26 20 A 25 25 0 1 1 -12 -30 Z" fill="#FEF08A" />
-            </g>
 
-            {/* Full-Bleed Continuous City Skyline Across Entire Width */}
-            {Array.from({ length: 24 }, (_, bIdx) => {
-              const bx = -980 + bIdx * 144;
-              const bh = 180 + ((bIdx * 59) % 210);
-              const bw = 128;
-              const yBase = horizonY + 12;
+            {/* Warm Pastel Sunset City Skyline Across Horizon */}
+            {Array.from({ length: 22 }, (_, bIdx) => {
+              const bx = -920 + bIdx * 150;
+              const bh = 135 + ((bIdx * 53) % 145);
+              const bw = 132;
+              const yBase = horizonY + 14;
               return (
                 <g key={`city-twr-${bIdx}`}>
                   <rect
                     x={bx}
                     y={yBase - bh}
                     width={bw}
-                    height={bh + 140}
-                    rx="6"
+                    height={bh + 120}
+                    rx="5"
                     fill={bIdx % 2 === 0 ? exterior.panoramaBuildingA : exterior.panoramaBuildingB}
                   />
-                  {[0, 1, 2, 3, 4].map((row) =>
+                  {[0, 1, 2, 3].map((row) =>
                     [0, 1, 2].map((col) => {
-                      if ((bIdx + row + col) % 3 === 0) return null;
+                      if ((bIdx + row + col) % 4 === 0) return null;
                       return (
                         <rect
                           key={`${row}-${col}`}
                           x={bx + 18 + col * 34}
-                          y={yBase - bh + 24 + row * 28}
+                          y={yBase - bh + 22 + row * 28}
                           width="16"
                           height="16"
                           rx="2"
-                          fill={(bIdx + col) % 2 === 0 ? '#FDE047' : '#60A5FA'}
-                          fillOpacity="0.62"
+                          fill="#FEF3C7"
+                          fillOpacity="0.52"
                         />
                       );
                     })
@@ -592,90 +553,156 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
               );
             })}
 
-            {/* Neighboring Flanking Rooftop Parapets & Lower Terrace Decks (No Empty Margins!) */}
-            <rect
-              x="-1800"
-              y={horizonY + 8}
-              width="5040"
-              height="1650"
-              fill="#121A30"
-              fillOpacity="0.88"
-            />
-            <polygon points="-1800,200 180,200 -40,1200 -1800,1200" fill="#1C2947" />
-            <polygon points="1260,200 3240,200 3240,1200 1480,1200" fill="#1C2947" />
+            {/* Neighboring Warm Brick Rooftop Apartment Buildings + Iconic Left Wooden Water Tower */}
+            <g>
+              {/* Left Brick Apartment Rooftop + Classic Wooden Water Tower */}
+              <polygon points="-1800,80 120,80 -60,1240 -1800,1240" fill="#9E6250" />
+              <polygon points="-320,65 110,65 -65,920 -320,920" fill="#B57560" />
+              <polygon points="-320,65 118,65 108,82 -320,82" fill="#E6D2B8" />
+              {/* Wooden Water Tower on Left Rooftop */}
+              <g transform="translate(-85, -10)">
+                <line x1="-26" y1="68" x2="-16" y2="10" stroke="#4D3127" strokeWidth="6" />
+                <line x1="26" y1="68" x2="16" y2="10" stroke="#4D3127" strokeWidth="6" />
+                <line x1="-22" y1="42" x2="22" y2="42" stroke="#4D3127" strokeWidth="4" />
+                <rect x="-32" y="-44" width="64" height="58" rx="6" fill="#8C5B42" stroke="#4D3127" strokeWidth="2.5" />
+                <line x1="-32" y1="-22" x2="32" y2="-22" stroke="#3F2720" strokeWidth="3" />
+                <line x1="-32" y1="-4" x2="32" y2="-4" stroke="#3F2720" strokeWidth="3" />
+                <polygon points="-38,-44 0,-74 38,-44" fill="#6D4432" stroke="#4D3127" strokeWidth="2.5" />
+              </g>
 
-            {/* Open-Air Low Glass & Brass Perimeter Balustrade Behind Deck (Zero Wall!) */}
+              {/* Two Cream Café Patio Umbrellas along Outer Left Deck Edge */}
+              {[
+                { x: -12, y: 405 },
+                { x: -32, y: 555 },
+              ].map((umb, uIdx) => (
+                <g key={`rt-umb-${uIdx}`} transform={`translate(${umb.x}, ${umb.y})`}>
+                  <ellipse cx="0" cy="48" rx="44" ry="18" fill="#54332A" fillOpacity="0.28" />
+                  <rect x="-3.5" y="0" width="7" height="48" rx="2" fill="#64748B" />
+                  <ellipse cx="0" cy="-4" rx="56" ry="30" fill="#E8DCC4" stroke="#B8A382" strokeWidth="2.5" />
+                  <ellipse cx="0" cy="-9" rx="52" ry="26" fill="#FFFDF5" />
+                  <line x1="-48" y1="-8" x2="48" y2="-8" stroke="#E2D2B5" strokeWidth="1.8" />
+                  <line x1="0" y1="-34" x2="0" y2="16" stroke="#E2D2B5" strokeWidth="1.8" />
+                  <circle cx="0" cy="-9" r="5" fill="#B89B72" />
+                </g>
+              ))}
+
+              {/* Right Neighboring Brick Apartment Building with Chimneys */}
+              <polygon points="1320,80 3240,80 3240,1240 1500,1240" fill="#8E5444" />
+              <polygon points="1330,65 1760,65 1760,920 1505,920" fill="#A66654" />
+              <polygon points="1322,65 1760,65 1760,82 1332,82" fill="#E6D2B8" />
+              <rect x="1480" y="18" width="24" height="48" rx="3" fill="#7D4334" />
+              <rect x="1520" y="26" width="20" height="40" rx="3" fill="#6D382B" />
+
+              {/* Slatted Wooden Pergola Canopy Over Right-Side Outdoor Kitchen */}
+              <g transform={`translate(${(g.floorBackRight.x - 70).toFixed(1)}, ${(g.floorBackRight.y + 85).toFixed(1)})`}>
+                <rect x="-44" y="0" width="12" height="190" rx="3" fill="#6D4432" />
+                <rect x="96" y="0" width="12" height="190" rx="3" fill="#6D4432" />
+                {Array.from({ length: 8 }, (_, sIdx) => (
+                  <polygon
+                    key={`rt-perg-${sIdx}`}
+                    points={`${-56 + sIdx * 6},${-28 + sIdx * 24} ${118 + sIdx * 6},${-28 + sIdx * 24} ${124 + sIdx * 6},${-15 + sIdx * 24} ${-50 + sIdx * 6},${-15 + sIdx * 24}`}
+                    fill={sIdx % 2 === 0 ? '#9E6240' : '#854D32'}
+                    stroke="#5A3320"
+                    strokeWidth="1.5"
+                  />
+                ))}
+              </g>
+            </g>
+
+            {/* Open-Air Dark Wrought-Iron Back Railing, Potted Olive/Cypress Trees & Tall Timber Festoon Light Posts */}
             <g>
               <rect
                 x={g.floorBackLeft.x - 16}
-                y={g.floorBackLeft.y - 54}
+                y={g.floorBackLeft.y - 48}
                 width={backWallSpan + 32}
-                height="56"
-                fill="#60A5FA"
-                fillOpacity="0.16"
+                height="48"
+                fill="#1F2937"
+                fillOpacity="0.14"
               />
               <rect
                 x={g.floorBackLeft.x - 18}
-                y={g.floorBackLeft.y - 58}
+                y={g.floorBackLeft.y - 52}
                 width={backWallSpan + 36}
-                height="8"
-                rx="4"
-                fill="#FBBF24"
+                height="7"
+                rx="3.5"
+                fill="#334155"
               />
-              {Array.from({ length: 8 }, (_, pIdx) => {
-                const px = g.floorBackLeft.x + (backWallSpan * pIdx) / 7;
+              {Array.from({ length: 16 }, (_, pIdx) => {
+                const px = g.floorBackLeft.x + (backWallSpan * pIdx) / 15;
                 return (
                   <rect
-                    key={`bal-p-${pIdx}`}
-                    x={px - 4}
-                    y={g.floorBackLeft.y - 58}
-                    width="8"
-                    height="60"
-                    rx="2"
+                    key={`rt-bal-${pIdx}`}
+                    x={px - 2.5}
+                    y={g.floorBackLeft.y - 50}
+                    width="5"
+                    height="50"
+                    rx="1.5"
                     fill="#334155"
                   />
                 );
               })}
 
-              {/* Slim Overhead Festoon Light Poles & Warm Draped String Bulbs */}
-              {Array.from({ length: 5 }, (_, sIdx) => {
-                const px = g.floorBackLeft.x + (backWallSpan * sIdx) / 4;
+              {/* Potted Olive & Cypress Trees Lining the Rooftop Railing */}
+              {[0.06, 0.24, 0.32, 0.66, 0.75, 0.94].map((frac, tIdx) => {
+                const tx = g.floorBackLeft.x + backWallSpan * frac;
+                const ty = g.floorBackLeft.y - 6;
                 return (
-                  <rect
-                    key={`fest-pole-${sIdx}`}
-                    x={px - 5}
-                    y={g.floorBackLeft.y - 178}
-                    width="10"
-                    height="180"
-                    rx="3"
-                    fill="#334155"
-                  />
+                  <g key={`rt-tree-${tIdx}`} transform={`translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`}>
+                    <polygon points="-14,0 14,0 11,-24 -11,-24" fill="#9A4E38" />
+                    <rect x="-16" y="-28" width="32" height="6" rx="2" fill="#B8684C" />
+                    <circle cx="-12" cy="-42" r="16" fill="#3A7A3D" />
+                    <circle cx="12" cy="-40" r="15" fill="#468C48" />
+                    <circle cx="0" cy="-54" r="19" fill="#5CA359" />
+                  </g>
                 );
               })}
-              {Array.from({ length: 4 }, (_, seg) => {
-                const x1 = g.floorBackLeft.x + (backWallSpan * seg) / 4;
-                const x2 = g.floorBackLeft.x + (backWallSpan * (seg + 1)) / 4;
-                const yPole = g.floorBackLeft.y - 166;
+
+              {/* Tall Timber String-Light Posts & Warm Draped Festoon Bulbs + Lanterns */}
+              {[0, 0.28, 0.72, 1].map((frac, sIdx) => {
+                const px = g.floorBackLeft.x + backWallSpan * frac;
+                return (
+                  <g key={`fest-pole-${sIdx}`}>
+                    <rect
+                      x={px - 7}
+                      y={g.floorBackLeft.y - 196}
+                      width="14"
+                      height="198"
+                      rx="4"
+                      fill="#7D4B34"
+                    />
+                    {(sIdx === 1 || sIdx === 2) && (
+                      <g transform={`translate(${px}, ${g.floorBackLeft.y - 166})`}>
+                        <circle cx="0" cy="0" r="26" fill={`url(#dioramaLampGlow-${id})`} />
+                        <rect x="-8" y="-12" width="16" height="22" rx="4" fill="#FEF08A" stroke="#4D3127" strokeWidth="2.5" />
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+              {[
+                [0, 0.28],
+                [0.28, 0.72],
+                [0.72, 1],
+              ].map(([fA, fB], seg) => {
+                const x1 = g.floorBackLeft.x + backWallSpan * fA;
+                const x2 = g.floorBackLeft.x + backWallSpan * fB;
+                const yPole = g.floorBackLeft.y - 188;
                 const midX = (x1 + x2) / 2;
                 return (
                   <g key={`fest-arc-${seg}`}>
                     <path
-                      d={`M ${x1} ${yPole} Q ${midX} ${yPole + 46} ${x2} ${yPole}`}
+                      d={`M ${x1} ${yPole} Q ${midX} ${yPole + 54} ${x2} ${yPole}`}
                       fill="none"
-                      stroke="#64748B"
+                      stroke="#4D3127"
                       strokeWidth="3"
                     />
-                    {[0.2, 0.4, 0.6, 0.8].map((t, bIdx) => {
-                      const bx =
-                        (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
-                      const by =
-                        (1 - t) * (1 - t) * yPole +
-                        2 * (1 - t) * t * (yPole + 46) +
-                        t * t * yPole;
+                    {[0.15, 0.32, 0.5, 0.68, 0.85].map((t, bIdx) => {
+                      const bx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
+                      const by = (1 - t) * (1 - t) * yPole + 2 * (1 - t) * t * (yPole + 54) + t * t * yPole;
                       return (
-                        <g key={bIdx} transform={`translate(${bx}, ${by + 7})`}>
+                        <g key={bIdx} transform={`translate(${bx.toFixed(1)}, ${(by + 7).toFixed(1)})`}>
                           <circle cx="0" cy="0" r="18" fill={`url(#dioramaLampGlow-${id})`} />
-                          <circle cx="0" cy="0" r="6" fill="#FEF08A" />
+                          <circle cx="0" cy="0" r="5.5" fill="#FEF08A" />
                         </g>
                       );
                     })}
@@ -688,22 +715,35 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
 
         {id === 'underwater' && (
           <g>
-            {/* Ocean Reef Ridge & Sunbeam Shafts Behind & Around Aquarium Lounge */}
-            <polygon points="-700,-900 -420,-900 -90,900 -480,900" fill="#A5F3FC" fillOpacity="0.09" />
-            <polygon points="350,-900 690,-900 980,900 580,900" fill="#A5F3FC" fillOpacity="0.09" />
-            <polygon points="1500,-900 1820,-900 2120,900 1760,900" fill="#A5F3FC" fillOpacity="0.08" />
+            {/* Bright Sunlit Turquoise Ocean + Volumetric Sunbeams + Reef Silhouette + Manta Ray & Sea Turtle */}
+            <polygon points="-580,-900 -240,-900 120,920 -360,920" fill="#CCFBF1" fillOpacity="0.14" />
+            <polygon points="240,-900 680,-900 940,920 460,920" fill="#CCFBF1" fillOpacity="0.18" />
+            <polygon points="1020,-900 1380,-900 1720,920 1300,920" fill="#CCFBF1" fillOpacity="0.13" />
             <path
               d="M -1600 180 Q -800 50 -200 160 Q 450 220 1100 110 Q 1750 40 3000 180 L 3000 1600 L -1600 1600 Z"
-              fill="#0A3A54"
-              fillOpacity="0.72"
+              fill="#0B4F6C"
+              fillOpacity="0.65"
             />
+            {/* Gliding Manta Ray in Upper Right Ocean */}
+            <g transform="translate(1285, -80) scale(1.25)" opacity="0.68">
+              <path d="M -38 6 Q -6 -22 36 -8 Q 6 6 -8 18 Q -24 10 -38 6 Z" fill="#0F4C69" />
+              <line x1="-10" y1="14" x2="-34" y2="34" stroke="#0F4C69" strokeWidth="2.5" strokeLinecap="round" />
+            </g>
+            {/* Graceful Sea Turtle Swimming Past Right Glass Dome */}
+            <g transform="translate(1520, 220) scale(1.15)" opacity="0.86">
+              <ellipse cx="0" cy="0" rx="28" ry="18" fill="#15803D" stroke="#064E3B" strokeWidth="2.5" />
+              <ellipse cx="-26" cy="-4" rx="11" ry="8" fill="#4ADE80" />
+              <path d="M -8 -16 Q -18 -34 6 -24 Z" fill="#22C55E" />
+              <path d="M -8 16 Q -18 34 6 24 Z" fill="#22C55E" />
+              <path d="M 18 -10 Q 32 -16 28 -4 Z" fill="#22C55E" />
+            </g>
             {[
-              [-280, 520, '#FB7185'],
-              [-140, 740, '#2DD4BF'],
-              [1720, 510, '#F59E0B'],
-              [1620, 760, '#EC4899'],
+              [-230, 520, '#FB7185'],
+              [-135, 735, '#2DD4BF'],
+              [1665, 505, '#F59E0B'],
+              [1585, 745, '#EC4899'],
             ].map(([cx, cy, col], i) => (
-              <g key={`ext-coral-${i}`} transform={`translate(${cx}, ${cy}) scale(1.6)`}>
+              <g key={`ext-coral-${i}`} transform={`translate(${cx}, ${cy}) scale(1.55)`}>
                 <path d="M -20 30 C -28 0 -18 -36 -4 -26 C 6 -16 4 10 2 30 Z" fill={String(col)} />
                 <path d="M 8 30 C 16 4 36 -18 42 -2 C 48 12 26 24 18 30 Z" fill="#14B8A6" />
               </g>
@@ -713,78 +753,176 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
 
         {id === 'neon' && (
           <g>
-            {/* Surrounding Rain-Slick Cyber Alleyway Towers & Glow Signs */}
-            {[-540, -320, 1620, 1840].map((bx, i) => (
-              <g key={`cy-bld-${i}`}>
-                <rect x={bx} y="-380" width="190" height="860" rx="10" fill="#140D29" />
-                <rect
-                  x={bx + 26}
-                  y="-60"
-                  width="138"
-                  height="52"
-                  rx="8"
-                  fill="none"
-                  stroke={i % 2 === 0 ? '#22D3EE' : '#EC4899'}
-                  strokeWidth="4"
-                />
-              </g>
-            ))}
-            <ellipse cx="-160" cy="600" rx="160" ry="260" fill="#EC4899" fillOpacity="0.16" />
-            <ellipse cx="1600" cy="600" rx="160" ry="260" fill="#22D3EE" fillOpacity="0.16" />
+            {/* Deep Midnight Obsidian Surround + Neon Edge Glow */}
+            <rect x="-1800" y="-1300" width="5040" height="3400" fill="#090714" />
+            <ellipse cx="-140" cy="560" rx="190" ry="300" fill="#EC4899" fillOpacity="0.16" />
+            <ellipse cx="1580" cy="560" rx="190" ry="300" fill="#22D3EE" fillOpacity="0.16" />
+            <ellipse cx="720" cy="-90" rx="580" ry="180" fill="#A855F7" fillOpacity="0.14" />
           </g>
         )}
 
         {id === 'futuristic' && (
           <g>
-            {/* Full-Bleed Exoplanet Limb & Solar Array Wings */}
-            <ellipse cx="720" cy="1280" rx="2100" ry="860" fill="#0B2E6B" fillOpacity="0.55" />
-            <ellipse
-              cx="720"
-              cy="1280"
-              rx="2080"
-              ry="845"
-              fill="none"
-              stroke="#38BDF8"
-              strokeOpacity="0.45"
-              strokeWidth="6"
-            />
-            <g transform="translate(-260, 280)">
-              <rect x="0" y="0" width="180" height="310" rx="14" fill="#1E293B" />
-              <rect x="14" y="16" width="152" height="278" rx="8" fill="#0F172A" />
-              {[48, 108, 168, 228].map((gy) => (
-                <rect key={gy} x="22" y={gy} width="136" height="4" rx="2" fill="#38BDF8" fillOpacity="0.5" />
-              ))}
-            </g>
-            <g transform="translate(1520, 280)">
-              <rect x="0" y="0" width="180" height="310" rx="14" fill="#1E293B" />
-              <rect x="14" y="16" width="152" height="278" rx="8" fill="#0F172A" />
-              {[48, 108, 168, 228].map((gy) => (
-                <rect key={gy} x="22" y={gy} width="136" height="4" rx="2" fill="#38BDF8" fillOpacity="0.5" />
-              ))}
-            </g>
+            {/* Deep Cosmic Starfield & Nebula Surrounding Orbital Dining Bay */}
+            <rect x="-1800" y="-1300" width="5040" height="3400" fill="#080C1F" />
+            <ellipse cx="320" cy="-120" rx="520" ry="260" fill="#6D28D9" fillOpacity="0.22" />
+            <ellipse cx="1120" cy="-80" rx="480" ry="240" fill="#0284C7" fillOpacity="0.2" />
+            <ellipse cx="720" cy="1280" rx="2100" ry="860" fill="#1E293B" fillOpacity="0.48" />
           </g>
         )}
 
         {kind === 'WORLD' && (
           <g>
-            {/* Full-Bleed European Neighborhood Plaza, Cobbles & Flanking Garden Walls for W1-W12 */}
-            <g fill={exterior.panoramaBuildingB} fillOpacity="0.32">
-              {[-640, -390, -140, 120, 1280, 1520, 1770].map((bx, i) => (
-                <rect
-                  key={`w-bg-b-${i}`}
-                  x={bx}
-                  y={horizonY - 210 - ((i * 29) % 85)}
-                  width="210"
-                  height="230"
-                  rx="8"
+            {/* Open-Air Outdoor World Scenery for W2 Courtyard, W5 Coastal, W8 Gala Rooftop, W9 Night-Market, W11 Harbor */}
+            {layoutMode === 'OPEN_AIR' ? (
+              <g>
+                {/* Sky & Horizon Ocean/City/Courtyard Panorama */}
+                {(theme.worldNumber === 5 || theme.worldNumber === 11) && (
+                  <g>
+                    {/* Sunlit Coastal / Harbor Ocean Horizon */}
+                    <rect x="-1800" y={horizonY - 120} width="5040" height="220" fill={theme.worldNumber === 11 ? '#0369A1' : '#0EA5E9'} fillOpacity="0.72" />
+                    {[-400, -80, 260, 620, 980, 1340, 1680].map((wx, idx) => (
+                      <line key={`sea-w-${idx}`} x1={wx} y1={horizonY - 62 + (idx % 3) * 24} x2={wx + 120} y2={horizonY - 62 + (idx % 3) * 24} stroke="#E0F2FE" strokeOpacity="0.45" strokeWidth="3.5" strokeLinecap="round" />
+                    ))}
+                    {/* Distant Sailboats */}
+                    {[260, 960].map((sx, idx) => (
+                      <g key={`boat-${idx}`} transform={`translate(${sx}, ${horizonY - 76})`}>
+                        <polygon points="0,-42 0,0 24,0" fill="#FFFDF7" />
+                        <polygon points="-3,-32 -3,0 -18,0" fill="#E0F2FE" />
+                        <polygon points="-24,0 28,0 20,10 -16,10" fill={theme.worldNumber === 11 ? '#1E3A8A' : '#EA580C'} />
+                      </g>
+                    ))}
+                  </g>
+                )}
+                {(theme.worldNumber === 8 || theme.worldNumber === 9) && (
+                  <g>
+                    {/* Starry Evening / Night-Market Skyline Silhouettes */}
+                    {Array.from({ length: 18 }, (_, bIdx) => {
+                      const bx = -760 + bIdx * 168;
+                      const bh = 120 + ((bIdx * 47) % 130);
+                      return (
+                        <rect
+                          key={`w-night-b-${bIdx}`}
+                          x={bx}
+                          y={horizonY - bh}
+                          width="148"
+                          height={bh + 120}
+                          rx="6"
+                          fill={worldTheme.wallBg}
+                          fillOpacity="0.72"
+                        />
+                      );
+                    })}
+                  </g>
+                )}
+                {theme.worldNumber === 2 && (
+                  <g>
+                    {/* Andalusian Courtyard Sunlit Arched Stucco Cloister Backdrop */}
+                    {[-440, -180, 80, 340, 600, 860, 1120, 1380, 1640].map((ax, idx) => (
+                      <g key={`w2-arch-${idx}`} transform={`translate(${ax}, ${horizonY - 115})`} opacity="0.65">
+                        <path d="M -95 130 L -95 10 Q 0 -75 95 10 L 95 130 Z" fill="#F6E6D0" stroke="#D9A782" strokeWidth="4" />
+                        <path d="M -62 130 L -62 28 Q 0 -30 62 28 L 62 130 Z" fill="#7DD3FC" fillOpacity="0.45" />
+                      </g>
+                    ))}
+                  </g>
+                )}
+
+                {/* Open-Air Low Perimeter Balustrade & Festoon Lanterns (NO Enclosed Walls!) */}
+                <g>
+                  <rect
+                    x={g.floorBackLeft.x - 16}
+                    y={g.floorBackLeft.y - 44}
+                    width={backWallSpan + 32}
+                    height="44"
+                    rx="5"
+                    fill={worldTheme.wallBg}
+                    fillOpacity="0.88"
+                  />
+                  <rect
+                    x={g.floorBackLeft.x - 20}
+                    y={g.floorBackLeft.y - 50}
+                    width={backWallSpan + 40}
+                    height="10"
+                    rx="4"
+                    fill={worldTheme.wallOuterRim}
+                  />
+                  {Array.from({ length: 12 }, (_, pIdx) => {
+                    const px = g.floorBackLeft.x + (backWallSpan * pIdx) / 11;
+                    return (
+                      <rect
+                        key={`w-bal-${pIdx}`}
+                        x={px - 4}
+                        y={g.floorBackLeft.y - 46}
+                        width="8"
+                        height="46"
+                        rx="2"
+                        fill={worldTheme.wainscoting}
+                      />
+                    );
+                  })}
+                  {/* Warm Draped Lanterns / String Bulbs Across Open-Air World */}
+                  {[0, 0.5, 1].map((frac, pIdx) => {
+                    const px = g.floorBackLeft.x + backWallSpan * frac;
+                    return (
+                      <rect
+                        key={`w-pole-${pIdx}`}
+                        x={px - 5}
+                        y={g.floorBackLeft.y - 168}
+                        width="10"
+                        height="170"
+                        rx="3"
+                        fill={worldTheme.doorWood}
+                      />
+                    );
+                  })}
+                  {[
+                    [0, 0.5],
+                    [0.5, 1],
+                  ].map(([fA, fB], sIdx) => {
+                    const x1 = g.floorBackLeft.x + backWallSpan * fA;
+                    const x2 = g.floorBackLeft.x + backWallSpan * fB;
+                    const midX = (x1 + x2) / 2;
+                    const yTop = g.floorBackLeft.y - 160;
+                    return (
+                      <g key={`w-str-${sIdx}`}>
+                        <path d={`M ${x1} ${yTop} Q ${midX} ${yTop + 44} ${x2} ${yTop}`} fill="none" stroke={worldTheme.doorWood} strokeWidth="2.8" />
+                        {[0.2, 0.4, 0.6, 0.8].map((t, bi) => {
+                          const bx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * midX + t * t * x2;
+                          const by = (1 - t) * (1 - t) * yTop + 2 * (1 - t) * t * (yTop + 44) + t * t * yTop;
+                          return (
+                            <g key={bi} transform={`translate(${bx.toFixed(1)}, ${(by + 7).toFixed(1)})`}>
+                              <circle cx="0" cy="0" r="16" fill={`url(#dioramaLampGlow-${id})`} />
+                              <circle cx="0" cy="0" r={theme.worldNumber === 9 ? 8 : 5.5} fill={theme.worldNumber === 9 ? '#F59E0B' : '#FEF08A'} />
+                            </g>
+                          );
+                        })}
+                      </g>
+                    );
+                  })}
+                </g>
+              </g>
+            ) : (
+              <g>
+                {/* Full-Bleed European Neighborhood Plaza, Cobbles & Flanking Garden Walls for Indoor W1-W12 */}
+                <g fill={exterior.panoramaBuildingB} fillOpacity="0.32">
+                  {[-640, -390, -140, 120, 1280, 1520, 1770].map((bx, i) => (
+                    <rect
+                      key={`w-bg-b-${i}`}
+                      x={bx}
+                      y={horizonY - 210 - ((i * 29) % 85)}
+                      width="210"
+                      height="230"
+                      rx="8"
+                    />
+                  ))}
+                </g>
+                <polygon
+                  points={`-320,120 1760,120 2120,1180 -680,1180`}
+                  fill={exterior.outerGroundB}
+                  fillOpacity="0.45"
                 />
-              ))}
-            </g>
-            <polygon
-              points={`-320,120 1760,120 2120,1180 -680,1180`}
-              fill={exterior.outerGroundB}
-              fillOpacity="0.45"
-            />
+              </g>
+            )}
             {exteriorBorder && (
               <>
                 <g transform="translate(-165, 560)">
@@ -978,44 +1116,28 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
 
           {id === 'underwater' && (
             <g>
-              <rect
-                x="44"
-                y={tallWall ? -148 : -84}
-                width="1090"
-                height={tallWall ? 178 : 114}
-                rx="22"
-                fill="#0B354D"
-              />
+              {/* Curved Bronze-Ribbed Panoramic Ocean Observation Dome */}
+              <rect x="44" y="-154" width="1352" height="186" rx="28" fill="#5D5140" />
               <clipPath id="dioramaReefGlassClip">
-                <rect
-                  x="54"
-                  y={tallWall ? -138 : -74}
-                  width="1070"
-                  height={tallWall ? 158 : 94}
-                  rx="16"
-                />
+                <rect x="56" y="-142" width="1328" height="162" rx="22" />
               </clipPath>
               <g clipPath="url(#dioramaReefGlassClip)">
-                <rect
-                  x="54"
-                  y="-140"
-                  width="1070"
-                  height="170"
-                  fill={`url(#dioramaAquariumWater-${id})`}
-                />
-                <polygon points="150,-140 270,-140 380,24 230,24" fill="#A5F3FC" fillOpacity="0.16" />
-                <polygon points="520,-140 680,-140 810,24 620,24" fill="#A5F3FC" fillOpacity="0.18" />
-                <polygon points="890,-140 1010,-140 1110,24 960,24" fill="#A5F3FC" fillOpacity="0.14" />
+                <rect x="56" y="-144" width="1328" height="172" fill={`url(#dioramaAquariumWater-${id})`} />
+                {/* Volumetric Ocean Sunbeams */}
+                <polygon points="150,-144 310,-144 430,24 230,24" fill="#CCFBF1" fillOpacity="0.2" />
+                <polygon points="560,-144 760,-144 900,24 660,24" fill="#CCFBF1" fillOpacity="0.24" />
+                <polygon points="1010,-144 1160,-144 1280,24 1090,24" fill="#CCFBF1" fillOpacity="0.18" />
+                {/* Layered Coral Reefs */}
                 <path
-                  d="M 54 24 L 54 -14 Q 160 -52 270 -18 Q 390 10 490 -36 Q 610 -66 730 -24 Q 860 6 975 -42 Q 1060 -62 1124 -22 L 1124 24 Z"
-                  fill="#0E4F6B"
-                  fillOpacity="0.65"
+                  d="M 56 26 L 56 -16 Q 170 -56 290 -18 Q 410 12 520 -38 Q 660 -68 790 -24 Q 930 6 1055 -44 Q 1190 -64 1384 -18 L 1384 26 Z"
+                  fill="#0E5A78"
+                  fillOpacity="0.72"
                 />
-                {[130, 390, 690, 995].map((cx, idx) => (
-                  <g key={`tank-coral-${idx}`} transform={`translate(${cx}, 14)`}>
+                {[120, 315, 535, 765, 985, 1185, 1315].map((cx, idx) => (
+                  <g key={`tank-coral-${idx}`} transform={`translate(${cx}, 16)`}>
                     <path
                       d="M -24 14 C -30 -18 -18 -48 -4 -36 C 6 -28 2 -2 0 14 Z"
-                      fill={idx % 2 === 0 ? '#FB7185' : '#F59E0B'}
+                      fill={idx % 3 === 0 ? '#FB7185' : idx % 3 === 1 ? '#F59E0B' : '#A78BFA'}
                     />
                     <path
                       d="M 8 14 C 14 -14 34 -34 40 -18 C 44 -4 24 8 18 14 Z"
@@ -1023,10 +1145,12 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
                     />
                   </g>
                 ))}
+                {/* Tropical Reef Fish */}
                 {[
-                  { x: 240, y: -52, dir: 1, body: '#FB7185', fin: '#FDE047', dur: 11 },
-                  { x: 590, y: -32, dir: -1, body: '#FDE047', fin: '#FB923C', dur: 14 },
-                  { x: 870, y: -58, dir: 1, body: '#5EEAD4', fin: '#F472B6', dur: 9.5 },
+                  { x: 245, y: -56, dir: 1, body: '#FB7185', fin: '#FDE047', dur: 11 },
+                  { x: 640, y: -38, dir: -1, body: '#FDE047', fin: '#FB923C', dur: 14 },
+                  { x: 960, y: -62, dir: 1, body: '#5EEAD4', fin: '#F472B6', dur: 9.5 },
+                  { x: 1210, y: -44, dir: -1, body: '#F97316', fin: '#FFFDF7', dur: 12 },
                 ].map((fish, fIdx) => (
                   <g key={`fish-${fIdx}`} transform={`translate(${fish.x}, ${fish.y}) scale(${fish.dir}, 1)`}>
                     <g>
@@ -1046,84 +1170,187 @@ export const DioramaExteriorAndBackWallSVG: React.FC<DioramaLayerProps> = ({
                   </g>
                 ))}
               </g>
-              <g transform={`translate(1275, ${tallWall ? -56 : -28})`}>
-                <rect x="-105" y="-58" width="210" height="114" rx="18" fill="#0A2E42" />
-                <circle cx="0" cy="0" r="42" fill="#0E556B" />
-                <circle cx="0" cy="0" r="32" fill="#22D3EE" fillOpacity="0.82" />
-              </g>
+              {/* Bronze Dome Structural Arch Ribs + Circular Brass Portholes + Hanging Glass Orb Lamps */}
+              {[420, 995].map((rx, rIdx) => (
+                <g key={`dome-rib-${rIdx}`} transform={`translate(${rx}, 0)`}>
+                  <rect x="-12" y="-156" width="24" height="190" rx="6" fill="#6E5D46" stroke="#3F3426" strokeWidth="2.5" />
+                  <circle cx="0" cy="-90" r="28" fill={`url(#dioramaLampGlow-${id})`} />
+                  <circle cx="0" cy="-90" r="14" fill="#E0F2FE" stroke="#6E5D46" strokeWidth="3" />
+                  <circle cx="-3" cy="-94" r="5" fill="#FFFFFF" fillOpacity="0.85" />
+                </g>
+              ))}
+              {[245, 1170].map((px, pIdx) => (
+                <g key={`dome-ph-${pIdx}`} transform={`translate(${px}, -74)`}>
+                  <circle cx="0" cy="0" r="34" fill="#6E5D46" stroke="#3F3426" strokeWidth="3" />
+                  <circle cx="0" cy="0" r="24" fill="#22D3EE" fillOpacity="0.82" />
+                  <circle cx="-6" cy="-6" r="8" fill="#ECFEFF" fillOpacity="0.45" />
+                </g>
+              ))}
             </g>
           )}
 
           {id === 'neon' && (
             <g>
-              {/* Cyberpunk Acoustic Wall Panels & Neon Signage (NEVER sunlit windows!) */}
-              {[80, 380, 680, 980].map((px, idx) => (
-                <g key={`neon-panel-${idx}`}>
-                  <rect
-                    x={px}
-                    y={tallWall ? -132 : -76}
-                    width="240"
-                    height={tallWall ? 160 : 104}
-                    rx="10"
-                    fill="#140D29"
-                  />
-                  <rect
-                    x={px + 10}
-                    y={tallWall ? -122 : -66}
-                    width="220"
-                    height={tallWall ? 140 : 84}
-                    rx="6"
-                    fill="#211642"
-                  />
-                </g>
+              {/* Dark Obsidian Bistro Wall with Architectural Pilasters & Glowing Cyan/Pink Neon Strip Beams */}
+              <rect x="34" y="-154" width="1372" height="186" rx="10" fill="#151029" />
+              {[335, 710, 1085].map((px) => (
+                <rect key={`npil-${px}`} x={px - 16} y="-154" width="32" height="186" fill="#241B42" />
               ))}
-              <rect x="34" y={tallWall ? -144 : -84} width="1372" height="5" rx="2.5" fill="#22D3EE" />
-              <rect x="34" y="34" width="1372" height="4" rx="2" fill="#EC4899" />
-              <g transform={`translate(360, ${tallWall ? -52 : -24})`}>
-                <rect x="-150" y="-44" width="300" height="88" rx="14" fill="#0B061A" />
-                <rect x="-144" y="-38" width="288" height="76" rx="10" fill="none" stroke="#22D3EE" strokeWidth="4" />
-                <text x="0" y="9" textAnchor="middle" fill="#FFFDF7" fontSize="28" fontWeight="900" fontFamily="JetBrains Mono, monospace">
-                  LA COMANDA
-                </text>
+              {/* Top Cyan & Bottom Magenta Neon Trim Tubes */}
+              <rect x="34" y="-146" width="1372" height="5" rx="2.5" fill="#22D3EE" />
+              <rect x="34" y="28" width="1372" height="4" rx="2" fill="#EC4899" />
+
+              {/* Left Bay: Glowing Neon Burger + Ramen Bowl */}
+              <g transform="translate(178, -62)">
+                {/* Neon Burger */}
+                <g transform="translate(-52, 0)">
+                  <path d="M -26 -8 A 26 20 0 0 1 26 -8 Z" fill="none" stroke="#FDE047" strokeWidth="3.2" />
+                  <line x1="-28" y1="2" x2="28" y2="2" stroke="#4ADE80" strokeWidth="3.5" strokeLinecap="round" />
+                  <rect x="-26" y="8" width="52" height="8" rx="4" fill="none" stroke="#FB7185" strokeWidth="3" />
+                  <rect x="-24" y="18" width="48" height="7" rx="3.5" fill="none" stroke="#FDE047" strokeWidth="2.8" />
+                </g>
+                {/* Neon Ramen Bowl */}
+                <g transform="translate(48, 2)">
+                  <path d="M -24 0 Q -22 24 0 24 Q 22 24 24 0 Z" fill="none" stroke="#F472B6" strokeWidth="3.2" />
+                  <line x1="-10" y1="-22" x2="22" y2="-8" stroke="#67E8F9" strokeWidth="2.8" strokeLinecap="round" />
+                  <line x1="-4" y1="-28" x2="26" y2="-14" stroke="#67E8F9" strokeWidth="2.8" strokeLinecap="round" />
+                  <path d="M -12 -6 Q -16 -14 -10 -20 M 0 -6 Q -4 -14 2 -20" fill="none" stroke="#FDE047" strokeWidth="2.2" />
+                </g>
               </g>
-              <g transform={`translate(830, ${tallWall ? -52 : -24})`}>
-                <rect x="-132" y="-44" width="264" height="88" rx="14" fill="#0B061A" />
-                <rect x="-126" y="-38" width="252" height="76" rx="10" fill="none" stroke="#EC4899" strokeWidth="4" />
-                <text x="0" y="8" textAnchor="middle" fill="#67E8F9" fontSize="25" fontWeight="900" fontFamily="JetBrains Mono, monospace">
-                  TAPAS · 24H
-                </text>
+
+              {/* Second Bay: Glowing Cyan Diamond + Cocktail Glass */}
+              <g transform="translate(520, -64)">
+                <g transform="translate(-48, -2)">
+                  <polygon points="0,24 -32,-6 -18,-22 18,-22 32,-6" fill="none" stroke="#22D3EE" strokeWidth="3.2" strokeLinejoin="round" />
+                  <line x1="-32" y1="-6" x2="32" y2="-6" stroke="#22D3EE" strokeWidth="2.2" />
+                  <polyline points="-18,-22 0,24 18,-22" fill="none" stroke="#67E8F9" strokeWidth="2" />
+                </g>
+                <g transform="translate(52, 2)">
+                  <polygon points="-16,-22 16,-22 12,18 -12,18" fill="none" stroke="#67E8F9" strokeWidth="3" />
+                  <line x1="2" y1="-22" x2="18" y2="-36" stroke="#EC4899" strokeWidth="3" strokeLinecap="round" />
+                  <line x1="-13" y1="-4" x2="13" y2="-4" stroke="#FDE047" strokeWidth="2.4" />
+                </g>
               </g>
-              {/* Cyber Kitchen Neon Alcove */}
-              <g transform={`translate(1278, ${tallWall ? -52 : -24})`}>
-                <rect x="-92" y="-44" width="184" height="84" rx="12" fill="#090418" />
-                <rect x="-86" y="-38" width="172" height="72" rx="9" fill="none" stroke="#38BDF8" strokeWidth="3.5" />
-                <text x="0" y="8" textAnchor="middle" fill="#F472B6" fontSize="18" fontWeight="900" fontFamily="JetBrains Mono, monospace">
-                  COCINA // 01
+
+              {/* Center Bay: EAT + Framed NEON BISTRO + Curved Cyan Arrow */}
+              <g transform="translate(895, -62)">
+                <text x="-132" y="10" textAnchor="middle" fill="#FDE047" fontSize="28" fontWeight="900" fontFamily="Fredoka, sans-serif">
+                  EAT
                 </text>
+                <rect x="-78" y="-38" width="156" height="76" rx="12" fill="#0D0820" stroke="#22D3EE" strokeWidth="3.8" />
+                <text x="0" y="-4" textAnchor="middle" fill="#EC4899" fontSize="22" fontWeight="900" fontFamily="Fredoka, sans-serif">
+                  NEON
+                </text>
+                <text x="0" y="24" textAnchor="middle" fill="#67E8F9" fontSize="22" fontWeight="900" fontFamily="Fredoka, sans-serif">
+                  BISTRO
+                </text>
+                {/* Curved neon arrow */}
+                <path d="M 102 -12 Q 134 -12 134 14 M 120 4 L 134 16 L 146 2" fill="none" stroke="#22D3EE" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+              </g>
+
+              {/* Right Kitchen Bay: Glowing Vertical Tube Lights + Neon Menu Boards */}
+              <g transform="translate(1256, -62)">
+                <rect x="-120" y="-46" width="240" height="86" rx="12" fill="#0B061C" stroke="#EC4899" strokeWidth="3.2" />
+                {[-76, 0, 76].map((mx, mIdx) => (
+                  <g key={`nmenu-${mIdx}`} transform={`translate(${mx}, -4)`}>
+                    <rect x="-32" y="-28" width="64" height="56" rx="6" fill="#171133" stroke={mIdx === 1 ? '#FDE047' : '#22D3EE'} strokeWidth="2.2" />
+                    <line x1="-20" y1="-12" x2="20" y2="-12" stroke="#FFFDF7" strokeWidth="2.4" strokeLinecap="round" />
+                    <line x1="-20" y1="0" x2="14" y2="0" stroke="#67E8F9" strokeWidth="2" strokeLinecap="round" />
+                    <line x1="-20" y1="12" x2="18" y2="12" stroke="#F472B6" strokeWidth="2" strokeLinecap="round" />
+                  </g>
+                ))}
               </g>
             </g>
           )}
 
           {id === 'futuristic' && (
             <g>
-              {[180, 530, 880].map((vx, idx) => (
-                <g key={`orb-win-${idx}`}>
-                  <polygon
-                    points={`${vx},${tallWall ? -132 : -76} ${vx + 280},${tallWall ? -132 : -76} ${vx + 296},28 ${vx - 16},28`}
-                    fill="#334155"
-                  />
-                  <polygon
-                    points={`${vx + 10},${tallWall ? -122 : -66} ${vx + 270},${tallWall ? -122 : -66} ${vx + 284},20 ${vx - 4},20`}
-                    fill="#020617"
-                  />
-                  <ellipse cx={vx + 140} cy="25" rx="135" ry="26" fill="#0369A1" fillOpacity="0.65" />
+              {/* Brushed Titanium Spaceship Bulkheads + 3 Giant Rounded Space Viewports */}
+              <rect x="34" y="-154" width="1372" height="186" rx="12" fill="#5A6B82" />
+              {/* Bulkhead seam ribs */}
+              {[430, 880, 1185].map((rx) => (
+                <rect key={`sf-rib-${rx}`} x={rx - 14} y="-154" width="28" height="186" rx="6" fill="#7D8FA6" stroke="#334155" strokeWidth="2.5" />
+              ))}
+              {/* Three Panoramic Rounded Space Viewports */}
+              {[
+                { x: 64, w: 344, kind: 'nebula-ship' },
+                { x: 454, w: 404, kind: 'ringed-station' },
+                { x: 904, w: 262, kind: 'mars-ship' },
+              ].map((vp, idx) => (
+                <g key={`orb-vp-${idx}`}>
+                  <rect x={vp.x - 6} y="-142" width={vp.w + 12} height="154" rx="28" fill="#334155" />
+                  <clipPath id={`sfVpClip-${idx}-${roomSize}`}>
+                    <rect x={vp.x} y="-136" width={vp.w} height="142" rx="22" />
+                  </clipPath>
+                  <g clipPath={`url(#sfVpClip-${idx}-${roomSize})`}>
+                    <rect x={vp.x} y="-136" width={vp.w} height="142" fill="#0B102E" />
+                    {/* Nebula Glow */}
+                    <ellipse cx={vp.x + vp.w * 0.45} cy="-65" rx={vp.w * 0.42} ry="52" fill={idx === 1 ? '#0E7490' : '#7C3AED'} fillOpacity="0.34" />
+                    {/* Crisp Stars */}
+                    {[0.14, 0.28, 0.44, 0.62, 0.78, 0.89].map((fx, si) => (
+                      <circle key={si} cx={vp.x + vp.w * fx} cy={-118 + ((si * 37) % 92)} r={si % 2 === 0 ? 2.4 : 1.6} fill="#FFFFFF" fillOpacity="0.9" />
+                    ))}
+                    {vp.kind === 'nebula-ship' && (
+                      <g>
+                        <circle cx={vp.x + 80} cy="12" r="78" fill="#1D4ED8" fillOpacity="0.65" />
+                        <g transform={`translate(${vp.x + 210}, -68) rotate(-18)`}>
+                          <polygon points="-24,6 26,0 -18,-10" fill="#94A3B8" />
+                          <polygon points="-14,0 14,0 -6,-6" fill="#38BDF8" />
+                        </g>
+                      </g>
+                    )}
+                    {vp.kind === 'ringed-station' && (
+                      <g>
+                        {/* Ringed Gas Giant */}
+                        <circle cx={vp.x + 76} cy="-94" r="46" fill="#64748B" />
+                        <ellipse cx={vp.x + 76} cy="-94" rx="82" ry="16" fill="none" stroke="#BAE6FD" strokeOpacity="0.6" strokeWidth="6" transform={`rotate(-14, ${vp.x + 76}, -94)`} />
+                        {/* Orbital Ring Space Station */}
+                        <g transform={`translate(${vp.x + 278}, -64)`}>
+                          <ellipse cx="0" cy="0" rx="44" ry="18" fill="none" stroke="#94A3B8" strokeWidth="7" />
+                          <rect x="-8" y="-32" width="16" height="64" rx="4" fill="#CBD5E1" />
+                          <circle cx="0" cy="0" r="10" fill="#38BDF8" />
+                        </g>
+                      </g>
+                    )}
+                    {vp.kind === 'mars-ship' && (
+                      <g>
+                        <circle cx={vp.x + 210} cy="-84" r="44" fill="#B45309" />
+                        <circle cx={vp.x + 196} cy="-94" r="14" fill="#D97706" fillOpacity="0.6" />
+                        <g transform={`translate(${vp.x + 86}, -62) rotate(-12)`}>
+                          <polygon points="-22,6 24,0 -16,-10" fill="#CBD5E1" />
+                          <circle cx="-20" cy="2" r="4" fill="#38BDF8" />
+                        </g>
+                      </g>
+                    )}
+                  </g>
+                  <rect x={vp.x} y="-136" width={vp.w} height="142" rx="22" fill="none" stroke="#7DD3FC" strokeOpacity="0.42" strokeWidth="2.5" />
                 </g>
               ))}
-              <rect x="40" y={tallWall ? -142 : -84} width="1360" height="4" rx="2" fill="#38BDF8" />
-              <g transform={`translate(1280, ${tallWall ? -52 : -24})`}>
-                <rect x="-84" y="-42" width="168" height="80" rx="12" fill="#0F172A" />
-                <rect x="-78" y="-36" width="156" height="68" rx="8" fill="#1E293B" />
-                <rect x="-56" y="-8" width="112" height="10" rx="4" fill="#38BDF8" fillOpacity="0.7" />
+
+              {/* Warm Dual Orb Pendant Lamps in Upper Left & Right Corners */}
+              {[92, 1295].map((lx, idx) => (
+                <g key={`sf-orb-${idx}`} transform={`translate(${lx}, -112)`}>
+                  <line x1="-14" y1="-44" x2="-14" y2="0" stroke="#94A3B8" strokeWidth="2.5" />
+                  <line x1="16" y1="-44" x2="16" y2="-14" stroke="#94A3B8" strokeWidth="2.5" />
+                  <circle cx="-14" cy="4" r="24" fill="#FEF08A" fillOpacity="0.28" />
+                  <circle cx="-14" cy="4" r="14" fill="#FEF3C7" />
+                  <circle cx="16" cy="-10" r="11" fill="#FDE68A" />
+                </g>
+              ))}
+
+              {/* Right Kitchen Bulkhead: Glowing Neon Saturn & Rocket Wall Signs */}
+              <g transform="translate(1292, -48)">
+                <rect x="-74" y="-36" width="148" height="68" rx="12" fill="#1E293B" stroke="#38BDF8" strokeWidth="2.8" />
+                {/* Neon Saturn */}
+                <g transform="translate(-32, -2)">
+                  <circle cx="0" cy="0" r="13" fill="none" stroke="#FDE047" strokeWidth="2.6" />
+                  <ellipse cx="0" cy="0" rx="24" ry="7" fill="none" stroke="#38BDF8" strokeWidth="2.4" transform="rotate(-22)" />
+                </g>
+                {/* Neon Rocket */}
+                <g transform="translate(34, -2) rotate(22)">
+                  <path d="M 0 -18 C 8 -8 8 8 4 14 L -4 14 C -8 8 -8 -8 0 -18 Z" fill="none" stroke="#F472B6" strokeWidth="2.6" />
+                  <circle cx="0" cy="-2" r="3" fill="#67E8F9" />
+                </g>
               </g>
             </g>
           )}
@@ -1431,62 +1658,148 @@ export const DioramaForegroundBorderSVG: React.FC<DioramaLayerProps> = ({
 
       {id === 'rooftop' && (
         <g>
-          {/* Front Open-Air Glass & Brass Balustrade Posts */}
+          {/* Warm Brick Rooftop Foreground Parapet + Ornate Dark Wrought-Iron Railing + Planters */}
           <rect
-            x={doorFrontPt.x + 95}
-            y={doorFrontPt.y - 8}
-            width={Math.max(200, frontRightPt.x - doorFrontPt.x - 110)}
-            height="4"
-            rx="2"
-            fill="#FBBF24"
-            fillOpacity="0.85"
+            x={frontLeftPt.x - 18}
+            y={doorFrontPt.y + 8}
+            width={Math.max(120, doorFrontPt.x - frontLeftPt.x - 74)}
+            height="28"
+            rx="4"
+            fill="#8E5444"
           />
-          {[0.2, 0.45, 0.7, 0.94].map((t, i) => {
-            const px = doorFrontPt.x + 110 + (frontRightPt.x - doorFrontPt.x - 130) * t;
+          <rect
+            x={doorFrontPt.x + 92}
+            y={doorFrontPt.y + 8}
+            width={Math.max(200, frontRightPt.x - doorFrontPt.x - 76)}
+            height="28"
+            rx="4"
+            fill="#8E5444"
+          />
+          <rect
+            x={doorFrontPt.x + 92}
+            y={doorFrontPt.y - 16}
+            width={Math.max(200, frontRightPt.x - doorFrontPt.x - 92)}
+            height="5"
+            rx="2"
+            fill="#1F2937"
+          />
+          {[0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92].map((t, i) => {
+            const px = doorFrontPt.x + 104 + (frontRightPt.x - doorFrontPt.x - 118) * t;
             return (
-              <g key={`r-post-${i}`} transform={`translate(${px}, ${doorFrontPt.y - 18})`}>
-                <rect x="-5" y="0" width="10" height="24" rx="2" fill="#334155" />
-                <circle cx="0" cy="-2" r="4.5" fill="#FEF08A" />
-              </g>
+              <rect
+                key={`r-post-${i}`}
+                x={px - 2.5}
+                y={doorFrontPt.y - 16}
+                width="5"
+                height="26"
+                rx="1.5"
+                fill="#1F2937"
+              />
             );
           })}
+          {/* Blooming foreground railing flower box */}
+          <g transform={`translate(${(doorFrontPt.x + 310).toFixed(1)}, ${(doorFrontPt.y - 10).toFixed(1)})`}>
+            <rect x="-52" y="0" width="104" height="18" rx="4" fill="#6D4432" />
+            <circle cx="-32" cy="-4" r="9" fill="#3E7C41" />
+            <circle cx="-12" cy="-6" r="10" fill="#5CA359" />
+            <circle cx="8" cy="-5" r="9" fill="#FEF08A" />
+            <circle cx="28" cy="-4" r="9" fill="#468C48" />
+          </g>
         </g>
       )}
 
-      {id === 'neon' && animateMotion && (
-        <g stroke="#67E8F9" strokeWidth="1.6" strokeOpacity="0.32" strokeLinecap="round">
-          {[-260, -80, 140, 480, 920, 1480, 1740].map((rx, idx) => (
-            <line
-              key={`rain-${idx}`}
-              x1={rx}
-              y1={-120 + (idx % 3) * 140}
-              x2={rx - 14}
-              y2={-70 + (idx % 3) * 140}
-            >
-              <animateTransform
-                attributeName="transform"
-                type="translate"
-                values="0 -80; -24 620"
-                dur={`${1.1 + (idx % 3) * 0.35}s`}
-                repeatCount="indefinite"
-              />
-            </line>
-          ))}
+      {id === 'neon' && (
+        <g>
+          {/* Neon Perimeter Glow Trim Along Front Floor Edge */}
+          <line
+            x1={frontLeftPt.x}
+            y1={doorFrontPt.y + 4}
+            x2={frontRightPt.x}
+            y2={doorFrontPt.y + 4}
+            stroke="#EC4899"
+            strokeWidth="4"
+            strokeOpacity="0.82"
+          />
+          <line
+            x1={frontLeftPt.x + 24}
+            y1={doorFrontPt.y + 9}
+            x2={frontRightPt.x - 24}
+            y2={doorFrontPt.y + 9}
+            stroke="#22D3EE"
+            strokeWidth="2"
+            strokeOpacity="0.65"
+          />
+          {animateMotion && (
+            <g stroke="#67E8F9" strokeWidth="1.6" strokeOpacity="0.28" strokeLinecap="round">
+              {[-260, -80, 140, 480, 920, 1480, 1740].map((rx, idx) => (
+                <line
+                  key={`rain-${idx}`}
+                  x1={rx}
+                  y1={-120 + (idx % 3) * 140}
+                  x2={rx - 14}
+                  y2={-70 + (idx % 3) * 140}
+                >
+                  <animateTransform
+                    attributeName="transform"
+                    type="translate"
+                    values="0 -80; -24 620"
+                    dur={`${1.1 + (idx % 3) * 0.35}s`}
+                    repeatCount="indefinite"
+                  />
+                </line>
+              ))}
+            </g>
+          )}
         </g>
       )}
 
-      {id === 'underwater' && animateMotion && (
-        <g fill="#ECFEFF" fillOpacity="0.45">
-          {[-140, -80, 1520, 1590].map((bx, idx) => (
-            <circle key={`fg-bub-${idx}`} cx={bx} cy={720 - idx * 80} r={4 + (idx % 2) * 2}>
-              <animate
-                attributeName="cy"
-                values="860;110"
-                dur={`${4.5 + idx * 0.8}s`}
-                repeatCount="indefinite"
-              />
-            </circle>
-          ))}
+      {id === 'futuristic' && (
+        <g>
+          {/* Left Hydroponic Glass Terrarium Pod + Right Glowing Holographic Orb Pedestal */}
+          <g transform={`translate(${(frontLeftPt.x - 42).toFixed(1)}, ${(doorFrontPt.y - 34).toFixed(1)})`}>
+            <ellipse cx="0" cy="30" rx="34" ry="12" fill="#334155" />
+            <rect x="-28" y="-36" width="56" height="62" rx="18" fill="#38BDF8" fillOpacity="0.22" stroke="#7DD3FC" strokeWidth="2.5" />
+            <circle cx="-8" cy="-4" r="14" fill="#10B981" />
+            <circle cx="8" cy="0" r="13" fill="#059669" />
+            <circle cx="0" cy="-14" r="12" fill="#34D399" />
+          </g>
+          <g transform={`translate(${(frontRightPt.x - 210).toFixed(1)}, ${(doorFrontPt.y - 16).toFixed(1)})`}>
+            <rect x="-18" y="0" width="36" height="24" rx="6" fill="#475569" stroke="#94A3B8" strokeWidth="2" />
+            <circle cx="0" cy="-18" r="22" fill="#38BDF8" fillOpacity="0.28" />
+            <circle cx="0" cy="-18" r="13" fill="#7DD3FC" fillOpacity="0.82" />
+            <ellipse cx="0" cy="-18" rx="16" ry="5" fill="none" stroke="#E0F2FE" strokeWidth="1.8" />
+          </g>
+        </g>
+      )}
+
+      {id === 'underwater' && (
+        <g>
+          {/* Vibrant Foreground Reef Coral, Kelp & Shells Framing Bottom Edge */}
+          <g transform={`translate(${(frontLeftPt.x + 28).toFixed(1)}, ${(doorFrontPt.y + 18).toFixed(1)})`}>
+            <path d="M -32 22 C -40 -26 -16 -58 -6 -32 C 0 -10 -4 8 -8 22 Z" fill="#0D9488" />
+            <path d="M -6 22 C -4 -18 14 -44 24 -24 C 30 -10 18 10 14 22 Z" fill="#14B8A6" />
+            <circle cx="38" cy="14" r="16" fill="#F59E0B" />
+            <path d="M 64 22 C 60 -6 74 -26 84 -14 C 90 -4 82 14 80 22 Z" fill="#EC4899" />
+          </g>
+          <g transform={`translate(${(frontRightPt.x - 54).toFixed(1)}, ${(doorFrontPt.y + 18).toFixed(1)})`}>
+            <path d="M -28 22 C -34 -18 -14 -46 -2 -30 C 6 -16 0 10 -4 22 Z" fill="#FB7185" />
+            <path d="M 10 22 C 16 -24 38 -52 46 -26 C 52 -6 34 10 28 22 Z" fill="#0F766E" />
+            <circle cx="-46" cy="16" r="13" fill="#FBBF24" />
+          </g>
+          {animateMotion && (
+            <g fill="#ECFEFF" fillOpacity="0.45">
+              {[-140, -80, 1520, 1590].map((bx, idx) => (
+                <circle key={`fg-bub-${idx}`} cx={bx} cy={720 - idx * 80} r={4 + (idx % 2) * 2}>
+                  <animate
+                    attributeName="cy"
+                    values="860;110"
+                    dur={`${4.5 + idx * 0.8}s`}
+                    repeatCount="indefinite"
+                  />
+                </circle>
+              ))}
+            </g>
+          )}
         </g>
       )}
     </g>

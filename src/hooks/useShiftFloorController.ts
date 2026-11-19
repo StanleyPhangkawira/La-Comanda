@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DrinkTarget } from '../components/IsometricCafeFloor';
+import {
+  DrinkTarget,
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
+  getSeatOffsetsForCapacity,
+} from '../components/floor/floorCoords';
 import { PanelScreenAnchor } from '../components/PowerOutageOverlay';
 import {
   FloorSimState,
@@ -16,7 +21,6 @@ import { createInitialEmptyFloorState } from '../engine/shiftTicketHelpers';
 import {
   ARCHETYPE_RULES,
   ObstacleRect,
-  TAKEOUT_STATIONS_OBSTACLE,
   createInitialSeatedSlots,
   resolveWalkableFloorPoint,
 } from '../engine/tableProgression';
@@ -34,9 +38,9 @@ import {
 } from '../types/game';
 import { ResolvedUpgradeEffects } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
-import { getSeatOffsetsForCapacity } from '../components/IsometricCafeFloor';
 
 interface UseShiftFloorControllerParams {
+  roomSize?: FloorRoomSize;
   screen: GameScreen;
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   isTutorialOpen: boolean;
@@ -72,10 +76,17 @@ interface UseShiftFloorControllerParams {
   onAddTips: (delta: number) => void;
   onAddServed: (delta: number) => void;
   onSubtractDailyParties: (delta: number) => void;
+  infinitePatience?: boolean;
+  simSpeedMultiplier?: number;
+  autoFillOrders?: boolean;
+  onAutoFillOrderSlot?: (slotIndex: number) => void;
+  onAutoFillPhoneOrder?: () => void;
+  onAutoResolveOutage?: () => void;
 }
 
 export function useShiftFloorController(params: UseShiftFloorControllerParams) {
   const {
+    roomSize = 'STANDARD',
     screen,
     shiftStatus,
     isTutorialOpen,
@@ -101,6 +112,12 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAddTips,
     onAddServed,
     onSubtractDailyParties,
+    infinitePatience = false,
+    simSpeedMultiplier = 1,
+    autoFillOrders = false,
+    onAutoFillOrderSlot,
+    onAutoFillPhoneOrder,
+    onAutoResolveOutage,
   } = params;
 
   const [floorState, setFloorState] = useState<FloorSimState>(() =>
@@ -894,8 +911,9 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
 
-      const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [TAKEOUT_STATIONS_OBSTACLE] : [];
-      const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles);
+      const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportRef.current);
+      const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [roomCoords.takeoutObstacle] : [];
+      const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles, roomSize);
       if (!dest) return;
 
       soundFX.playUiClick();
@@ -915,7 +933,8 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
           dest.x,
           dest.y,
           prev.slots,
-          extraObstacles
+          extraObstacles,
+          roomSize
         );
         commitFloorState({
           ...prev,
@@ -944,7 +963,15 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
         });
       }
     },
-    [shiftStatus, isTutorialOpen, showServerIntro, hasPhoneOrders, commitFloorState]
+    [
+      shiftStatus,
+      isTutorialOpen,
+      showServerIntro,
+      hasPhoneOrders,
+      roomSize,
+      isMobileViewportRef,
+      commitFloorState,
+    ]
   );
 
   // 60FPS Simulation Loop
@@ -959,9 +986,11 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
       if (cancelled) return;
       const rawDt = (now - lastTimestamp) / 1000;
       lastTimestamp = now;
-      const dt = Math.min(0.033, Math.max(0.001, rawDt));
+      const baseDt = Math.min(0.033, Math.max(0.001, rawDt));
+      const dt = baseDt * Math.max(1, Math.min(3, simSpeedMultiplier));
 
       const out = stepFloorTick({
+        roomSize,
         prev: floorStateRef.current,
         dt,
         menuOpenNow: isMenuOpenRef.current,
@@ -969,6 +998,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
         selectedSlotIndexNow: selectedSlotIndexRef.current,
         wiringModalNow: isWiringModalOpenRef.current,
         isMobileViewportNow: isMobileViewportRef.current,
+        infinitePatience,
         activeHeartIntervalSec,
         hasDrinkCooler,
         hasPodium,
@@ -1003,14 +1033,28 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
         setIsStylistArmed(false);
       }
       if (out.openMenuSlot !== null) {
-        setIsPhoneMenuOpen(false);
-        setSelectedSlotIndex(out.openMenuSlot);
+        if (autoFillOrders && onAutoFillOrderSlot) {
+          onAutoFillOrderSlot(out.openMenuSlot);
+        } else {
+          setIsPhoneMenuOpen(false);
+          setSelectedSlotIndex(out.openMenuSlot);
+        }
       }
       if (out.openPhoneMenu) {
-        setSelectedSlotIndex(null);
-        setIsPhoneMenuOpen(true);
+        if (autoFillOrders && onAutoFillPhoneOrder) {
+          onAutoFillPhoneOrder();
+        } else {
+          setSelectedSlotIndex(null);
+          setIsPhoneMenuOpen(true);
+        }
       }
-      if (out.openWiringModal) setIsWiringModalOpen(true);
+      if (out.openWiringModal) {
+        if (autoFillOrders && onAutoResolveOutage) {
+          onAutoResolveOutage();
+        } else {
+          setIsWiringModalOpen(true);
+        }
+      }
 
       if (!cancelled) {
         rafId = window.requestAnimationFrame(stepSimulation);
@@ -1023,11 +1067,18 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
       window.cancelAnimationFrame(rafId);
     };
   }, [
+    roomSize,
     screen,
     shiftStatus,
     isTutorialOpen,
     showServerIntro,
     isMobileViewportRef,
+    infinitePatience,
+    simSpeedMultiplier,
+    autoFillOrders,
+    onAutoFillOrderSlot,
+    onAutoFillPhoneOrder,
+    onAutoResolveOutage,
     activeHeartIntervalSec,
     hasDrinkCooler,
     hasPodium,

@@ -31,13 +31,15 @@ import {
   VocabItem,
 } from '../types/game';
 import {
-  FLOOR_COORDS,
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
   getSeatOffsetsForCapacity,
-} from '../components/IsometricCafeFloor';
+} from '../components/floor/floorCoords';
 import { FeedbackBannerState } from '../components/OrderTicketDrawer';
 import { soundFX } from '../utils/sound';
 
 export interface UseOrderTicketControllerArgs {
+  roomSize?: FloorRoomSize;
   screen: GameScreen;
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   setShiftStatus: React.Dispatch<
@@ -78,6 +80,7 @@ export interface UseOrderTicketControllerArgs {
 
 export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
   const {
+    roomSize = 'STANDARD',
     screen,
     shiftStatus,
     setShiftStatus,
@@ -324,13 +327,14 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
         tipsValue: baseDishTips,
       };
 
+      const roomCoords = getFloorRoomLayoutCoords(roomSize);
       commitFloorState({
         ...prev,
         floatingPopups: [
           ...prev.floatingPopups,
           createBadgeFloatingPopup(
-            FLOOR_COORDS.PHONE_X,
-            FLOOR_COORDS.PHONE_Y - 50,
+            roomCoords.phoneX,
+            roomCoords.phoneY - 50,
             'star',
             `+${orderPoints}`,
             'green'
@@ -359,6 +363,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setIsPhoneMenuOpen(false);
     },
     [
+      roomSize,
       combo,
       cookDurationSec,
       captureWordsFromQuestion,
@@ -708,5 +713,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     handleRevealWrongAnswer,
     handleAnswerSubmit,
     handleInsertAccent,
+    finalizePartyOrder,
+    finalizePhoneOrder,
   };
 }

@@ -1,3 +1,7 @@
+import {
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
+} from '../components/floor/floorCoords';
 import { ServerWaypoint, TableSlot } from '../types/game';
 
 export interface ObstacleRect {
@@ -15,9 +19,9 @@ export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
 };
 
 function getTableObstacleRect(sl: TableSlot): ObstacleRect {
-  const halfW = sl.capacity === 6 ? 142 : sl.capacity === 4 ? 140 : 132;
-  const topH = sl.capacity === 6 ? 70 : sl.capacity === 4 ? 64 : 52;
-  const bottomH = sl.capacity === 6 ? 84 : sl.capacity === 4 ? 80 : 68;
+  const halfW = sl.capacity === 6 ? 146 : sl.capacity === 4 ? 143 : 134;
+  const topH = sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 58;
+  const bottomH = sl.capacity === 6 ? 98 : sl.capacity === 4 ? 90 : 74;
   return {
     left: sl.x - halfW,
     right: sl.x + halfW,
@@ -26,8 +30,16 @@ function getTableObstacleRect(sl: TableSlot): ObstacleRect {
   };
 }
 
-function isPointBlocked(x: number, y: number, obstacles: ObstacleRect[]): boolean {
-  if (x < 192 || x > 1136 || y < 82 || y > 774) return true;
+function isPointBlocked(
+  x: number,
+  y: number,
+  obstacles: ObstacleRect[],
+  roomSize: FloorRoomSize = 'STANDARD'
+): boolean {
+  const room = getFloorRoomLayoutCoords(roomSize);
+  if (x < room.walkMinX || x > room.walkMaxX || y < room.walkMinY || y > room.walkMaxY) {
+    return true;
+  }
   for (const r of obstacles) {
     if (x > r.left && x < r.right && y > r.top && y < r.bottom) {
       return true;
@@ -71,16 +83,17 @@ export function getTableServiceAnchor(
   fromY: number,
   targetSlot: TableSlot,
   allSlots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
+  extraObstacles: ObstacleRect[] = [],
+  roomSize: FloorRoomSize = 'STANDARD'
 ): { x: number; y: number } {
   const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
   const rect = getTableObstacleRect(targetSlot);
-  const pad = 12;
+  const pad = 8;
 
   const candidates = [
     { x: targetSlot.x, y: rect.bottom + pad },
     { x: targetSlot.x, y: rect.top - pad },
-  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles));
+  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles, roomSize));
 
   if (candidates.length === 0) {
     return { x: targetSlot.x, y: rect.bottom + pad };
@@ -103,30 +116,39 @@ export function resolveWalkableFloorPoint(
   x: number,
   y: number,
   allSlots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
+  extraObstacles: ObstacleRect[] = [],
+  roomSize: FloorRoomSize = 'STANDARD'
 ): { x: number; y: number } | null {
-  if (x < 170 || x > 1160 || y < 72 || y > 798) return null;
+  const room = getFloorRoomLayoutCoords(roomSize);
+  if (
+    x < room.floorClickMinX ||
+    x > room.floorClickMaxX ||
+    y < room.floorClickMinY ||
+    y > room.floorClickMaxY
+  ) {
+    return null;
+  }
 
-  const MIN_X = 192;
-  const MAX_X = 1136;
-  const MIN_Y = 82;
-  const MAX_Y = 770;
+  const MIN_X = room.walkMinX;
+  const MAX_X = room.walkMaxX;
+  const MIN_Y = room.walkMinY;
+  const MAX_Y = room.walkMaxY - 4;
   const cx = Math.max(MIN_X, Math.min(MAX_X, Math.round(x)));
   const cy = Math.max(MIN_Y, Math.min(MAX_Y, Math.round(y)));
 
   const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
-  if (!isPointBlocked(cx, cy, obstacles)) {
+  if (!isPointBlocked(cx, cy, obstacles, roomSize)) {
     return { x: cx, y: cy };
   }
 
-  const STEP = 16;
+  const STEP = 12;
   let best: { x: number; y: number } | null = null;
   let bestDist = Infinity;
   for (let gy = MIN_Y; gy <= MAX_Y; gy += STEP) {
     for (let gx = MIN_X; gx <= MAX_X; gx += STEP) {
-      if (isPointBlocked(gx, gy, obstacles)) continue;
+      if (isPointBlocked(gx, gy, obstacles, roomSize)) continue;
       const dist = Math.hypot(gx - cx, gy - cy);
-      if (dist <= 150 && dist < bestDist) {
+      if (dist <= 160 && dist < bestDist) {
         bestDist = dist;
         best = { x: gx, y: gy };
       }
@@ -170,9 +192,9 @@ function simplifyOrthogonalWaypoints(
 }
 
 /**
- * Full-hitbox orthogonal pathfinder (strictly vertical/horizontal, zero table/customer overlaps).
+ * Full-hitbox orthogonal pathfinder (strictly vertical/horizontal, zero table/chair/customer overlaps).
  * Routes around ALL table+chair+customer bounding boxes using direct clear L-bends when unblocked
- * and a 16px-grid turn-penalized Dijkstra pathfinder otherwise.
+ * and a 12px-grid turn-penalized Dijkstra pathfinder otherwise.
  */
 export function computeOrthogonalPath(
   fromX: number,
@@ -180,11 +202,13 @@ export function computeOrthogonalPath(
   toX: number,
   toY: number,
   slots: TableSlot[],
-  extraObstacles: ObstacleRect[] = []
+  extraObstacles: ObstacleRect[] = [],
+  roomSize: FloorRoomSize = 'STANDARD'
 ): ServerWaypoint[] {
   const EPS = 2;
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
+  const room = getFloorRoomLayoutCoords(roomSize);
   const obstacles = [...slots.map(getTableObstacleRect), ...extraObstacles];
 
   // 1. Direct straight line
@@ -222,12 +246,12 @@ export function computeOrthogonalPath(
     ]);
   }
 
-  // 3. Grid-based orthogonal Dijkstra with turn penalty across 16px walkable cells
-  const STEP = 16;
-  const MIN_X = 192;
-  const MAX_X = 1136;
-  const MIN_Y = 82;
-  const MAX_Y = 770;
+  // 3. Grid-based orthogonal Dijkstra with turn penalty across 12px walkable cells
+  const STEP = 12;
+  const MIN_X = room.walkMinX;
+  const MAX_X = room.walkMaxX;
+  const MIN_Y = room.walkMinY;
+  const MAX_Y = room.walkMaxY - 4;
   const COLS = Math.floor((MAX_X - MIN_X) / STEP) + 1;
   const ROWS = Math.floor((MAX_Y - MIN_Y) / STEP) + 1;
 
@@ -241,7 +265,7 @@ export function computeOrthogonalPath(
   const blocked = new Uint8Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      if (isPointBlocked(cellX(c), cellY(r), obstacles)) {
+      if (isPointBlocked(cellX(c), cellY(r), obstacles, roomSize)) {
         blocked[r * COLS + c] = 1;
       }
     }
@@ -360,7 +384,8 @@ export function computeOrthogonalPath(
     }
     rawPoints.push({ x: toX, y: toY });
   } else {
-    rawPoints.push({ x: fromX, y: 105 }, { x: toX, y: 105 }, { x: toX, y: toY });
+    const safeTopY = room.walkMinY + 20;
+    rawPoints.push({ x: fromX, y: safeTopY }, { x: toX, y: safeTopY }, { x: toX, y: toY });
   }
 
   return simplifyOrthogonalWaypoints(fromX, fromY, rawPoints);

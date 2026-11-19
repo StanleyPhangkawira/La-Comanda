@@ -35,7 +35,9 @@ import {
   DrinkTarget,
   DropHitTarget,
   FLOOR_COORDS,
+  FloorRoomSize,
   getFloorPodiumAndQueueCoords,
+  getFloorRoomLayoutCoords,
   getSeatOffsetsForCapacity,
   getWaitingClusterOffsets,
 } from './floor/floorCoords';
@@ -44,16 +46,17 @@ import { KitchenZoneLayerSVG } from './floor/KitchenZoneLayerSVG';
 import { DiningTablesLayerSVG } from './floor/DiningTablesLayerSVG';
 import { WaitingAndOverlayLayerSVG } from './floor/WaitingAndOverlayLayerSVG';
 
-export type { DrinkTarget };
+export type { DrinkTarget, FloorRoomSize };
 export {
   FLOOR_COORDS,
   getFloorPodiumAndQueueCoords,
+  getFloorRoomLayoutCoords,
   getSeatOffsetsForCapacity,
   getWaitingClusterOffsets,
   BistroSuitEmblemSVG,
 };
 
-interface BistroFloorProps {
+export interface BistroFloorProps {
   worldNumber?: number;
   overrideWorldTheme?: import('../data/worldThemes').WorldThemePalette;
   levelNumber?: number;
