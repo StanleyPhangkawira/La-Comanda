@@ -88,6 +88,7 @@ export interface UseWorld1ThreeStageOptions {
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;
   isDecorUpgraded: boolean;
+  waitingSlotY?: readonly number[];
   onOrbitCameraChange: () => void;
 }
 
@@ -113,6 +114,7 @@ export function useWorld1ThreeStage({
   isFloorUpgraded,
   isCarpetUpgraded,
   isDecorUpgraded,
+  waitingSlotY,
   onOrbitCameraChange,
 }: UseWorld1ThreeStageOptions): World1ThreeStageHandle {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -165,21 +167,25 @@ export function useWorld1ThreeStage({
     rendererRef.current = renderer;
 
     // 1. Pooled exact-color unlit materials & targeted glow textures
-    const mats = createWorld1MaterialPool(worldNumber);
+    const mats = createWorld1MaterialPool(theme);
 
-    // 2. Unlit Room Shell + Sculpted 3D Arch Props
-    const room = buildWorld1RoomShell(worldNumber);
+    // 2. Unlit Room Shell (shaped floor/plinth, indoor walls OR open-air perimeter) + Sculpted 3D Arch Props
+    const room = buildWorld1RoomShell(mats, theme);
     scene.add(room.group);
     roomRef.current = room;
 
-    const archProps = buildWorld1ArchProps(mats, worldNumber);
+    const archProps = buildWorld1ArchProps(mats, theme);
     scene.add(archProps.group);
 
-    // 3. Sculpted 3D Rounded Tables/Armchairs/Dishes, All 3D Workstations, & Toggleable 3D People
-    const tablesMgr = buildWorld1TablesManager(mats, worldNumber);
+    // 3. Grounded 3D Rounded Tables/Armchairs/Decals/Dishes, All 3D Workstations, & Toggleable 3D People
+    const tablesMgr = buildWorld1TablesManager(
+      mats,
+      theme,
+      renderer.capabilities.getMaxAnisotropy()
+    );
     scene.add(tablesMgr.group);
 
-    const stationsMgr = buildWorld1Stations(mats, worldNumber);
+    const stationsMgr = buildWorld1Stations(mats, theme);
     scene.add(stationsMgr.group);
 
     const peopleMgr = buildWorld1People3D(mats);
@@ -254,6 +260,7 @@ export function useWorld1ThreeStage({
       }
 
       if (snap) {
+        room.updateOpenAir?.(elapsedSec, snap.electricityOutage);
         archProps.update({
           isDecorUpgraded: snap.isDecorUpgraded,
           doorOpen: snap.hasMoreCustomers || snap.waitingQueue.length > 0,
@@ -342,16 +349,18 @@ export function useWorld1ThreeStage({
     const room = roomRef.current;
     const renderer = rendererRef.current;
     if (!room || !renderer) return;
+    const theme = getDioramaThemeForWorld(worldNumber);
     return bakeWorld1RoomTextures({
-      worldNumber,
+      theme,
       materials: room.materials,
       isFloorUpgraded,
       isCarpetUpgraded,
       isDecorUpgraded,
+      waitingSlotY,
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
       onTextureApplied: () => {},
     });
-  }, [worldNumber, isFloorUpgraded, isCarpetUpgraded, isDecorUpgraded]);
+  }, [worldNumber, isFloorUpgraded, isCarpetUpgraded, isDecorUpgraded, waitingSlotY]);
 
   // Keep renderer size & orbit aspect synced with container ResizeObserver
   useEffect(() => {

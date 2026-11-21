@@ -4,9 +4,11 @@ import {
   ServerTask,
 } from '../../../types/game';
 import {
+  DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
   getRoomBounds,
   projectFloor,
+  projectFloorAtHeight,
   projectQuadPoints,
 } from '../dioramaPerspective';
 import {
@@ -150,31 +152,84 @@ export function getDioramaStationCoords(roomSize: DioramaRoomSize) {
   };
 }
 
-export function buildDioramaStaticGeo(roomSize: DioramaRoomSize) {
+export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = false) {
   const coords = getDioramaStationCoords(roomSize);
   const bounds = getRoomBounds(roomSize);
   const shiftWalkCoords = getFloorRoomLayoutCoords(roomSize);
+  const panelAnchorElevY = isOpenAir
+    ? DIORAMA_3D_ELEVATIONS.BREAKER_OPEN_AIR_Y - 18
+    : DIORAMA_3D_ELEVATIONS.BREAKER_INDOOR_Y - 18;
   return {
     coords,
     bounds,
     shiftWalkCoords,
     doorPt: projectFloor(coords.doorX, coords.doorY, roomSize),
-    podiumPt: projectFloor(coords.podiumX, coords.podiumY, roomSize),
+    podiumPt: projectFloorAtHeight(
+      coords.podiumX,
+      coords.podiumY,
+      DIORAMA_3D_ELEVATIONS.PODIUM_TOP_Y,
+      roomSize
+    ),
     alcovePt: projectFloor(coords.alcoveX, coords.alcoveY, roomSize),
-    stovePt: projectFloor(coords.stoveX, coords.stoveY, roomSize),
-    bellPt: projectFloor(coords.bellX, coords.bellY, roomSize),
-    coolerPt: projectFloor(coords.coolerX, coords.coolerY, roomSize),
-    dessertPt: projectFloor(coords.dessertX, coords.dessertY, roomSize),
-    tapasPt: projectFloor(coords.tapasX, coords.tapasY, roomSize),
-    vinylPt: projectFloor(coords.vinylX, coords.vinylY, roomSize),
-    packagingPt: projectFloor(coords.packagingX, coords.packagingY, roomSize),
-    phonePt: projectFloor(coords.phoneX, coords.phoneY, roomSize),
+    stovePt: projectFloorAtHeight(
+      coords.stoveX,
+      coords.stoveY,
+      DIORAMA_3D_ELEVATIONS.STOVE_TOP_Y,
+      roomSize
+    ),
+    bellPt: projectFloorAtHeight(
+      coords.bellX,
+      coords.bellY,
+      DIORAMA_3D_ELEVATIONS.PASS_DECK_Y + 2,
+      roomSize
+    ),
+    coolerPt: projectFloorAtHeight(
+      coords.coolerX,
+      coords.coolerY,
+      DIORAMA_3D_ELEVATIONS.COOLER_TOP_Y,
+      roomSize
+    ),
+    dessertPt: projectFloorAtHeight(
+      coords.dessertX,
+      coords.dessertY,
+      DIORAMA_3D_ELEVATIONS.DESSERT_TOP_Y,
+      roomSize
+    ),
+    tapasPt: projectFloorAtHeight(
+      coords.tapasX,
+      coords.tapasY,
+      DIORAMA_3D_ELEVATIONS.TAPAS_TOP_Y,
+      roomSize
+    ),
+    vinylPt: projectFloorAtHeight(
+      coords.vinylX,
+      coords.vinylY,
+      DIORAMA_3D_ELEVATIONS.VINYL_TOP_Y,
+      roomSize
+    ),
+    packagingPt: projectFloorAtHeight(
+      coords.packagingX,
+      coords.packagingY,
+      DIORAMA_3D_ELEVATIONS.PACKAGING_TOP_Y,
+      roomSize
+    ),
+    phonePt: projectFloorAtHeight(
+      coords.phoneX,
+      coords.phoneY,
+      DIORAMA_3D_ELEVATIONS.PHONE_TOP_Y,
+      roomSize
+    ),
     stylistPt: projectFloor(coords.stylistX, coords.stylistY, roomSize),
-    panelPt: projectFloor(coords.panelX, coords.panelY, roomSize),
+    panelPt: projectFloorAtHeight(coords.panelX, coords.panelY, panelAnchorElevY, roomSize),
     phoneHeartsPt: projectFloor(coords.phoneX, coords.phoneY + 36, roomSize),
     chainBadgePt: projectFloor(260, 108, roomSize),
     passSlotPts: coords.passSlotYs.map((slotY) =>
-      projectFloor(coords.passSlotCenterX, slotY, roomSize)
+      projectFloorAtHeight(
+        coords.passSlotCenterX,
+        slotY,
+        DIORAMA_3D_ELEVATIONS.PASS_TRAY_Y,
+        roomSize
+      )
     ),
     planterPts: coords.planters.map((pt) => ({
       pid: pt.pid,

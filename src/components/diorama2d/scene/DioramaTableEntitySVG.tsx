@@ -12,9 +12,11 @@ import {
 import { STYLIST_SETUP_SEC } from '../../../engine/floorSimHelpers';
 import { WorldThemePalette } from '../../../data/worldThemes';
 import {
+  DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
   createTableLocalProjector,
   projectFloor,
+  projectFloorAtHeight,
   ptsToSvgPathD,
   sampleProjectedRoundedRectPts,
 } from '../dioramaPerspective';
@@ -330,7 +332,18 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   const projectLocal = tablePerspective
     ? createTableLocalProjector(slot.x, slot.y, p, roomSize)
     : undefined;
-  const frontCenterY = projectLocal ? projectLocal(0, th / 2)[1] : th / 2;
+  const [frontCenterX, frontCenterY] = projectLocal
+    ? projectLocal(0, th / 2)
+    : [0, th / 2];
+
+  const invScale = 1 / Math.max(0.05, p.scale);
+  const topCenterPt = hide3DProps
+    ? projectFloorAtHeight(slot.x, slot.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
+    : p;
+  const topLocalX = hide3DProps ? (topCenterPt.x - p.x) * invScale : 0;
+  const topLocalY = hide3DProps ? (topCenterPt.y - p.y) * invScale : 0;
+  const seatElevY = hide3DProps ? DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y : 0;
+  const seatedCustomerOffsetY = hide3DProps ? -12 : -8;
 
   return (
     <g
@@ -541,12 +554,13 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           (isPreviewingDragHere && leadSnapSeatIdx === sIdx) ||
           (isLegacySeatTarget && !previewMatch);
 
-        const [seatLocalX, seatLocalY] = projectLocal
-          ? projectLocal(seat.x, seat.y)
+        const seatProj = projectLocal
+          ? projectFloorAtHeight(slot.x + seat.x, slot.y + seat.y, seatElevY, roomSize)
+          : null;
+        const [seatLocalX, seatLocalY] = seatProj
+          ? [(seatProj.x - p.x) * invScale, (seatProj.y - p.y) * invScale]
           : [seat.x, seat.y];
-        const seatDepthScale = projectLocal
-          ? projectFloor(slot.x + seat.x, slot.y + seat.y, roomSize).scale / Math.max(0.05, p.scale)
-          : 1;
+        const seatDepthScale = seatProj ? seatProj.scale * invScale : 1;
 
         return (
           <g
@@ -584,11 +598,11 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
                 projectedX={p.x + seatLocalX * p.scale}
                 shadowRadiusX={18}
                 shadowY={seat.y + 12}
-                blackoutBg={hideShadows}
+                blackoutBg={hideShadows || hide3DProps}
               >
                 <VoxelCustomerSVG
                   x={seat.x + (seat.side === 'left' ? 2 : -2)}
-                  y={seat.y - 8}
+                  y={seat.y + seatedCustomerOffsetY}
                   variant={customer.avatarVariant}
                   archetype={party.archetype}
                   genderHint={customer.genderHint}
@@ -618,14 +632,17 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       {/* Animated Cursor-Snap Preview Ghosts while Dragging a Party */}
       {!aiScreenshotMode &&
         animatedPreviewEntries.map(({ cust, seatX, seatY, facing }) => {
-          const [ghostX, ghostY] = projectLocal
-            ? projectLocal(seatX, seatY + 8)
+          const ghostProj = projectLocal
+            ? projectFloorAtHeight(slot.x + seatX, slot.y + seatY + 8, seatElevY, roomSize)
+            : null;
+          const [ghostX, ghostY] = ghostProj
+            ? [(ghostProj.x - p.x) * invScale, (ghostProj.y - p.y) * invScale]
             : [seatX, seatY + 8];
           return (
             <g
               key={cust.id}
               style={{
-                transform: `translate(${ghostX.toFixed(1)}px, ${(ghostY - 8).toFixed(1)}px)`,
+                transform: `translate(${ghostX.toFixed(1)}px, ${(ghostY + seatedCustomerOffsetY).toFixed(1)}px)`,
                 transition: 'transform 135ms cubic-bezier(0.16, 1, 0.3, 1)',
                 opacity: 0.95,
               }}
@@ -662,10 +679,10 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
 
       {hide3DProps ? (
         <rect
-          x={-tw / 2 - 42}
-          y={-th / 2 - 14}
+          x={topLocalX - tw / 2 - 42}
+          y={topLocalY - th / 2 - 14}
           width={tw + 84}
-          height={th + frontDepth + 20}
+          height={th + frontDepth + 28}
           rx={24}
           fill="transparent"
         />
@@ -766,7 +783,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       )}
       {!hideActors && !hideSvgPeople && isFinishingDecor && (
         <BistroStylistSVG
-          x={0}
+          x={frontCenterX}
           y={frontCenterY + frontDepth + 14}
           scale={1.18}
           facing="down"
@@ -776,11 +793,19 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
 
       {/* Dirty Table Clutter & Scrubbing Progress */}
       {!hideActors && isDirty && (!hide3DProps || isCleaningThisTable) && (
-        <DirtyTableClutterSVG
-          isLarge={isLarge}
-          isCleaning={isCleaningThisTable}
-          cleanProgress={effectiveCleanProgress}
-        />
+        <g
+          transform={
+            hide3DProps
+              ? `translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`
+              : undefined
+          }
+        >
+          <DirtyTableClutterSVG
+            isLarge={isLarge}
+            isCleaning={isCleaningThisTable}
+            cleanProgress={effectiveCleanProgress}
+          />
+        </g>
       )}
 
       {/* Served Dishes while Eating (2D only; 3D plates render on tabletop in 3D mode) */}
@@ -868,13 +893,13 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           const showSeatAnnoyed =
             Boolean(party.annoyedTimerSec && party.annoyedTimerSec > 0) && !showSeatAngry;
 
-          const [seatLocalX, seatLocalY] = projectLocal
-            ? projectLocal(seat.x, seat.y)
+          const seatProj = projectLocal
+            ? projectFloorAtHeight(slot.x + seat.x, slot.y + seat.y, seatElevY, roomSize)
+            : null;
+          const [seatLocalX, seatLocalY] = seatProj
+            ? [(seatProj.x - p.x) * invScale, (seatProj.y - p.y) * invScale]
             : [seat.x, seat.y];
-          const seatDepthScale = projectLocal
-            ? projectFloor(slot.x + seat.x, slot.y + seat.y, roomSize).scale /
-              Math.max(0.05, p.scale)
-            : 1;
+          const seatDepthScale = seatProj ? seatProj.scale * invScale : 1;
 
           return (
             <g
@@ -892,7 +917,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
               >
                 <CustomerReadingMenuBookSVG
                   x={seat.x + (seat.side === 'left' ? 2 : -2)}
-                  y={seat.y - 8}
+                  y={seat.y + seatedCustomerOffsetY}
                   facing={seat.facing}
                   seatIndex={sIdx + idx * 6}
                   scaleMult={isSix ? 1.14 : 1.22}
@@ -903,9 +928,17 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           );
         })}
 
-      {/* Table Editor Tabletop Badge & Selection Highlight */}
-      {tableEditorMode && (
-        <g pointerEvents="none">
+      {/* Elevated Tabletop Status Bubbles, Badges & Cravings (lifted to TABLE_TOP_Y in 3D mode) */}
+      <g
+        transform={
+          hide3DProps
+            ? `translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`
+            : undefined
+        }
+      >
+        {/* Table Editor Tabletop Badge & Selection Highlight */}
+        {tableEditorMode && (
+          <g pointerEvents="none">
           <rect
             x="-46"
             y="-15"
@@ -1135,11 +1168,12 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       {!hideActors && isAngry && !isCelebratingPayment && (
         <AngryParticlesGroup x={0} y={-th / 2 - 8} />
       )}
+      </g>
 
-      {/* Patience Hearts Bar */}
+      {/* Patience Hearts Bar (centered horizontally beneath front edge of table in 1-point perspective) */}
       {!hideActors && party && !isCelebratingPayment && (
         <PatienceHeartsBarSVG
-          x={0}
+          x={frontCenterX}
           y={frontCenterY + frontDepth + 16}
           hearts={party.hearts}
           calmFreezeSec={party.calmFreezeSec ?? 0}

@@ -12,7 +12,12 @@ import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import { STYLIST_SETUP_SEC } from '../../../engine/floorSimHelpers';
 import { FloatingTipPopup, SmokePuffParticle } from '../../../engine/floatingPopups';
 import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../../FloatingTipPopupSVG';
-import { DioramaRoomSize, projectFloor } from '../dioramaPerspective';
+import {
+  DIORAMA_3D_ELEVATIONS,
+  DioramaRoomSize,
+  projectFloor,
+  projectFloorAtHeight,
+} from '../dioramaPerspective';
 import { DragState } from '../../floor/floorCoords';
 import {
   PatienceHeartsBarSVG,
@@ -123,6 +128,7 @@ export const DioramaFloorRingsSVG: React.FC<DioramaFloorRingsSVGProps> = ({
 export interface DioramaSceneOverlaysSVGProps {
   staticGeo: DioramaStaticGeo;
   roomSize: DioramaRoomSize;
+  isOpenAir?: boolean;
   aiScreenshotMode: boolean;
   showingPrevLayout: boolean;
   showPhone: boolean;
@@ -143,6 +149,7 @@ export interface DioramaSceneOverlaysSVGProps {
 export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = ({
   staticGeo,
   roomSize,
+  isOpenAir = false,
   aiScreenshotMode,
   showingPrevLayout,
   showPhone,
@@ -166,7 +173,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
     ...(server.taskQueue ?? []),
   ].filter((t) => t.type !== 'MOVE_TO' && t.type !== 'WALK_STATION');
 
-  const getTaskTickCoord = (t: ServerTask): { x: number; y: number } => {
+  const getTaskTickCoord = (t: ServerTask): { x: number; y: number; elevY: number } => {
     if (
       t.type === 'ORDER' ||
       t.type === 'PHOTO' ||
@@ -178,25 +185,54 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
     ) {
       const sl = slots[t.slotIndex];
       return sl
-        ? { x: sl.x, y: sl.y - (sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 52) }
-        : { x: server.x, y: server.y };
+        ? {
+            x: sl.x,
+            y: sl.y - (sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 52),
+            elevY: DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+          }
+        : { x: server.x, y: server.y, elevY: 0 };
     }
     if (t.type === 'PICKUP_TRAY') {
       const actualIdx = passSlots.findIndex((s) => s && s.id === t.ticketId);
       const slotY = coords.passSlotYs[actualIdx >= 0 ? actualIdx : t.passSlotIndex] ?? 390;
-      return { x: coords.passLeftX - 18, y: slotY + 12 };
+      return {
+        x: coords.passLeftX - 18,
+        y: slotY + 12,
+        elevY: DIORAMA_3D_ELEVATIONS.PASS_TRAY_Y,
+      };
     }
-    if (t.type === 'USE_PODIUM') return { x: coords.podiumX, y: coords.podiumY - 22 };
-    if (t.type === 'USE_VINYL') return { x: coords.vinylX, y: coords.vinylY - 26 };
-    if (t.type === 'FIX_ELECTRICITY') return { x: coords.panelX - 18, y: coords.panelY - 34 };
-    if (t.type === 'ANSWER_PHONE') return { x: coords.phoneX, y: coords.phoneY - 32 };
-    if (t.type === 'SERVE_PACKAGING') return { x: coords.packagingX, y: coords.packagingY - 32 };
-    if (t.type === 'MOVE_TO') return { x: t.x, y: t.y };
-    if (t.type === 'WALK_STATION') return { x: server.x, y: server.y };
+    if (t.type === 'USE_PODIUM') {
+      return { x: coords.podiumX, y: coords.podiumY - 22, elevY: DIORAMA_3D_ELEVATIONS.PODIUM_TOP_Y };
+    }
+    if (t.type === 'USE_VINYL') {
+      return { x: coords.vinylX, y: coords.vinylY - 26, elevY: DIORAMA_3D_ELEVATIONS.VINYL_TOP_Y };
+    }
+    if (t.type === 'FIX_ELECTRICITY') {
+      return {
+        x: coords.panelX - 18,
+        y: coords.panelY - 34,
+        elevY: isOpenAir
+          ? DIORAMA_3D_ELEVATIONS.BREAKER_OPEN_AIR_Y
+          : DIORAMA_3D_ELEVATIONS.BREAKER_INDOOR_Y,
+      };
+    }
+    if (t.type === 'ANSWER_PHONE') {
+      return { x: coords.phoneX, y: coords.phoneY - 32, elevY: DIORAMA_3D_ELEVATIONS.PHONE_TOP_Y };
+    }
+    if (t.type === 'SERVE_PACKAGING') {
+      return {
+        x: coords.packagingX,
+        y: coords.packagingY - 32,
+        elevY: DIORAMA_3D_ELEVATIONS.PACKAGING_TOP_Y,
+      };
+    }
+    if (t.type === 'MOVE_TO') return { x: t.x, y: t.y, elevY: 0 };
+    if (t.type === 'WALK_STATION') return { x: server.x, y: server.y, elevY: 0 };
     const qIdx = waitingQueue.findIndex((p) => p.id === t.partyId);
     return {
       x: coords.waitingX + 46,
       y: waitingSlotY[qIdx >= 0 ? qIdx : 0] ?? coords.waitingSlotY[0],
+      elevY: 0,
     };
   };
 
@@ -229,7 +265,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
         <g pointerEvents="none">
           {allQueuedTasks.map((task, idx) => {
             const coord = getTaskTickCoord(task);
-            const tp = projectFloor(coord.x, coord.y, roomSize);
+            const tp = projectFloorAtHeight(coord.x, coord.y, coord.elevY, roomSize);
             const isActive = idx === 0;
             return (
               <g
@@ -355,7 +391,12 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
           const progress = Math.max(0, Math.min(1, 1 - setupTimerSec / STYLIST_SETUP_SEC));
           const ringR = 17;
           const ringCirc = 2 * Math.PI * ringR;
-          const tp = projectFloor(slot.x, slot.y - 16, roomSize);
+          const tp = projectFloorAtHeight(
+            slot.x,
+            slot.y - 16,
+            DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+            roomSize
+          );
           return (
             <g
               key={`stylist-timer-${slot.slotIndex}`}

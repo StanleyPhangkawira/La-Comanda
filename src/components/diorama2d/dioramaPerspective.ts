@@ -124,6 +124,28 @@ export function getFloorProjectorVersion(): number {
 }
 
 /**
+ * Single-source-of-truth 3D surface elevations (Three.js world Y units) shared between
+ * 3D geometry builders and height-aware 2D SVG interactive overlays.
+ * In 2D SVG mode, projectFloorAtHeight ignores elevY so 2D rendering stays 100% identical.
+ */
+export const DIORAMA_3D_ELEVATIONS = {
+  TABLE_TOP_Y: 34,
+  CHAIR_SEAT_Y: 17,
+  PASS_DECK_Y: 26,
+  PASS_TRAY_Y: 32,
+  COOLER_TOP_Y: 25,
+  DESSERT_TOP_Y: 24,
+  TAPAS_TOP_Y: 23,
+  STOVE_TOP_Y: 32,
+  PODIUM_TOP_Y: 26,
+  VINYL_TOP_Y: 24,
+  PACKAGING_TOP_Y: 23,
+  PHONE_TOP_Y: 23,
+  BREAKER_INDOOR_Y: 92,
+  BREAKER_OPEN_AIR_Y: 74,
+} as const;
+
+/**
  * Projects a canonical floor coordinate (x, y) elevated to 3D world height `elevY`.
  * When the Three.js 3D projector is active, projects the exact 3D point (wx, elevY, wz)
  * through the live camera; otherwise falls back cleanly to projectFloor(x, y).

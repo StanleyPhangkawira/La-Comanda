@@ -15,6 +15,7 @@ import { computeFloorUpgradeVisualFlags } from '../floor/floorUpgradeVisualFlags
 import { useFloorDragController } from '../../hooks/useFloorDragController';
 import { getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import {
+  DIORAMA_3D_ELEVATIONS,
   FloorProjectorDelegate,
   setActiveFloorProjector,
 } from '../diorama2d/dioramaPerspective';
@@ -399,6 +400,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     isFloorUpgraded: upgradeFlags.isFloorUpgraded,
     isCarpetUpgraded: upgradeFlags.isCarpetUpgraded,
     isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    waitingSlotY: roomCoords.waitingSlotY,
     onOrbitCameraChange: handleOrbitCameraChange,
   });
 
@@ -431,7 +433,13 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
       if (!svg || !proj) return;
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
-      const panelProj = proj.projectFloor(roomCoords.panelX, roomCoords.panelY, 'STANDARD');
+      const panelElevY =
+        dioramaTheme.layoutMode === 'OPEN_AIR'
+          ? DIORAMA_3D_ELEVATIONS.BREAKER_OPEN_AIR_Y
+          : DIORAMA_3D_ELEVATIONS.BREAKER_INDOOR_Y;
+      const panelProj = proj.projectPoint3D
+        ? proj.projectPoint3D(roomCoords.panelX, roomCoords.panelY, panelElevY, 'STANDARD')
+        : proj.projectFloor(roomCoords.panelX, roomCoords.panelY, 'STANDARD');
       const pt = svg.createSVGPoint();
       pt.x = panelProj.x;
       pt.y = panelProj.y;
@@ -445,7 +453,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
       updatePanelAnchorRef.current = null;
       window.removeEventListener('resize', updateAnchor);
     };
-  }, [hasElectricityPanel, electricityOutage, onPanelAnchorChange, roomCoords.panelX, roomCoords.panelY, projectionRev]);
+  }, [
+    hasElectricityPanel,
+    electricityOutage,
+    onPanelAnchorChange,
+    roomCoords.panelX,
+    roomCoords.panelY,
+    dioramaTheme.layoutMode,
+    projectionRev,
+  ]);
 
   const handleSelectTable = useCallback((slot: TableSlot) => onClickTable(slot.slotIndex), [onClickTable]);
   const handleClickPass = useCallback((passIdx: number) => onClickPassSlot?.(passIdx), [onClickPassSlot]);

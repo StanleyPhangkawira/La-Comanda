@@ -267,6 +267,21 @@ export const DioramaPackagingStationItemSVG: React.FC<DioramaPackagingStationIte
             pointerEvents="none"
           />
         )}
+        {hide3DProps && !aiScreenshotMode && (isValidPackagingTarget || isHoveredPackagingTarget) && (
+          <rect
+            x="-46"
+            y="-32"
+            width="92"
+            height="64"
+            rx="16"
+            fill={isHoveredPackagingTarget ? '#34D399' : '#14B8A6'}
+            fillOpacity={isHoveredPackagingTarget ? 0.28 : 0.14}
+            stroke={isHoveredPackagingTarget ? '#A7F3D0' : '#34D399'}
+            strokeWidth={isHoveredPackagingTarget ? '4' : '3'}
+            strokeDasharray={isHoveredPackagingTarget ? undefined : '7 5'}
+            pointerEvents="none"
+          />
+        )}
         {!hide3DProps && (
           <ExtrudedStationPlinthSVG
             width={78}
@@ -383,6 +398,19 @@ export const DioramaPhoneStationItemSVG: React.FC<DioramaPhoneStationItemSVGProp
           fill="none"
           stroke="#FDE047"
           strokeWidth="3.5"
+          pointerEvents="none"
+        />
+      )}
+      {hide3DProps && !aiScreenshotMode && activePhoneCall?.stage === 'RINGING' && (
+        <circle
+          cx="0"
+          cy="-4"
+          r="34"
+          fill="#FACC15"
+          fillOpacity="0.22"
+          stroke="#FDE047"
+          strokeWidth="3.5"
+          className="animate-pulse"
           pointerEvents="none"
         />
       )}

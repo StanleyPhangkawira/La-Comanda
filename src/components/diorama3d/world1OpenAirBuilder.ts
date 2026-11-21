@@ -290,17 +290,17 @@ export function buildWorld1OpenAirPerimeter(
     })
   );
   const panoCyl = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(2850, 2850, 2200, 48, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(4200, 4200, 3200, 48, 1, true)),
     panoMat
   );
-  panoCyl.position.set(0, 620, -120);
+  panoCyl.position.set(0, 760, -120);
   panoCyl.renderOrder = -20;
   group.add(panoCyl);
 
   const outerGroundMat = mats.getSolid(
     worldNumber === 5 || worldNumber === 11 ? '#0C4A6E' : exterior.outerGroundB
   );
-  const outerGround = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2900, 40)), outerGroundMat);
+  const outerGround = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4250, 40)), outerGroundMat);
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.set(0, -WORLD1_PLINTH_H - 1.5, -60);
   group.add(outerGround);

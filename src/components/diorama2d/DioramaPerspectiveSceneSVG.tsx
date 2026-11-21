@@ -22,8 +22,10 @@ import {
 import { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
 import { Diorama2DThemeSpec } from './diorama2dThemes';
 import {
+  DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
   projectFloor,
+  projectFloorAtHeight,
   projectQuadPoints,
 } from './dioramaPerspective';
 import { DioramaProjectedFloorAndCarpetsSVG } from './DioramaProjectedFloorAndCarpetsSVG';
@@ -305,9 +307,10 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   onClickBreakerPanel,
 }) => {
   const { worldTheme } = theme;
+  const isOpenAir = theme.layoutMode === 'OPEN_AIR';
   const staticGeo = useMemo(
-    () => buildDioramaStaticGeo(roomSize),
-    [roomSize, roomLayoutRev]
+    () => buildDioramaStaticGeo(roomSize, isOpenAir),
+    [roomSize, isOpenAir, roomLayoutRev]
   );
 
   const {
@@ -512,9 +515,14 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         const dx = Math.abs(server.x - slot.x);
         const dyBehind = slot.y - server.y;
         if (dx <= tw * 0.56 + 26 && dyBehind > 6 && dyBehind <= th * 0.5 + 78) {
-          const tableBackEdge = projectFloor(slot.x, slot.y - th * 0.5, roomSize);
+          const tableBackEdge = projectFloorAtHeight(
+            slot.x,
+            slot.y - th * 0.5,
+            DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+            roomSize
+          );
           const localClipY =
-            (tableBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 8;
+            (tableBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4;
           if (behindTableClipLocalY === null || localClipY < behindTableClipLocalY) {
             behindTableClipLocalY = localClipY;
           }
@@ -843,6 +851,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
       <DioramaSceneOverlaysSVG
         staticGeo={staticGeo}
         roomSize={roomSize}
+        isOpenAir={isOpenAir}
         aiScreenshotMode={aiScreenshotMode}
         showingPrevLayout={showingPrevLayout}
         showPhone={showPhone}

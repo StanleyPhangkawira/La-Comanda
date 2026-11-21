@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   clamp,
+  DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
   FloorProjectorDelegate,
   getDioramaRoomOuterBounds,
@@ -34,17 +35,17 @@ const SIN_THETA =
 const COS_THETA = Math.sqrt(Math.max(0.01, 1 - SIN_THETA * SIN_THETA));
 
 // Shared true 3D furniture & station surface elevations (grounded at canonical (wx, 0, wz) with ZERO fake Z-shift)
-export const TABLE_3D_TOP_Y = 34;
-export const CHAIR_3D_SEAT_Y = 17;
-export const PASS_3D_DECK_Y = 26;
-export const COOLER_3D_TOP_Y = 25;
-export const DESSERT_3D_TOP_Y = 24;
-export const TAPAS_3D_TOP_Y = 23;
-export const STOVE_3D_TOP_Y = 32;
-export const PODIUM_3D_TOP_Y = 26;
-export const VINYL_3D_TOP_Y = 24;
-export const PACKAGING_3D_TOP_Y = 23;
-export const PHONE_3D_TOP_Y = 23;
+export const TABLE_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y;
+export const CHAIR_3D_SEAT_Y = DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y;
+export const PASS_3D_DECK_Y = DIORAMA_3D_ELEVATIONS.PASS_DECK_Y;
+export const COOLER_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.COOLER_TOP_Y;
+export const DESSERT_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.DESSERT_TOP_Y;
+export const TAPAS_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.TAPAS_TOP_Y;
+export const STOVE_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.STOVE_TOP_Y;
+export const PODIUM_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.PODIUM_TOP_Y;
+export const VINYL_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.VINYL_TOP_Y;
+export const PACKAGING_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.PACKAGING_TOP_Y;
+export const PHONE_3D_TOP_Y = DIORAMA_3D_ELEVATIONS.PHONE_TOP_Y;
 
 export const WORLD1_D_BACK = (WORLD1_ROOM_D / (1 - BACK_RATIO)) * COS_THETA;
 export const WORLD1_D_FRONT = BACK_RATIO * WORLD1_D_BACK;
