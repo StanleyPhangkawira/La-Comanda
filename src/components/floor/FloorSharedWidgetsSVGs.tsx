@@ -710,18 +710,7 @@ export const WaitingPartyFrontClusterSVG: React.FC<{
   const count = party.customers.length;
   const offsets = getWaitingClusterOffsets(count);
 
-  const clusterScale =
-    count === 1
-      ? 1.24
-      : count === 2
-      ? 1.2
-      : count === 3
-      ? 1.15
-      : count === 4
-      ? 1.08
-      : count === 5
-      ? 1.0
-      : 0.92;
+  const clusterScale = count >= 5 ? 1.14 : 1.2;
 
   const isPartyHappy = Boolean(party.happyTimerSec && party.happyTimerSec > 0);
 
@@ -741,7 +730,7 @@ export const WaitingPartyFrontClusterSVG: React.FC<{
             served={false}
             isCurrentTarget={false}
             seatIndex={cIdx + party.partyNumber}
-            size="mini"
+            size="normal"
             scaleMult={clusterScale}
             isAngry={isAngry}
             isHappy={isPartyHappy}

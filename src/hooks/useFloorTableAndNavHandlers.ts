@@ -1,0 +1,359 @@
+import React, { useCallback } from 'react';
+import {
+  DrinkTarget,
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
+  getRoomExtraObstacles,
+} from '../components/floor/floorCoords';
+import { FloorSimState, computeServerWaypoints } from '../engine/floorSimHelpers';
+import { ObstacleRect, resolveWalkableFloorPoint } from '../engine/tableProgression';
+import { ServerTask } from '../types/game';
+import { soundFX } from '../utils/sound';
+
+export interface UseFloorTableAndNavHandlersParams {
+  roomSize: FloorRoomSize;
+  floorStateRef: React.RefObject<FloorSimState>;
+  commitFloorState: (next: FloorSimState) => void;
+  isMobileViewportRef: React.RefObject<boolean>;
+  shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
+  isTutorialOpen: boolean;
+  showServerIntro: boolean;
+  isStylistArmed: boolean;
+  isDrinkArmed: boolean;
+  isDessertArmed: boolean;
+  isTapasArmed: boolean;
+  hasDessertStand: boolean;
+  hasTapasStand: boolean;
+  hasPhoneOrders: boolean;
+  setSelectedTrayId: React.Dispatch<React.SetStateAction<string | null>>;
+  enqueueServerTasks: (tasks: ServerTask[]) => void;
+  handleAssignStylist: (slotIndex: number) => void;
+  handleGiveDrink: (target: DrinkTarget) => void;
+  handleGiveDessert: (slotIndex: number) => void;
+  handleGiveTapas: (slotIndex: number) => void;
+}
+
+export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersParams) {
+  const {
+    roomSize,
+    floorStateRef,
+    commitFloorState,
+    isMobileViewportRef,
+    shiftStatus,
+    isTutorialOpen,
+    showServerIntro,
+    isStylistArmed,
+    isDrinkArmed,
+    isDessertArmed,
+    isTapasArmed,
+    hasDessertStand,
+    hasTapasStand,
+    hasPhoneOrders,
+    setSelectedTrayId,
+    enqueueServerTasks,
+    handleAssignStylist,
+    handleGiveDrink,
+    handleGiveDessert,
+    handleGiveTapas,
+  } = params;
+
+  const handleSelectReadyTray = useCallback(
+    (ticketId: string | null) => {
+      if (!ticketId) {
+        setSelectedTrayId(null);
+        return;
+      }
+      const prev = floorStateRef.current;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
+      const passIdx = prev.passSlots.findIndex((t) => t !== null && t.id === ticketId && t.ready);
+      const ticket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
+      if (!ticket) return;
+      const queuedPickups = prev.server.taskQueue.filter((t) => t.type === 'PICKUP_TRAY').length;
+      const activePickup = prev.server.activeTask?.type === 'PICKUP_TRAY' ? 1 : 0;
+      soundFX.playUiClick();
+      if (prev.server.heldTrays.length + queuedPickups + activePickup < 2) {
+        setSelectedTrayId(ticketId);
+        enqueueServerTasks([{ type: 'PICKUP_TRAY', ticketId, passSlotIndex: passIdx }]);
+      } else {
+        enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'PASS', passSlotIndex: passIdx }]);
+      }
+    },
+    [floorStateRef, setSelectedTrayId, enqueueServerTasks]
+  );
+
+  const handleClickPassSlot = useCallback(
+    (passSlotIndex: number) => {
+      const prev = floorStateRef.current;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
+      soundFX.playUiClick();
+      const ticket = passSlotIndex >= 0 ? prev.passSlots[passSlotIndex] ?? null : null;
+      const queuedPickups = prev.server.taskQueue.filter((t) => t.type === 'PICKUP_TRAY').length;
+      const activePickup = prev.server.activeTask?.type === 'PICKUP_TRAY' ? 1 : 0;
+      if (ticket?.ready && prev.server.heldTrays.length + queuedPickups + activePickup < 2) {
+        setSelectedTrayId(ticket.id);
+        enqueueServerTasks([{ type: 'PICKUP_TRAY', ticketId: ticket.id, passSlotIndex }]);
+      } else {
+        enqueueServerTasks([
+          {
+            type: 'WALK_STATION',
+            stationKind: 'PASS',
+            passSlotIndex: passSlotIndex >= 0 ? passSlotIndex : undefined,
+          },
+        ]);
+      }
+    },
+    [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, setSelectedTrayId, enqueueServerTasks]
+  );
+
+  const handleClickCoolerStation = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'COOLER' }]);
+  }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
+
+  const handleClickDessertStation = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'DESSERT' }]);
+  }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
+
+  const handleClickTapasStation = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'TAPAS' }]);
+  }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
+
+  const handleClickTable = useCallback(
+    (slotIndex: number) => {
+      const prev = floorStateRef.current;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+      if (prev.electricityOutage) {
+        soundFX.playWrongPenalty();
+        return;
+      }
+      const slot = prev.slots[slotIndex];
+      if (!slot) return;
+
+      if (
+        isStylistArmed &&
+        prev.stylistAvailable &&
+        slot.state === 'EMPTY' &&
+        !slot.isDecorated &&
+        !(slot.decorSetupTimerSec && slot.decorSetupTimerSec > 0) &&
+        !(slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0)
+      ) {
+        handleAssignStylist(slotIndex);
+        return;
+      }
+
+      if (
+        isDrinkArmed &&
+        slot.state === 'OCCUPIED' &&
+        slot.party &&
+        slot.party.phase !== 'CELEBRATING_PAYMENT'
+      ) {
+        handleGiveDrink({ kind: 'TABLE', slotIndex });
+        return;
+      }
+
+      if (slot.state === 'DIRTY') {
+        soundFX.playUiClick();
+        enqueueServerTasks([{ type: 'BUS', slotIndex }]);
+        return;
+      }
+
+      if (slot.state === 'OCCUPIED' && slot.party) {
+        const party = slot.party;
+
+        if (party.phase === 'WAITING_DESSERT' && (isDessertArmed || hasDessertStand)) {
+          handleGiveDessert(slotIndex);
+          return;
+        }
+
+        const needsPreMealTapas = Boolean(
+          party.wantsTapas &&
+            !party.tapasServed &&
+            (party.phase === 'READING_MENU' || party.phase === 'READY_TO_ORDER') &&
+            party.orderStatus !== 'SERVED'
+        );
+        if (
+          needsPreMealTapas &&
+          (isTapasArmed ||
+            (hasTapasStand &&
+              (party.phase === 'READING_MENU' ||
+                (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'COOKING'))))
+        ) {
+          handleGiveTapas(slotIndex);
+          return;
+        }
+
+        const photoAlreadyQueued =
+          (prev.server.activeTask?.type === 'PHOTO' && prev.server.activeTask.slotIndex === slotIndex) ||
+          prev.server.taskQueue.some((t) => t.type === 'PHOTO' && t.slotIndex === slotIndex);
+        if (party.photoPending && !photoAlreadyQueued) {
+          soundFX.playUiClick();
+          enqueueServerTasks([{ type: 'PHOTO', slotIndex }]);
+          return;
+        }
+
+        if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'READY_ON_PASS') {
+          const isHeld = prev.server.heldTrays.some((t) => t.slotIndex === slotIndex);
+          const passIdx = prev.passSlots.findIndex(
+            (t) => t !== null && t.slotIndex === slotIndex && t.ready
+          );
+          const passTicket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
+          const pickupAlreadyQueued =
+            (prev.server.activeTask?.type === 'PICKUP_TRAY' &&
+              passTicket &&
+              prev.server.activeTask.ticketId === passTicket.id) ||
+            prev.server.taskQueue.some(
+              (t) => t.type === 'PICKUP_TRAY' && passTicket && t.ticketId === passTicket.id
+            );
+
+          setSelectedTrayId(null);
+          if (isHeld || pickupAlreadyQueued) {
+            soundFX.playUiClick();
+            enqueueServerTasks([{ type: 'SERVE_TRAY', slotIndex }]);
+            return;
+          }
+          if (passTicket) {
+            soundFX.playUiClick();
+            enqueueServerTasks([
+              { type: 'PICKUP_TRAY', ticketId: passTicket.id, passSlotIndex: passIdx },
+              { type: 'SERVE_TRAY', slotIndex },
+            ]);
+            return;
+          }
+        }
+
+        if (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER') {
+          soundFX.playUiClick();
+          enqueueServerTasks([{ type: 'ORDER', slotIndex }]);
+          return;
+        }
+      }
+
+      soundFX.playUiClick();
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'TABLE', slotIndex }]);
+    },
+    [
+      floorStateRef,
+      shiftStatus,
+      isTutorialOpen,
+      showServerIntro,
+      isStylistArmed,
+      isDrinkArmed,
+      isDessertArmed,
+      isTapasArmed,
+      hasDessertStand,
+      hasTapasStand,
+      setSelectedTrayId,
+      handleAssignStylist,
+      handleGiveDrink,
+      handleGiveDessert,
+      handleGiveTapas,
+      enqueueServerTasks,
+    ]
+  );
+
+  const handleClickFloor = useCallback(
+    (svgX: number, svgY: number) => {
+      const prev = floorStateRef.current;
+      if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+
+      const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportRef.current);
+      const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(roomCoords, hasPhoneOrders);
+      const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles, roomSize);
+      if (!dest) return;
+
+      soundFX.playUiClick();
+      const nextRing = {
+        id: `tap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        x: dest.x,
+        y: dest.y,
+        elapsedSec: 0,
+        durationSec: 0.55,
+      };
+      const moveTask: ServerTask = { type: 'MOVE_TO', x: dest.x, y: dest.y };
+
+      if (!prev.server.activeTask || prev.server.activeTask.type === 'MOVE_TO') {
+        const waypoints = computeServerWaypoints(
+          prev.server.x,
+          prev.server.y,
+          dest.x,
+          dest.y,
+          prev.slots,
+          extraObstacles,
+          roomSize
+        );
+        commitFloorState({
+          ...prev,
+          floorTapRing: nextRing,
+          server: {
+            ...prev.server,
+            activeTask: moveTask,
+            waypoints,
+            taskWaitSec: 0,
+          },
+        });
+      } else {
+        const queueCopy: ServerTask[] = prev.server.taskQueue.filter(
+          (t) => t.type !== 'MOVE_TO'
+        );
+        if (queueCopy.length < 6) {
+          queueCopy.push(moveTask);
+        }
+        commitFloorState({
+          ...prev,
+          floorTapRing: nextRing,
+          server: {
+            ...prev.server,
+            taskQueue: queueCopy,
+          },
+        });
+      }
+    },
+    [
+      floorStateRef,
+      shiftStatus,
+      isTutorialOpen,
+      showServerIntro,
+      hasPhoneOrders,
+      roomSize,
+      isMobileViewportRef,
+      commitFloorState,
+    ]
+  );
+
+  return {
+    handleSelectReadyTray,
+    handleClickPassSlot,
+    handleClickCoolerStation,
+    handleClickDessertStation,
+    handleClickTapasStation,
+    handleClickTable,
+    handleClickFloor,
+  };
+}

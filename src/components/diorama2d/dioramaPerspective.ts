@@ -1,3 +1,8 @@
+import {
+  buildRoomBoundsFromCustomLayout,
+  getActiveCustomRoomLayout,
+} from '../../utils/customRoomLayout';
+
 export type DioramaRoomSize = 'STANDARD' | 'EXPANDED';
 export type DioramaRoomShape = 'RECT' | 'OCTAGON' | 'TERRACE';
 export type DioramaLayoutMode = 'INDOOR' | 'OPEN_AIR';
@@ -20,6 +25,9 @@ export interface RoomBoundsSpec {
   diningRightX: number;
   kitchenLeftX: number;
   kitchenRightX: number;
+  kitchenTopY?: number;
+  kitchenBotY?: number;
+  isCustomLayout?: boolean;
   centerX: number;
   backFloorY: number;
   frontFloorY: number;
@@ -68,6 +76,10 @@ export const EXPANDED_ROOM_BOUNDS: RoomBoundsSpec = {
 };
 
 export function getRoomBounds(roomSize: DioramaRoomSize): RoomBoundsSpec {
+  const custom = getActiveCustomRoomLayout();
+  if (custom) {
+    return buildRoomBoundsFromCustomLayout(custom);
+  }
   return roomSize === 'EXPANDED' ? EXPANDED_ROOM_BOUNDS : STANDARD_ROOM_BOUNDS;
 }
 
@@ -77,6 +89,55 @@ export function lerp(a: number, b: number, t: number): number {
 
 export function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
+}
+
+export interface FloorProjectorDelegate {
+  projectFloor: (x: number, y: number, roomSize?: DioramaRoomSize) => ProjectedPoint;
+  projectPoint3D?: (
+    x: number,
+    y: number,
+    elevY: number,
+    roomSize?: DioramaRoomSize
+  ) => ProjectedPoint;
+  unprojectFloor: (svgX: number, svgY: number, roomSize?: DioramaRoomSize) => { x: number; y: number };
+}
+
+let activeFloorProjector: FloorProjectorDelegate | null = null;
+let floorProjectorVersion = 0;
+
+export function setActiveFloorProjector(
+  delegate: FloorProjectorDelegate | null,
+  bumpVersion = true
+): void {
+  activeFloorProjector = delegate;
+  if (bumpVersion) {
+    floorProjectorVersion += 1;
+  }
+}
+
+export function getActiveFloorProjector(): FloorProjectorDelegate | null {
+  return activeFloorProjector;
+}
+
+export function getFloorProjectorVersion(): number {
+  return floorProjectorVersion;
+}
+
+/**
+ * Projects a canonical floor coordinate (x, y) elevated to 3D world height `elevY`.
+ * When the Three.js 3D projector is active, projects the exact 3D point (wx, elevY, wz)
+ * through the live camera; otherwise falls back cleanly to projectFloor(x, y).
+ */
+export function projectFloorAtHeight(
+  x: number,
+  y: number,
+  elevY: number,
+  roomSize: DioramaRoomSize = 'STANDARD'
+): ProjectedPoint {
+  if (activeFloorProjector?.projectPoint3D) {
+    return activeFloorProjector.projectPoint3D(x, y, elevY, roomSize);
+  }
+  return projectFloor(x, y, roomSize);
 }
 
 /**
@@ -90,6 +151,9 @@ export function projectFloor(
   y: number,
   roomSize: DioramaRoomSize = 'STANDARD'
 ): ProjectedPoint {
+  if (activeFloorProjector) {
+    return activeFloorProjector.projectFloor(x, y, roomSize);
+  }
   const b = getRoomBounds(roomSize);
   const t = clamp((y - b.canonTopY) / (b.canonBotY - b.canonTopY), -0.35, 1.35);
   const clampedT = clamp(t, 0, 1);
@@ -111,6 +175,9 @@ export function unprojectFloor(
   svgY: number,
   roomSize: DioramaRoomSize = 'STANDARD'
 ): { x: number; y: number } {
+  if (activeFloorProjector) {
+    return activeFloorProjector.unprojectFloor(svgX, svgY, roomSize);
+  }
   const b = getRoomBounds(roomSize);
   const p = clamp(
     (svgY - b.backFloorY) / Math.max(1, b.frontFloorY - b.backFloorY),
@@ -492,20 +559,34 @@ export function buildUnifiedFloorPaths(
     b.canonTopY,
     b.canonBotY
   );
-  const diningContour = getUnifiedFloorCanonicalContour(
-    shape,
-    b.diningLeftX,
-    b.diningRightX,
-    b.canonTopY,
-    b.canonBotY
-  );
-  const kitchenContour = getUnifiedFloorCanonicalContour(
-    shape,
-    b.kitchenLeftX,
-    b.kitchenRightX,
-    b.canonTopY,
-    b.canonBotY
-  );
+  const diningContour = b.isCustomLayout
+    ? fullContour
+    : getUnifiedFloorCanonicalContour(
+        shape,
+        b.diningLeftX,
+        b.diningRightX,
+        b.canonTopY,
+        b.canonBotY
+      );
+  const kitchenContour = b.isCustomLayout
+    ? sampleProjectedRoundedRectPts(
+        b.kitchenLeftX,
+        b.kitchenTopY ?? b.canonTopY,
+        Math.max(80, b.kitchenRightX - b.kitchenLeftX),
+        Math.max(120, (b.kitchenBotY ?? b.canonBotY) - (b.kitchenTopY ?? b.canonTopY)),
+        22,
+        (x, y) => {
+          const p = projectFloor(x, y, roomSize);
+          return [p.x, p.y];
+        }
+      )
+    : getUnifiedFloorCanonicalContour(
+        shape,
+        b.kitchenLeftX,
+        b.kitchenRightX,
+        b.canonTopY,
+        b.canonBotY
+      );
 
   const projectedFull = fullContour.map(([x, y]) => projectFloor(x, y, roomSize));
   const midY = (b.backFloorY + b.frontFloorY) * 0.56;
@@ -535,7 +616,9 @@ export function buildUnifiedFloorPaths(
   return {
     fullClipD: projectPolygonPathD(fullContour, roomSize),
     diningClipD: projectPolygonPathD(diningContour, roomSize),
-    kitchenClipD: projectPolygonPathD(kitchenContour, roomSize),
+    kitchenClipD: b.isCustomLayout
+      ? ptsToSvgPathD(kitchenContour as Array<[number, number]>)
+      : projectPolygonPathD(kitchenContour as Array<[number, number]>, roomSize),
     plinthBodyD: plinthTopPath,
     plinthRimD: plinthRimPath,
     projectedFull,
@@ -557,10 +640,12 @@ export function buildDioramaWallGeometry(
   roomShape: DioramaRoomShape = 'RECT'
 ) {
   const b = getRoomBounds(roomSize);
-  const wallTopY = tallWall ? (roomSize === 'EXPANDED' ? -195 : -148) : -46;
+  const wallTopY = tallWall ? Math.round(b.backFloorY - 620) : Math.round(b.backFloorY - 220);
   const rimTopY = wallTopY - 14;
-  // Side walls maintain substantial front height instead of dropping sharply down to floor level
-  const frontTopY = tallWall ? b.frontFloorY - 355 : b.frontFloorY - 225;
+  // Side walls rise above the top of the viewport so indoor walls fill the full screen cleanly
+  const frontTopY = tallWall
+    ? b.frontFloorY - (roomSize === 'EXPANDED' ? 1060 : 1020)
+    : b.frontFloorY - 250;
 
   const backCornerInset = roomShape === 'OCTAGON' ? 76 : roomShape === 'TERRACE' ? 42 : 0;
   const sideCornerDrop = roomShape === 'OCTAGON' ? 64 : roomShape === 'TERRACE' ? 38 : 0;
@@ -574,8 +659,8 @@ export function buildDioramaWallGeometry(
   const floorFrontLeft = projectFloor(b.canonLeftX, b.canonBotY - frontCornerInset * 0.72, roomSize);
   const floorFrontRight = projectFloor(b.canonRightX, b.canonBotY - frontCornerInset * 0.72, roomSize);
 
-  const flareBack = tallWall ? 58 : 38;
-  const flareFront = tallWall ? 82 : 54;
+  const flareBack = tallWall ? 96 : 42;
+  const flareFront = tallWall ? 132 : 58;
   const backTopLeft = { x: floorBackLeft.x - flareBack * 0.7, y: wallTopY };
   const backTopRight = { x: floorBackRight.x + flareBack * 0.7, y: wallTopY };
 
@@ -591,7 +676,7 @@ export function buildDioramaWallGeometry(
   const frontTopLeft = { x: floorFrontLeft.x - flareFront, y: frontTopY };
   const frontTopRight = { x: floorFrontRight.x + flareFront, y: frontTopY };
 
-  const wainscotRatio = tallWall ? 0.18 : 0.25;
+  const wainscotRatio = tallWall ? 0.095 : 0.24;
   const backWainscotLeft = {
     x: lerp(floorBackLeft.x, backTopLeft.x, wainscotRatio),
     y: lerp(floorBackLeft.y, backTopLeft.y, wainscotRatio),
@@ -642,3 +727,204 @@ export function buildDioramaWallGeometry(
     frontWainscotRight,
   };
 }
+
+export interface DioramaRoomOuterBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+/**
+ * Playable projected framing bounds of the room box (floor + architectural wall band + plinth)
+ * so camera viewBox and pan targets stay tightly framed while taller indoor walls fill the viewport.
+ */
+export function getDioramaRoomOuterBounds(
+  roomSize: DioramaRoomSize = 'STANDARD',
+  tallWall = true
+): DioramaRoomOuterBounds {
+  const b = getRoomBounds(roomSize);
+  const plinthDepth = 30;
+  const frameFlareX = tallWall ? 82 : 54;
+  const frameWallBandH = tallWall ? 324 : 210;
+  const floorFrontLeft = projectFloor(b.canonLeftX, b.canonBotY, roomSize);
+  const floorFrontRight = projectFloor(b.canonRightX, b.canonBotY, roomSize);
+  const minX = floorFrontLeft.x - frameFlareX;
+  const maxX = floorFrontRight.x + frameFlareX;
+  const minY = Math.round(b.backFloorY - frameWallBandH);
+  const maxY = b.frontFloorY + plinthDepth;
+  const width = maxX - minX;
+  const height = maxY - minY;
+  return {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    width,
+    height,
+    centerX: (minX + maxX) * 0.5,
+    centerY: (minY + maxY) * 0.5,
+  };
+}
+
+export type LocalPerspectiveProjector = (lx: number, ly: number) => [number, number];
+
+/**
+ * Maps a table-local canonical coordinate (lx, ly) into the table's local SVG space
+ * (inside transform="translate(p.x, p.y) scale(p.scale)") using exact 1-point floor projection.
+ */
+export function createTableLocalProjector(
+  slotX: number,
+  slotY: number,
+  anchor: ProjectedPoint,
+  roomSize: DioramaRoomSize
+): LocalPerspectiveProjector {
+  const invScale = 1 / Math.max(0.05, anchor.scale);
+  return (lx: number, ly: number): [number, number] => {
+    const pt = projectFloor(slotX + lx, slotY + ly, roomSize);
+    return [(pt.x - anchor.x) * invScale, (pt.y - anchor.y) * invScale];
+  };
+}
+
+export function ptsToSvgPathD(pts: Array<[number, number]>, closed = true): string {
+  if (pts.length === 0) return '';
+  const body = pts
+    .map(([x, y], idx) => `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`)
+    .join(' ');
+  return closed ? `${body} Z` : body;
+}
+
+/**
+ * Samples a clockwise local rounded rectangle and maps every point through projectLocal.
+ */
+export function sampleProjectedRoundedRectPts(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rx: number,
+  projectLocal: LocalPerspectiveProjector,
+  arcSteps = 4
+): Array<[number, number]> {
+  const cr = Math.max(0, Math.min(rx, w * 0.5, h * 0.5));
+  const raw: Array<[number, number]> = [];
+  if (cr < 0.5) {
+    raw.push([x, y], [x + w, y], [x + w, y + h], [x, y + h]);
+  } else {
+    const corners = [
+      { cx: x + w - cr, cy: y + cr, start: -Math.PI * 0.5, end: 0 },
+      { cx: x + w - cr, cy: y + h - cr, start: 0, end: Math.PI * 0.5 },
+      { cx: x + cr, cy: y + h - cr, start: Math.PI * 0.5, end: Math.PI },
+      { cx: x + cr, cy: y + cr, start: Math.PI, end: Math.PI * 1.5 },
+    ];
+    for (const c of corners) {
+      for (let i = 0; i <= arcSteps; i++) {
+        const a = lerp(c.start, c.end, i / arcSteps);
+        raw.push([c.cx + Math.cos(a) * cr, c.cy + Math.sin(a) * cr]);
+      }
+    }
+  }
+  return raw.map(([px, py]) => projectLocal(px, py));
+}
+
+/**
+ * Samples a clockwise chamfered octagon and maps every corner through projectLocal.
+ */
+export function sampleProjectedOctagonPts(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cut: number,
+  projectLocal: LocalPerspectiveProjector
+): Array<[number, number]> {
+  const c = Math.max(0, Math.min(cut, w * 0.45, h * 0.45));
+  const raw: Array<[number, number]> = [
+    [x + c, y],
+    [x + w - c, y],
+    [x + w, y + c],
+    [x + w, y + h - c],
+    [x + w - c, y + h],
+    [x + c, y + h],
+    [x, y + h - c],
+    [x, y + c],
+  ];
+  return raw.map(([px, py]) => projectLocal(px, py));
+}
+
+export interface PerspectiveExtrusionFace {
+  d: string;
+  isSideWall: boolean;
+}
+
+/**
+ * Computes visible 3D extruded apron/side-wall faces for any clockwise projected convex tabletop contour.
+ * In screen coordinates (+X right, +Y down), every visible front- or viewer-facing side edge satisfies
+ * (B.x - A.x) < 0, automatically revealing the front apron AND the inner perspective side wall.
+ */
+export function buildPerspectiveExtrusionFaces(
+  topPts: Array<[number, number]>,
+  depth: number
+): {
+  silhouetteD: string;
+  sideWallFaces: PerspectiveExtrusionFace[];
+  bottomLipD: string;
+} {
+  const n = topPts.length;
+  if (n < 3) {
+    return { silhouetteD: '', sideWallFaces: [], bottomLipD: '' };
+  }
+
+  // Find extreme rightmost (max X) and leftmost (min X) vertices to form a gap-free front/side ribbon
+  let idxMaxX = 0;
+  let idxMinX = 0;
+  for (let i = 1; i < n; i++) {
+    if (topPts[i][0] > topPts[idxMaxX][0]) idxMaxX = i;
+    if (topPts[i][0] < topPts[idxMinX][0]) idxMinX = i;
+  }
+
+  // Walk clockwise from idxMaxX to idxMinX along the lower/visible boundary
+  const visibleChain: Array<[number, number]> = [];
+  let idx = idxMaxX;
+  for (let guard = 0; guard <= n; guard++) {
+    visibleChain.push(topPts[idx]);
+    if (idx === idxMinX) break;
+    idx = (idx + 1) % n;
+  }
+
+  const silhouettePts: Array<[number, number]> = [
+    ...visibleChain,
+    ...[...visibleChain].reverse().map(([x, y]): [number, number] => [x, y + depth]),
+  ];
+  const silhouetteD = ptsToSvgPathD(silhouettePts, true);
+
+  // Identify steeper receding side-wall edges for darker 3D shading
+  const sideWallFaces: PerspectiveExtrusionFace[] = [];
+  for (let i = 0; i < visibleChain.length - 1; i++) {
+    const [ax, ay] = visibleChain[i];
+    const [bx, by] = visibleChain[i + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    if (dx < -0.15 && Math.abs(dy) > Math.abs(dx) * 0.65) {
+      sideWallFaces.push({
+        d: `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${bx.toFixed(1)} ${by.toFixed(1)} L ${bx.toFixed(1)} ${(by + depth).toFixed(1)} L ${ax.toFixed(1)} ${(ay + depth).toFixed(1)} Z`,
+        isSideWall: true,
+      });
+    }
+  }
+
+  // Lower bevel shadow lip along the front-most portion of the visible chain
+  const lipH = Math.min(5, Math.max(2.5, depth * 0.24));
+  const lipPts: Array<[number, number]> = [
+    ...visibleChain.map(([x, y]): [number, number] => [x, y + depth - lipH]),
+    ...[...visibleChain].reverse().map(([x, y]): [number, number] => [x, y + depth]),
+  ];
+  const bottomLipD = ptsToSvgPathD(lipPts, true);
+
+  return { silhouetteD, sideWallFaces, bottomLipD };
+}
+

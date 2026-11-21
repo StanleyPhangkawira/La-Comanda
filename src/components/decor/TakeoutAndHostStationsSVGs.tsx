@@ -32,10 +32,14 @@ export const HostLecternSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y}) scale(1.06)`}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (hasPodium) onUsePodium?.();
-      }}
+      onClick={
+        onUsePodium
+          ? (e) => {
+              e.stopPropagation();
+              if (hasPodium) onUsePodium();
+            }
+          : undefined
+      }
       className={hasPodium ? 'cursor-pointer' : ''}
     >
       {highlightUnlock && (
@@ -259,10 +263,14 @@ export const PhoneStationSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y})`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick?.();
-      }}
+      onClick={
+        onClick
+          ? (e) => {
+              e.stopPropagation();
+              onClick();
+            }
+          : undefined
+      }
       className="cursor-pointer"
     >
       {/* Directional 45° Cast Floor Shadow */}
@@ -530,10 +538,14 @@ export const PackagingTableSVG: React.FC<{
   return (
     <g
       transform={`translate(${x}, ${y})`}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick?.();
-      }}
+      onClick={
+        onClick
+          ? (e) => {
+              e.stopPropagation();
+              onClick();
+            }
+          : undefined
+      }
       className="cursor-pointer"
     >
       {/* Subtle Golden Sill Light Hinting at Lower Pickup Window Below Packaging Table */}

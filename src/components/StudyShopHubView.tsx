@@ -170,12 +170,14 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
                 <span className="text-xs font-display font-bold uppercase tracking-wider text-[#694656]">
                   Question Style
                 </span>
-                <div className="flex items-center gap-1 bg-[#E8DBC5] p-1 rounded-xl">
+                <div className="flex flex-wrap items-center gap-1 bg-[#E8DBC5] p-1 rounded-xl">
                   {(
                     [
                       { id: 'MIXED', label: 'Mixed' },
                       { id: 'CHOICE_ONLY', label: 'Choices' },
                       { id: 'WRITING_CLOZE', label: 'Typing' },
+                      { id: 'WORD_BANK', label: 'Word Bank' },
+                      { id: 'FILL_BLANKS', label: 'Fill Blanks' },
                     ] as const
                   ).map((opt) => (
                     <button
@@ -185,7 +187,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
                         soundFX.playUiClick();
                         setPracticeInputMode(opt.id);
                       }}
-                      className={`px-2.5 py-1 rounded-lg font-display font-bold text-xs transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg font-display font-bold text-xs whitespace-nowrap transition-all cursor-pointer ${
                         practiceInputMode === opt.id
                           ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_2px_0_#24131D]'
                           : 'text-[#3D2432] hover:bg-[#DFCEB2]'

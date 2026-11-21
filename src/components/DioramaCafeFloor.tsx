@@ -6,32 +6,22 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { TableSlot } from '../types/game';
 import {
-  CookingTicket,
-  CustomerParty,
-  SeatedCustomer,
-} from '../types/game';
-import {
-  buildInitialTableSlots,
-  createInitialSeatedSlots,
-  rotateSeatedSlotsClockwise,
-  rotateSeatedSlotsCounterClockwise,
-  snapPartyToClosestChair,
-} from '../engine/tableProgression';
-import {
-  DragState,
-  DropHitTarget,
   FloorRoomSize,
   getFloorRoomLayoutCoords,
-  getSeatOffsetsForCapacity,
 } from './floor/floorCoords';
 import { BistroFloorProps } from './IsometricCafeFloor';
+import { FloorSharedSvgDefs } from './floor/FloorSharedSvgDefs';
+import { computeFloorUpgradeVisualFlags } from './floor/floorUpgradeVisualFlags';
+import { useFloorDragController } from '../hooks/useFloorDragController';
 import {
   Diorama2DThemeSpec,
   getDioramaThemeForWorld,
 } from './diorama2d/diorama2dThemes';
 import {
   clamp,
+  getDioramaRoomOuterBounds,
   projectFloor,
   unprojectFloor,
 } from './diorama2d/dioramaPerspective';
@@ -43,18 +33,74 @@ import {
   DioramaPerspectiveSceneSVG,
   DioramaServerActorState,
 } from './diorama2d/DioramaPerspectiveSceneSVG';
+import { TableSlotValidation } from '../utils/tableEditorLayout';
+import { RoomEditorTarget } from '../utils/customRoomLayout';
 
 export interface DioramaCafeFloorProps extends BistroFloorProps {
   roomSize?: FloorRoomSize;
+  roomLayoutRev?: number;
   overrideDioramaTheme?: Diorama2DThemeSpec;
   blackoutBg?: boolean;
+  customBgUrl?: string | null;
+  tablePerspective?: boolean;
   exteriorBorder?: boolean;
   animateMotion?: boolean;
   stageInWorldOverride?: number;
+  aiScreenshotMode?: boolean;
+  aiShowZoneLabels?: boolean;
+  onSvgElementRef?: (el: SVGSVGElement | null) => void;
+  // Playtest Whole Room Editor mode
+  tableEditorMode?: boolean;
+  editorSelection?: RoomEditorTarget | null;
+  editorValidationBySlot?: Record<number, TableSlotValidation>;
+  editorSnapGrid?: boolean;
+  onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
+  onEditorMoveTarget?: (target: RoomEditorTarget, x: number, y: number) => void;
 }
 
-// Locked gameplay zoom = 2 mouse-wheel scroll-up steps (1.09^2 = 1.1881 ≈ 1.19)
-const GAMEPLAY_DEFAULT_ZOOM = 1.19;
+// Locked gameplay zoom with subtle breathing room inside room edges
+const GAMEPLAY_DEFAULT_ZOOM = 1.22;
+
+function computeDioramaCameraMetrics(
+  stageSize: { width: number; height: number },
+  roomSize: FloorRoomSize,
+  followServerMode: boolean
+) {
+  const outer = getDioramaRoomOuterBounds(roomSize, true);
+  const aspect = Math.max(0.2, stageSize.width / Math.max(1, stageSize.height));
+  const isPortrait = aspect < 0.92;
+  let baseVbH: number;
+  if (followServerMode && isPortrait) {
+    baseVbH = Math.min(outer.height * 0.88, roomSize === 'EXPANDED' ? 960 : 880);
+  } else {
+    const fullW = Math.max(roomSize === 'EXPANDED' ? 1960 : 1720, outer.width * 0.94);
+    const fullH = Math.max(roomSize === 'EXPANDED' ? 1140 : 1060, outer.height * 0.94);
+    baseVbH = Math.max(fullH, fullW / Math.max(0.45, aspect));
+  }
+  const desiredVbH = baseVbH / GAMEPLAY_DEFAULT_ZOOM;
+  // Never allow the viewBox to exceed the room box outer width or height
+  const vbH = Math.min(desiredVbH, outer.height, outer.width / aspect);
+  const vbW = vbH * aspect;
+
+  const halfW = vbW * 0.5;
+  const halfH = vbH * 0.5;
+  const minCamX = Math.min(outer.centerX, outer.minX + halfW);
+  const maxCamX = Math.max(outer.centerX, outer.maxX - halfW);
+  const minCamY = Math.min(outer.centerY, outer.minY + halfH);
+  const maxCamY = Math.max(outer.centerY, outer.maxY - halfH);
+
+  const defaultCenterY = outer.centerY;
+  return {
+    vbW,
+    vbH,
+    minCamX,
+    maxCamX,
+    minCamY,
+    maxCamY,
+    baseCenterX: clamp(outer.centerX, minCamX, maxCamX),
+    baseCenterY: clamp(defaultCenterY, minCamY, maxCamY),
+  };
+}
 
 export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   worldNumber = 1,
@@ -125,10 +171,22 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   onSkipStartingPeriod,
   isMobileLayout = false,
   roomSize = 'STANDARD',
+  roomLayoutRev = 0,
   blackoutBg = false,
+  customBgUrl = null,
+  tablePerspective = true,
   exteriorBorder = true,
   animateMotion = true,
   stageInWorldOverride,
+  aiScreenshotMode = false,
+  aiShowZoneLabels = true,
+  onSvgElementRef,
+  tableEditorMode = false,
+  editorSelection = null,
+  editorValidationBySlot,
+  editorSnapGrid = true,
+  onEditorSelectTarget,
+  onEditorMoveTarget,
 }) => {
   const dioramaTheme = useMemo<Diorama2DThemeSpec>(() => {
     if (overrideDioramaTheme) return overrideDioramaTheme;
@@ -142,12 +200,20 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   const worldTheme = dioramaTheme.worldTheme;
   const roomCoords = useMemo(
     () => getFloorRoomLayoutCoords(roomSize, isMobileLayout),
-    [roomSize, isMobileLayout]
+    [roomSize, isMobileLayout, roomLayoutRev]
   );
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const setSvgRef = useCallback(
+    (el: SVGSVGElement | null) => {
+      svgRef.current = el;
+      onSvgElementRef?.(el);
+    },
+    [onSvgElementRef]
+  );
   const suppressNextSvgClickRef = useRef(false);
+  const isStartingPeriod = startingPeriodSec > 0;
 
   // Measure stage dimensions so viewBox maps cleanly to full viewport without shrinking
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
@@ -188,13 +254,21 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   followServerModeRef.current = followServerMode;
 
   const baseCenterY = roomSize === 'EXPANDED' ? 402 : 395;
-  const [camCenter, setCamCenter] = useState<{ x: number; y: number }>({
+  const camCenterRef = useRef<{ x: number; y: number }>({
     x: 720,
     y: baseCenterY,
   });
-  const camCenterRef = useRef(camCenter);
-  camCenterRef.current = camCenter;
   const camVelRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastViewBoxStrRef = useRef<string>('');
+  const aiScreenshotModeRef = useRef(aiScreenshotMode);
+  aiScreenshotModeRef.current = aiScreenshotMode;
+  const tableEditorModeRef = useRef(tableEditorMode);
+  tableEditorModeRef.current = tableEditorMode;
+  const electricityOutageRef = useRef(electricityOutage);
+  electricityOutageRef.current = electricityOutage;
+  const hasElectricityPanelRef = useRef(hasElectricityPanel);
+  hasElectricityPanelRef.current = hasElectricityPanel;
+  const updatePanelAnchorRef = useRef<(() => void) | null>(null);
 
   // Normalized desktop mouse cursor in [-1, 1] relative to stage container
   const cursorNormRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
@@ -203,53 +277,131 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   const roomSizeRef = useRef(roomSize);
   roomSizeRef.current = roomSize;
 
-  // Drag-and-drop state machine (100% parity with IsometricCafeFloor)
-  const [dragState, setDragState] = useState<DragState | null>(null);
-  const dragStateRef = useRef<DragState | null>(null);
-  const activePointerIdRef = useRef<number | null>(null);
-  const pendingDragRef = useRef<
-    | {
-        pointerId: number;
-        startX: number;
-        startY: number;
-        kind: 'PARTY';
-        party: CustomerParty;
-      }
-    | {
-        pointerId: number;
-        startX: number;
-        startY: number;
-        kind: 'DRINK' | 'DESSERT' | 'TAPAS' | 'STYLIST';
-      }
-    | {
-        pointerId: number;
-        startX: number;
-        startY: number;
-        kind: 'TRAY';
-        ticket: CookingTicket;
-      }
-    | null
-  >(null);
-  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{
-    partyId: string;
-    memberIdx: number;
+  // Whole Room Editor direct drag state (tables, waiting line, kitchen, stations)
+  const [editorDraggingTarget, setEditorDraggingTarget] = useState<RoomEditorTarget | null>(null);
+  const editorDragRef = useRef<{
+    pointerId: number;
+    target: RoomEditorTarget;
+    offsetX: number;
+    offsetY: number;
   } | null>(null);
-  const isStartingPeriod = startingPeriodSec > 0;
-
-  const commitDragState = useCallback((next: DragState | null) => {
-    dragStateRef.current = next;
-    setDragState(next);
-  }, []);
 
   useEffect(() => {
-    if (electricityOutage) {
-      pendingDragRef.current = null;
-      activePointerIdRef.current = null;
-      commitDragState(null);
+    if (!tableEditorMode) {
+      editorDragRef.current = null;
+      setEditorDraggingTarget(null);
     }
-  }, [electricityOutage, commitDragState]);
+  }, [tableEditorMode]);
 
-  // Smooth critically-damped camera loop (Desktop: follows cursor; Mobile: follows server; NO drag-pan)
+  // Convert client pointer -> projected SVG space -> unprojected canonical floor coordinates
+  const clientToCanonCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return { x: 720, y: 410 };
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return { x: 720, y: 410 };
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const svgPt = pt.matrixTransform(ctm.inverse());
+      return unprojectFloor(svgPt.x, svgPt.y, roomSize);
+    },
+    [roomSize]
+  );
+
+  const packagingHit = useMemo(
+    () => ({
+      x: roomCoords.packagingX,
+      y: roomCoords.packagingY,
+      halfW: 82,
+      halfH: 56,
+    }),
+    [roomCoords.packagingX, roomCoords.packagingY]
+  );
+  const waitingHit = useMemo(
+    () => ({
+      x: roomCoords.waitingX,
+      slotY: roomCoords.waitingSlotY,
+      halfW: 88,
+      halfH: 48,
+    }),
+    [roomCoords.waitingX, roomCoords.waitingSlotY]
+  );
+
+  const {
+    dragState,
+    dragStateRef,
+    pendingDragRef,
+    hoveredHit,
+    hoveredWaitingMember,
+    setHoveredWaitingMember,
+    handlePointerMoveEvent,
+    handlePointerEndEvent,
+    startPartyPointerDown,
+    startDrinkPointerDown,
+    startTrayPointerDown,
+    startDessertPointerDown,
+    startTapasPointerDown,
+    startStylistPointerDown,
+  } = useFloorDragController({
+    svgRef,
+    suppressNextSvgClickRef,
+    clientToFloorCoords: clientToCanonCoords,
+    packagingHit,
+    waitingHit,
+    cancelDragWhen: electricityOutage || aiScreenshotMode || tableEditorMode,
+    isStartingPeriod,
+    electricityOutage,
+    slots,
+    waitingQueue,
+    hasPhoneOrders,
+    hasDrinkCooler,
+    coolerReady,
+    isDrinkArmed,
+    hasDessertStand,
+    hasTapasStand,
+    stylistAvailable,
+    selectedTrayId,
+    onSeatPartyImmediate,
+    onSelectReadyTray,
+    onToggleDrinkArmed,
+    onClickCoolerStation,
+    onGiveDrink,
+    onToggleDessertArmed,
+    onClickDessertStation,
+    onGiveDessert,
+    onToggleTapasArmed,
+    onClickTapasStation,
+    onGiveTapas,
+    onToggleStylistArmed,
+    onAssignStylist,
+    onDragServeTray,
+    onDragServePackaging,
+  });
+
+  const computeViewBoxString = useCallback(
+    (
+      stSize: { width: number; height: number },
+      rs: FloorRoomSize,
+      followSrv: boolean,
+      center: { x: number; y: number },
+      aiMode: boolean
+    ): string => {
+      if (aiMode) {
+        const outer = getDioramaRoomOuterBounds(rs, true);
+        return `${outer.minX.toFixed(1)} ${outer.minY.toFixed(1)} ${outer.width.toFixed(1)} ${outer.height.toFixed(1)}`;
+      }
+      const metrics = computeDioramaCameraMetrics(stSize, rs, followSrv);
+      const clampedX = clamp(center.x, metrics.minCamX, metrics.maxCamX);
+      const clampedY = clamp(center.y, metrics.minCamY, metrics.maxCamY);
+      const vx = clampedX - metrics.vbW * 0.5;
+      const vy = clampedY - metrics.vbH * 0.5;
+      return `${vx.toFixed(1)} ${vy.toFixed(1)} ${metrics.vbW.toFixed(1)} ${metrics.vbH.toFixed(1)}`;
+    },
+    []
+  );
+
+  // Smooth critically-damped camera loop — updates SVG viewBox imperatively (0 React re-renders!)
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
@@ -258,48 +410,68 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      const rs = roomSizeRef.current;
-      const curCenter = camCenterRef.current;
-      const centerYBase = rs === 'EXPANDED' ? 402 : 395;
+      if (!aiScreenshotModeRef.current && !tableEditorModeRef.current) {
+        const rs = roomSizeRef.current;
+        const followSrv = followServerModeRef.current;
+        const metrics = computeDioramaCameraMetrics(stageSizeRef.current, rs, followSrv);
+        const curCenter = camCenterRef.current;
 
-      let targetX = 720;
-      let targetY = centerYBase;
+        let rawTargetX = metrics.baseCenterX;
+        let rawTargetY = metrics.baseCenterY;
 
-      if (followServerModeRef.current) {
-        const sp = projectFloor(serverPosRef.current.x, serverPosRef.current.y, rs);
-        const maxPanX = rs === 'EXPANDED' ? 360 : 250;
-        const maxPanY = rs === 'EXPANDED' ? 220 : 165;
-        targetX = 720 + clamp(sp.x - 720, -maxPanX, maxPanX);
-        targetY = centerYBase + clamp(sp.y - centerYBase, -maxPanY, maxPanY);
-      } else {
-        const { nx, ny } = cursorNormRef.current;
-        const maxPanX = rs === 'EXPANDED' ? 235 : 175;
-        const maxPanY = rs === 'EXPANDED' ? 145 : 108;
-        targetX = 720 + clamp(nx, -1, 1) * maxPanX;
-        targetY = centerYBase + clamp(ny, -1, 1) * maxPanY;
-      }
+        if (followSrv) {
+          const sp = projectFloor(serverPosRef.current.x, serverPosRef.current.y, rs);
+          const maxPanX = rs === 'EXPANDED' ? 36 : 25;
+          const maxPanY = rs === 'EXPANDED' ? 22 : 16.5;
+          rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.1, -maxPanX, maxPanX);
+          rawTargetY =
+            metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.1, -maxPanY, maxPanY);
+        } else {
+          const { nx, ny } = cursorNormRef.current;
+          const maxPanX = rs === 'EXPANDED' ? 23.5 : 17.5;
+          const maxPanY = rs === 'EXPANDED' ? 14.5 : 10.8;
+          rawTargetX = metrics.baseCenterX + clamp(nx, -1, 1) * maxPanX;
+          rawTargetY = metrics.baseCenterY + clamp(ny, -1, 1) * maxPanY;
+        }
 
-      // Gently dampen camera movement while hovering a valid chair-snap drop target so snapping stays rock-steady
-      const activeDrag = dragStateRef.current;
-      const isHoveringChairSnap =
-        activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null;
-      const omega = isHoveringChairSnap ? 2.2 : followServerModeRef.current ? 5.6 : 6.2;
+        const targetX = clamp(rawTargetX, metrics.minCamX, metrics.maxCamX);
+        const targetY = clamp(rawTargetY, metrics.minCamY, metrics.maxCamY);
 
-      const vel = camVelRef.current;
-      const fx = (targetX - curCenter.x) * omega * omega - 2 * omega * vel.x;
-      const fy = (targetY - curCenter.y) * omega * omega - 2 * omega * vel.y;
-      vel.x += fx * dt;
-      vel.y += fy * dt;
-      const nextX = curCenter.x + vel.x * dt;
-      const nextY = curCenter.y + vel.y * dt;
+        // Gently dampen camera movement while hovering a valid chair-snap drop target so snapping stays rock-steady
+        const activeDrag = dragStateRef.current;
+        const isHoveringChairSnap =
+          activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null;
+        const omega = isHoveringChairSnap ? 2.2 : followSrv ? 5.2 : 5.8;
 
-      if (
-        Math.abs(nextX - curCenter.x) > 0.08 ||
-        Math.abs(nextY - curCenter.y) > 0.08
-      ) {
-        const nextCam = { x: nextX, y: nextY };
-        camCenterRef.current = nextCam;
-        setCamCenter(nextCam);
+        const vel = camVelRef.current;
+        const fx = (targetX - curCenter.x) * omega * omega - 2 * omega * vel.x;
+        const fy = (targetY - curCenter.y) * omega * omega - 2 * omega * vel.y;
+        vel.x += fx * dt;
+        vel.y += fy * dt;
+
+        const unclampedX = curCenter.x + vel.x * dt;
+        const unclampedY = curCenter.y + vel.y * dt;
+        const nextX = clamp(unclampedX, metrics.minCamX, metrics.maxCamX);
+        const nextY = clamp(unclampedY, metrics.minCamY, metrics.maxCamY);
+        if (nextX !== unclampedX) vel.x = 0;
+        if (nextY !== unclampedY) vel.y = 0;
+
+        if (
+          Math.abs(nextX - curCenter.x) > 0.04 ||
+          Math.abs(nextY - curCenter.y) > 0.04
+        ) {
+          camCenterRef.current = { x: nextX, y: nextY };
+          const vx = nextX - metrics.vbW * 0.5;
+          const vy = nextY - metrics.vbH * 0.5;
+          const nextVb = `${vx.toFixed(1)} ${vy.toFixed(1)} ${metrics.vbW.toFixed(1)} ${metrics.vbH.toFixed(1)}`;
+          if (nextVb !== lastViewBoxStrRef.current) {
+            lastViewBoxStrRef.current = nextVb;
+            svgRef.current?.setAttribute('viewBox', nextVb);
+            if (hasElectricityPanelRef.current && electricityOutageRef.current) {
+              updatePanelAnchorRef.current?.();
+            }
+          }
+        }
       }
 
       rafId = window.requestAnimationFrame(tick);
@@ -307,34 +479,42 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, []);
+  }, [dragStateRef]);
 
-  // Compute dynamic viewBox locked at 1.19x default zoom
-  const viewBox = useMemo(() => {
-    const aspect = stageSize.width / Math.max(1, stageSize.height);
-    const isPortrait = aspect < 0.92;
-    let baseVbH: number;
-    if (followServerMode && isPortrait) {
-      baseVbH = roomSize === 'EXPANDED' ? 960 : 880;
-    } else {
-      const fullW = roomSize === 'EXPANDED' ? 1960 : 1720;
-      const fullH = roomSize === 'EXPANDED' ? 1140 : 1060;
-      baseVbH = Math.max(fullH, fullW / Math.max(0.45, aspect));
-    }
-    const vbH = baseVbH / GAMEPLAY_DEFAULT_ZOOM;
-    const vbW = vbH * aspect;
-    const vx = camCenter.x - vbW * 0.5;
-    const vy = camCenter.y - vbH * 0.5;
-    return `${vx.toFixed(1)} ${vy.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`;
-  }, [stageSize, roomSize, camCenter, followServerMode]);
+  // Compute current viewBox using latest imperative camCenterRef so React renders stay in sync
+  const lockOverviewFrame = aiScreenshotMode || tableEditorMode;
+  const viewBox = computeViewBoxString(
+    stageSize,
+    roomSize,
+    followServerMode,
+    camCenterRef.current,
+    lockOverviewFrame
+  );
+  lastViewBoxStrRef.current = viewBox;
 
-  // Project breaker panel coordinates into screen space for PowerOutageOverlay flashlight
+  // Ensure SVG viewBox attribute updates immediately on resize / roomSize / custom room layout / editor switch
+  useLayoutEffect(() => {
+    const vb = computeViewBoxString(
+      stageSize,
+      roomSize,
+      followServerMode,
+      camCenterRef.current,
+      lockOverviewFrame
+    );
+    lastViewBoxStrRef.current = vb;
+    svgRef.current?.setAttribute('viewBox', vb);
+  }, [stageSize, roomSize, roomLayoutRev, followServerMode, lockOverviewFrame, computeViewBoxString]);
+
+  // Project breaker panel coordinates into screen space ONLY when an electricity outage is active
   const lastPanelAnchorRef = useRef<{ x: number; y: number; scale: number } | null>(null);
   useLayoutEffect(() => {
     if (!onPanelAnchorChange) return;
-    if (!hasElectricityPanel) {
-      lastPanelAnchorRef.current = null;
-      onPanelAnchorChange(null);
+    if (!hasElectricityPanel || !electricityOutage || aiScreenshotMode) {
+      updatePanelAnchorRef.current = null;
+      if (lastPanelAnchorRef.current !== null) {
+        lastPanelAnchorRef.current = null;
+        onPanelAnchorChange(null);
+      }
       return;
     }
     const updateAnchor = () => {
@@ -364,6 +544,7 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
       lastPanelAnchorRef.current = next;
       onPanelAnchorChange(next);
     };
+    updatePanelAnchorRef.current = updateAnchor;
     updateAnchor();
     let observer: ResizeObserver | null = null;
     if (svgRef.current && typeof ResizeObserver !== 'undefined') {
@@ -372,318 +553,63 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
     }
     window.addEventListener('resize', updateAnchor);
     return () => {
+      updatePanelAnchorRef.current = null;
       observer?.disconnect();
       window.removeEventListener('resize', updateAnchor);
     };
   }, [
     hasElectricityPanel,
     electricityOutage,
+    aiScreenshotMode,
     onPanelAnchorChange,
     roomCoords.panelX,
     roomCoords.panelY,
     roomSize,
-    viewBox,
   ]);
 
-  // Convert client pointer -> projected SVG space -> unprojected canonical floor coordinates
-  const clientToCanonCoords = useCallback(
-    (clientX: number, clientY: number) => {
-      const svg = svgRef.current;
-      if (!svg) return { x: 720, y: 410 };
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return { x: 720, y: 410 };
-      const pt = svg.createSVGPoint();
-      pt.x = clientX;
-      pt.y = clientY;
-      const svgPt = pt.matrixTransform(ctm.inverse());
-      return unprojectFloor(svgPt.x, svgPt.y, roomSize);
-    },
-    [roomSize]
-  );
+  const onEditorMoveTargetRef = useRef(onEditorMoveTarget);
+  onEditorMoveTargetRef.current = onEditorMoveTarget;
+  const clientToCanonCoordsRef = useRef(clientToCanonCoords);
+  clientToCanonCoordsRef.current = clientToCanonCoords;
 
-  const getDropTargetAt = useCallback(
-    (canonX: number, canonY: number): DropHitTarget => {
-      if (
-        hasPhoneOrders &&
-        Math.abs(canonX - roomCoords.packagingX) <= 82 &&
-        Math.abs(canonY - roomCoords.packagingY) <= 56
-      ) {
-        return { kind: 'PACKAGING' as const };
-      }
-      for (const slot of slots) {
-        const halfW = slot.capacity === 6 ? 150 : slot.capacity === 4 ? 146 : 132;
-        const halfH = slot.capacity === 6 ? 90 : slot.capacity === 4 ? 82 : 64;
-        if (Math.abs(canonX - slot.x) <= halfW && Math.abs(canonY - slot.y) <= halfH) {
-          return { kind: 'TABLE' as const, slot };
-        }
-      }
-      for (let i = 0; i < waitingQueue.length; i++) {
-        const wy = roomCoords.waitingSlotY[i] ?? roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
-        if (Math.abs(canonX - roomCoords.waitingX) <= 88 && Math.abs(canonY - wy) <= 48) {
-          return { kind: 'WAITING' as const, party: waitingQueue[i] };
-        }
-      }
-      return null;
-    },
-    [hasPhoneOrders, slots, waitingQueue, roomCoords]
-  );
-
-  const computePartyDragSnapshot = useCallback(
-    (party: CustomerParty, canonX: number, canonY: number): DragState => {
-      const hit = getDropTargetAt(canonX, canonY);
-      const hoveredSlot =
-        hit?.kind === 'TABLE' &&
-        hit.slot.state === 'EMPTY' &&
-        !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0) &&
-        hit.slot.capacity >= party.size
-          ? hit.slot
-          : null;
-      const hoveredValidTable = hoveredSlot ? hoveredSlot.slotIndex : null;
-
-      if (hoveredSlot && hoveredValidTable !== null) {
-        const seatOffsets = getSeatOffsetsForCapacity(hoveredSlot.capacity);
-        const snapped = snapPartyToClosestChair(
-          party.customers,
-          hoveredSlot.capacity,
-          seatOffsets,
-          canonX - hoveredSlot.x,
-          canonY - hoveredSlot.y
-        );
-        return {
-          type: 'PARTY',
-          party,
-          svgX: canonX,
-          svgY: canonY,
-          hoveredTableIdx: hoveredValidTable,
-          spinAnchorX: canonX,
-          previewSlots: snapped,
-        };
-      }
-
-      return {
-        type: 'PARTY',
-        party,
-        svgX: canonX,
-        svgY: canonY,
-        hoveredTableIdx: null,
-        spinAnchorX: null,
-        previewSlots: null,
+  const handleEditorTargetPointerDown = useCallback(
+    (e: React.PointerEvent, target: RoomEditorTarget, originX: number, originY: number) => {
+      if (!tableEditorModeRef.current) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onEditorSelectTarget?.(target);
+      const canon = clientToCanonCoords(e.clientX, e.clientY);
+      editorDragRef.current = {
+        pointerId: e.pointerId,
+        target,
+        offsetX: canon.x - originX,
+        offsetY: canon.y - originY,
       };
-    },
-    [getDropTargetAt]
-  );
-
-  const handlePointerMoveEvent = useCallback(
-    (pointerId: number, clientX: number, clientY: number) => {
-      const pending = pendingDragRef.current;
-      if (pending && pending.pointerId === pointerId) {
-        if (pending.kind === 'DRINK' && !coolerReady) return;
-        if (Math.hypot(clientX - pending.startX, clientY - pending.startY) > 7) {
-          const coords = clientToCanonCoords(clientX, clientY);
-          pendingDragRef.current = null;
-          activePointerIdRef.current = pointerId;
-          suppressNextSvgClickRef.current = true;
-          try {
-            svgRef.current?.setPointerCapture?.(pointerId);
-          } catch {
-            // Ignore synthetic pointers that cannot be captured
-          }
-          if (pending.kind === 'PARTY') {
-            commitDragState(computePartyDragSnapshot(pending.party, coords.x, coords.y));
-          } else if (pending.kind === 'TRAY') {
-            commitDragState({
-              type: 'TRAY',
-              ticket: pending.ticket,
-              svgX: coords.x,
-              svgY: coords.y,
-            });
-          } else {
-            commitDragState({
-              type: pending.kind,
-              svgX: coords.x,
-              svgY: coords.y,
-            });
-          }
-        }
-        return;
-      }
-
-      const active = dragStateRef.current;
-      if (!active || activePointerIdRef.current !== pointerId) return;
-
-      const coords = clientToCanonCoords(clientX, clientY);
-      if (active.type !== 'PARTY') {
-        commitDragState({ ...active, svgX: coords.x, svgY: coords.y });
-        return;
-      }
-      commitDragState(computePartyDragSnapshot(active.party, coords.x, coords.y));
-    },
-    [clientToCanonCoords, commitDragState, computePartyDragSnapshot, coolerReady]
-  );
-
-  const handlePointerEndEvent = useCallback(
-    (pointerId: number, clientX: number, clientY: number, isCancel: boolean) => {
-      const pending = pendingDragRef.current;
-      if (pending && pending.pointerId === pointerId) {
-        pendingDragRef.current = null;
-        if (!isCancel) {
-          if (pending.kind === 'PARTY') {
-            if (isDrinkArmed) {
-              onGiveDrink({ kind: 'WAITING', partyId: pending.party.id });
-            }
-          } else if (pending.kind === 'DRINK') {
-            if (coolerReady) {
-              onToggleDrinkArmed();
-            }
-            onClickCoolerStation?.();
-          } else if (pending.kind === 'DESSERT') {
-            onToggleDessertArmed?.();
-            onClickDessertStation?.();
-          } else if (pending.kind === 'TAPAS') {
-            onToggleTapasArmed?.();
-            onClickTapasStation?.();
-          } else if (pending.kind === 'STYLIST') {
-            onToggleStylistArmed?.();
-          } else if (pending.kind === 'TRAY') {
-            onSelectReadyTray(
-              selectedTrayId === pending.ticket.id ? null : pending.ticket.id
-            );
-          }
-        }
-        return;
-      }
-
-      const active = dragStateRef.current;
-      if (!active || activePointerIdRef.current !== pointerId) return;
-
-      activePointerIdRef.current = null;
-      commitDragState(null);
+      setEditorDraggingTarget(target);
+      suppressNextSvgClickRef.current = true;
       try {
-        if (svgRef.current?.hasPointerCapture?.(pointerId)) {
-          svgRef.current.releasePointerCapture(pointerId);
-        }
+        svgRef.current?.setPointerCapture?.(e.pointerId);
       } catch {
-        // Ignore if capture already released
-      }
-
-      window.requestAnimationFrame(() => {
-        suppressNextSvgClickRef.current = false;
-      });
-
-      if (isCancel) return;
-
-      const coords = clientToCanonCoords(clientX, clientY);
-      const hit = getDropTargetAt(coords.x, coords.y);
-
-      if (active.type === 'PARTY' && hit?.kind === 'TABLE') {
-        const targetSlot = hit.slot;
-        if (
-          targetSlot.state === 'EMPTY' &&
-          !(targetSlot.decorSetupTimerSec && targetSlot.decorSetupTimerSec > 0) &&
-          targetSlot.capacity >= active.party.size
-        ) {
-          const snappedSlots =
-            active.hoveredTableIdx === targetSlot.slotIndex && active.previewSlots
-              ? active.previewSlots
-              : snapPartyToClosestChair(
-                  active.party.customers,
-                  targetSlot.capacity,
-                  getSeatOffsetsForCapacity(targetSlot.capacity),
-                  coords.x - targetSlot.x,
-                  coords.y - targetSlot.y
-                );
-          onSeatPartyImmediate(
-            active.party.id,
-            targetSlot.slotIndex,
-            snappedSlots ?? createInitialSeatedSlots(active.party.customers, targetSlot.capacity)
-          );
-        }
-      } else if (active.type === 'DRINK' && hit) {
-        if (hit.kind === 'WAITING') {
-          onGiveDrink({ kind: 'WAITING', partyId: hit.party.id });
-        } else if (
-          hit.kind === 'TABLE' &&
-          hit.slot.state === 'OCCUPIED' &&
-          hit.slot.party &&
-          hit.slot.party.phase !== 'CELEBRATING_PAYMENT'
-        ) {
-          onGiveDrink({ kind: 'TABLE', slotIndex: hit.slot.slotIndex });
-        }
-      } else if (active.type === 'DESSERT' && hit?.kind === 'TABLE') {
-        if (
-          hit.slot.state === 'OCCUPIED' &&
-          hit.slot.party?.phase === 'WAITING_DESSERT'
-        ) {
-          onGiveDessert?.(hit.slot.slotIndex);
-        }
-      } else if (active.type === 'TAPAS' && hit?.kind === 'TABLE') {
-        const tp = hit.slot.party;
-        if (
-          hit.slot.state === 'OCCUPIED' &&
-          tp &&
-          tp.wantsTapas &&
-          !tp.tapasServed &&
-          (tp.phase === 'READING_MENU' || tp.phase === 'READY_TO_ORDER') &&
-          tp.orderStatus !== 'SERVED'
-        ) {
-          onGiveTapas?.(hit.slot.slotIndex);
-        }
-      } else if (active.type === 'STYLIST' && hit?.kind === 'TABLE') {
-        if (
-          hit.slot.state === 'EMPTY' &&
-          !hit.slot.isDecorated &&
-          !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0)
-        ) {
-          onAssignStylist?.(hit.slot.slotIndex);
-        }
-      } else if (active.type === 'TRAY' && hit?.kind === 'TABLE') {
-        if (active.ticket.targetType !== 'PACKAGING') {
-          onDragServeTray(active.ticket.id, hit.slot.slotIndex);
-        }
-      } else if (active.type === 'TRAY' && hit?.kind === 'PACKAGING') {
-        if (active.ticket.targetType === 'PACKAGING') {
-          onDragServePackaging?.(active.ticket.id);
-        }
+        // Ignore if pointer cannot be captured
       }
     },
-    [
-      clientToCanonCoords,
-      commitDragState,
-      coolerReady,
-      getDropTargetAt,
-      isDrinkArmed,
-      onAssignStylist,
-      onClickCoolerStation,
-      onClickDessertStation,
-      onClickTapasStation,
-      onDragServePackaging,
-      onDragServeTray,
-      onGiveDessert,
-      onGiveDrink,
-      onGiveTapas,
-      onSeatPartyImmediate,
-      onSelectReadyTray,
-      onToggleDessertArmed,
-      onToggleDrinkArmed,
-      onToggleStylistArmed,
-      onToggleTapasArmed,
-      selectedTrayId,
-    ]
+    [clientToCanonCoords, onEditorSelectTarget]
   );
 
-  const latestPointerHandlersRef = useRef({
-    move: handlePointerMoveEvent,
-    end: handlePointerEndEvent,
-    commitDragState,
-  });
-  latestPointerHandlersRef.current = {
-    move: handlePointerMoveEvent,
-    end: handlePointerEndEvent,
-    commitDragState,
-  };
-
+  // Room Editor drag + desktop cursor parallax listener (gameplay drag handled by useFloorDragController)
   useEffect(() => {
     const onWindowPointerMove = (e: PointerEvent) => {
+      const edDrag = editorDragRef.current;
+      if (edDrag && edDrag.pointerId === e.pointerId) {
+        const canon = clientToCanonCoordsRef.current(e.clientX, e.clientY);
+        onEditorMoveTargetRef.current?.(
+          edDrag.target,
+          canon.x - edDrag.offsetX,
+          canon.y - edDrag.offsetY
+        );
+        return;
+      }
       if (!followServerModeRef.current && e.pointerType !== 'touch') {
         const el = stageRef.current;
         if (el) {
@@ -698,27 +624,31 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           }
         }
       }
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.move(e.pointerId, e.clientX, e.clientY);
     };
     const onWindowPointerUp = (e: PointerEvent) => {
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, false);
+      const edDrag = editorDragRef.current;
+      if (edDrag && edDrag.pointerId === e.pointerId) {
+        editorDragRef.current = null;
+        setEditorDraggingTarget(null);
+        try {
+          if (svgRef.current?.hasPointerCapture?.(e.pointerId)) {
+            svgRef.current.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore
+        }
+        window.requestAnimationFrame(() => {
+          suppressNextSvgClickRef.current = false;
+        });
+      }
     };
     const onWindowPointerCancel = (e: PointerEvent) => {
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, true);
-    };
-    const onWindowWheel = (e: WheelEvent) => {
-      const current = dragStateRef.current;
-      if (current?.type === 'PARTY' && current.previewSlots) {
-        e.preventDefault();
-        latestPointerHandlersRef.current.commitDragState({
-          ...current,
-          previewSlots:
-            e.deltaY >= 0
-              ? rotateSeatedSlotsClockwise(current.previewSlots)
-              : rotateSeatedSlotsCounterClockwise(current.previewSlots),
+      const edDrag = editorDragRef.current;
+      if (edDrag && edDrag.pointerId === e.pointerId) {
+        editorDragRef.current = null;
+        setEditorDraggingTarget(null);
+        window.requestAnimationFrame(() => {
+          suppressNextSvgClickRef.current = false;
         });
       }
     };
@@ -726,208 +656,100 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
     window.addEventListener('pointermove', onWindowPointerMove);
     window.addEventListener('pointerup', onWindowPointerUp);
     window.addEventListener('pointercancel', onWindowPointerCancel);
-    window.addEventListener('wheel', onWindowWheel, { passive: false });
     return () => {
       window.removeEventListener('pointermove', onWindowPointerMove);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerCancel);
-      window.removeEventListener('wheel', onWindowWheel);
     };
   }, []);
 
-  const startPartyPointerDown = (e: React.PointerEvent, party: CustomerParty) => {
-    if (isStartingPeriod || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setHoveredWaitingMember(null);
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'PARTY',
-      party,
-    };
-  };
+  const {
+    isOldStartingPhase,
+    showingPrevLayout,
+    displaySlots,
+    isCarpetUpgraded,
+    isFurnitureUpgraded,
+    isDecorUpgraded,
+    isFloorUpgraded,
+    displayedHasPodium,
+    displayedHasVinylPlayer,
+    displayedHasTapasStand,
+    displayedHasElectricityPanel,
+    displayedHasPhoneOrders,
+    didCarpetUpgrade,
+    didFurnitureUpgrade,
+    didDecorUpgrade,
+    didFloorUpgrade,
+    didPodiumUnlock,
+    didVinylUnlock,
+    didStylistUnlock,
+    didTapasUnlock,
+    didPanelUnlock,
+    didPhoneUnlock,
+    effectiveStylistAvailable,
+  } = computeFloorUpgradeVisualFlags({
+    isStartingPeriod,
+    startingPeriodSec,
+    slots,
+    floorDiff,
+    levelNumber,
+    stageInWorldOverride,
+    roomSize,
+    hasPodium,
+    hasVinylPlayer,
+    hasTapasStand,
+    hasElectricityPanel,
+    hasPhoneOrders,
+    stylistAvailable,
+  });
 
-  const startDrinkPointerDown = (e: React.PointerEvent) => {
-    if (!hasDrinkCooler || isStartingPeriod || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'DRINK',
-    };
-  };
+  const dioramaServerActor = useMemo<DioramaServerActorState>(
+    () => ({
+      x: server.x,
+      y: server.y,
+      direction: server.direction,
+      isMoving:
+        (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
+        (server.activeTask === null && server.taskQueue.length > 0),
+      targetX: server.waypoints[server.waypoints.length - 1]?.x ?? null,
+      targetY: server.waypoints[server.waypoints.length - 1]?.y ?? null,
+      waypoints: server.waypoints,
+      heldTrays: server.heldTrays,
+      carryingDrink: server.carryingDrink,
+      carryingDessert: server.carryingDessert,
+      carryingTapas: server.carryingTapas,
+      isCleaning: server.activeTask?.type === 'BUS' && server.taskWaitSec > 0,
+      isTakingPhoto: server.cameraFlashSec > 0,
+      activeTask: server.activeTask,
+      taskQueue: server.taskQueue,
+      taskWaitSec: server.taskWaitSec,
+    }),
+    [server]
+  );
 
-  const startTrayPointerDown = (e: React.PointerEvent, ticket: CookingTicket) => {
-    if (!ticket.ready || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'TRAY',
-      ticket,
-    };
-  };
+  const handleSelectTableCallback = useCallback(
+    (slot: TableSlot) => onClickTable(slot.slotIndex),
+    [onClickTable]
+  );
+  const handleClickPassSlotCallback = useCallback(
+    (passIdx: number) => onClickPassSlot?.(passIdx),
+    [onClickPassSlot]
+  );
 
-  const startDessertPointerDown = (e: React.PointerEvent) => {
-    if (!hasDessertStand || isStartingPeriod || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'DESSERT',
-    };
-  };
-
-  const startTapasPointerDown = (e: React.PointerEvent) => {
-    if (!hasTapasStand || isStartingPeriod || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'TAPAS',
-    };
-  };
-
-  const startStylistPointerDown = (e: React.PointerEvent) => {
-    if (!stylistAvailable || isStartingPeriod || electricityOutage) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    pendingDragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      kind: 'STYLIST',
-    };
-  };
-
-  const hoveredHit = dragState ? getDropTargetAt(dragState.svgX, dragState.svgY) : null;
-
-  // Starting period diff & level-based visual upgrade flags (100% parity with IsometricCafeFloor)
-  const pulseHalfStep = isStartingPeriod
-    ? Math.min(5, Math.floor((3.0 - Math.min(3.0, startingPeriodSec)) / 0.5))
-    : 1;
-  const isOldStartingPhase = isStartingPeriod && pulseHalfStep % 2 === 0;
-  const prevSlots =
-    isStartingPeriod && floorDiff?.prevCapacities
-      ? buildInitialTableSlots(floorDiff.prevCapacities, { roomSize })
-      : null;
-  const showingPrevLayout = isOldStartingPhase && prevSlots !== null;
-  const displaySlots = showingPrevLayout ? prevSlots : slots;
-
-  const prevLevelNumber =
-    floorDiff?.prevLevelNumber ?? (levelNumber > 1 ? levelNumber - 1 : null);
-  const displayedLevelNumber =
-    isOldStartingPhase && prevLevelNumber !== null ? prevLevelNumber : levelNumber;
-  const currLevelInWorld =
-    stageInWorldOverride ?? ((Math.max(1, levelNumber) - 1) % 10) + 1;
-  const prevLevelInWorld =
-    prevLevelNumber !== null
-      ? ((Math.max(1, prevLevelNumber) - 1) % 10) + 1
-      : currLevelInWorld;
-  const displayedLevelInWorld =
-    stageInWorldOverride ?? ((Math.max(1, displayedLevelNumber) - 1) % 10) + 1;
-
-  const isCarpetUpgraded = displayedLevelInWorld >= 3;
-  const isFurnitureUpgraded = displayedLevelInWorld >= 4;
-  const isDecorUpgraded = displayedLevelInWorld >= 5;
-  const isFloorUpgraded = displayedLevelInWorld >= 7;
-  const displayedHasPodium = hasPodium && (stageInWorldOverride !== undefined || displayedLevelNumber >= 26);
-  const displayedHasVinylPlayer =
-    hasVinylPlayer && (stageInWorldOverride !== undefined || displayedLevelNumber >= 34);
-  const displayedHasTapasStand =
-    hasTapasStand && (stageInWorldOverride !== undefined || displayedLevelNumber >= 55);
-  const displayedHasElectricityPanel =
-    hasElectricityPanel && (stageInWorldOverride !== undefined || displayedLevelNumber >= 5);
-  const displayedHasPhoneOrders =
-    hasPhoneOrders && (stageInWorldOverride !== undefined || displayedLevelNumber >= 7);
-
-  const didCarpetUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 3 && currLevelInWorld >= 3;
-  const didFurnitureUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 4 && currLevelInWorld >= 4;
-  const didDecorUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 5 && currLevelInWorld >= 5;
-  const didFloorUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 7 && currLevelInWorld >= 7;
-  const didPodiumUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    hasPodium &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 26;
-  const didVinylUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    hasVinylPlayer &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 34;
-  const didStylistUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    stylistAvailable &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 47;
-  const didTapasUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    hasTapasStand &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 55;
-  const didPanelUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    hasElectricityPanel &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 5;
-  const didPhoneUnlock =
-    isStartingPeriod &&
-    !isOldStartingPhase &&
-    hasPhoneOrders &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 7;
-
-  const dioramaServerActor: DioramaServerActorState = {
-    x: server.x,
-    y: server.y,
-    direction: server.direction,
-    isMoving:
-      server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0,
-    targetX: server.waypoints[server.waypoints.length - 1]?.x ?? null,
-    targetY: server.waypoints[server.waypoints.length - 1]?.y ?? null,
-    waypoints: server.waypoints,
-    heldTrays: server.heldTrays,
-    carryingDrink: server.carryingDrink,
-    carryingDessert: server.carryingDessert,
-    carryingTapas: server.carryingTapas,
-    isCleaning: server.activeTask?.type === 'BUS' && server.taskWaitSec > 0,
-    isTakingPhoto: server.cameraFlashSec > 0,
-    activeTask: server.activeTask,
-    taskQueue: server.taskQueue,
-    taskWaitSec: server.taskWaitSec,
-  };
+  const effectiveBlackoutBg = aiScreenshotMode ? true : blackoutBg;
+  const effectiveCustomBgUrl = aiScreenshotMode ? null : customBgUrl;
+  const effectiveExteriorBorder = aiScreenshotMode ? false : exteriorBorder;
+  const effectiveAnimateMotion = aiScreenshotMode ? false : animateMotion;
 
   return (
     <div
       ref={stageRef}
       className="relative w-full h-full flex items-center justify-center touch-none select-none overflow-hidden"
       style={{
-        backgroundColor: blackoutBg ? '#000000' : dioramaTheme.exterior.backdropTop,
+        backgroundColor:
+          effectiveBlackoutBg || effectiveCustomBgUrl
+            ? '#000000'
+            : dioramaTheme.exterior.backdropTop,
         touchAction: 'none',
         userSelect: 'none',
         WebkitUserSelect: 'none',
@@ -935,24 +757,32 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
       }}
     >
       <svg
-        ref={svgRef}
+        ref={setSvgRef}
         viewBox={viewBox}
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio={lockOverviewFrame ? 'xMidYMid meet' : 'xMidYMid slice'}
         onPointerMove={(e) => {
+          if (aiScreenshotMode || tableEditorMode) return;
           if (!pendingDragRef.current && !dragStateRef.current) return;
           handlePointerMoveEvent(e.pointerId, e.clientX, e.clientY);
         }}
         onPointerUp={(e) => {
+          if (aiScreenshotMode || tableEditorMode) return;
           if (!pendingDragRef.current && !dragStateRef.current) return;
           handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, false);
         }}
         onPointerCancel={(e) => {
+          if (aiScreenshotMode || tableEditorMode) return;
           if (!pendingDragRef.current && !dragStateRef.current) return;
           handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, true);
         }}
         onClick={(e) => {
+          if (aiScreenshotMode) return;
           if (suppressNextSvgClickRef.current) {
             suppressNextSvgClickRef.current = false;
+            return;
+          }
+          if (tableEditorMode) {
+            onEditorSelectTarget?.(null);
             return;
           }
           if (isStartingPeriod) {
@@ -965,8 +795,14 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           }
         }}
         className={`w-full h-full touch-none select-none ${
-          animateMotion ? '' : 'diorama-motion-paused'
-        } ${dragState ? 'cursor-grabbing' : isStartingPeriod ? 'cursor-pointer' : ''}`}
+          effectiveAnimateMotion && !tableEditorMode ? '' : 'diorama-motion-paused'
+        } ${
+          dragState || editorDraggingTarget !== null
+            ? 'cursor-grabbing'
+            : isStartingPeriod
+            ? 'cursor-pointer'
+            : ''
+        }`}
         style={{
           touchAction: 'none',
           userSelect: 'none',
@@ -974,93 +810,31 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           WebkitTouchCallout: 'none',
         }}
       >
-        <defs>
-          <linearGradient id="amberCastShadowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#3B1506" stopOpacity="0.30" />
-            <stop offset="52%" stopColor="#4A1C08" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#5E2808" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id="tealCastShadowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#082F2E" stopOpacity="0.30" />
-            <stop offset="55%" stopColor="#0F4A47" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#0F4A47" stopOpacity="0" />
-          </linearGradient>
-
-          <radialGradient id="softFloorEllipseShadow" cx="42%" cy="42%" r="60%">
-            <stop offset="0%" stopColor="#2B1106" stopOpacity="0.32" />
-            <stop offset="65%" stopColor="#3B1708" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#3B1708" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id="rugSlotShadowGrad" cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor="#32111C" stopOpacity="0.58" />
-            <stop offset="68%" stopColor="#4A1C2A" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#5D2D36" stopOpacity="0" />
-          </radialGradient>
-
-          <linearGradient id="wallTopShadowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#3B1606" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#3B1606" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id="wallLeftShadowGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#3B1606" stopOpacity="0.24" />
-            <stop offset="100%" stopColor="#3B1606" stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id="windowSunbeamGrad" x1="0%" y1="0%" x2="38%" y2="100%">
-            <stop offset="0%" stopColor={dioramaTheme.exterior.accentGlow} stopOpacity="0.28" />
-            <stop offset="50%" stopColor={dioramaTheme.exterior.accentGlow} stopOpacity="0.1" />
-            <stop offset="100%" stopColor={dioramaTheme.exterior.accentGlow} stopOpacity="0" />
-          </linearGradient>
-
-          <linearGradient id="diningAmbientLight" x1="20%" y1="0%" x2="85%" y2="100%">
-            <stop offset="0%" stopColor={dioramaTheme.exterior.accentGlow} stopOpacity="0.1" />
-            <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.02" />
-            <stop offset="100%" stopColor="#1E0D17" stopOpacity="0.14" />
-          </linearGradient>
-
-          <radialGradient id="sconceWarmHalo" cx="50%" cy="30%" r="70%">
-            <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.42" />
-            <stop offset="55%" stopColor="#FBBF24" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id="stationGoldenGlowGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.82" />
-            <stop offset="42%" stopColor="#FACC15" stopOpacity="0.54" />
-            <stop offset="74%" stopColor="#F59E0B" stopOpacity="0.24" />
-            <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
-          </radialGradient>
-
-          <radialGradient id="stationGoldenOuterGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.62" />
-            <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
-          </radialGradient>
-
-          <linearGradient id="windowSkyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor={worldTheme.skyTop} />
-            <stop offset="100%" stopColor={worldTheme.skyBottom} />
-          </linearGradient>
-        </defs>
+        <FloorSharedSvgDefs
+          variant="DIORAMA"
+          skyTop={worldTheme.skyTop}
+          skyBottom={worldTheme.skyBottom}
+          accentGlow={dioramaTheme.exterior.accentGlow}
+        />
 
         {/* 1. FULL-BLEED PANORAMA + TALL WALL SHELL (INDOOR WORLDS ONLY) + PLINTH */}
         <DioramaExteriorAndBackWallSVG
           theme={dioramaTheme}
           roomSize={roomSize}
+          roomLayoutRev={roomLayoutRev}
           tallWall={true}
-          exteriorBorder={exteriorBorder}
-          animateMotion={animateMotion}
+          exteriorBorder={effectiveExteriorBorder}
+          animateMotion={effectiveAnimateMotion}
           isDecorUpgraded={isDecorUpgraded}
-          blackoutBg={blackoutBg}
+          blackoutBg={effectiveBlackoutBg}
+          customBgUrl={effectiveCustomBgUrl}
         />
 
         {/* 2. PROJECTED PER-WORLD FLOORS, CARPETS & FULL BASE-ENGINE 2.5D SCENE */}
         <DioramaPerspectiveSceneSVG
           theme={dioramaTheme}
           roomSize={roomSize}
+          roomLayoutRev={roomLayoutRev}
           slots={displaySlots}
           waitingQueue={waitingQueue}
           waitingSlotY={roomCoords.waitingSlotY}
@@ -1080,7 +854,17 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           isFloorUpgraded={isFloorUpgraded}
           isCarpetUpgraded={isCarpetUpgraded}
           tallWall={true}
-          blackoutBg={blackoutBg}
+          blackoutBg={effectiveBlackoutBg}
+          customBgUrl={effectiveCustomBgUrl}
+          tablePerspective={tablePerspective}
+          aiScreenshotMode={aiScreenshotMode}
+          aiShowZoneLabels={aiShowZoneLabels}
+          tableEditorMode={tableEditorMode}
+          editorSelection={editorSelection}
+          editorDraggingTarget={editorDraggingTarget}
+          editorValidationBySlot={editorValidationBySlot}
+          editorSnapGrid={editorSnapGrid}
+          onEditorTargetPointerDown={handleEditorTargetPointerDown}
           isStartingPeriod={isStartingPeriod}
           isOldStartingPhase={isOldStartingPhase}
           showingPrevLayout={showingPrevLayout}
@@ -1107,12 +891,7 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           isDessertArmed={isDessertArmed}
           isTapasArmed={isTapasArmed}
           isStylistArmed={isStylistArmed}
-          stylistAvailable={
-            stylistAvailable &&
-            (stageInWorldOverride !== undefined ||
-              !isOldStartingPhase ||
-              displayedLevelNumber >= 47)
-          }
+          stylistAvailable={effectiveStylistAvailable}
           podiumReady={podiumReady}
           podiumCooldownProgress={podiumCooldownProgress}
           podiumActiveSec={podiumActiveSec}
@@ -1135,8 +914,8 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           startDessertPointerDown={startDessertPointerDown}
           startTapasPointerDown={startTapasPointerDown}
           startStylistPointerDown={startStylistPointerDown}
-          onSelectTable={(slot) => onClickTable(slot.slotIndex)}
-          onClickPassSlot={(passIdx) => onClickPassSlot?.(passIdx)}
+          onSelectTable={handleSelectTableCallback}
+          onClickPassSlot={handleClickPassSlotCallback}
           onClickCooler={onClickCoolerStation}
           onClickDessert={onClickDessertStation}
           onClickTapas={onClickTapasStation}
@@ -1151,10 +930,12 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
         <DioramaForegroundBorderSVG
           theme={dioramaTheme}
           roomSize={roomSize}
+          roomLayoutRev={roomLayoutRev}
           tallWall={true}
-          exteriorBorder={exteriorBorder}
-          animateMotion={animateMotion}
-          blackoutBg={blackoutBg}
+          exteriorBorder={effectiveExteriorBorder}
+          animateMotion={effectiveAnimateMotion}
+          blackoutBg={effectiveBlackoutBg}
+          customBgUrl={effectiveCustomBgUrl}
         />
       </svg>
     </div>

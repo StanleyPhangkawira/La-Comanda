@@ -315,11 +315,14 @@ export function chooseWeightedInputMode(
     return 'FOUR_CHOICE';
   }
 
-  if (filterMode === 'WRITING_CLOZE') {
-    if (allowed.includes('CLOZE') && allowed.includes('SCRAMBLE')) {
-      return Math.random() < 0.68 ? 'CLOZE' : 'SCRAMBLE';
-    }
+  if (filterMode === 'WORD_BANK') {
+    if (allowed.includes('SCRAMBLE')) return 'SCRAMBLE';
     if (allowed.includes('CLOZE')) return 'CLOZE';
+  }
+
+  if (filterMode === 'FILL_BLANKS' || filterMode === 'WRITING_CLOZE') {
+    if (allowed.includes('CLOZE')) return 'CLOZE';
+    if (allowed.includes('FOUR_CHOICE')) return 'FOUR_CHOICE';
     if (allowed.includes('SCRAMBLE')) return 'SCRAMBLE';
   }
 

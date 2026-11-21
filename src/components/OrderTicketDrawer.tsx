@@ -5,6 +5,7 @@ import {
   Check,
   Delete,
   Eye,
+  HelpCircle,
   Phone,
   Sparkles,
   X,
@@ -43,6 +44,9 @@ interface OrderTicketDrawerProps {
   activePhoneCall: ActivePhoneCall | null;
   feedbackBanner: FeedbackBannerState | null;
   score: number;
+  tipsBalance?: number;
+  showCluelessConfirm?: boolean;
+  setShowCluelessConfirm?: React.Dispatch<React.SetStateAction<boolean>>;
   discoveredWordIds: string[];
   currentShiftNewWordIds: string[];
   suppressedHintWordIds: string[];
@@ -61,6 +65,7 @@ interface OrderTicketDrawerProps {
   pressedChoiceIdx: number | null;
   onCloseMenu: () => void;
   onRevealWrongAnswer: () => void;
+  onConfirmCluelessReveal?: () => void;
   onAnswerSubmit: (submittedAnswer: string, choiceIdx?: number) => void;
   onInsertAccent: (char: string) => void;
   onPlayTileTap: () => void;
@@ -77,6 +82,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   activePhoneCall,
   feedbackBanner,
   score,
+  tipsBalance = 0,
+  showCluelessConfirm = false,
+  setShowCluelessConfirm,
   discoveredWordIds,
   currentShiftNewWordIds,
   suppressedHintWordIds,
@@ -95,6 +103,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   pressedChoiceIdx,
   onCloseMenu,
   onRevealWrongAnswer,
+  onConfirmCluelessReveal,
   onAnswerSubmit,
   onInsertAccent,
   onPlayTileTap,
@@ -106,14 +115,30 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
     activeTicketQuestion?.inputMode === 'MESSAGE_CLOZE'
       ? activeTicketQuestion.messageBlanks?.[activeBlankIdx]?.choices || []
       : activeTicketQuestion?.choices || [];
+  const canPayWithScore = score >= REVEAL_ANSWER_COST;
+  const canPayWithTips = !canPayWithScore && tipsBalance >= REVEAL_ANSWER_COST;
+  const canAffordReveal = canPayWithScore || canPayWithTips;
+  const revealPriceLabel = canPayWithTips
+    ? `${REVEAL_ANSWER_COST} Tips`
+    : `$${REVEAL_ANSWER_COST.toLocaleString()}`;
 
   const renderSpanishSentence = (sentence: string) => {
     const isWordToSpanishChoice = Boolean(
       activeTicketQuestion?.isWordTranslation &&
         /^Choose the Spanish\b/i.test(activeTicketQuestion.englishPrompt.trim())
     );
+    const isFullSpanishTypingPrompt = Boolean(
+      activeTicketQuestion?.inputMode === 'CLOZE' &&
+        !sentence.includes('___') &&
+        activeTicketQuestion.answerLanguage !== 'en' &&
+        /^Type the full Spanish\b/i.test(activeTicketQuestion.englishPrompt.trim())
+    );
     const promptLang =
-      activeTicketQuestion?.inputMode === 'SCRAMBLE' || isWordToSpanishChoice ? 'en' : 'es';
+      activeTicketQuestion?.inputMode === 'SCRAMBLE' ||
+      isWordToSpanishChoice ||
+      isFullSpanishTypingPrompt
+        ? 'en'
+        : 'es';
     if (!sentence.includes('___')) {
       return (
         <HighlightableSpanishText
@@ -324,7 +349,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                         <button
                           type="button"
                           onClick={onRevealWrongAnswer}
-                          disabled={!feedbackBanner.isFreeReveal && score < REVEAL_ANSWER_COST}
+                          disabled={!feedbackBanner.isFreeReveal && !canAffordReveal}
                           className={`px-2 desktop:px-2.5 py-0.5 desktop:py-1 rounded-lg desktop:rounded-xl font-display font-extrabold text-[11px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
                             feedbackBanner.isFreeReveal
                               ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white shadow-[0_2px_0_#154236]'
@@ -335,7 +360,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                           <span>
                             {feedbackBanner.isFreeReveal
                               ? 'Reveal · FREE'
-                              : `Reveal · $${REVEAL_ANSWER_COST.toLocaleString()}`}
+                              : `Reveal · ${revealPriceLabel}`}
                           </span>
                         </button>
                       )}
@@ -355,6 +380,40 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+
+                {showCluelessConfirm && !feedbackBanner?.revealed && onConfirmCluelessReveal && (
+                  <div className="mt-2 desktop:mt-3 rounded-xl desktop:rounded-2xl px-2.5 desktop:px-3.5 py-2 desktop:py-2.5 bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_3px_0_#D8A656] flex flex-col gap-1.5 text-xs desktop:text-sm text-[#422006]">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 font-display font-bold">
+                        <HelpCircle className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-[#B45309] shrink-0" />
+                        <span>Reveal answer for {revealPriceLabel}?</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] desktop:text-[11px] font-semibold text-[#78350F]">
+                        Saved to Weak · Next Inspector priority
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowCluelessConfirm?.(false)}
+                          className="px-2 py-0.5 desktop:px-2.5 desktop:py-1 rounded-lg bg-[#FFFDF7] hover:bg-[#F7EFE2] text-[#3D2432] font-display font-bold text-[11px] desktop:text-xs shadow-[0_2px_0_#BEA986] active:translate-y-[1px] cursor-pointer transition-all"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onConfirmCluelessReveal}
+                          disabled={!canAffordReveal}
+                          className="px-2 py-0.5 desktop:px-2.5 desktop:py-1 rounded-lg bg-gradient-to-b from-[#F59E0B] to-[#D97706] hover:brightness-105 text-white font-display font-extrabold text-[11px] desktop:text-xs shadow-[0_2px_0_#92400E] active:translate-y-[1px] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-all inline-flex items-center gap-1"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>{canAffordReveal ? 'Pay & Reveal' : `Need ${revealPriceLabel}`}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -566,31 +625,51 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
 
                 <div className="pt-2 desktop:pt-3 border-t-2 border-dashed border-[#DFCEB2] flex items-center justify-between gap-2 text-[11px] desktop:text-xs font-display font-bold text-[#694656]">
                   <span className="truncate">{activeTicketQuestion.stepTitle}</span>
-                  <button
-                    type="button"
-                    onClick={onOpenShiftGuide}
-                    className={`relative shrink-0 inline-flex items-center gap-1 desktop:gap-1.5 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] ${
-                      shiftHasNewMaterial
-                        ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_3px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B]'
-                        : 'bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#BEA986]'
-                    }`}
-                  >
-                    <BookOpen
-                      className={`w-3 h-3 desktop:w-3.5 desktop:h-3.5 ${
-                        shiftHasNewMaterial ? 'text-[#9A571A]' : 'text-[#5C3A21]'
-                      }`}
-                    />
-                    <span>Shift Guide</span>
-                    {shiftHasNewMaterial && (
-                      <span
-                        className="ml-0.5 inline-flex items-center gap-0.5 px-1 desktop:px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[9px] desktop:text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
-                        title="New Spanish vocabulary or grammar rule in this shift"
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onConfirmCluelessReveal && !feedbackBanner?.revealed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onPlayTileTap();
+                          setShowCluelessConfirm?.((prev) => !prev);
+                        }}
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 desktop:px-2.5 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] ${
+                          showCluelessConfirm
+                            ? 'bg-gradient-to-b from-[#F59E0B] to-[#D97706] text-white shadow-[0_2px_0_#92400E]'
+                            : 'bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] hover:brightness-105 text-[#881337] shadow-[0_2px_0_#CF8A97]'
+                        }`}
+                        title="Pay to reveal the answer and prioritize it for the next Inspector"
                       >
-                        <Sparkles className="w-2.5 h-2.5" />
-                        NEW
-                      </span>
+                        <HelpCircle className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
+                        <span>I don&apos;t know</span>
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={onOpenShiftGuide}
+                      className={`relative shrink-0 inline-flex items-center gap-1 desktop:gap-1.5 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] ${
+                        shiftHasNewMaterial
+                          ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_3px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B]'
+                          : 'bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#BEA986]'
+                      }`}
+                    >
+                      <BookOpen
+                        className={`w-3 h-3 desktop:w-3.5 desktop:h-3.5 ${
+                          shiftHasNewMaterial ? 'text-[#9A571A]' : 'text-[#5C3A21]'
+                        }`}
+                      />
+                      <span>Shift Guide</span>
+                      {shiftHasNewMaterial && (
+                        <span
+                          className="ml-0.5 inline-flex items-center gap-0.5 px-1 desktop:px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[9px] desktop:text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
+                          title="New Spanish vocabulary or grammar rule in this shift"
+                        >
+                          <Sparkles className="w-2.5 h-2.5" />
+                          NEW
+                        </span>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </>
             )}

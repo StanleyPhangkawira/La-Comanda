@@ -494,9 +494,15 @@ export type GameScreen =
   | 'STUDY_HUB'
   | 'PLAYING'
   | 'WORLD_VIEWER'
-  | 'DIORAMA_VIEWER';
-export type PracticeFilterMode = 'MIXED' | 'CHOICE_ONLY' | 'WRITING_CLOZE';
-export type AlmanacDrillInputMode = 'CHOICE_ONLY' | 'WRITING_CLOZE' | 'MIXED';
+  | 'DIORAMA_VIEWER'
+  | 'DIORAMA_3D_SANDBOX';
+export type PracticeFilterMode =
+  | 'MIXED'
+  | 'CHOICE_ONLY'
+  | 'WRITING_CLOZE'
+  | 'WORD_BANK'
+  | 'FILL_BLANKS';
+export type AlmanacDrillInputMode = PracticeFilterMode;
 
 export interface TopicDefinition {
   topicNumber: number;
@@ -545,4 +551,5 @@ export interface PlayerProgressState {
   upgrades: Record<BistroUpgradeId, number>;
   activeUpgrades: Record<BistroUpgradeId, number>;
   wrongQuestions: TicketQuestion[];
+  inspectorPriorityWrongIds?: string[];
 }

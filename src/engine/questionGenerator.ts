@@ -51,6 +51,7 @@ import {
 } from './shiftSession';
 import { getTrapWordCountForLevel, pickRandom } from './spanishHelpers';
 import { selectSpiralItem } from './spiralSelector';
+import { applyPracticeFilterTransform } from './practiceModeTransforms';
 
 export { getTrapWordCountForLevel };
 
@@ -582,9 +583,13 @@ export function generateQuestionForStep(
         ...built.question,
         conceptKey: built.question.conceptKey || `step_${stepId}|${resolvedConceptId}`,
       };
+      const modeAdjustedQuestion = applyPracticeFilterTransform(
+        questionWithConcept,
+        filterMode
+      );
 
       return {
-        question: attachWordMetadata(questionWithConcept),
+        question: attachWordMetadata(modeAdjustedQuestion),
         frameId: built.frameId,
         conceptId: resolvedConceptId,
       };
@@ -626,9 +631,9 @@ export function validateSpanishAnswer(
   rawInput: string,
   question: TicketQuestion
 ): AnswerValidationResult {
-  const cleanInput = rawInput.trim().replace(/\s+/g, ' ').replace(/[.!?¡¿]/g, '').toLowerCase();
+  const cleanInput = rawInput.trim().replace(/\s+/g, ' ').replace(/[.,!?¡¿]/g, '').toLowerCase();
   const baseTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])].map((t) =>
-    t.trim().replace(/\s+/g, ' ').replace(/[.!?¡¿]/g, '').toLowerCase()
+    t.trim().replace(/\s+/g, ' ').replace(/[.,!?¡¿]/g, '').toLowerCase()
   );
 
   // Clean 1-to-1 English validation path for ES -> EN typing drills

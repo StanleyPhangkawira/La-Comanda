@@ -11,7 +11,7 @@ export const DiningFloorArtSVG: React.FC<{
   isFloorUpgraded: boolean;
   perspectiveTiles: Array<{ points: string; alt: boolean }>;
   highlightUpgrade?: boolean;
-}> = ({ worldTheme, isFloorUpgraded, perspectiveTiles, highlightUpgrade = false }) => {
+}> = React.memo(({ worldTheme, isFloorUpgraded, perspectiveTiles, highlightUpgrade = false }) => {
   const w = worldTheme.worldNumber;
 
   const renderBaseOrUpgraded = () => {
@@ -393,7 +393,6 @@ export const DiningFloorArtSVG: React.FC<{
               width="120"
               height="52"
               patternUnits="userSpaceOnUse"
-              patternTransform="rotate(-14)"
             >
               <rect width="120" height="52" fill="#E5CFAA" />
               <rect x="0" y="2" width="120" height="22" fill="#F3E4CA" />
@@ -403,8 +402,15 @@ export const DiningFloorArtSVG: React.FC<{
               <line x1="104" y1="26" x2="104" y2="52" stroke="#9A7D56" strokeOpacity="0.45" strokeWidth="1.8" />
               <circle cx="62" cy="13" r="1.6" fill="#0E7490" fillOpacity="0.45" />
             </pattern>
+            <clipPath id="w5-deck-upgrade-clip">
+              <rect x="0" y="70" width="1200" height="740" />
+            </clipPath>
           </defs>
-          <rect x="0" y="70" width="1200" height="740" fill="url(#w5-deck-upgrade)" />
+          <g clipPath="url(#w5-deck-upgrade-clip)">
+            <g transform="rotate(-14, 600, 440)">
+              <rect x="-320" y="-220" width="1840" height="1320" fill="url(#w5-deck-upgrade)" />
+            </g>
+          </g>
           {/* Grand Woven Coastal Striped Dhurrie Rug in Center */}
           <g transform="translate(670, 405)" pointerEvents="none">
             <rect x="-276" y="-176" width="560" height="360" rx="22" fill="#0F1E2E" fillOpacity="0.18" />
@@ -800,4 +806,5 @@ export const DiningFloorArtSVG: React.FC<{
       )}
     </g>
   );
-};
+});
+DiningFloorArtSVG.displayName = 'DiningFloorArtSVG';

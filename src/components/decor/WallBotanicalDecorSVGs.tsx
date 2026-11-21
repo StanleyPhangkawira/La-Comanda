@@ -9,10 +9,75 @@ export const WorldWindowArtSVG: React.FC<{
   worldTheme: WorldThemePalette;
   isDecorUpgraded: boolean;
   highlightUpgrade?: boolean;
-}> = ({ wx, worldTheme, isDecorUpgraded, highlightUpgrade = false }) => {
+  tall?: boolean;
+}> = React.memo(({ wx, worldTheme, isDecorUpgraded, highlightUpgrade = false, tall = false }) => {
   const style = worldTheme.windowStyle;
 
   if (style === 'porthole') {
+    if (tall) {
+      return (
+        <g>
+          {highlightUpgrade && (
+            <rect
+              x={wx - 4}
+              y="-148"
+              width="178"
+              height="168"
+              rx="36"
+              fill="#FDE047"
+              fillOpacity="0.22"
+              stroke="#FDE047"
+              strokeWidth="3.5"
+            />
+          )}
+          {/* Grand Tall Twin Maritime Portholes */}
+          {[wx + 34, wx + 136].map((cx, pIdx) => (
+            <g key={pIdx}>
+              <circle cx={cx} cy="-64" r="46" fill={worldTheme.windowFrame} />
+              <circle cx={cx} cy="-65" r="42" fill={worldTheme.shutterDark} />
+              <circle cx={cx} cy="-65" r="34" fill="url(#windowSkyGrad)" />
+              <path
+                d={`M ${cx - 33} -59 Q ${cx} -65 ${cx + 33} -59 A 34 34 0 0 1 ${cx - 33} -59 Z`}
+                fill="#0284C7"
+                fillOpacity="0.4"
+              />
+              <polygon
+                points={`${cx - 20},-93 ${cx - 4},-93 ${cx - 22},-44 ${cx - 31},-52`}
+                fill="#FFFFFF"
+                fillOpacity="0.36"
+              />
+              <rect x={cx - 2.6} y="-99" width="5.2" height="68" fill={worldTheme.shutterLight} />
+              <rect x={cx - 34} y="-67.6" width="68" height="5.2" fill={worldTheme.shutterLight} />
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                const rad = (deg * Math.PI) / 180;
+                return (
+                  <circle
+                    key={deg}
+                    cx={cx + Math.cos(rad) * 38}
+                    cy={-65 + Math.sin(rad) * 38}
+                    r="2"
+                    fill="#FDE68A"
+                  />
+                );
+              })}
+            </g>
+          ))}
+          {isDecorUpgraded && (
+            <g>
+              <path
+                d={`M ${wx - 6} -18 Q ${wx + 85} 6 ${wx + 176} -18`}
+                fill="none"
+                stroke="#E5CFAA"
+                strokeWidth="4.2"
+                strokeLinecap="round"
+              />
+              <rect x={wx + 77} y="-94" width="16" height="28" rx="4" fill="#F59E0B" />
+              <rect x={wx + 80} y="-89" width="10" height="18" rx="2" fill="#FEF08A" />
+            </g>
+          )}
+        </g>
+      );
+    }
     return (
       <g>
         {highlightUpgrade && (
@@ -68,6 +133,193 @@ export const WorldWindowArtSVG: React.FC<{
             <rect x={wx + 82} y="27" width="6" height="10" rx="1.5" fill="#FEF08A" />
           </g>
         )}
+      </g>
+    );
+  }
+
+  if (tall) {
+    const topY = -152;
+    const frameH = 158;
+    const glassY = topY + 8;
+    const glassH = frameH - 18;
+    const sillY = topY + frameH - 8;
+    const midY = glassY + glassH * 0.5;
+    const rxFrame =
+      style === 'arched' || style === 'greenhouse' ? 54 : style === 'loft' ? 4 : 14;
+    const rxGlass =
+      style === 'arched' || style === 'greenhouse' ? 46 : style === 'loft' ? 3 : 9;
+
+    return (
+      <g>
+        {highlightUpgrade && (
+          <rect
+            x={wx - 22}
+            y={topY - 8}
+            width="214"
+            height={frameH + 26}
+            rx={Math.min(40, rxFrame + 4)}
+            fill="#FDE047"
+            fillOpacity="0.22"
+            stroke="#FDE047"
+            strokeWidth="3.5"
+          />
+        )}
+        {/* Tall Carved Wood / Iron Shutters */}
+        <rect x={wx - 18} y={topY + 12} width="18" height={frameH - 16} rx="5" fill={worldTheme.shutterDark} />
+        <rect x={wx - 18} y={topY + 12} width="18" height={frameH - 26} rx="5" fill={worldTheme.shutterLight} />
+        {[0, 1, 2, 3, 4, 5, 6].map((slat) => (
+          <rect
+            key={`ls-${slat}`}
+            x={wx - 14}
+            y={topY + 24 + slat * 17}
+            width="10"
+            height="4"
+            rx="1.8"
+            fill={worldTheme.shutterDark}
+            fillOpacity="0.4"
+          />
+        ))}
+
+        <rect x={wx + 170} y={topY + 12} width="18" height={frameH - 16} rx="5" fill={worldTheme.shutterDark} />
+        <rect x={wx + 170} y={topY + 12} width="18" height={frameH - 26} rx="5" fill={worldTheme.shutterLight} />
+        {[0, 1, 2, 3, 4, 5, 6].map((slat) => (
+          <rect
+            key={`rs-${slat}`}
+            x={wx + 174}
+            y={topY + 24 + slat * 17}
+            width="10"
+            height="4"
+            rx="1.8"
+            fill={worldTheme.shutterDark}
+            fillOpacity="0.4"
+          />
+        ))}
+
+        {/* Tall Outer Frame */}
+        <rect x={wx} y={topY} width="170" height={frameH} rx={rxFrame} fill={worldTheme.windowFrame} />
+        {/* Tall Sky Glass */}
+        <rect x={wx + 8} y={glassY} width="154" height={glassH} rx={rxGlass} fill="url(#windowSkyGrad)" />
+
+        {/* World-Specific Tall Glass Interior Detail */}
+        {style === 'starry' && (
+          <g fill="#FEF08A">
+            <circle cx={wx + 28} cy={glassY + 24} r="2.2" />
+            <circle cx={wx + 66} cy={glassY + 18} r="1.7" />
+            <circle cx={wx + 118} cy={glassY + 30} r="2.4" />
+            <circle cx={wx + 144} cy={glassY + 22} r="1.8" />
+            <circle cx={wx + 42} cy={glassY + 76} r="1.6" />
+            <circle cx={wx + 132} cy={glassY + 84} r="2.0" />
+            <path
+              d={`M ${wx + 46} ${glassY + 46} A 11 11 0 1 0 ${wx + 60} ${glassY + 60} A 8.8 8.8 0 1 1 ${wx + 46} ${glassY + 46} Z`}
+              fill="#FDE68A"
+            />
+          </g>
+        )}
+        {style === 'stained' && (
+          <g fillOpacity="0.52">
+            <rect x={wx + 10} y={glassY + 4} width="34" height={glassH - 8} rx="8" fill="#F472B6" />
+            <rect x={wx + 126} y={glassY + 4} width="34" height={glassH - 8} rx="8" fill="#C084FC" />
+            <circle cx={wx + 85} cy={midY - 12} r="26" fill="#FDE047" />
+            <circle cx={wx + 85} cy={midY - 12} r="13" fill="#FB7185" />
+            <rect x={wx + 56} y={midY + 22} width="58" height="42" rx="6" fill="#38BDF8" fillOpacity="0.55" />
+          </g>
+        )}
+        {style === 'clockwork' && (
+          <g stroke="#B45309" strokeWidth="2.4" fill="none" opacity="0.62">
+            <circle cx={wx + 48} cy={midY - 16} r="22" />
+            <circle cx={wx + 48} cy={midY - 16} r="7" />
+            <circle cx={wx + 122} cy={midY + 12} r="24" />
+            <circle cx={wx + 122} cy={midY + 12} r="8" />
+            <circle cx={wx + 94} cy={midY - 34} r="12" />
+          </g>
+        )}
+        {style === 'greenhouse' && (
+          <g stroke="#14532D" strokeOpacity="0.45" strokeWidth="2" fill="none">
+            <path
+              d={`M ${wx + 34} ${glassY + glassH} L ${wx + 34} ${glassY} M ${wx + 60} ${glassY + glassH} L ${wx + 60} ${glassY} M ${wx + 110} ${glassY + glassH} L ${wx + 110} ${glassY} M ${wx + 136} ${glassY + glassH} L ${wx + 136} ${glassY}`}
+            />
+            <line x1={wx + 8} y1={glassY + 46} x2={wx + 162} y2={glassY + 46} />
+            <line x1={wx + 8} y1={glassY + 94} x2={wx + 162} y2={glassY + 94} />
+          </g>
+        )}
+
+        {/* Sunlit Tall Diagonal Glass Sheen */}
+        <polygon
+          points={`${wx + 18},${glassY + 6} ${wx + 62},${glassY + 6} ${wx + 34},${glassY + glassH - 6} ${wx + 10},${glassY + glassH - 6}`}
+          fill="#FFFFFF"
+          fillOpacity="0.28"
+        />
+        <polygon
+          points={`${wx + 74},${glassY + 6} ${wx + 96},${glassY + 6} ${wx + 68},${glassY + glassH - 6} ${wx + 46},${glassY + glassH - 6}`}
+          fill="#FFFFFF"
+          fillOpacity="0.16"
+        />
+
+        {/* Tall Center Mullion & Horizontal Transom Bars */}
+        <rect x={wx + 82} y={glassY} width="6" height={glassH} fill={worldTheme.windowFrame} />
+        <rect x={wx + 8} y={glassY + Math.round(glassH * 0.48)} width="154" height="5" fill={worldTheme.windowFrame} />
+        {style === 'loft' && (
+          <>
+            <rect x={wx + 44} y={glassY} width="4" height={glassH} fill={worldTheme.windowFrame} />
+            <rect x={wx + 122} y={glassY} width="4" height={glassH} fill={worldTheme.windowFrame} />
+            <rect x={wx + 8} y={glassY + Math.round(glassH * 0.24)} width="154" height="4" fill={worldTheme.windowFrame} />
+            <rect x={wx + 8} y={glassY + Math.round(glassH * 0.74)} width="154" height="4" fill={worldTheme.windowFrame} />
+          </>
+        )}
+
+        {/* Lv 5+ Architectural Window Upgrade */}
+        {isDecorUpgraded && (
+          <g>
+            <rect x={wx - 8} y={topY - 6} width="186" height="7" rx="3.5" fill={worldTheme.passAccent} />
+            {style === 'arched' || style === 'café' ? (
+              <g stroke={worldTheme.windowFrame} strokeWidth="2.4" fill="none">
+                <line x1={wx + 10} y1={sillY - 22} x2={wx + 160} y2={sillY - 22} />
+                {[24, 42, 60, 78, 96, 114, 132, 148].map((bx) => (
+                  <line key={bx} x1={wx + bx} y1={sillY - 22} x2={wx + bx} y2={sillY} />
+                ))}
+              </g>
+            ) : style === 'starry' ? (
+              <g>
+                <path
+                  d={`M ${wx + 8} ${glassY + 4} Q ${wx + 45} ${glassY + 24} ${wx + 85} ${glassY + 6} Q ${wx + 125} ${glassY + 24} ${wx + 162} ${glassY + 4} L ${wx + 162} ${glassY - 2} L ${wx + 8} ${glassY - 2} Z`}
+                  fill="#7F1D1D"
+                />
+                <circle cx={wx + 85} cy={glassY + 12} r="4.5" fill="#FDE047" />
+              </g>
+            ) : (
+              <g>
+                <path
+                  d={`M ${wx + 16} ${sillY + 4} Q ${wx + 24} ${sillY + 18} ${wx + 34} ${sillY + 22}`}
+                  fill="none"
+                  stroke={worldTheme.leafMid}
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={`M ${wx + 154} ${sillY + 4} Q ${wx + 146} ${sillY + 18} ${wx + 136} ${sillY + 22}`}
+                  fill="none"
+                  stroke={worldTheme.leafMid}
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <circle cx={wx + 34} cy={sillY + 22} r="3.4" fill={worldTheme.berryA} />
+                <circle cx={wx + 136} cy={sillY + 22} r="3.4" fill={worldTheme.berryB} />
+              </g>
+            )}
+          </g>
+        )}
+
+        {/* Detailed Window Flower Box at Bottom Sill */}
+        <rect x={wx + 8} y={sillY - 2} width="154" height="16" rx="5" fill={worldTheme.flowerBoxDark} />
+        <rect x={wx + 8} y={sillY - 5} width="154" height="9" rx="3.5" fill={worldTheme.flowerBoxLight} />
+        {[28, 56, 85, 114, 142].map((fx, fIdx) => (
+          <g key={fIdx} transform={`translate(${wx + fx}, ${sillY - 5})`}>
+            <path d="M -8 0 Q -10 -10 0 -7 Q 10 -10 8 0 Z" fill={fIdx % 2 === 0 ? worldTheme.leafDark : worldTheme.leafMid} />
+            <path d="M -5 -1 Q 0 -12 5 -1 Z" fill={worldTheme.leafLight} />
+            <circle cx="0" cy="-7" r="3.4" fill={fIdx % 2 === 0 ? worldTheme.berryA : worldTheme.berryB} />
+            <circle cx="0" cy="-7" r="1.3" fill="#FFFDF7" />
+          </g>
+        ))}
       </g>
     );
   }
@@ -204,7 +456,8 @@ export const WorldWindowArtSVG: React.FC<{
       ))}
     </g>
   );
-};
+});
+WorldWindowArtSVG.displayName = 'WorldWindowArtSVG';
 
 /**
  * Handcrafted Multi-Layered Botanical Planters for all Worlds (+ Lv 5+ Ornate Pots & Extra Blooms)

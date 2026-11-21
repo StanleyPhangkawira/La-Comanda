@@ -73,8 +73,11 @@ export interface UseOrderTicketControllerArgs {
   activeTicketQuestion: TicketQuestion | null;
   isMenuOpen: boolean;
   discoveredIdsRef: React.MutableRefObject<string[]>;
+  tipsBalance?: number;
+  onSpendTips?: (amount: number) => void;
   onAddDiscoveredWords: (newIds: string[], newlyFound: VocabItem[]) => void;
   onRecordWrongQuestion: (question: TicketQuestion) => void;
+  onRecordInspectorPriorityQuestion?: (question: TicketQuestion) => void;
   onRemoveWrongQuestion: (questionId: string) => void;
 }
 
@@ -112,8 +115,11 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     activeTicketQuestion,
     isMenuOpen,
     discoveredIdsRef,
+    tipsBalance = 0,
+    onSpendTips,
     onAddDiscoveredWords,
     onRecordWrongQuestion,
+    onRecordInspectorPriorityQuestion,
     onRemoveWrongQuestion,
   } = args;
 
@@ -124,6 +130,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
   const [isPenaltyLocked, setIsPenaltyLocked] = useState<boolean>(false);
   const [pressedChoiceIdx, setPressedChoiceIdx] = useState<number | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBannerState | null>(null);
+  const [showCluelessConfirm, setShowCluelessConfirm] = useState<boolean>(false);
   const clozeInputRef = useRef<HTMLInputElement | null>(null);
 
   const resetTicketInputState = useCallback(() => {
@@ -134,6 +141,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     setIsPenaltyLocked(false);
     setPressedChoiceIdx(null);
     setFeedbackBanner(null);
+    setShowCluelessConfirm(false);
   }, []);
 
   useEffect(() => {
@@ -143,6 +151,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     setFilledBlanks([]);
     setPressedChoiceIdx(null);
     setFeedbackBanner(null);
+    setShowCluelessConfirm(false);
     if (activeTicketQuestion?.inputMode === 'CLOZE' && isMenuOpen && !isTutorialOpen) {
       setTimeout(() => clozeInputRef.current?.focus(), 60);
     }
@@ -379,13 +388,94 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
   const handleRevealWrongAnswer = useCallback(() => {
     if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
     if (!feedbackBanner.isFreeReveal) {
-      if (scoreRef.current < REVEAL_ANSWER_COST) return;
-      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-      setScore(scoreRef.current);
+      if (scoreRef.current >= REVEAL_ANSWER_COST) {
+        scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+        setScore(scoreRef.current);
+      } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
+        onSpendTips(REVEAL_ANSWER_COST);
+      } else {
+        return;
+      }
     }
     soundFX.playRevealAnswer();
+    setShowCluelessConfirm(false);
     setFeedbackBanner((prev) => (prev ? { ...prev, revealed: true } : prev));
-  }, [feedbackBanner, scoreRef, setScore]);
+  }, [feedbackBanner, scoreRef, setScore, tipsBalance, onSpendTips]);
+
+  const handleCluelessReveal = useCallback(() => {
+    if (!activeTicketQuestion || feedbackBanner?.revealed) return;
+    if (scoreRef.current >= REVEAL_ANSWER_COST) {
+      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+      setScore(scoreRef.current);
+    } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
+      onSpendTips(REVEAL_ANSWER_COST);
+    } else {
+      return;
+    }
+
+    let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
+    let ruleExplanation = activeTicketQuestion.explanation;
+    if (
+      activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
+      activeTicketQuestion.messageBlanks?.[activeBlankIdx]
+    ) {
+      const currentBlank = activeTicketQuestion.messageBlanks[activeBlankIdx];
+      revealAnswerText = `Blank [${activeBlankIdx + 1}]: "${currentBlank.correctAnswer}"`;
+      ruleExplanation = currentBlank.explanation;
+    }
+
+    soundFX.playRevealAnswer();
+    setCombo(1);
+    setWrongAnswersCount((c) => c + 1);
+    if (onRecordInspectorPriorityQuestion) {
+      onRecordInspectorPriorityQuestion(activeTicketQuestion);
+    } else {
+      onRecordWrongQuestion(activeTicketQuestion);
+    }
+
+    if (activeMenuSource === 'TABLE' && selectedSlotIndex !== null && activeParty) {
+      const prev = floorStateRef.current;
+      const nextSlots = prev.slots.map((s) =>
+        s.slotIndex === selectedSlotIndex && s.party
+          ? {
+              ...s,
+              party: {
+                ...s.party,
+                hadWrongAnswer: true,
+              },
+            }
+          : s
+      );
+      commitFloorState({ ...prev, slots: nextSlots });
+    }
+
+    setShowCluelessConfirm(false);
+    setFeedbackBanner({
+      type: 'ERROR',
+      message: 'Revealed · Weak + Next Inspector',
+      ruleExplanation,
+      revealAnswerText,
+      revealed: true,
+      isFreeReveal: false,
+    });
+  }, [
+    activeTicketQuestion,
+    feedbackBanner?.revealed,
+    scoreRef,
+    setScore,
+    tipsBalance,
+    onSpendTips,
+    activeBlankIdx,
+    setCombo,
+    setWrongAnswersCount,
+    onRecordInspectorPriorityQuestion,
+    onRecordWrongQuestion,
+    activeMenuSource,
+    selectedSlotIndex,
+    activeParty,
+    floorStateRef,
+    commitFloorState,
+  ]);
 
   const handleAnswerSubmit = useCallback(
     (submittedAnswer: string, choiceIdx?: number) => {
@@ -709,8 +799,11 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     isPenaltyLocked,
     pressedChoiceIdx,
     feedbackBanner,
+    showCluelessConfirm,
+    setShowCluelessConfirm,
     resetTicketInputState,
     handleRevealWrongAnswer,
+    handleCluelessReveal,
     handleAnswerSubmit,
     handleInsertAccent,
     finalizePartyOrder,

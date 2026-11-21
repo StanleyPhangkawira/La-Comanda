@@ -5,6 +5,10 @@ import {
   TableCapacity,
   TableSlot,
 } from '../../types/game';
+import {
+  buildFloorCoordsFromCustomLayout,
+  getActiveCustomRoomLayout,
+} from '../../utils/customRoomLayout';
 
 export type DrinkTarget =
   | { kind: 'WAITING'; partyId: string }
@@ -159,6 +163,17 @@ export interface FloorRoomLayoutCoords {
   serverSpawnX: number;
   serverSpawnY: number;
   takeoutObstacle: { left: number; right: number; top: number; bottom: number };
+  customObstacles?: Array<{ left: number; right: number; top: number; bottom: number }>;
+}
+
+export function getRoomExtraObstacles(
+  roomCoords: FloorRoomLayoutCoords,
+  hasPhoneOrders: boolean
+): Array<{ left: number; right: number; top: number; bottom: number }> {
+  if (roomCoords.customObstacles && roomCoords.customObstacles.length > 0) {
+    return roomCoords.customObstacles;
+  }
+  return hasPhoneOrders ? [roomCoords.takeoutObstacle] : [];
 }
 
 export function getFloorPodiumAndQueueCoords(
@@ -198,6 +213,10 @@ export function getFloorRoomLayoutCoords(
   roomSize: FloorRoomSize = 'STANDARD',
   isMobile = false
 ): FloorRoomLayoutCoords {
+  const custom = getActiveCustomRoomLayout();
+  if (custom) {
+    return buildFloorCoordsFromCustomLayout(custom, roomSize);
+  }
   if (roomSize === 'EXPANDED') {
     const pq = getFloorPodiumAndQueueCoords(isMobile, 'EXPANDED');
     return {
@@ -442,40 +461,40 @@ export function getWaitingClusterOffsets(count: number): Array<{ dx: number; dy:
   if (count === 1) return [{ dx: 0, dy: 4 }];
   if (count === 2) {
     return [
-      { dx: -20, dy: 4 },
-      { dx: 20, dy: 4 },
+      { dx: -26, dy: 4 },
+      { dx: 26, dy: 4 },
     ];
   }
   if (count === 3) {
     return [
-      { dx: -34, dy: 4 },
+      { dx: -44, dy: 4 },
       { dx: 0, dy: 4 },
-      { dx: 34, dy: 4 },
+      { dx: 44, dy: 4 },
     ];
   }
   if (count === 4) {
     return [
-      { dx: -48, dy: 4 },
-      { dx: -16, dy: 4 },
-      { dx: 16, dy: 4 },
-      { dx: 48, dy: 4 },
+      { dx: -57, dy: 4 },
+      { dx: -19, dy: 4 },
+      { dx: 19, dy: 4 },
+      { dx: 57, dy: 4 },
     ];
   }
   if (count === 5) {
     return [
-      { dx: -60, dy: 4 },
-      { dx: -30, dy: 4 },
+      { dx: -68, dy: 4 },
+      { dx: -34, dy: 4 },
       { dx: 0, dy: 4 },
-      { dx: 30, dy: 4 },
-      { dx: 60, dy: 4 },
+      { dx: 34, dy: 4 },
+      { dx: 68, dy: 4 },
     ];
   }
   return [
-    { dx: -70, dy: 4 },
-    { dx: -42, dy: 4 },
-    { dx: -14, dy: 4 },
-    { dx: 14, dy: 4 },
-    { dx: 42, dy: 4 },
-    { dx: 70, dy: 4 },
+    { dx: -75, dy: 4 },
+    { dx: -45, dy: 4 },
+    { dx: -15, dy: 4 },
+    { dx: 15, dy: 4 },
+    { dx: 45, dy: 4 },
+    { dx: 75, dy: 4 },
   ];
 }

@@ -377,12 +377,14 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
 
             <div className="flex flex-wrap items-center gap-1.5 desktop:gap-2.5 w-full desktop:w-auto justify-between desktop:justify-end">
               {/* Input Mode Selector */}
-              <div className="flex items-center gap-0.5 desktop:gap-1 bg-[#E8DBC5] p-0.5 desktop:p-1 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.12)] shrink-0">
+              <div className="flex flex-wrap items-center gap-0.5 desktop:gap-1 bg-[#E8DBC5] p-0.5 desktop:p-1 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.12)]">
                 {(
                   [
                     { id: 'MIXED', label: 'Mixed' },
                     { id: 'CHOICE_ONLY', label: 'Choices' },
                     { id: 'WRITING_CLOZE', label: 'Typing' },
+                    { id: 'WORD_BANK', label: 'Word Bank' },
+                    { id: 'FILL_BLANKS', label: 'Fill Blanks' },
                   ] as const
                 ).map((mode) => (
                   <button
@@ -392,7 +394,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
                       soundFX.playUiClick();
                       setDrillInputMode(mode.id);
                     }}
-                    className={`px-2 py-1 desktop:px-3 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs whitespace-nowrap transition-all cursor-pointer ${
+                    className={`px-2 py-1 desktop:px-2.5 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs whitespace-nowrap transition-all cursor-pointer ${
                       drillInputMode === mode.id
                         ? 'bg-gradient-to-b from-[#5A3A4A] to-[#412836] text-[#FDE68A] shadow-[0_2px_0_#24131D]'
                         : 'text-[#4B303D] hover:bg-[#DFCEB2]'

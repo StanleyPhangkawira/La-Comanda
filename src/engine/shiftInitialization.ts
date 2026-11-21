@@ -58,6 +58,8 @@ export interface PartyFactoryContext {
   practiceFilter: PracticeFilterMode;
   getDiscoveredWordIds: () => string[];
   getWrongQuestions: () => TicketQuestion[];
+  getInspectorPriorityWrongIds?: () => string[];
+  onConsumeInspectorPriorityWrongId?: (questionId: string) => void;
   getShiftTracker: () => ShiftSessionTracker | null;
 }
 
@@ -105,7 +107,7 @@ export function buildWaitingPartyEntity(
   const effectiveWeightTier: CustomerWeightTier =
     forceTypedWriter && spec.weightTier === 5 ? 3 : spec.weightTier;
   const ticketFilter: PracticeFilterMode = forceTypedWriter
-    ? 'WRITING_CLOZE'
+    ? 'FILL_BLANKS'
     : ctx.practiceFilter;
 
   const tableCtx: TableGenerationContext = {
@@ -152,8 +154,16 @@ export function buildWaitingPartyEntity(
       );
     }
   } else if (isCritic && wrongQuestions.length > 0) {
-    const pickedWrong = wrongQuestions[Math.floor(rng() * wrongQuestions.length)];
+    const priorityIds = ctx.getInspectorPriorityWrongIds?.() || [];
+    const priorityMatch = priorityIds
+      .map((pid) => wrongQuestions.find((q) => q.id === pid))
+      .find((q): q is TicketQuestion => Boolean(q));
+    const pickedWrong =
+      priorityMatch ?? wrongQuestions[Math.floor(rng() * wrongQuestions.length)];
     criticSourceWrongId = pickedWrong.id;
+    if (priorityMatch) {
+      ctx.onConsumeInspectorPriorityWrongId?.(pickedWrong.id);
+    }
     question = {
       ...pickedWrong,
       tableLabel: 'Counter',
@@ -361,7 +371,13 @@ export function buildShiftSetup(params: {
     weightTier: weightDeck[idx] ?? 3,
   }));
 
-  if (!sessionToRun && effConfig.levelNumber >= 16 && allPending.length > 0) {
+  const hasInspectorPriorityWord =
+    (partyFactoryCtx.getInspectorPriorityWrongIds?.().length ?? 0) > 0;
+  if (
+    !sessionToRun &&
+    (effConfig.levelNumber >= 16 || hasInspectorPriorityWord) &&
+    allPending.length > 0
+  ) {
     const sizeOneIndices = allPending
       .map((p, idx) => (p.size === 1 ? idx : -1))
       .filter((idx) => idx !== -1);

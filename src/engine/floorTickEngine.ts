@@ -1,6 +1,7 @@
 import {
   FloorRoomSize,
   getFloorRoomLayoutCoords,
+  getRoomExtraObstacles,
   getWaitingClusterOffsets,
 } from '../components/floor/floorCoords';
 import {
@@ -231,7 +232,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   };
 
   const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow);
-  const extraObstacles: ObstacleRect[] = hasPhoneOrders ? [roomCoords.takeoutObstacle] : [];
+  const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(roomCoords, hasPhoneOrders);
 
   // 1. Waiting Queue Patience (10s chilled drink freeze pauses drain)
   const survivingWaiting: CustomerParty[] = [];

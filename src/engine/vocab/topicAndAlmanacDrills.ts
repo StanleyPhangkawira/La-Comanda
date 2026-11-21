@@ -35,6 +35,7 @@ import {
   shuffleArray,
 } from '../spanishHelpers';
 import { selectSpiralItem } from '../spiralSelector';
+import { applyPracticeFilterTransform } from '../practiceModeTransforms';
 import { ContextualFrame } from './specialNounFrames';
 import {
   buildAdjectiveFrames,
@@ -115,9 +116,12 @@ export function buildContextualVocabTicket(
   if (filterMode === 'CHOICE_ONLY') {
     const onlyChoice = candidateFrames.filter((f) => f.mode === 'FOUR_CHOICE');
     if (onlyChoice.length > 0) eligible = onlyChoice;
-  } else if (filterMode === 'WRITING_CLOZE') {
-    const writing = candidateFrames.filter((f) => f.mode === 'CLOZE' || f.mode === 'SCRAMBLE');
-    if (writing.length > 0) eligible = writing;
+  } else if (filterMode === 'WORD_BANK') {
+    const onlyScramble = candidateFrames.filter((f) => f.mode === 'SCRAMBLE');
+    if (onlyScramble.length > 0) eligible = onlyScramble;
+  } else if (filterMode === 'FILL_BLANKS' || filterMode === 'WRITING_CLOZE') {
+    const onlyCloze = candidateFrames.filter((f) => f.mode === 'CLOZE');
+    if (onlyCloze.length > 0) eligible = onlyCloze;
   }
 
   const unusedFrames = tracker
@@ -129,28 +133,30 @@ export function buildContextualVocabTicket(
   const modeMatches = framePool.filter((f) => f.mode === preferredMode);
   const chosenFrame = pickRandom(modeMatches.length > 0 ? modeMatches : framePool);
 
+  const rawQuestion: TicketQuestion = {
+    id: `qv_${vocabShift}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    stepId: 0,
+    stepTitle: `Word Context · Shift ${vocabShift}`,
+    inputMode: chosenFrame.mode,
+    tableLabel: makeTableLabel(),
+    dishName: pickRandom(DINER_DISH_LABELS),
+    englishPrompt: chosenFrame.englishPrompt,
+    spanishPrompt: chosenFrame.spanishPrompt,
+    choices: chosenFrame.choices,
+    scrambleTokens: chosenFrame.scrambleTokens,
+    correctAnswer: chosenFrame.correctAnswer,
+    acceptedAlternatives: chosenFrame.acceptedAlternatives,
+    strictGrammaticalAccent: chosenFrame.strictAccent,
+    hideHintsOnChoices: chosenFrame.mode === 'FOUR_CHOICE',
+    explanation: chosenFrame.explanation,
+    featuredWordIds: [target.id],
+    conceptKey: `vocab|${target.id}|${chosenFrame.mode}`,
+  };
+
   return {
     frameId: chosenFrame.frameId,
     targetWordId: target.id,
-    question: {
-      id: `qv_${vocabShift}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      stepId: 0,
-      stepTitle: `Word Context · Shift ${vocabShift}`,
-      inputMode: chosenFrame.mode,
-      tableLabel: makeTableLabel(),
-      dishName: pickRandom(DINER_DISH_LABELS),
-      englishPrompt: chosenFrame.englishPrompt,
-      spanishPrompt: chosenFrame.spanishPrompt,
-      choices: chosenFrame.choices,
-      scrambleTokens: chosenFrame.scrambleTokens,
-      correctAnswer: chosenFrame.correctAnswer,
-      acceptedAlternatives: chosenFrame.acceptedAlternatives,
-      strictGrammaticalAccent: chosenFrame.strictAccent,
-      hideHintsOnChoices: chosenFrame.mode === 'FOUR_CHOICE',
-      explanation: chosenFrame.explanation,
-      featuredWordIds: [target.id],
-      conceptKey: `vocab|${target.id}|${chosenFrame.mode}`,
-    },
+    question: applyPracticeFilterTransform(rawQuestion, filterMode),
   };
 }
 
@@ -203,9 +209,9 @@ export function buildWordTranslationTicket(
 
   const roll = Math.random();
   let mode: 'FOUR_CHOICE' | 'CLOZE' = 'FOUR_CHOICE';
-  if (filterMode === 'WRITING_CLOZE' && isSingleWord) {
+  if ((filterMode === 'WRITING_CLOZE' || filterMode === 'FILL_BLANKS') && isSingleWord) {
     mode = 'CLOZE';
-  } else if (filterMode !== 'CHOICE_ONLY' && isSingleWord && roll < 0.28) {
+  } else if (filterMode !== 'CHOICE_ONLY' && filterMode !== 'WORD_BANK' && isSingleWord && roll < 0.28) {
     mode = 'CLOZE';
   }
 
@@ -460,9 +466,12 @@ export function buildTopicTicket(
   if (filterMode === 'CHOICE_ONLY') {
     const onlyChoice = candidateFrames.filter((f) => f.mode === 'FOUR_CHOICE');
     if (onlyChoice.length > 0) eligible = onlyChoice;
-  } else if (filterMode === 'WRITING_CLOZE') {
-    const writing = candidateFrames.filter((f) => f.mode === 'CLOZE' || f.mode === 'SCRAMBLE');
-    if (writing.length > 0) eligible = writing;
+  } else if (filterMode === 'WORD_BANK') {
+    const onlyScramble = candidateFrames.filter((f) => f.mode === 'SCRAMBLE');
+    if (onlyScramble.length > 0) eligible = onlyScramble;
+  } else if (filterMode === 'FILL_BLANKS' || filterMode === 'WRITING_CLOZE') {
+    const onlyCloze = candidateFrames.filter((f) => f.mode === 'CLOZE');
+    if (onlyCloze.length > 0) eligible = onlyCloze;
   }
 
   const unusedFrames = tracker
@@ -474,27 +483,29 @@ export function buildTopicTicket(
   const modeMatches = framePool.filter((f) => f.mode === preferredMode);
   const chosenFrame = pickRandom(modeMatches.length > 0 ? modeMatches : framePool);
 
+  const rawQuestion: TicketQuestion = {
+    id: `qtp_${topic.topicNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    stepId: 0,
+    stepTitle: `Topic ${topic.topicNumber} · ${topic.shortTag}`,
+    inputMode: chosenFrame.mode,
+    tableLabel: makeTableLabel(),
+    dishName: pickRandom(DINER_DISH_LABELS),
+    englishPrompt: chosenFrame.englishPrompt,
+    spanishPrompt: chosenFrame.spanishPrompt,
+    choices: chosenFrame.choices,
+    scrambleTokens: chosenFrame.scrambleTokens,
+    correctAnswer: chosenFrame.correctAnswer,
+    acceptedAlternatives: chosenFrame.acceptedAlternatives,
+    strictGrammaticalAccent: chosenFrame.strictAccent,
+    hideHintsOnChoices: chosenFrame.mode === 'FOUR_CHOICE',
+    explanation: chosenFrame.explanation,
+    featuredWordIds: [target.id],
+  };
+
   return {
     frameId: chosenFrame.frameId,
     targetWordId: target.id,
-    question: {
-      id: `qtp_${topic.topicNumber}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      stepId: 0,
-      stepTitle: `Topic ${topic.topicNumber} · ${topic.shortTag}`,
-      inputMode: chosenFrame.mode,
-      tableLabel: makeTableLabel(),
-      dishName: pickRandom(DINER_DISH_LABELS),
-      englishPrompt: chosenFrame.englishPrompt,
-      spanishPrompt: chosenFrame.spanishPrompt,
-      choices: chosenFrame.choices,
-      scrambleTokens: chosenFrame.scrambleTokens,
-      correctAnswer: chosenFrame.correctAnswer,
-      acceptedAlternatives: chosenFrame.acceptedAlternatives,
-      strictGrammaticalAccent: chosenFrame.strictAccent,
-      hideHintsOnChoices: chosenFrame.mode === 'FOUR_CHOICE',
-      explanation: chosenFrame.explanation,
-      featuredWordIds: [target.id],
-    },
+    question: applyPracticeFilterTransform(rawQuestion, filterMode),
   };
 }
 
@@ -522,27 +533,32 @@ export function buildAlmanacTranslationTicket(
   );
   const distractorSource = sameType.length >= 3 ? sameType : fallbackPool;
 
-  let resolvedInputMode: 'FOUR_CHOICE' | 'CLOZE' = 'FOUR_CHOICE';
+  type ResolvedAlmanacStyle = 'FOUR_CHOICE' | 'FULL_TYPING' | 'WORD_BANK' | 'FILL_BLANKS';
+  let resolvedStyle: ResolvedAlmanacStyle = 'FOUR_CHOICE';
   if (inputMode === 'CHOICE_ONLY') {
-    resolvedInputMode = 'FOUR_CHOICE';
+    resolvedStyle = 'FOUR_CHOICE';
   } else if (inputMode === 'WRITING_CLOZE') {
-    resolvedInputMode = 'CLOZE';
+    resolvedStyle = 'FULL_TYPING';
+  } else if (inputMode === 'WORD_BANK') {
+    resolvedStyle = 'WORD_BANK';
+  } else if (inputMode === 'FILL_BLANKS') {
+    resolvedStyle = 'FILL_BLANKS';
   } else {
+    const styles: ResolvedAlmanacStyle[] = [
+      'FOUR_CHOICE',
+      'FULL_TYPING',
+      'WORD_BANK',
+      'FILL_BLANKS',
+    ];
     const lastMode = tracker?.recentModes[tracker.recentModes.length - 1];
-    if (lastMode === 'FOUR_CHOICE') {
-      resolvedInputMode = Math.random() < 0.72 ? 'CLOZE' : 'FOUR_CHOICE';
-    } else if (lastMode === 'CLOZE') {
-      resolvedInputMode = Math.random() < 0.72 ? 'FOUR_CHOICE' : 'CLOZE';
-    } else {
-      resolvedInputMode = Math.random() < 0.5 ? 'CLOZE' : 'FOUR_CHOICE';
-    }
+    const filteredStyles = styles.filter((st) => {
+      if (lastMode === 'FOUR_CHOICE' && st === 'FOUR_CHOICE') return false;
+      if (lastMode === 'SCRAMBLE' && st === 'WORD_BANK') return false;
+      return true;
+    });
+    resolvedStyle = pickRandom(filteredStyles.length > 0 ? filteredStyles : styles);
   }
 
-  const modeTag = resolvedInputMode === 'CLOZE' ? 'cloze' : '4c';
-  const e2sDone = tracker?.usedFrameIds.has(`alm_${modeTag}_e2s_${target.id}`) ?? false;
-  const s2eDone = tracker?.usedFrameIds.has(`alm_${modeTag}_s2e_${target.id}`) ?? false;
-  const askEngToSpan =
-    e2sDone && !s2eDone ? false : !e2sDone && s2eDone ? true : Math.random() < 0.5;
   const tableLabel = makeTableLabel();
   const dishName = pickRandom(DINER_DISH_LABELS);
   const posTag =
@@ -554,7 +570,104 @@ export function buildAlmanacTranslationTicket(
       ? 'Adjective'
       : 'Phrase';
 
-  if (resolvedInputMode === 'CLOZE') {
+  if (resolvedStyle === 'WORD_BANK') {
+    const exEs = target.exampleEs.trim().replace(/\s+/g, ' ');
+    const words = exEs.split(' ').filter(Boolean);
+    if (words.length >= 2) {
+      let shuffled = shuffleArray(words);
+      if (shuffled.join(' ') === exEs) {
+        shuffled = [...words.slice(1), words[0]];
+      }
+      return {
+        frameId: `alm_wb_${target.id}`,
+        targetWordId: target.id,
+        question: {
+          id: `qalm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          stepId: 0,
+          stepTitle: `Almanac · Word Bank`,
+          inputMode: 'SCRAMBLE',
+          isWordTranslation: false,
+          answerLanguage: 'es',
+          tableLabel,
+          dishName,
+          englishPrompt: 'Unscramble the Spanish sentence:',
+          spanishPrompt: target.exampleEn,
+          scrambleTokens: shuffled,
+          correctAnswer: exEs,
+          acceptedAlternatives: [exEs],
+          strictGrammaticalAccent: false,
+          hideHintsOnChoices: true,
+          explanation: `"${target.headword}" (${target.english}) — ${target.exampleEs}`,
+          featuredWordIds: [target.id],
+        },
+      };
+    }
+    resolvedStyle = 'FULL_TYPING';
+  }
+
+  if (resolvedStyle === 'FILL_BLANKS') {
+    const cleanHeadword = target.headword
+      .replace(/^(el|la|los|las|un|una)\s+/i, '')
+      .trim();
+    const candidateTokens = Array.from(
+      new Set([target.headword, cleanHeadword, ...target.forms.filter((f) => f.length >= 2)])
+    )
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+
+    let matchStart = -1;
+    let matchedSpan = '';
+    for (const token of candidateTokens) {
+      const rx = new RegExp(
+        `(^|[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ])${escapeRegExp(token)}(?=$|[^a-zA-ZáéíóúñüÁÉÍÓÚÑÜ])`,
+        'i'
+      );
+      const m = rx.exec(target.exampleEs);
+      if (m) {
+        matchStart = m.index + m[1].length;
+        matchedSpan = target.exampleEs.slice(matchStart, matchStart + token.length);
+        break;
+      }
+    }
+
+    if (matchStart !== -1 && matchedSpan) {
+      const blanked = `${target.exampleEs.slice(0, matchStart)}___${target.exampleEs.slice(
+        matchStart + matchedSpan.length
+      )}`;
+      const spanSyns = getSpanishSynonyms(matchedSpan.toLowerCase());
+      return {
+        frameId: `alm_fb_${target.id}`,
+        targetWordId: target.id,
+        question: {
+          id: `qalm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          stepId: 0,
+          stepTitle: `Almanac · Fill Blanks`,
+          inputMode: 'CLOZE',
+          isWordTranslation: false,
+          answerLanguage: 'es',
+          tableLabel,
+          dishName,
+          englishPrompt: `${target.exampleEn} (${target.english})`,
+          spanishPrompt: blanked,
+          correctAnswer: matchedSpan,
+          acceptedAlternatives: Array.from(new Set([matchedSpan, ...spanSyns])),
+          strictGrammaticalAccent: /[áéíóúñ]/i.test(matchedSpan),
+          hideHintsOnChoices: true,
+          explanation: `"${matchedSpan}" (${target.headword}) means "${target.english}".`,
+          featuredWordIds: [target.id],
+        },
+      };
+    }
+    resolvedStyle = 'FULL_TYPING';
+  }
+
+  const modeTag = resolvedStyle === 'FULL_TYPING' ? 'cloze' : '4c';
+  const e2sDone = tracker?.usedFrameIds.has(`alm_${modeTag}_e2s_${target.id}`) ?? false;
+  const s2eDone = tracker?.usedFrameIds.has(`alm_${modeTag}_s2e_${target.id}`) ?? false;
+  const askEngToSpan =
+    e2sDone && !s2eDone ? false : !e2sDone && s2eDone ? true : Math.random() < 0.5;
+
+  if (resolvedStyle === 'FULL_TYPING') {
     if (askEngToSpan) {
       const cleanSpanish = target.headword
         .replace(/^(el|la|los|las|un|una)\s+/i, '')

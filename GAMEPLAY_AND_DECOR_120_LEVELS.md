@@ -19,10 +19,10 @@
 | **10** | W1 | Shift Mode | **`Boss` Mode** | World finale spike (`targetWeight +8`, fastest world spawn interval) |
 | **11** | W2 | Support Station & Guest | **Chilled Drink Cooler** + **Old Men (`OLD_MAN`)** | Cooler refreshes every `24s` base (`+1♥` waiting/seated + **`10s` patience freeze**; unlocks Lv.1 if Shop Lv.4+); Old Men read/eat `1.45×` slower with `0.8×` drain |
 | **13** | W2 | Guest | **Nerds (`NERD`)** | Reworked from Glasses; `1.45×` read/eat, `0.8×` drain, **hates noise** (unanswered Rotary Phone rings drop **`−2♥`** instead of `−1♥`) |
-| **16** | W2 | VIP Guest | **Food Critic (`CRITIC`)** | Replaces 1 floor party slot with a `1p` VIP (`2×` Tips, wrong answer `−1♥`, clears a logged mistake if answered cleanly) |
+| **16** | W2 | VIP Guest | **Food Critic (`CRITIC`)** | Replaces 1 floor party slot with a `1p` VIP (`2×` Tips, wrong answer `−1♥`, prioritizes words revealed via **"I don't know"** before random weak words, clears a logged mistake if answered cleanly) |
 | **18** | W2 | Shift Mode | **`Message` Mode** | Multi-blank note orders; calmer base heart timer (`23s / 21s / 19s` vs `20s / 18s / 16s`) |
 | **21** | W3 | Booth Color | **Yellow (`GOLD`)** | 3rd chair/outfit color unlocked across booths and outfits |
-| **26** | W3 | Support Station | **Host Podium** | `7s` use, `28s` recharge; restores `+1♥` to all waiting parties at the door |
+| **26** | W3 | Support Station | **Host Podium** | `7s` use, `28s` recharge; restores `+1♥` and applies **`10s` patience freeze** (matching chilled drinks) to all waiting parties at the door |
 | **31** | W4 | Table Size & Guest | **6-Seat Tables** + **Businessmen (`BUSINESSMAN`)** | Supports 5–6p parties (`[2,2,4,6]`); Businessmen pay `+25%` Tips but mistakes cost `−1♥` *(note: Service Map dock omits 6p count)* |
 | **33** | W4 | Guest | **Business Women (`BUSINESS_WOMAN`)** | Read/eat at `0.58×` time with `1.1×` faster patience drain |
 | **34** | W4 | Support Station | **Acoustic Vinyl Player** | Limited turntable (`2` uses/shift, `12s` active spin, `28s` cooldown); blocks phone-ring noise penalties across seated tables and slows patience drain (`×0.75`) |
@@ -105,7 +105,7 @@ Every 10-shift world follows the exact same 5-beat visual progression (`displaye
 | **13** | **Grammar** · Who We Are (Ser) | `[2,2,4,4]` (tbl #3 `2p→4p` → 4 tbl, 12 seats) | 9 · 6100ms | **Nerds (`NERD`)** (`1.45×` read/eat, `0.8×` drain, **`−2♥` unanswered phone noise**); Tbl #3 upgraded `2p→4p` (+2 seats) | **Host Carpet Upgrade:** Cream arch-lobe border & cobalt/amber star medallions |
 | **14** | **Grammar** · My, Your & Our | `[2,2,4,4]` (4 tbl, 12 seats) | 10 · 6000ms | Higher base order count & faster cadence | **Furniture Shape Upgrade (`W2 x4+`):** Chamfered Moorish tables w/ azulejo inlays + keyhole-arch iron chairs |
 | **15** | **Vocab** · Rooms & Neighborhood | `[2,2,4,4,2]` (+1×2p → 5 tbl, 14 seats) | 9 · 6000ms | +1×2p table added (5 tbl) | **Walls, Windows & Planters Upgrade:** Brass canopy + arched balcony rails; sconce backplates/halos; accented wall plates; glazed cobalt pot rim & extra olives/blooms |
-| **16** | **Grammar** · Where & How (Estar) | `[2,2,4,4,2]` (5 tbl, 14 seats) | 10 · 5900ms | **Food Critic (`CRITIC`)** (1 solo VIP/shift; `2×` Tips, wrong answer `−1♥`, clears past mistake if clean) + **Pre-Colored Chairs (`W2 x6+`)** | — |
+| **16** | **Grammar** · Where & How (Estar) | `[2,2,4,4,2]` (5 tbl, 14 seats) | 10 · 5900ms | **Food Critic (`CRITIC`)** (1 solo VIP/shift; `2×` Tips, wrong answer `−1♥`, prioritizes **"I don't know"** reveals, clears past mistake if clean) + **Pre-Colored Chairs (`W2 x6+`)** | — |
 | **17** | **Vocab** · Asking Everything! | `[2,2,4,4,2,4]` (+1×4p → 6 tbl, 18 seats) | 10 · 5800ms | +1×4p table added (6 tbl) | **Dining Floor Upgrade + Center Rug:** Sandstone pavers → blue Azulejo courtyard tilework + recessed cobalt/sandstone mosaic center carpet |
 | **18** | **Message** · Napkin Note: Welcome to Town | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 8 · 6200ms | **First `Message` Shift Mode** (multi-blank tickets, calmer `23/21/19s` heart timer) | — |
 | **19** | **Rush** · Lunch Counter Rush | `[2,2,4,4,2,4,2]` (+1×2p → 7 tbl, 20 seats) | 11 · 5400ms | **First 7-Table Floor** (+1×2p table) + W2 `Rush` | — |
@@ -119,7 +119,7 @@ Every 10-shift world follows the exact same 5-beat visual progression (`displaye
 | **23** | **Vocab** · Everyday Actions (-ar) | `[2,2,4,4,4]` (+1×4p → 5 tbl, 16 seats) | 10 · 6000ms | +1×4p table added (5 tbl) | **Host Carpet Upgrade:** Gold inner rectangle & clockwork compass-wheel medallions |
 | **24** | **Grammar** · Present Tense (-ar) | `[2,2,4,4,4]` (5 tbl, 16 seats) | 10 · 5900ms | Faster spawn cadence (`5900ms`) | **Furniture Shape Upgrade (`W3 x4+`):** Chamfered brass-riveted tables + clockwork medallion chairs |
 | **25** | **Vocab** · Eating & Living (-er/-ir) | `[2,2,4,4,4,2]` (+1×2p → 6 tbl, 18 seats) | 10 · 5900ms | +1×2p table added (6 tbl) | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing window vines/berries; sconce backplates/halos; accented plates; ornate topiary pot & extra blooms |
-| **26** | **Grammar** · Present Tense (-er / -ir) | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 11 · 5800ms | **Host Podium** (`7s` activation, `28s` recharge; `+1♥` waiting parties) + **Pre-Colored Chairs (`W3 x6+`)** | — |
+| **26** | **Grammar** · Present Tense (-er / -ir) | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 11 · 5800ms | **Host Podium** (`7s` activation, `28s` recharge; `+1♥` & **`10s` patience freeze** for waiting parties) + **Pre-Colored Chairs (`W3 x6+`)** | — |
 | **27** | **Grammar** · Have To & House Rules | `[2,2,4,4,4,2,2]` (+1×2p → 7 tbl, 20 seats) | 10 · 5800ms | +1×2p table added (7 tbl) | **Dining Floor Upgrade + Center Rug:** Oak planks → chevron parquet w/ brass rivets + crimson/gold octagonal centerpiece carpet |
 | **28** | **Message** · Weekly Shift Schedule | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 9 · 6000ms | W3 `Message` mode | — |
 | **29** | **Rush** · Clockwork Kitchen Rush | `[2,2,4,4,4,2,2,4]` (+1×4p → 8 tbl, 24 seats) | 11 · 5500ms | **First 8-Table Max Floor** (+1×4p table, 24 seats) + W3 `Rush` | — |

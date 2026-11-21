@@ -117,7 +117,7 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
               />
             )}
 
-            {party.isCritic && <CriticRosetteSVG x={0} y={-48} scale={0.9} />}
+            {party.isCritic && <CriticRosetteSVG x={0} y={-56} scale={0.92} />}
 
             <WaitingPartyFrontClusterSVG
               party={party}
@@ -127,7 +127,7 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
 
             <PatienceHeartsBarSVG
               x={0}
-              y={35}
+              y={38}
               hearts={party.hearts}
               compact
               calmFreezeSec={party.calmFreezeSec ?? 0}
@@ -137,16 +137,16 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
             {party.customers.map((cust, cIdx) => {
               const count = party.customers.length;
               const xStart =
-                cIdx === 0 ? -86 : (offsets[cIdx - 1].dx + offsets[cIdx].dx) / 2;
+                cIdx === 0 ? -92 : (offsets[cIdx - 1].dx + offsets[cIdx].dx) / 2;
               const xEnd =
-                cIdx === count - 1 ? 86 : (offsets[cIdx].dx + offsets[cIdx + 1].dx) / 2;
+                cIdx === count - 1 ? 92 : (offsets[cIdx].dx + offsets[cIdx + 1].dx) / 2;
               return (
                 <rect
                   key={`hit-${cust.id}`}
                   x={xStart}
-                  y={-47}
+                  y={-56}
                   width={Math.max(12, xEnd - xStart)}
-                  height={93}
+                  height={102}
                   fill="transparent"
                   onPointerEnter={(e) => {
                     if (e.pointerType !== 'touch' && !dragState && !isStartingPeriod) {

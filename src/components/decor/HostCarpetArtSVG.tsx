@@ -9,7 +9,7 @@ export const HostCarpetArtSVG: React.FC<{
   worldTheme: WorldThemePalette;
   isCarpetUpgraded: boolean;
   highlightUpgrade?: boolean;
-}> = ({ worldTheme, isCarpetUpgraded, highlightUpgrade = false }) => {
+}> = React.memo(({ worldTheme, isCarpetUpgraded, highlightUpgrade = false }) => {
   const w = worldTheme.worldNumber;
   const slotCenters = [184, 280, 376, 472, 568, 664];
 
@@ -530,4 +530,5 @@ export const HostCarpetArtSVG: React.FC<{
   };
 
   return <g pointerEvents="none">{renderCarpetByWorld()}</g>;
-};
+});
+HostCarpetArtSVG.displayName = 'HostCarpetArtSVG';

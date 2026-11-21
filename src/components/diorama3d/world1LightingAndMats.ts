@@ -1,0 +1,311 @@
+import * as THREE from 'three';
+import {
+  Diorama2DThemeSpec,
+  getDioramaThemeForWorld,
+} from '../diorama2d/diorama2dThemes';
+
+export interface World1UnlitMaterialPool {
+  getSolid: (hex: string, opacity?: number) => THREE.MeshBasicMaterial;
+  getAdditive: (
+    hex: string,
+    opacity: number,
+    map?: THREE.Texture | null
+  ) => THREE.MeshBasicMaterial;
+  warmGlowTex: THREE.CanvasTexture;
+  windowGlowTex: THREE.CanvasTexture;
+  sunbeamTex: THREE.CanvasTexture;
+  softShadowTex: THREE.CanvasTexture;
+  sparkGlowTex: THREE.CanvasTexture;
+  skyGlassTex: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+/**
+ * Creates an extruded chunky rounded rectangular 3D block standing vertically along Y
+ * (footprint width W along X, depth D along Z, height H from y = 0..H).
+ * Matches World 1's lineless rounded SVG furniture and counter silhouettes.
+ */
+export function createRoundedBlockGeo(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  curveSegments = 8
+): THREE.BufferGeometry {
+  const hw = width * 0.5;
+  const hd = depth * 0.5;
+  const r = Math.min(radius, hw * 0.92, hd * 0.92);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
+  shape.lineTo(hw, hd - r);
+  shape.quadraticCurveTo(hw, hd, hw - r, hd);
+  shape.lineTo(-hw + r, hd);
+  shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
+  shape.lineTo(-hw, -hd + r);
+  shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments,
+  });
+  // ExtrudeGeometry extrudes along +Z; rotate -90° around X so extrusion goes upward (+Y)
+  geo.rotateX(-Math.PI / 2);
+  // Shift slightly so Y runs cleanly from 0 to +height
+  geo.computeBoundingBox();
+  if (geo.boundingBox) {
+    geo.translate(0, -geo.boundingBox.min.y, 0);
+  }
+  return geo;
+}
+
+/**
+ * Creates a rounded flat wall-mounted plaque/panel extruded along +Z (facing into the room).
+ */
+export function createWallRoundedPanelGeo(
+  width: number,
+  height: number,
+  thickness: number,
+  radius: number,
+  curveSegments = 8
+): THREE.BufferGeometry {
+  const hw = width * 0.5;
+  const hh = height * 0.5;
+  const r = Math.min(radius, hw * 0.92, hh * 0.92);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + r, -hh);
+  shape.lineTo(hw - r, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  shape.lineTo(hw, hh - r);
+  shape.quadraticCurveTo(hw, hh, hw - r, hh);
+  shape.lineTo(-hw + r, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  shape.lineTo(-hw, -hh + r);
+  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+
+  return new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: false,
+    curveSegments,
+  });
+}
+
+function makeRadialCanvasTexture(
+  stops: Array<[number, string]>,
+  size = 128
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size * 0.5;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    for (const [offset, color] of stops) {
+      grad.addColorStop(offset, color);
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSunbeamCanvasTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const gradY = ctx.createLinearGradient(0, 0, 0, 256);
+    gradY.addColorStop(0, 'rgba(255, 251, 224, 0.52)');
+    gradY.addColorStop(0.42, 'rgba(224, 248, 255, 0.24)');
+    gradY.addColorStop(1, 'rgba(224, 248, 255, 0.0)');
+    ctx.fillStyle = gradY;
+    ctx.fillRect(0, 0, 128, 256);
+
+    // Soft feathered vertical edges so beams look gentle and diffused
+    ctx.globalCompositeOperation = 'destination-in';
+    const gradX = ctx.createLinearGradient(0, 0, 128, 0);
+    gradX.addColorStop(0, 'rgba(0,0,0,0)');
+    gradX.addColorStop(0.18, 'rgba(0,0,0,1)');
+    gradX.addColorStop(0.82, 'rgba(0,0,0,1)');
+    gradX.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradX;
+    ctx.fillRect(0, 0, 128, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function makeSkyGlassTexture(
+  skyTop: string,
+  skyBottom: string,
+  isStarry = false
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, skyTop);
+    grad.addColorStop(1, skyBottom);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 512);
+
+    if (isStarry) {
+      ctx.fillStyle = '#FEF9C3';
+      const stars: Array<[number, number, number]> = [
+        [44, 62, 3.5],
+        [190, 88, 3],
+        [120, 140, 4.5],
+        [68, 210, 2.5],
+        [206, 240, 3.5],
+        [152, 310, 2.8],
+        [84, 370, 3.2],
+        [188, 415, 2.6],
+      ];
+      stars.forEach(([sx, sy, r]) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // Crisp diagonal window glass sheen matching WorldWindowArtSVG
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath();
+    ctx.moveTo(26, 0);
+    ctx.lineTo(94, 0);
+    ctx.lineTo(0, 220);
+    ctx.lineTo(0, 118);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(118, 0);
+    ctx.lineTo(146, 0);
+    ctx.lineTo(0, 326);
+    ctx.lineTo(0, 280);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Exact-palette unlit material pool for Worlds 1-12 3D props.
+ * Uses THREE.MeshBasicMaterial (with NoToneMapping on the renderer) so every color
+ * matches WORLD_THEMES[worldNumber] pixel-for-pixel, plus soft additive glow textures
+ * exclusively for glowing windows, wall sconces, and active outage electric arcs.
+ */
+export function createWorld1MaterialPool(
+  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1)
+): World1UnlitMaterialPool {
+  const { worldTheme } = theme;
+  const solidCache = new Map<string, THREE.MeshBasicMaterial>();
+  const additiveMaterials: THREE.MeshBasicMaterial[] = [];
+
+  const warmGlowTex = makeRadialCanvasTexture([
+    [0, 'rgba(254, 249, 195, 0.85)'],
+    [0.26, 'rgba(253, 224, 71, 0.42)'],
+    [0.58, 'rgba(245, 158, 11, 0.16)'],
+    [1, 'rgba(245, 158, 11, 0.0)'],
+  ]);
+
+  const windowGlowTex = makeRadialCanvasTexture([
+    [0, 'rgba(224, 249, 255, 0.58)'],
+    [0.45, 'rgba(103, 232, 249, 0.22)'],
+    [1, 'rgba(103, 232, 249, 0.0)'],
+  ]);
+
+  const sparkGlowTex = makeRadialCanvasTexture([
+    [0, 'rgba(254, 249, 195, 0.95)'],
+    [0.32, 'rgba(56, 189, 248, 0.55)'],
+    [0.68, 'rgba(250, 204, 21, 0.22)'],
+    [1, 'rgba(56, 189, 248, 0.0)'],
+  ]);
+
+  const softShadowTex = makeRadialCanvasTexture([
+    [0, 'rgba(42, 18, 12, 0.34)'],
+    [0.58, 'rgba(42, 18, 12, 0.16)'],
+    [1, 'rgba(42, 18, 12, 0.0)'],
+  ]);
+
+  const sunbeamTex = makeSunbeamCanvasTexture();
+  const skyGlassTex = makeSkyGlassTexture(
+    worldTheme.skyTop,
+    worldTheme.skyBottom,
+    worldTheme.windowStyle === 'starry'
+  );
+
+  const getSolid = (hex: string, opacity = 1): THREE.MeshBasicMaterial => {
+    const key = `${hex}_${opacity.toFixed(2)}`;
+    const existing = solidCache.get(key);
+    if (existing) return existing;
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(hex),
+      transparent: opacity < 1,
+      opacity,
+      depthWrite: opacity >= 0.99,
+    });
+    solidCache.set(key, mat);
+    return mat;
+  };
+
+  const getAdditive = (
+    hex: string,
+    opacity: number,
+    map: THREE.Texture | null = null
+  ): THREE.MeshBasicMaterial => {
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(hex),
+      map: map ?? undefined,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    additiveMaterials.push(mat);
+    return mat;
+  };
+
+  const dispose = () => {
+    solidCache.forEach((m) => m.dispose());
+    solidCache.clear();
+    additiveMaterials.forEach((m) => m.dispose());
+    additiveMaterials.length = 0;
+    warmGlowTex.dispose();
+    windowGlowTex.dispose();
+    sunbeamTex.dispose();
+    softShadowTex.dispose();
+    sparkGlowTex.dispose();
+    skyGlassTex.dispose();
+  };
+
+  return {
+    getSolid,
+    getAdditive,
+    warmGlowTex,
+    windowGlowTex,
+    sunbeamTex,
+    softShadowTex,
+    sparkGlowTex,
+    skyGlassTex,
+    dispose,
+  };
+}

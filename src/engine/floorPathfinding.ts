@@ -18,7 +18,7 @@ export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
   bottom: 726,
 };
 
-function getTableObstacleRect(sl: TableSlot): ObstacleRect {
+export function getTableObstacleRect(sl: TableSlot): ObstacleRect {
   const halfW = sl.capacity === 6 ? 146 : sl.capacity === 4 ? 143 : 134;
   const topH = sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 58;
   const bottomH = sl.capacity === 6 ? 98 : sl.capacity === 4 ? 90 : 74;
@@ -295,59 +295,108 @@ export function computeOrthogonalPath(
 
   // State index = (r * COLS + c) * 4 + dir (0=R, 1=L, 2=D, 3=U)
   const totalStates = COLS * ROWS * 4;
-  const dist = new Float64Array(totalStates).fill(Infinity);
-  const parent = new Int32Array(totalStates).fill(-1);
-  const queue: number[] = [];
+  const gScore = new Float32Array(totalStates);
+  gScore.fill(1e9);
+  const parent = new Int32Array(totalStates);
+  parent.fill(-1);
+  const closed = new Uint8Array(totalStates);
 
+  // Compact typed binary min-heap keyed by f = g + Manhattan heuristic
+  const heapStates = new Int32Array(totalStates * 2 + 16);
+  const heapF = new Float32Array(totalStates * 2 + 16);
+  let heapSize = 0;
+
+  const heapPush = (state: number, fVal: number) => {
+    let i = heapSize++;
+    heapStates[i] = state;
+    heapF[i] = fVal;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapF[p] <= heapF[i]) break;
+      const ts = heapStates[p];
+      const tf = heapF[p];
+      heapStates[p] = heapStates[i];
+      heapF[p] = heapF[i];
+      heapStates[i] = ts;
+      heapF[i] = tf;
+      i = p;
+    }
+  };
+
+  const heapPop = (): number => {
+    const top = heapStates[0];
+    heapSize -= 1;
+    if (heapSize > 0) {
+      heapStates[0] = heapStates[heapSize];
+      heapF[0] = heapF[heapSize];
+      let i = 0;
+      while (true) {
+        const left = (i << 1) + 1;
+        const right = left + 1;
+        let smallest = i;
+        if (left < heapSize && heapF[left] < heapF[smallest]) smallest = left;
+        if (right < heapSize && heapF[right] < heapF[smallest]) smallest = right;
+        if (smallest === i) break;
+        const ts = heapStates[i];
+        const tf = heapF[i];
+        heapStates[i] = heapStates[smallest];
+        heapF[i] = heapF[smallest];
+        heapStates[smallest] = ts;
+        heapF[smallest] = tf;
+        i = smallest;
+      }
+    }
+    return top;
+  };
+
+  const startH =
+    Math.abs(goalCell.c - startCell.c) + Math.abs(goalCell.r - startCell.r);
   for (let d = 0; d < 4; d++) {
     const sIdx = (startCell.r * COLS + startCell.c) * 4 + d;
-    dist[sIdx] = 0;
-    queue.push(sIdx);
+    gScore[sIdx] = 0;
+    heapPush(sIdx, startH);
   }
 
-  const dirs = [
-    { dc: 1, dr: 0 },
-    { dc: -1, dr: 0 },
-    { dc: 0, dr: 1 },
-    { dc: 0, dr: -1 },
-  ];
+  const dcArr = [1, -1, 0, 0];
+  const drArr = [0, 0, 1, -1];
 
   let goalState = -1;
-  while (queue.length > 0) {
-    let bestPos = 0;
-    for (let i = 1; i < queue.length; i++) {
-      if (dist[queue[i]] < dist[queue[bestPos]]) bestPos = i;
-    }
-    const currState = queue.splice(bestPos, 1)[0];
-    const currCell = Math.floor(currState / 4);
-    const currDir = currState % 4;
+  while (heapSize > 0) {
+    const currState = heapPop();
+    if (closed[currState]) continue;
+    closed[currState] = 1;
+
+    const currCell = currState >> 2;
+    const currDir = currState & 3;
     const r = Math.floor(currCell / COLS);
-    const c = currCell % COLS;
+    const c = currCell - r * COLS;
 
     if (c === goalCell.c && r === goalCell.r) {
       goalState = currState;
       break;
     }
 
-    const currCost = dist[currState];
+    const currCost = gScore[currState];
+    const cx = cellX(c);
+    const cy = cellY(r);
     for (let nd = 0; nd < 4; nd++) {
-      const nc = c + dirs[nd].dc;
-      const nr = r + dirs[nd].dr;
+      const nc = c + dcArr[nd];
+      const nr = r + drArr[nd];
       if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
       if (blocked[nr * COLS + nc]) continue;
-      if (
-        !isOrthogonalSegmentClear(cellX(c), cellY(r), cellX(nc), cellY(nr), obstacles)
-      ) {
+      const nextState = ((nr * COLS + nc) << 2) | nd;
+      if (closed[nextState]) continue;
+      if (!isOrthogonalSegmentClear(cx, cy, cellX(nc), cellY(nr), obstacles)) {
         continue;
       }
 
       const turnPenalty = nd === currDir ? 0 : 0.45;
       const nextCost = currCost + 1 + turnPenalty;
-      const nextState = (nr * COLS + nc) * 4 + nd;
-      if (nextCost < dist[nextState]) {
-        dist[nextState] = nextCost;
+      if (nextCost < gScore[nextState]) {
+        gScore[nextState] = nextCost;
         parent[nextState] = currState;
-        queue.push(nextState);
+        const h = Math.abs(goalCell.c - nc) + Math.abs(goalCell.r - nr);
+        heapPush(nextState, nextCost + h);
       }
     }
   }

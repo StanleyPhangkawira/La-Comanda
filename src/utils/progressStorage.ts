@@ -134,6 +134,7 @@ export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
   upgrades: { ...DEFAULT_UPGRADES },
   activeUpgrades: { ...DEFAULT_UPGRADES },
   wrongQuestions: [],
+  inspectorPriorityWrongIds: [],
 };
 
 export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
@@ -243,6 +244,17 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
       )
     : [];
 
+  const validWrongIds = new Set(cleanWrongQuestions.map((q) => q.id));
+  const cleanInspectorPriorityIds = Array.isArray(parsed.inspectorPriorityWrongIds)
+    ? Array.from(
+        new Set(
+          parsed.inspectorPriorityWrongIds.filter(
+            (id): id is string => typeof id === 'string' && validWrongIds.has(id)
+          )
+        )
+      )
+    : [];
+
   const rawTips = typeof parsed.tips === 'number' && parsed.tips >= 0 ? parsed.tips : 0;
 
   return {
@@ -257,6 +269,7 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
     upgrades: cleanUpgrades,
     activeUpgrades: cleanActiveUpgrades,
     wrongQuestions: cleanWrongQuestions,
+    inspectorPriorityWrongIds: cleanInspectorPriorityIds,
   };
 }
 
@@ -329,6 +342,7 @@ export function resetProgressState(): PlayerProgressState {
     upgrades: { ...DEFAULT_UPGRADES },
     activeUpgrades: { ...DEFAULT_UPGRADES },
     wrongQuestions: [],
+    inspectorPriorityWrongIds: [],
   };
   saveProgressState(fresh);
   return fresh;
@@ -413,6 +427,17 @@ export function addBonusTips(prev: PlayerProgressState, amount: number): PlayerP
   const next: PlayerProgressState = {
     ...prev,
     tips: prev.tips + Math.floor(amount),
+  };
+  saveProgressState(next);
+  return next;
+}
+
+export function spendTips(prev: PlayerProgressState, amount: number): PlayerProgressState {
+  const cost = Math.max(0, Math.floor(amount));
+  if (cost <= 0 || prev.tips < cost) return prev;
+  const next: PlayerProgressState = {
+    ...prev,
+    tips: Math.max(0, prev.tips - cost),
   };
   saveProgressState(next);
   return next;
@@ -512,15 +537,71 @@ export function recordWrongQuestion(
   return next;
 }
 
+export function recordInspectorPriorityWrongQuestion(
+  prev: PlayerProgressState,
+  question: TicketQuestion
+): PlayerProgressState {
+  const fingerprint = `${question.spanishPrompt.trim().toLowerCase()}|${question.correctAnswer.trim().toLowerCase()}`;
+  const conceptKey = question.conceptKey?.trim().toLowerCase();
+  const existing = prev.wrongQuestions.find(
+    (q) =>
+      q.id === question.id ||
+      (conceptKey && q.conceptKey?.trim().toLowerCase() === conceptKey) ||
+      `${q.spanishPrompt.trim().toLowerCase()}|${q.correctAnswer.trim().toLowerCase()}` ===
+        fingerprint
+  );
+
+  const nextWrongQuestions = existing
+    ? prev.wrongQuestions
+    : [...prev.wrongQuestions, question].slice(-50);
+  const targetId = existing ? existing.id : question.id;
+  const validWrongIds = new Set(nextWrongQuestions.map((q) => q.id));
+  const prevPriority = (prev.inspectorPriorityWrongIds || []).filter(
+    (id) => id !== targetId && validWrongIds.has(id)
+  );
+  // Queue newly revealed clueless words ahead so the very next Inspector tests them first
+  const nextPriority = [targetId, ...prevPriority];
+
+  const next: PlayerProgressState = {
+    ...prev,
+    wrongQuestions: nextWrongQuestions,
+    inspectorPriorityWrongIds: nextPriority,
+  };
+  saveProgressState(next);
+  return next;
+}
+
+export function consumeInspectorPriorityWrongId(
+  prev: PlayerProgressState,
+  questionId: string
+): PlayerProgressState {
+  const current = prev.inspectorPriorityWrongIds || [];
+  if (!current.includes(questionId)) return prev;
+  const next: PlayerProgressState = {
+    ...prev,
+    inspectorPriorityWrongIds: current.filter((id) => id !== questionId),
+  };
+  saveProgressState(next);
+  return next;
+}
+
 export function removeWrongQuestion(
   prev: PlayerProgressState,
   questionId: string
 ): PlayerProgressState {
   const filtered = prev.wrongQuestions.filter((q) => q.id !== questionId);
-  if (filtered.length === prev.wrongQuestions.length) return prev;
+  const prevPriority = prev.inspectorPriorityWrongIds || [];
+  const filteredPriority = prevPriority.filter((id) => id !== questionId);
+  if (
+    filtered.length === prev.wrongQuestions.length &&
+    filteredPriority.length === prevPriority.length
+  ) {
+    return prev;
+  }
   const next: PlayerProgressState = {
     ...prev,
     wrongQuestions: filtered,
+    inspectorPriorityWrongIds: filteredPriority,
   };
   saveProgressState(next);
   return next;

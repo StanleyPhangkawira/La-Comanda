@@ -7,6 +7,8 @@ Complete directory and file inventory of **The Pass (La Comanda)**, derived stri
 ## Directory Tree
 
 - `/`
+- `/.github`
+- `/.github/workflows`
 - `/public`
 - `/public/assets`
 - `/public/assets/aistudio`
@@ -16,10 +18,17 @@ Complete directory and file inventory of **The Pass (La Comanda)**, derived stri
 - `/scripts`
 - `/src`
 - `/src/components`
-- `/src/components/bistro3d`
 - `/src/components/characters`
 - `/src/components/decor`
+- `/src/components/decor/props`
+- `/src/components/diorama2d`
+- `/src/components/diorama2d/floors`
+- `/src/components/diorama2d/scene`
+- `/src/components/diorama2d/viewer`
+- `/src/components/diorama2d/walls`
+- `/src/components/diorama3d`
 - `/src/components/floor`
+- `/src/components/menu`
 - `/src/data`
 - `/src/data/guides`
 - `/src/engine`
@@ -35,7 +44,7 @@ Complete directory and file inventory of **The Pass (La Comanda)**, derived stri
 
 ---
 
-## Root (`/`)
+## Root (`/`) & CI (`/.github`)
 
 ### `/.env.example` (2 lines)
 Declares the `GEMINI_API_KEY=` environment variable template placeholder.
@@ -43,14 +52,17 @@ Declares the `GEMINI_API_KEY=` environment variable template placeholder.
 ### `/.gitignore` (9 lines)
 Ignores dependency, build, coverage, OS, log, and `.env*` files while keeping `.env.example` tracked.
 
+### `/.github/workflows/build-apk.yml` (94 lines)
+GitHub Actions workflow that builds the Vite web bundle (`dist/`), initializes Capacitor Android (`com.thepass.game`), enforces sensor-landscape immersive fullscreen in `AndroidManifest.xml` / `MainActivity.java`, compiles a debug APK via Gradle, and uploads `the-pass-android-apk`.
+
 ### `/index.html` (24 lines)
 HTML entry point configuring page title, OpenGraph/Twitter metadata, Google Fonts (`Fraunces`, `Fredoka`, `JetBrains Mono`, `Plus Jakarta Sans`), and mounting `/src/main.tsx`.
 
 ### `/metadata.json` (7 lines)
 Applet manifest defining app title, summary, empty frame permissions, and `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`.
 
-### `/package.json` (39 lines)
-Package manifest configuring React 19, Vite 8, Tailwind CSS v4, Howler, Lucide, Motion, `@google/genai`, Express, and `dev`, `build`, `lint`, and `verify:curriculum` scripts.
+### `/package.json` (42 lines)
+Package manifest configuring React 19, Vite 8, Tailwind CSS v4, Three.js, Howler, Lucide, Motion, `@google/genai`, Express, and `dev`, `build`, `preview`, `clean`, `lint`, and `verify:curriculum` scripts.
 
 ### `/tsconfig.json` (29 lines)
 TypeScript compiler configuration targeting ES2022 with `react-jsx` JSX emit, `@/*` path mapping, bundler module resolution, and `noEmit: true`.
@@ -58,9 +70,8 @@ TypeScript compiler configuration targeting ES2022 with `react-jsx` JSX emit, `@
 ### `/vite.config.ts` (26 lines)
 Vite bundler configuration enabling React and Tailwind CSS v4 plugins, `@` path aliasing, port 3000 dev/HMR settings, and `DISABLE_HMR` toggle support.
 
-### `/bun.lock` (632 lines)
-- **`"lockfileVersion"` & `"workspaces"`:** Root workspace dependency and devDependency range declarations matching `package.json`.
-- **`"packages"`:** Resolved package lock table pinning exact npm package versions, transitive dependencies, and SHA-512 integrity hashes.
+### `/bun.lock` (649 lines)
+Resolved Bun lockfile pinning workspace dependency ranges, exact npm package versions, transitive dependencies, and SHA-512 integrity hashes.
 
 ### `/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md` (368 lines)
 - **`## 1. Runtime Mechanics & Key Engine Rules` (`### 1.1` – `### 1.3`):** Runtime specification documenting shift weight decks (`Weight 1 / 3 / 5`), star difficulty pacing curves, table/chair capacities, Topics/Recipes floor overrides, and early-level verb fallback behavior.
@@ -68,9 +79,12 @@ Vite bundler configuration enabling React and Tailwind CSS v4 plugins, `@` path 
 - **`## 3. Topics Tab — All 55 Conversation Topics (CURRICULUM_TOPICS)`:** Reference table listing all 55 conversation topics, world placement, vocab pools, and dialogue generators.
 - **`## 4. Recipe Book Tab — All 52 Grammar Recipes (CURRICULUM_STEPS)`:** Reference table listing all 52 grammar steps, rule summaries, input modes, verb pools, and primary/review shifts.
 
-### `/GAMEPLAY_AND_DECOR_120_LEVELS.md` (251 lines)
+### `/GAMEPLAY_AND_DECOR_120_LEVELS.md` (252 lines)
 - **`## 1. Global Systems, Unlock Pacing & Spacing Audit` (`### 1.1` – `### 1.4`):** Non-language milestone unlock matrix (`Shifts 1–120`), intra-world `x1`/`x3`/`x5`/`x7` decoration cadence, World 1–12 visual theme & asset-reuse table, Shop upgrade/archetype/difficulty curves, and spacing audit notes.
 - **`## 2. All 120 Levels — Gameplay & Decoration Breakdown` (`### World 1` – `### World 12`):** Level-by-level tables mapping exact floor layouts, seat changes, base order/spawn values, gameplay introductions, and decoration changes across all 120 shifts.
+
+### `/MAP.md`
+This repository inventory document mapping every directory, file path, approximate line count, and primary responsibility across the codebase.
 
 ---
 
@@ -93,14 +107,14 @@ Curriculum specification detailing the 120-level / 12-world CEFR A2 reorder, 30-
 
 ### `/public/assets/aistudio/` (Reference & Audio Assets)
 - `Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg`: Full-bleed warm isometric voxel bistro illustration used as the mobile Main Menu background.
-- `image_21c5e0b7.png`, `image_230bd5d4.png`, `image_25580534.png`, `image_25aa2aa4.png`, `image_25d2ed27.png`, `image_3d6672a2.png`, `image_607929cb.png`, `image_950f003d.png`, `image_ada18126.png`, `image_ba03e533.png`, `image_bcc14dbe.png`, `image_cb3d027d.png`, `image_ce6c5f30.png`, `image_e6cd0b0f.png`: Static PNG visual reference images stored in `/public/assets/aistudio/`.
-- `alex-morgan-jazz-study-music-563581_69a04082.mp3`, `hitslab-jazz-restaurant-cafe-626446_8a4ba936.mp3`, `freesound_community-short-jazz-solo-79737_8d75e997.mp3`, `freesound_community-electricity-101990_45d476be.mp3`, `universfield-bell-ring-123742_9417bd15.mp3`, `u_byub5wd934-cashier-quotka-chingquot-sound-effect-129698_ae6702f6.mp3`, `vadim_makes_sound-vintage-cash-drawer-open-1-547824_d3adec6c.mp3`, `u_o8xh7gwsrj-correct_answer_toy_bi-bling-476370_0de91cf7.mp3`, `alexzavesa-clinking-coins-4-468430_1d656123.mp3`, `alexzavesa-clinking-coins-7-468427_c79564dc.mp3`, `universfield-coin-drop-229314_af8a9ec4.mp3`: Main menu/hub jazz study music, shift victory/defeat jazz chimes, looped electricity outage arc, customer arrival bell ring, randomized cashier/vintage cash drawer SFX, and color-matched seating coin + Toy Bi-Bling overlay SFX played via `/src/utils/sound.ts`.
+- 34 static PNG visual reference images: `image_03f2e896.png`, `image_2160237f.png`, `image_21c5e0b7.png`, `image_230bd5d4.png`, `image_25580534.png`, `image_255a5873.png`, `image_25aa2aa4.png`, `image_25d2ed27.png`, `image_266ef0fd.png`, `image_288222b5.png`, `image_2b59dcd8.png`, `image_31b0ff3e.png`, `image_3d6672a2.png`, `image_4723e417.png`, `image_4cacb699.png`, `image_4ee7b3d2.png`, `image_52639630.png`, `image_52eb6d74.png`, `image_5db9000b.png`, `image_5ee0f07b.png`, `image_607929cb.png`, `image_6c4cf619.png`, `image_715a0bd8.png`, `image_71c13ed7.png`, `image_79db0cef.png`, `image_950f003d.png`, `image_ada18126.png`, `image_ba03e533.png`, `image_bcc14dbe.png`, `image_cb3d027d.png`, `image_ce6c5f30.png`, `image_e5a6e26d.png`, `image_e6cd0b0f.png`, `image_fb94828c.png`.
+- 11 MP3 music & SFX assets (`alex-morgan-jazz-study-music-563581_69a04082.mp3`, `hitslab-jazz-restaurant-cafe-626446_8a4ba936.mp3`, `freesound_community-short-jazz-solo-79737_8d75e997.mp3`, `freesound_community-electricity-101990_45d476be.mp3`, `universfield-bell-ring-123742_9417bd15.mp3`, `u_byub5wd934-cashier-quotka-chingquot-sound-effect-129698_ae6702f6.mp3`, `vadim_makes_sound-vintage-cash-drawer-open-1-547824_d3adec6c.mp3`, `u_o8xh7gwsrj-correct_answer_toy_bi-bling-476370_0de91cf7.mp3`, `alexzavesa-clinking-coins-4-468430_1d656123.mp3`, `alexzavesa-clinking-coins-7-468427_c79564dc.mp3`, `universfield-coin-drop-229314_af8a9ec4.mp3`) played via `/src/utils/sound.ts`.
 
 ### `/public/audio/ost/` (Background Music Assets)
 - `atlasaudio-relaxing-jazz-621593.mp3`, `atlasaudio-upbeat-swing-625742.mp3`, `bossa_town.mp3`: Three MP3 soundtrack files loaded and crossfaded during shifts by `SHIFT_OST_TRACKS` in `/src/utils/sound.ts`.
 
 ### `/public/audio/sfx/` (Sound Effect Assets)
-- `angry_strike.ogg`, `cook_boil_1.mp3`, `cook_boil_2.mp3`, `cook_chop_1.mp3`, `cook_chop_2.mp3`, `cook_fry_1.mp3`, `cook_fry_2.mp3`, `cook_sizzle.ogg`, `dish_take_1.ogg`, `dish_take_2.ogg`, `drink_clink_1.ogg`, `drink_clink_2.ogg`, `error_buzz.ogg`, `guest_arrive.ogg`, `menu_close.ogg`, `menu_open.ogg`, `order_bell.ogg`, `plate_put_1.ogg`, `plate_put_2.ogg`, `seasoning_shake.ogg`, `seat_pop.ogg`, `shift_victory.ogg`, `stove_ignite.ogg`, `ui_back.ogg`, `ui_click.ogg`, `ui_node.ogg`: Twenty `.ogg` SFX files plus six Public Domain `.mp3` frying/boiling/chopping cooking variations with smooth fades mapped to `SFX_PATHS` in `/src/utils/sound.ts`.
+- `angry_strike.ogg`, `cook_boil_1.mp3`, `cook_boil_2.mp3`, `cook_chop_1.mp3`, `cook_chop_2.mp3`, `cook_fry_1.mp3`, `cook_fry_2.mp3`, `cook_sizzle.ogg`, `dish_take_1.ogg`, `dish_take_2.ogg`, `drink_clink_1.ogg`, `drink_clink_2.ogg`, `error_buzz.ogg`, `guest_arrive.ogg`, `menu_close.ogg`, `menu_open.ogg`, `order_bell.ogg`, `plate_put_1.ogg`, `plate_put_2.ogg`, `seasoning_shake.ogg`, `seat_pop.ogg`, `shift_victory.ogg`, `stove_ignite.ogg`, `ui_back.ogg`, `ui_click.ogg`, `ui_node.ogg`: Twenty `.ogg` SFX files plus six Public Domain `.mp3` cooking variations mapped to `SFX_PATHS` in `/src/utils/sound.ts`.
 
 ---
 
@@ -109,28 +123,45 @@ Curriculum specification detailing the 120-level / 12-world CEFR A2 reorder, 30-
 ### `/src/main.tsx` (5 lines)
 React entry point mounting `<App />` and importing global styles from `./index.css` into `#root`.
 
-### `/src/index.css` (1088 lines)
+### `/src/index.css` (1117 lines)
 - **`@import "tailwindcss";`, `@custom-variant mobile`, `@theme`, `html, body, #root`:** Tailwind CSS v4 import, mobile/landscape/desktop media variants, universal `100dvh` overflow-hidden viewport lock, font-family CSS variables, and `.bistro-scroll-none` / `.bistro-scroll-transient` scrollbar utilities.
-- **`@keyframes shakePenalty` – `@keyframes hoverHandWave` & animation classes:** Core UI, character waving (`.animate-stylist-wave`), station ready glow (`.animate-station-ready`), and motion keyframes and utility classes.
-- **`@keyframes chefCookBob` – `@keyframes burnerGlow` & `.animate-chef-*` / `.animate-pan-*` / `.animate-burner-*` / `.animate-bell-*`:** Kitchen chef walk/stir animations and stove flame/boil/bell pulse classes.
-- **`.cozy-slab-plum`, `.cozy-slab-cream`, `.cozy-parchment`, `.cozy-wood-panel`:** Tactile 2.5D UI slab surface and beveled-shadow utility classes.
-- **`@keyframes almanacBookPop`, `wordJumpToBook`, `sparkFlicker`, `electricFlow`, `electricArcA` – `electricArcC`, `phoneRingShake`, `ringWaveExpand`, `annoyedTickPop`, `@media (prefers-reduced-motion: reduce)`:** Almanac capture flight, electrical arcs, telephone ring effects, and reduced-motion accessibility overrides.
+- **Motion & diorama keyframes:** UI shakes, waving stylist, golden station ready pulse, chef walk/stir, stove flame/boil/bell, Almanac capture flight, electrical arcs, telephone ring waves, `.diorama-motion-paused` freeze class for static AI captures/editor mode, tactile `.cozy-*` slab utilities, and `prefers-reduced-motion` accessibility overrides.
 
-### `/src/App.tsx` (1309 lines)
-Top-level orchestrator composing `useShiftFloorController`, `useOrderTicketController`, and `shiftInitialization` helpers:
-- Manages persisted player progress, navigation (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`, `WORLD_VIEWER`, `VIEWER_3D`), Playtest unlock-all override, level-only walking-server transitions vs. pure black fades for menu changes, menu/shift OST switching, and continuous cooking/outage audio loops.
-- Initializes per-restart randomized shifts via `buildShiftSetup` and monitors win/loss conditions (`angryDepartures`, pass/chef/phone completion), including forced-cloze Writer tickets and pre-meal Tapas checks.
-- Renders `MainMenuView`, `ServiceMapView`, `StudyShopHubView`, `WorldViewerView`, `Bistro3DViewerView`, or full-screen `IsometricCafeFloor` paired with `ShiftHudConsole`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, `PowerOutageOverlay`, and `ScreenTransitionOverlay`.
+### `/src/App.tsx` (984 lines)
+Top-level application shell composing `useShiftFloorController`, `useOrderTicketController`, `useShiftLifecycle`, `useShiftAudioLoops`, `usePlaytestShiftSettings`, and `useScreenTransition`:
+- Manages persisted player progress, campaign/custom session state, screen routing (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`, `WORLD_VIEWER`, `DIORAMA_VIEWER`), and vocabulary hint suppression.
+- Delegates shift audio loops, Playtest flags, screen curtain transitions, shift start/win/loss lifecycle, and active shift rendering (`PlayingShiftStage`) to dedicated hooks and stage components.
 
 ---
 
 ## React Hooks (`/src/hooks`)
 
-### `/src/hooks/useShiftFloorController.ts` (1099 lines)
-Encapsulates the 60fps `requestAnimationFrame` floor simulation loop, draggable waiting-party / pass-tray / phone-packaging / Bistro Stylist drop handlers, floor pointer/tap navigation, drink / dessert / tapas / stylist arming, vinyl activation, and station click actions (`handleSeatPartyImmediate`, `handleGiveDrink`, `handleUsePodium`, `handleUseVinyl`, `handleAssignStylist`, `handleGiveDessert`, `handleGiveTapas`, `handleClickElectricityPanel`, `handleDragServeTray`, `handleDragServePackaging`, `handleClickPhone`, `handleClickPackagingTable`, `handleSelectReadyTray`, `handleClickPassSlot`, `handleClickCoolerStation`, `handleClickDessertStation`, `handleClickTapasStation`, `handleClickTable`, `handleClickFloor`).
+### `/src/hooks/useFloorDragController.ts` (604 lines)
+Shared pointer drag-and-drop & hit-testing controller unified across both `IsometricCafeFloor` and `DioramaCafeFloor`, supporting waiting-party drag with scroll-wheel seat rotation, ready pass-tray serving, drink/dessert/tapas delivery, packaging drop, and Bistro Stylist assignment.
 
-### `/src/hooks/useOrderTicketController.ts` (712 lines)
+### `/src/hooks/useFloorStationHandlers.ts` (568 lines)
+Extracted station interaction and arming callbacks (`handleSelectReadyTray`, `handleClickPassSlot`, `handleClickCoolerStation`, `handleGiveDrink`, `handleUsePodium`, `handleClickDessertStation`, `handleGiveDessert`, `handleClickTapasStation`, `handleGiveTapas`, `handleUseVinyl`, `handleAssignStylist`, `handleClickElectricityPanel`, `handleClickPhone`, `handleClickPackagingTable`, `handleDragServePackaging`) consumed by `useShiftFloorController`.
+
+### `/src/hooks/useFloorTableAndNavHandlers.ts` (359 lines)
+Extracted dining table, drag-serve, and floor walk navigation handlers (`handleSeatPartyImmediate`, `handleClickTable`, `handleClickFloor`, `handleDragServeTray`) consumed by `useShiftFloorController`.
+
+### `/src/hooks/useOrderTicketController.ts` (719 lines)
 Encapsulates order-ticket input state (`clozeInput`, `selectedScrambleIndices`, `activeBlankIdx`, `filledBlanks`, `feedbackBanner`, `isPenaltyLocked`), Almanac word discovery (`captureWordsFromQuestion`), answer submission & penalty handling (`handleAnswerSubmit`, `handleRevealWrongAnswer`, `handleInsertAccent`), order finalization (`finalizePartyOrder`, `finalizePhoneOrder`), and in-shift keyboard shortcuts (`Esc`, `A–D`/`1–4`, `Enter`).
+
+### `/src/hooks/usePlaytestShiftSettings.ts` (134 lines)
+Manages Playtest sandbox toggles (`unlockAllLevels`, `playtestMode`, `playtestBarOpen`, `playtestInfPatience`, `playtestAutoFill`, `playtestSpeed`, `playtestBlackoutBg`, custom background upload/clear) and persisted `CLASSIC` vs. `DIORAMA` visual style preference (`la_comanda_visual_style`).
+
+### `/src/hooks/useScreenTransition.ts` (97 lines)
+Encapsulates black curtain screen transition timing (`runBlackTransition`, `navigateWithTransition`) and walking-server loader vs. fast-fade transition state.
+
+### `/src/hooks/useShiftAudioLoops.ts` (104 lines)
+Coordinates audio preferences (`musicVolume`, `sfxVolume`, mute toggles), menu vs. shift OST playback, and continuous cooking / electrical outage / Stylist decorating sound loops.
+
+### `/src/hooks/useShiftFloorController.ts` (461 lines)
+Core floor simulation hook running the 60fps `requestAnimationFrame` `stepFloorTick` loop (including dynamic `getRoomExtraObstacles`, configurable `simSpeedMultiplier`, `infinitePatience`, and `autoFillOrders` playtest hooks), managing station arming & active ticket derivation, and composing `useFloorStationHandlers` and `useFloorTableAndNavHandlers`.
+
+### `/src/hooks/useShiftLifecycle.ts` (482 lines)
+Encapsulates shift startup/restart (`startNewShift` via `buildShiftSetup`), victory/game-over/angry-strike/stale-menu monitoring `useEffect`, progress persistence (`recordShiftClear` / `addBonusTips`), and Playtest instant-action callbacks (`handlePlaytestSpawnGuest`, `handlePlaytestFastCook`, `handlePlaytestBusAll`, `handlePlaytestToggleOutage`, `handlePlaytestWinShift`).
 
 ---
 
@@ -151,8 +182,18 @@ Reusable music & SFX mute toggle and volume slider control strip shared across m
 ### `/src/components/BistroShopModal.tsx` (219 lines)
 Exports reusable `BistroShopPanel` and `BistroShopModal` displaying Tips balance, 5-level upgrade pips (`Lv.1` base -> `Lv.5` max), rebalanced upgrade prices for the deflated Tips economy, and free `1..Owned` active tier toggles for custom challenge runs.
 
-### `/src/components/Bistro3DViewerView.tsx` (685 lines)
-Experimental Three.js WebGL 3D Bistro Diorama Viewer featuring a static curated isometric camera perspective (with desktop `16:9` / mobile `9:16` safe-frame preview guides and optional Orbit Inspect), automated PBR lighting + `RoomEnvironment` reflections, procedural `CanvasTexture` surfaces, and 6 selectable environments (*Classic Lounge*, *Abyssal Reef*, *Streetside*, *Moonlit Rooftop*, *Cyber Neon*, *Orbital Pod*).
+### `/src/components/Diorama2DViewerView.tsx` (1077 lines)
+Dual-mode **2D Diorama Playtest Sandbox & Inspect Viewer** orchestrator composing `/src/components/diorama2d/viewer/*`:
+- **Playtest Mode:** Runs `useShiftFloorController` + `useOrderTicketController` + `DioramaCafeFloor` across Worlds 1–12 and 5 experimental themes, with live Spanish tickets, debug controls, **AI-Assist Screenshot Mode** (1920px PNG export on `#000000` backdrop), custom background upload, and the **Whole Room Editor** via `useDioramaRoomEditor`.
+- **Inspect Mode:** Delegates manual pan/zoom, auto-patrol server loop, and `16:9`/`9:16` safe-frame guides to `DioramaInspectStage` with clean isolation from Playtest room overrides.
+
+### `/src/components/Diorama3DSandboxView.tsx` (650 lines)
+Isolated **Worlds 1–12 Full 3D Bistro Sandbox** launched strictly from the Playtest modal, driven directly by real campaign shift state (`buildShiftSetup` + `useShiftFloorController` + `useOrderTicketController` + `OrderTicketDrawer` + `PowerOutageOverlay` + `ElectricityWiringModal`), overlaid with the real `ShiftHudConsole`, World 1–12 stepper (`W1..W12`), intra-world shift picker (`S(x1/x4/x6/x10)`), `1:1 / Orbit` camera toggle, `People: 2D / 3D` live character toggle, `All Stations` visibility toggle, and a `Render Mode: 3D / SVG` A/B comparison toggle against `DioramaCafeFloor`.
+
+### `/src/components/DioramaCafeFloor.tsx` (943 lines)
+Production-ready 2.5D one-point perspective Diorama gameplay stage with 100% mechanical parity to `IsometricCafeFloor`:
+- Imperative 60fps spring-damped camera (`svgRef.setAttribute('viewBox', ...)` with zero React re-renders per frame), responsive to custom room outer bounds and `roomLayoutRev`.
+- Delegates drag-and-drop to `useFloorDragController`, shared gradients/filters to `FloorSharedSvgDefs`, upgrade flags to `floorUpgradeVisualFlags`, and scene layers to `DioramaPerspectiveSceneSVG`; manages outage breaker-panel anchor tracking, AI-Assist framing, and Whole Room Editor direct-drag capture.
 
 ### `/src/components/ElectricityWiringModal.tsx` (482 lines)
 Interactive Breaker Panel wire-matching modal (`ResizeObserver`-backed terminal coordinates, drag/click cable paths) pairing 3–5 Spanish–English wires to restore power.
@@ -163,29 +204,35 @@ Unified 60fps SVG renderer (`FloatingTipPopupLayerSVG` + `SmokePuffLayerSVG`) in
 ### `/src/components/HighlightableSpanishText.tsx` (390 lines)
 Bilingual (`language?: 'es' | 'en'`) phrase/word matcher against `ALMANAC_CATALOG`, highlighting vocabulary tokens with clamped translation tooltips.
 
-### `/src/components/IsometricCafeFloor.tsx` (1197 lines)
-Full interactive 2.5D isometric café stage handling coordinate transforms, drag/pointer interactions (waiting parties, trays, packaging, pre-meal Tapas, Bistro Stylist), feathered radial golden ready-station gradients (`stationGoldenGlowGrad` / `stationGoldenOuterGrad`), `ResizeObserver` `lastPanelAnchorRef` epsilon guard, tabletop popups, starting-period diff banner, and orchestrating `/src/components/floor/*` layers (`KitchenZoneLayerSVG`, `DiningTablesLayerSVG`, `WaitingAndOverlayLayerSVG`, `FloorSharedWidgetsSVGs`). Re-exports `DrinkTarget`, `FLOOR_COORDS`, `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, `getWaitingClusterOffsets`, and `BistroSuitEmblemSVG`.
+### `/src/components/IsometricCafeFloor.tsx` (692 lines)
+Classic 2.5D isometric café stage delegating drag/pointer interactions to `useFloorDragController`, shared SVG gradients to `FloorSharedSvgDefs`, upgrade flags to `floorUpgradeVisualFlags`, and floor layers to `/src/components/floor/*`, while managing `ResizeObserver` breaker-panel tracking, tabletop popups, and starting-period diff banner.
 
-### `/src/components/MainMenuView.tsx` (1195 lines)
-Zero-scroll (`100dvh` `overflow-hidden`) Main Menu hub with mobile voxel diorama and desktop 2.5D bistro counter stage, quick `Continue Shift` + difficulty pace selector, dedicated `Service Map` entry, grouped `Study & Shop` card (Shop, Almanac, 55 Topics, Recipes), backup/audio Settings modal, and Playtest & Viewers modal (`Unlock All Shifts & Worlds`, `2D World Viewer`, `3D Diorama Viewer`).
+### `/src/components/MainMenuView.tsx` (669 lines)
+Zero-scroll (`100dvh` `overflow-hidden`) desktop Main Menu hub coordinating `BistroCounterDioramaSVG`, `MainMenuMobileView` (mobile layout), `MainMenuSettingsModal` (backup/audio), and `MainMenuPlaytestModal` (`Unlock All`, `2D Diorama Playtest Sandbox`, `Classic 2D World Viewer`).
 
 ### `/src/components/OrderTicketDrawer.tsx` (601 lines)
 Extracted bilingual Order Ticket Drawer (`FeedbackBannerState`, `OrderTicketDrawer`) rendering guest speech bubble, Spanish/English prompt with vocabulary highlights, 2-choice / 4-choice / Scramble / Cloze / multi-blank `MESSAGE_CLOZE` inputs, accent toolbar, reveal-answer trigger, and Shift Guide shortcut.
 
+### `/src/components/PlayingShiftStage.tsx` (478 lines)
+Active gameplay shift stage extracted from `App.tsx`, mounting `IsometricCafeFloor` or `DioramaCafeFloor` alongside `ShiftHudConsole`, `PlaytestShiftToolbar`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, and `PowerOutageOverlay`.
+
+### `/src/components/PlaytestShiftToolbar.tsx` (189 lines)
+Collapsible in-shift Playtest debug toolbar (`∞ Patience`, `Auto-Fill`, `1x/2x`, `+Guest`, `Fast Cook`, `Bus All`, `Outage`, `Win`, blackout/custom background upload) rendered over `PlayingShiftStage` when Playtest mode is active.
+
 ### `/src/components/PowerOutageOverlay.tsx` (438 lines)
 Full-screen pitch-black blackout mask with `requestAnimationFrame`-synced cursor flashlight beam cutout and glowing SVG electrical arcs anchored at the Breaker Panel.
 
-### `/src/components/ScreenTransitionOverlay.tsx` (66 lines)
+### `/src/components/ScreenTransitionOverlay.tsx` (65 lines)
 Full-screen black screen transition curtain that docks the animated walking `ServerWorkerSVG` sprite and loading label when entering/exiting gameplay shifts (`showLoader=true`) and performs a pure black fade (`showLoader=false`) for menu-to-menu navigation.
 
 ### `/src/components/ServerBriefingBubble.tsx` (116 lines)
 Tap-to-advance opening speech bubble presented by `ServerWorkerSVG` upon entering a shift, summarizing newly unlocked features, characters, floor additions, and lessons before opening the Shift Guide.
 
-### `/src/components/ServiceMapView.tsx` (932 lines)
+### `/src/components/ServiceMapView.tsx` (931 lines)
 Dedicated Campaign Service Map screen (`100dvh` fullscreen scenic winding route with compact floating world/shift HUD overlays on mobile; serpentine tabletop board on desktop) across all 12 Worlds and 120 Shifts, supporting `unlockAllLevels` playtest override.
 
-### `/src/components/ShiftHudConsole.tsx` (256 lines)
-Top-center floating shift HUD bar rendering guest progress gauge, 3 angry-strike hearts, animated score/tip pills, combo badge, Expert threshold bar, shift label, and Pause button.
+### `/src/components/ShiftHudConsole.tsx` (295 lines)
+Top-center floating shift HUD bar rendering guest progress gauge, 3 angry-strike hearts, animated score/tip pills, combo badge, Expert threshold bar, shift label, Classic/Diorama toggle, and Pause button.
 
 ### `/src/components/ShiftOverlays.tsx` (294 lines)
 Orchestrates mid-shift `PAUSED` settings & navigation overlay, `GAME_OVER` retry modal, and end-of-shift `VictoryBillModal`.
@@ -199,27 +246,105 @@ True two-page open physical book Shift Briefing (`~78–86%` viewport height, ha
 ### `/src/components/VictoryBillModal.tsx` (327 lines)
 Animated itemized guest-check Victory Bill displaying `requestAnimationFrame` rolling number count-ups, correct/wrong question tally & accuracy, receipt ticks, `PAID · ¡LISTO!` rubber stamp slam, and post-shift navigation buttons.
 
-### `/src/components/VoxelCustomerSVG.tsx` (925 lines)
-Detailed inline SVG customer sprite renderer (`VoxelCustomerSVG` front & seated profiles, 5 regular variants + 8 archetypes including `WRITER`, `NERD`, `ARTIST`, `COUPLE`, moods, accessories, heart meters) delegating complex archetype/stylist SVG sub-trees to `/src/components/characters/SpecialArchetypeSVGs.tsx`, importing palettes from `/src/components/characters/characterPalettes.ts`, and re-exporting `ServerWorkerSVG` & `ChefWorkerSVG` from `/src/components/characters/WorkerSpritesSVGs.tsx`.
+### `/src/components/VoxelCustomerSVG.tsx` (982 lines)
+Detailed inline SVG customer sprite renderer (`VoxelCustomerSVG` front & seated profiles, 5 regular variants + 8 archetypes including `WRITER`, `NERD`, `ARTIST`, `COUPLE`, moods, accessories, heart meters, plus `hideMenuBook` prop for layered tabletop menu-book rendering in Diorama mode) delegating archetype/stylist SVG sub-trees to `/src/components/characters/SpecialArchetypeSVGs.tsx`, importing palettes from `characterPalettes.ts`, and re-exporting `ServerWorkerSVG` & `ChefWorkerSVG`.
 
 ### `/src/components/WorldDecorSVGs.tsx` (16 lines)
-Re-export barrel unifying all `/src/components/decor/*` props, artwork, and station SVG components (`ChilledDrinkSVG`, `DessertPlateSVG`, `CriticRosetteSVG`, `DiningFloorArtSVG`, `HostCarpetArtSVG`, `WorldWindowArtSVG`, `WorldPlanterArtSVG`, `HostLecternSVG`, `BistroEntranceDoorSVG`, `PhoneStationSVG`, `PackagingTableSVG`, `AcousticVinylStationSVG`, `TapasStandSVG`, `TableCandleDecorSVG`).
+Re-export barrel unifying all `/src/components/decor/*` props, artwork, and station SVG components.
 
-### `/src/components/WorldViewerView.tsx` (297 lines)
-Playtest 2D World Viewer rendering `IsometricCafeFloor` across Worlds 1–12 and shift upgrade stages (`x1`, `x3`, `x4`, `x5`, `x6`, `x7`, `x10`), with toggles for Stylist makeovers, demo guests, and counter stations.
+### `/src/components/WorldViewerView.tsx` (508 lines)
+Classic 2D World Viewer rendering `IsometricCafeFloor` across Worlds 1–12 and the 5 experimental themes (`x1`–`x10` upgrade stages), with collapsible floating controls and toggles for Stylist makeovers, demo guests, and counter stations.
 
 ---
 
-## Character, Decor, 3D & Floor Sub-Components (`/src/components/{bistro3d,characters,decor,floor}`)
+## 2D Diorama Perspective System (`/src/components/diorama2d`)
 
-### `/src/components/bistro3d/bistro3dThemes.ts` (267 lines)
-Defines `Bistro3DThemeId`, `Bistro3DThemeSpec`, and `BISTRO_3D_THEMES` presets for the 6 experimental 3D diorama environments (*Classic Lounge*, *Abyssal Reef*, *Streetside*, *Moonlit Rooftop*, *Cyber Neon*, *Orbital Pod*).
+### `/src/components/diorama2d/diorama2dThemes.ts` (556 lines)
+Defines `Diorama2DThemeId`, `Diorama2DExteriorPalette`, `Diorama2DThemeSpec`, `EXPERIMENTAL_2D_THEMES` (`underwater`, `streetside`, `rooftop`, `neon`, `futuristic`), and `getDioramaThemeForWorld` mapping Worlds 1–12 to `INDOOR` / `OPEN_AIR` layouts and `RECT` / `OCTAGON` / `TERRACE` room shapes.
+
+### `/src/components/diorama2d/dioramaPerspective.ts` (870 lines)
+Core one-point perspective math engine:
+- `getRoomBounds(roomSize)` (honoring active Playtest `CustomRoomLayout` dimensions & relocated kitchen pad), `projectFloor` / `unprojectFloor`, `getDioramaRoomOuterBounds`, `buildUnifiedFloorPaths`, `buildDioramaWallGeometry`, and `createTableLocalProjector` / `buildPerspectiveExtrusionFaces` for 3D-extruded tabletops and aprons.
+
+### `/src/components/diorama2d/DioramaBackWallAndBorderSVG.tsx` (475 lines)
+Memoized architectural backdrop & border shell (`DioramaExteriorAndBackWallSVG`, re-exporting `DioramaForegroundBorderSVG`) delegating full-bleed panoramas, back-wall features, and foreground railings to `/src/components/diorama2d/walls/*`.
+
+### `/src/components/diorama2d/DioramaProjectedFloorAndCarpetsSVG.tsx` (263 lines)
+Memoized floor compositor (`DioramaProjectedFloorAndCarpetsSVG`) keyed on `roomLayoutRev`, delegating world tile patterns, waiting carpets, and centerpiece rugs to `/src/components/diorama2d/floors/*`.
+
+### `/src/components/diorama2d/DioramaExtrudedEntitiesSVG.tsx` (576 lines)
+Memoized 2.5D perspective-extruded furniture primitives (`ExtrudedDioramaTableSVG` and extruded chair/counter helpers) projecting tabletops, aprons, legs, tablecloths, and world-upgraded borders into the exact 1-point room vanishing geometry.
+
+### `/src/components/diorama2d/DioramaPerspectiveSceneSVG.tsx` (837 lines)
+Main depth-sorted 2.5D Diorama scene compositor (`DioramaPerspectiveSceneSVG`, re-exporting `getDioramaStationCoords`) orchestrating projected floors/carpets, depth-sorted entities, server, chef, and delegating tables, kitchen, front stations, waiting queue, and overlays to `/src/components/diorama2d/scene/*`.
+
+### `/src/components/diorama2d/DioramaAiGuidesSVG.tsx` (335 lines)
+Perspective-projected color-coded wireframe overlay (`DioramaAiGuidesSVG`) rendered during AI-Assist Screenshot mode, outlining **Floor** (cyan), **Customer Line** (yellow), and **Chef Area** (magenta) with toggleable zone labels synchronized to standard, expanded, or custom room layouts.
+
+### `/src/components/diorama2d/DioramaTableEditorOverlaySVG.tsx` (475 lines)
+Interactive Whole Room Editor SVG overlay (`DioramaTableEditorOverlaySVG`) rendering the alignment snap grid, draggable **Waiting Line** zone & slot markers, draggable **Kitchen / Chef Area** footprint with pass-approach arrow (`←`/`→`), all 10 draggable **Station** footprints, and color-coded walkable/blocked **Table** footprints + service anchor dots.
+
+### `/src/components/diorama2d/DioramaTableEditorBar.tsx` (386 lines)
+Floating Whole Room Editor top toolbar (`W×H` dimensions, table/seat/walkability readout, `Layouts` preset drawer, `+2p`/`+4p`/`+6p`, `Arrange`, `Snap`/`Free`, `JSON`, `Done`) delegating bottom selection inspection and JSON import/export to `DioramaEditorInspectorBar` and `DioramaRoomJsonModal`.
+
+### `/src/components/diorama2d/scene/` (Depth-Sorted Scene Sub-Modules)
+- **`dioramaStationCoords.ts` (231 lines):** Computes canonical & custom-room-aware 2D Diorama station coordinates (`getDioramaStationCoords`) and shared `DioramaStationCoords` types.
+- **`DioramaTableEntitySVG.tsx` (1129 lines):** Memoized per-table perspective renderer (`DioramaTableEntitySVG`) drawing extruded tables, seats, seated customers, foreground reading menu books (`READING_MENU`), main/Tapas/Dessert dishes, Stylist candle decor, dirty dishes, photo badges, patience hearts, and table drop targets.
+- **`DioramaKitchenZoneSVG.tsx` (707 lines):** Renders the kitchen alcove, stove, `ChefWorkerSVG`, pass counter, bell, 4 drag-to-serve pass slots, Breaker Panel, Drink Cooler, Dessert Stand, and Tapas Stand.
+- **`DioramaFrontStationsSVG.tsx` (693 lines):** Renders the Entrance Door, Host Podium, Acoustic Vinyl station, Phone Station, Packaging Table, and idle/waving `BistroStylistSVG`.
+- **`DioramaWaitingQueueSVG.tsx` (298 lines):** Renders the perspective-projected waiting customer queue with patience bars and drag-to-seat pointer hitboxes.
+- **`DioramaSceneOverlaysSVG.tsx` (481 lines):** Renders drag ghosts (party/tray/drink/dessert/tapas/stylist), floor tap rings, station cooldown rings, floating tip popups, smoke puffs, and AI-Assist / Whole Room Editor overlays.
+
+### `/src/components/diorama2d/floors/` (Projected Floor & Rug Sub-Modules)
+- **`floorTileUtils.ts` (54 lines):** Perspective quad polygon builder & tile math helpers shared across world floor modules.
+- **`floorPatternsWorlds1to6.tsx` (449 lines):** Perspective dining floor tile patterns for Campaign Worlds 1–6.
+- **`floorPatternsWorlds7to12.tsx` (290 lines):** Perspective dining floor tile patterns for Campaign Worlds 7–12.
+- **`floorPatternsExperimental.tsx` (276 lines):** Perspective dining floor tile patterns for the 5 experimental themes (`underwater`, `streetside`, `rooftop`, `neon`, `futuristic`).
+- **`waitingCarpetsByWorld.tsx` (576 lines):** World-specific perspective-projected waiting queue runner carpets.
+- **`centerRugsByWorld.tsx` (409 lines):** World-specific perspective-projected dining room centerpiece rugs.
+
+### `/src/components/diorama2d/walls/` (Backdrop Panorama & Wall Sub-Modules)
+- **`dioramaPanoramasOpenAir.tsx` (514 lines):** Open-air sky, shoreline, underwater, rooftop, street, neon, and cosmic exterior panoramas.
+- **`dioramaPanoramasWorldAndIndoor.tsx` (275 lines):** Indoor window views and world-themed interior horizon backdrops.
+- **`DioramaBackWallContentSVG.tsx` (439 lines):** Perspective back-wall moldings, windows, artwork, sconces, entrance door wall framing, and decorative trim.
+- **`DioramaForegroundBorderSVG.tsx` (248 lines):** Memoized foreground room plinth, railing, sill, and framing border rendered over floor entities.
+
+### `/src/components/diorama2d/viewer/` (Diorama Viewer & Room Editor Sub-Modules)
+- **`dioramaViewerFixtures.ts` (260 lines):** Theme catalogs, demo table/party fixtures, and preset definitions for the 2D Diorama Viewer.
+- **`useDioramaRoomEditor.ts` (734 lines):** Whole Room Editor state hook managing room resize, table/station/waiting/kitchen drag & keyboard nudge, walkability validation, templates (`Island Chef`, `Split Wing`), and JSON import/export.
+- **`DioramaInspectStage.tsx` (610 lines):** Isolated Inspect Mode viewport with its own 60fps `requestAnimationFrame` patrol server loop, drag-pan, wheel zoom, and `16:9`/`9:16` safe-frame guides.
+- **`DioramaViewerTopBars.tsx` (320 lines):** Floating top navigation, mode switcher (`Playtest` / `Inspect`), AI-Assist Screenshot controls, and theme/stage pills.
+- **`DioramaViewerBottomDock.tsx` (708 lines):** Collapsible Playtest debug control bar (`+Guest`, `Rush +3`, `∞ Patience`, `Auto-Fill`, `1x/2x`, `Fast Cook`, `Phone`, `Outage`, `Bus All`, `Edit Room`, custom background) and world/theme picker dock.
+- **`DioramaEditorInspectorBar.tsx` (312 lines):** Bottom contextual inspector switching controls for selected Table, Chef/Pass Counter, Waiting Line, or Station.
+- **`DioramaRoomJsonModal.tsx` (153 lines):** Copy, download `.json`, and paste-to-load custom room layout modal.
+
+---
+
+## Worlds 1–12 Color-Faithful 3D Three.js Bistro (`/src/components/diorama3d`)
+
+- **`world1CameraMath.ts` (258 lines):** Analytically calibrated Three.js `PerspectiveCamera` pose matching the Diorama's `0.68` back-to-front trapezoid (`setViewOffset` locked panning + Orbit camera pose), `WORLD1_HEIGHT_TO_Z_RATIO` for pixel-locked 3D tabletop/counter alignment, and single-source-of-truth `createThreeFloorProjector`.
+- **`world1LightingAndMats.ts` (305 lines):** Parameterized exact-palette unlit `MeshBasicMaterial` pool (`createWorld1MaterialPool(worldNumber)`), chunky rounded `ExtrudeGeometry` helpers (`createRoundedBlockGeo`, `createWallRoundedPanelGeo`), world-themed sky-glass canvas texture (with starry skies for starry worlds), soft floor shadow texture, and targeted additive glow/sunbeam/spark textures exclusively for windows, wall sconces, and active outage arcs.
+- **`World1FloorAssetSvg.tsx` (222 lines):** Parameterized un-warped flat floor & carpet SVG asset wrapper (`World1FlatFloorSvg`) reusing `WORLD_THEMES[worldNumber]` tiles, kitchen checkerboard, sunbeams, shadows, woven medallion center rug, and `HostCarpetArtSVG` across Worlds 1–12.
+- **`World1WallAssetSvgs.tsx` (314 lines):** Parameterized un-warped flat back & side wall SVG asset wrappers (`World1FlatBackWallSvg`, `World1FlatSideWallSvg`) across Worlds 1–12 with `hide3DReplacedFixtures` support.
+- **`world1RoomBuilder.ts` (324 lines):** Parameterized exact-color unlit Three.js room shell builder (`buildWorld1RoomShell(worldNumber)`) plus `bakeWorld1RoomTextures` rasterizing per-world SVGs into crisp `SRGBColorSpace` `CanvasTexture`s.
+- **`world1ArchPropsBuilder.ts` (506 lines):** Builds color-faithful 3D architectural props across Worlds 1–12 adapting per `windowStyle` (`café`, `arched`, `clockwork`, `stained`, `porthole`, `loft`, `greenhouse`, `starry`) and `plantStyle` (`bush`, `olive`, `topiary`, `citrus`, `palm`, `monstera`, `hibiscus`, `bonsai`), 8 compact glowing brass sconces, 4 framed side plaques, a flat-bottomed trapezoidal `COCINA` range hood strictly above the `COCINA` sign, and 3D entrance door.
+- **`world1TablesBuilder.ts` (442 lines):** Manages Z-aligned chunky rounded 3D dining tables (`2`/`4`/`6`-top), cushioned armchairs with consistent seatColor-synced armrests, tablecloths, bud vases, stylist candles, sculpted dirty table clutter (stacked ceramic plates with sauce smears, crumpled napkin, espresso mug + coffee ring, crossed cutlery), and served 3D meal plates using exact `WORLD_THEMES[worldNumber]` hexes.
+- **`world1FrontStationsBuilder.ts` (364 lines):** Modular SVG-faithful Z-aligned 3D front workstations matching `TakeoutAndHostStationsSVGs.tsx` and `AcousticVinylStationSVG`: Host Podium (plinth, footrest, fluted cabinet, open 2-page ledger, bell, quill, glowing desk lamp), Acoustic Vinyl Player (brass legs, speaker grille, grooved spinning LP, chrome S-tonearm), Packaging Table (maple butcher block, mat, flat box stack, twine, tape dispenser, stamp pad, active sealed box), and Vintage Plum Rotary Phone Station.
+- **`world1StationsBuilder.ts` (504 lines):** Builds the Z-aligned 4-bay 3D pass counter + brass bell + live cloche trays, stove alcove with striped awning + cooking burner glow, upgraded Drink Cooler, Dessert Stand, Tapas Warmer, Wall Breaker Panel (sparks strictly during active `electricityOutage`), and composes `buildWorld1FrontStations`.
+- **`world1People3DSync.ts` (450 lines):** Exact-style unlit 3D chibi voxel-rounded people manager (`buildWorld1People3D`) sculpting waiting & seated customers (`CHARACTER_STYLES` + `BISTRO_COLOR_THEMES`), Server, Chef, and Bistro Stylist for toggleable `People: 3D` mode.
+- **`useWorld1ThreeStage.ts` (395 lines):** Persistent Three.js `WebGLRenderer` (`NoToneMapping`, `SRGBColorSpace`, software-GL GPU-fence paced loop) parameterized by `worldNumber` with locked viewBox persistence, 3D arch props, tables, stations, toggleable 3D people, and optional Orbit inspection controls.
+- **`useWorld1LockedPanLoop.ts` (178 lines):** Critically-damped Locked 1-to-1 spring pan loop updating Three.js `setViewOffset` and the SVG overlay's `viewBox` in lockstep with zero per-frame React re-renders.
+- **`World1Hybrid3DFloor.tsx` (585 lines):** Hybrid Worlds 1–12 3D stage feeding live simulation state to `useWorld1ThreeStage` and mounting `DioramaPerspectiveSceneSVG` (`hideFloorAndCarpets`, `hide3DProps`, `hideSvgPeople={peopleMode === '3D'}`) for untouched 2D SVG people (with behind-table leg clipping) or 3D people, hitboxes, drag ghosts, patience hearts, popups, and puffs.
+
+---
+
+## Character, Decor, Classic Floor & Menu Sub-Components (`/src/components/{characters,decor,floor,menu}`)
 
 ### `/src/components/characters/characterPalettes.ts` (141 lines)
 Stores `EYE_INK`, `SHADOW_INK`, `CharacterStyle` palette specs, `REGULAR_SPRITE_VARIANT_INDICES` (`5` regular sprites), and `CHARACTER_STYLES` variant lookup shared across customer, stylist, and worker sprites.
 
-### `/src/components/characters/SpecialArchetypeSVGs.tsx` (616 lines)
-Exports rich multi-layered inline SVG character head/torso components for reworked & new special characters (`WriterCharacterSVG`, `NerdCharacterSVG`, `ArtistCharacterSVG`, `CouplePartnerSVG`, 4-directional waving `BistroStylistSVG`) with soft radial golden ready glow, knit beanies, spectacles, bowties, crimson berets, paint smocks, striped couple attire, and stylist apron/candles.
+### `/src/components/characters/SpecialArchetypeSVGs.tsx` (615 lines)
+Exports rich multi-layered inline SVG character head/torso components for special characters (`WriterCharacterSVG`, `NerdCharacterSVG`, `ArtistCharacterSVG`, `CouplePartnerSVG`, 4-directional waving `BistroStylistSVG`).
 
 ### `/src/components/characters/WorkerSpritesSVGs.tsx` (608 lines)
 Extracted `ChefWorkerSVG` and `ServerWorkerSVG` sprites with multi-directional facing, ladle/pan/tray/drink/dessert/tapas holding poses, and action animations.
@@ -227,35 +352,59 @@ Extracted `ChefWorkerSVG` and `ServerWorkerSVG` sprites with multi-directional f
 ### `/src/components/decor/CounterPropsSVGs.tsx` (163 lines)
 Exports `ChilledDrinkSVG`, `DessertPlateSVG`, and `CriticRosetteSVG` tabletop prop graphics.
 
-### `/src/components/decor/DiningFloorArtSVG.tsx` (752 lines)
-Exports `DiningFloorArtSVG` custom-rendered isometric parquet/tile dining room flooring across Worlds 1–12.
+### `/src/components/decor/DiningFloorArtSVG.tsx` (803 lines)
+Exports `DiningFloorArtSVG` custom-rendered isometric parquet/tile dining room flooring across Worlds 1–12 and bonus themes.
 
 ### `/src/components/decor/HostCarpetArtSVG.tsx` (533 lines)
 Exports `HostCarpetArtSVG` woven host-stand runner and waiting-zone carpet designs per world.
 
-### `/src/components/decor/NewFloorPropsSVGs.tsx` (1067 lines)
-Exports detailed inline SVG floor stations and luxury table makeover props (`AcousticVinylStationSVG` with golden radial glow, `TapasStandSVG`, `TapasPlateSVG`, and full draped velvet tablecloth + gold trim + world centerpieces `TableCandleDecorSVG`).
+### `/src/components/decor/NewFloorPropsSVGs.tsx` (3 lines)
+Re-export barrel preserving public imports from `/src/components/decor/props/*`.
+
+### `/src/components/decor/props/` (Floor Station & Table Decor Prop Sub-Modules)
+- **`TapasStationSVGs.tsx` (153 lines):** Exports `TapasStandSVG` warmer station and `TapasPlateSVG` tabletop dish graphic.
+- **`AcousticVinylStationSVG.tsx` (211 lines):** Exports `AcousticVinylStationSVG` turntable cabinet with animated spinning vinyl & sound notes.
+- **`TableCandleCenterpieces.tsx` (505 lines):** Per-world candle, lantern, floral, and centerpiece tabletop SVG illustrations for Worlds 1–12 and bonus themes.
+- **`TableCandleDecorSVG.tsx` (410 lines):** Exports `TableCandleDecorSVG` tabletop makeover runner, trim, and world centerpiece wrapper.
 
 ### `/src/components/decor/WallBotanicalDecorSVGs.tsx` (466 lines)
 Exports `WorldWindowArtSVG` and `WorldPlanterArtSVG` world-themed bistro windows and potted botanicals.
 
-### `/src/components/decor/TakeoutAndHostStationsSVGs.tsx` (747 lines)
-Exports `HostLecternSVG` (with golden radial ready glow), `BistroEntranceDoorSVG`, `PhoneStationSVG`, and `PackagingTableSVG` interactive floor station SVG sprites.
+### `/src/components/decor/TakeoutAndHostStationsSVGs.tsx` (761 lines)
+Exports `HostLecternSVG`, `BistroEntranceDoorSVG`, `PhoneStationSVG`, and `PackagingTableSVG` interactive floor station SVG sprites.
 
-### `/src/components/floor/floorCoords.ts` (265 lines)
-Defines `DrinkTarget`, `FLOOR_COORDS` (including `VINYL`, `TAPAS`, `STYLIST` anchor coordinates), `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, `getWaitingClusterOffsets`, and shared floor geometry bounds.
+### `/src/components/floor/floorCoords.ts` (500 lines)
+Defines `DrinkTarget`, `DragState`, `DropHitTarget`, `FloorRoomSize`, `FloorRoomLayoutCoords` (with optional `customObstacles`), `FLOOR_COORDS`, `getFloorRoomLayoutCoords` (checking active Playtest custom room layouts), `getRoomExtraObstacles`, `getFloorPodiumAndQueueCoords`, `getSeatOffsetsForCapacity`, and `getWaitingClusterOffsets`.
 
-### `/src/components/floor/FloorSharedWidgetsSVGs.tsx` (515 lines)
-Exports `BistroSuitEmblemSVG`, post-meal `PatienceHeartsBarSVG` with icy `10s` chill freeze badge, floor tap rings, station cooldown rings, action chain banner, and shared floor SVG gradients/icons.
+### `/src/components/floor/FloorSharedSvgDefs.tsx` (143 lines)
+Shared SVG `<defs>` gradients, glow filters, drop shadows, and ready-station highlight patterns reused by both `IsometricCafeFloor` and `DioramaCafeFloor`.
 
-### `/src/components/floor/KitchenZoneLayerSVG.tsx` (559 lines)
-Renders the right-hand kitchen stage (`ChefWorkerSVG`, stove/pans, electrical breaker box, cyan ready-glow drink cooler, dessert stand, `Lv.55+` Tapas warmer stand, and 4 pass slots with drag-to-serve trays).
+### `/src/components/floor/floorUpgradeVisualFlags.ts` (184 lines)
+Pure helper (`computeFloorUpgradeVisualFlags`) deriving world/stage visual decor flags (tablecloths, chandeliers, runners, trim tiers) shared across Classic and Diorama floors.
 
-### `/src/components/floor/DiningTablesLayerSVG.tsx` (1044 lines)
-Renders 2/4/6-seat isometric tables, pre-colored & dynamic chairs, contrasting-seat Artist highlights, main/pre-meal Tapas/post-meal Dessert dishes, full draped Stylist candle decor + orbiting 4-directional Stylist setup, dirty dishes, photo badges, patience hearts, seat-match popups, depth-sorted `AcousticVinylStationSVG`, and table drag-drop hitboxes.
+### `/src/components/floor/FloorSharedWidgetsSVGs.tsx` (755 lines)
+Exports `BistroSuitEmblemSVG`, `PatienceHeartsBarSVG` (with icy `10s` chill freeze badge), `AngryParticlesGroup`, floor tap rings, station cooldown rings, action chain banner, and shared floor SVG widgets.
 
-### `/src/components/floor/WaitingAndOverlayLayerSVG.tsx` (393 lines)
-Renders the host entrance door, podium, idle waving `BistroStylistSVG` helper beside the entrance planter, waiting line parties, telephone takeout station, packaging station, and dragged party/tray/drink/stylist ghost previews.
+### `/src/components/floor/KitchenZoneLayerSVG.tsx` (550 lines)
+Renders the right-hand kitchen stage (`ChefWorkerSVG`, stove/pans, electrical breaker box, drink cooler, dessert stand, `Lv.55+` Tapas warmer stand, and 4 pass slots with drag-to-serve trays) for Classic isometric mode.
+
+### `/src/components/floor/ClassicTableSurfaceSVG.tsx` (232 lines)
+Memoized isometric tabletop, legs, apron, tablecloth, and upgraded world trim renderer for Classic mode.
+
+### `/src/components/floor/ClassicTableSlotSVG.tsx` (649 lines)
+Memoized per-table slot renderer (`ClassicTableSlotSVG`) with table-scoped props so untouched tables skip re-renders during server movement; draws chairs, seated customers, dishes, Stylist candle decor, dirty dishes, badges, hearts, and drop hitboxes.
+
+### `/src/components/floor/DiningTablesLayerSVG.tsx` (456 lines)
+Depth-sorted Classic dining tables layer orchestrating `ClassicTableSlotSVG` instances, orbiting Stylist setup, seat-match popups, and depth-sorted `AcousticVinylStationSVG`.
+
+### `/src/components/floor/WaitingAndOverlayLayerSVG.tsx` (450 lines)
+Renders the host entrance door, podium, idle waving `BistroStylistSVG`, waiting line parties, telephone takeout station, packaging station, and dragged party/tray/drink/stylist ghost previews for Classic isometric mode.
+
+### `/src/components/menu/` (Main Menu Sub-Components)
+- **`BistroCounterDioramaSVG.tsx` (210 lines):** Memoized 2.5D café counter diorama illustration with chef and server silhouettes for the desktop Main Menu.
+- **`MainMenuMobileView.tsx` (277 lines):** Compact zero-scroll mobile Main Menu layout over the voxel bistro artwork with difficulty selector and Study & Shop / Service Map actions.
+- **`MainMenuSettingsModal.tsx` (186 lines):** Audio mixer (`AudioVolumeControl`), save JSON export/import, and progress reset confirmation modal.
+- **`MainMenuPlaytestModal.tsx` (217 lines):** Developer Playtest & Viewers modal toggling `Unlock All Shifts & Worlds`, Playtest mode, `2D Diorama Playtest Sandbox`, and `Classic 2D World Viewer`.
 
 ---
 
@@ -268,38 +417,35 @@ Generates detailed Word Inspector payloads (`getAlmanacWordDetails`) delegating 
 Stores `AlmanacVerbRow`, `AlmanacVerbTable`, `AlmanacSentenceExample`, Spain vs. Latin America `DIALECT_NOTES`, and 5-tense `SPECIAL_VERB_SPECS` (`v_ser`, `v_estar`, `v_hay`, `v_gustar`, `v_encantar`, `v_doler`, `v_interesar`).
 
 ### `/src/data/curriculum.ts` (1120 lines)
-- **`WORLDS`:** Metadata array defining all 12 bistro worlds, star unlock thresholds, and gameplay mechanics unlocked per world.
-- **`CURRICULUM_STEPS`:** Array defining all 52 grammar recipes with plain-English parenthetical summaries, conversational rule guides, and 4 examples per step.
-- **`CAMPAIGN_LEVELS`:** Array mapping all 120 campaign shifts to worlds, primary/legacy steps, vocabulary focus shifts, and order targets.
-- **`DifficultyProfile`, `getBaseShiftWeight`, `getDifficultyProfile`:** Pacing calculator computing 1★/2★/3★ guest weight targets, zero-upgrade-balanced heart intervals, spawn intervals, and goal/expert scores.
+Defines `WORLDS` (12 worlds), `CURRICULUM_STEPS` (52 grammar recipes), `CAMPAIGN_LEVELS` (120 shifts), and `DifficultyProfile` / `getBaseShiftWeight` / `getDifficultyProfile` pacing calculators.
 
 ### `/src/data/lexicon.ts` (628 lines)
-- **`SUBJECT_PRONOUNS`, `NOUN_LEXICON`, `ADJECTIVE_LEXICON`, `VERB_LEXICON`, `SER_CONJUGATION`, `ESTAR_CONJUGATION`, `HABER_PRESENT`, `REFLEXIVE_PRONOUNS`, `DINER_DISH_LABELS`:** Core early-world Spanish nouns, adjectives, verbs, pronouns, auxiliary conjugations, and customer dish labels.
+Core early-world Spanish nouns, adjectives, verbs, pronouns, auxiliary conjugations (`SER_CONJUGATION`, `ESTAR_CONJUGATION`, `HABER_PRESENT`), reflexive pronouns, and `DINER_DISH_LABELS`.
 
 ### `/src/data/shiftGuides.ts` (345 lines)
-Exports `STEP_VISUAL_GUIDES` assembled from `/src/data/guides/world01.ts`–`world12.ts` across all 52 grammar steps plus `getVisualGuideForShift(...)` dynamically composing server greetings, plain-English rule blocks, `HighlightToken` transformation pairs, and 4 menu examples for Vocab, Grammar, Rush, Boss, Topic, and Almanac shifts.
+Exports `STEP_VISUAL_GUIDES` assembled from `/src/data/guides/world01.ts`–`world12.ts` across all 52 grammar steps plus `getVisualGuideForShift(...)` dynamically composing server greetings, rule blocks, `HighlightToken` pairs, and 4 menu examples.
 
-### `/src/data/guides/` (`types.ts` + `world01.ts` – `world12.ts`, 42 + 32..209 lines each)
+### `/src/data/guides/` (`types.ts` + `world01.ts` – `world12.ts`)
 - **`types.ts` (42 lines):** Defines `HighlightTokenRole`, `HighlightToken`, `VisualExamplePair`, `ShiftVisualGuideSpec`, and `StepGuideRecord`.
-- **`world01.ts`–`world12.ts` (12 per-world modules):** Self-contained visual grammar guides (`WORLD01_GUIDES` – `WORLD12_GUIDES`) covering every primary step across Worlds 1–12 (`world01.ts`: 209 lines, `world02.ts`: 201 lines, `world03.ts`: 151 lines, `world04.ts`: 184 lines, `world05.ts`: 196 lines, `world06.ts`: 139 lines, `world07.ts`: 209 lines, `world08.ts`: 195 lines, `world09.ts`: 156 lines, `world10.ts`: 108 lines, `world11.ts`: 128 lines, `world12.ts`: 32 lines).
+- **`world01.ts`–`world12.ts` (12 per-world modules):** Self-contained visual grammar guides covering every primary step across Worlds 1–12 (`world01.ts`: 209, `world02.ts`: 201, `world03.ts`: 151, `world04.ts`: 184, `world05.ts`: 196, `world06.ts`: 139, `world07.ts`: 209, `world08.ts`: 195, `world09.ts`: 156, `world10.ts`: 108, `world11.ts`: 128, `world12.ts`: 32 lines).
 
 ### `/src/data/spanishSynonyms.ts` (125 lines)
 Extracted `SPANISH_SYNONYM_GROUPS`, lookup table, and `getSpanishSynonyms` helper separating distinct pairs (`saber`/`conocer`, `llevar`/`traer`, `tomar`/`coger`).
 
 ### `/src/data/topics.ts` (1193 lines)
-- **`CURRICULUM_TOPICS`:** Array defining all 55 situational conversation topics (`topicNumber`, `sector`, `domains`, `vocabIds`, optional `matchSemanticTags`, and scripted `sampleDialogues`).
+Defines `CURRICULUM_TOPICS` covering all 55 situational conversation topics (`topicNumber`, `sector`, `domains`, `vocabIds`, optional `matchSemanticTags`, and scripted `sampleDialogues`).
 
 ### `/src/data/vocabCatalog.ts` (724 lines)
-Merges `lexicon.ts`, `vocabExpansion.ts`, and `vocabExtrasA2.ts` into `ALL_NOUNS`, `ALL_ADJECTIVES`, `ALL_VERBS`, `ALL_PHRASES`, builds `ALMANAC_CATALOG` & `VOCAB_BY_ID` (including `v_ser`, `v_estar`, `v_hay`, `v_gustar`, `v_encantar`, `v_doler`, `v_interesar`), re-exports `spanishSynonyms.ts`, and provides bidirectional lookup, contrast-guarded `areVocabItemsEquivalent`, and tolerance helpers.
+Merges `lexicon.ts`, `vocabExpansion.ts`, and `vocabExtrasA2.ts` into `ALL_NOUNS`, `ALL_ADJECTIVES`, `ALL_VERBS`, `ALL_PHRASES`, builds `ALMANAC_CATALOG` & `VOCAB_BY_ID`, re-exports `spanishSynonyms.ts`, and provides bidirectional lookup, contrast-guarded `areVocabItemsEquivalent`, and tolerance helpers.
 
 ### `/src/data/vocabExpansion.ts` (784 lines)
 Mid- and late-world nouns (`EXPANSION_NOUNS`), adjectives (`EXPANSION_ADJECTIVES`), verbs (`EXPANSION_VERBS`), and functional phrases (`PHRASE_LEXICON`).
 
 ### `/src/data/vocabExtrasA2.ts` (290 lines)
-Core high-frequency CEFR A2 additions (`EXTRA_A2_NOUNS`, `EXTRA_A2_ADJECTIVES`, `EXTRA_A2_VERBS` including upgraded `saber`/`conocer` & reflexives, `EXTRA_A2_PHRASES`).
+Core high-frequency CEFR A2 additions (`EXTRA_A2_NOUNS`, `EXTRA_A2_ADJECTIVES`, `EXTRA_A2_VERBS`, `EXTRA_A2_PHRASES`).
 
 ### `/src/data/worldThemes.ts` (803 lines)
-- **`WorldWindowStyle`, `WorldPlantStyle`, `WorldThemePalette`, `WORLD_THEMES`, `getWorldTheme`:** Palette dictionary customizing walls, trim, counters, carpets, furniture, windows, and plants across Worlds 1–12.
+Palette dictionary (`WorldWindowStyle`, `WorldPlantStyle`, `WorldThemePalette`, `WORLD_THEMES`, `getWorldTheme`) customizing walls, trim, counters, carpets, furniture, windows, and plants across Worlds 1–12.
 
 ---
 
@@ -312,31 +458,31 @@ Modular re-export barrel preserving public exports from `/src/engine/vocab/topic
 Custom contextual cloze sentence builders (`SPECIAL_NOUN_FRAMES`) for abstract, time, weather, body, clothing, and everyday A2 nouns.
 
 ### `/src/engine/vocab/vocabFrameBuilders.ts` (783 lines)
-Part-of-speech contextual frame builders (`buildNounFrames`, `buildAdjectiveFrames`, `buildVerbFrames`, `buildPhraseFrames`, `buildSpecialVerbFrames`, `escapeRegExp`) with mass-noun, reflexive, impersonal, and Unicode word-boundary phrase handling.
+Part-of-speech contextual frame builders (`buildNounFrames`, `buildAdjectiveFrames`, `buildVerbFrames`, `buildPhraseFrames`, `buildSpecialVerbFrames`, `escapeRegExp`).
 
 ### `/src/engine/vocab/topicAndAlmanacDrills.ts` (678 lines)
 Exports `ContextualVocabBuildResult`, `buildContextualVocabTicket`, `buildWordTranslationTicket`, `buildTopicTicket`, and `buildAlmanacTranslationTicket`.
 
-### `/src/engine/floatingPopups.ts` (156 lines)
-Defines `FLOATING_TIP_DURATION_SEC` (1.4s), `SMOKE_PUFF_DURATION_SEC`, `FloatingTipPopup` and `SmokePuffParticle` contracts, builders (`createSeatMatchFloatingPopup`, `createCheckoutFloatingPopup`, `createBadgeFloatingPopup`, `createAlertFloatingPopup`, `createSmokePuff`), and simulation steppers (`tickFloatingPopups`, `tickSmokePuffs`).
+### `/src/engine/floatingPopups.ts` (157 lines)
+Defines `FLOATING_TIP_DURATION_SEC`, `SMOKE_PUFF_DURATION_SEC`, `FloatingTipPopup` and `SmokePuffParticle` contracts, builders, and simulation steppers (`tickFloatingPopups`, `tickSmokePuffs`).
 
-### `/src/engine/floorPathfinding.ts` (367 lines)
-Exports `ObstacleRect`, `TAKEOUT_STATIONS_OBSTACLE`, `getTableServiceAnchor`, `resolveWalkableFloorPoint`, and turn-penalized orthogonal Dijkstra grid pathfinding (`computeOrthogonalPath`) extracted from `tableProgression.ts`.
+### `/src/engine/floorPathfinding.ts` (441 lines)
+Exports `ObstacleRect`, `TAKEOUT_STATIONS_OBSTACLE`, `getTableObstacleRect`, `getTableServiceAnchor`, `resolveWalkableFloorPoint`, and turn-penalized orthogonal Dijkstra grid pathfinding (`computeOrthogonalPath`) supporting standard, expanded, and custom room bounds/obstacles.
 
-### `/src/engine/floorSimHelpers.ts` (280 lines)
-Defines `PendingPartySpec`, `FloorSimState` (including `floatingPopups`, `smokePuffs`, `floorTapRing`, vinyl & stylist timers/uses/`stylistTargetFinishSec`/`elapsedShiftSec`), floor/station timing constants (`DRINK_CALM_FREEZE_SEC`, `VINYL_*`, `STYLIST_*`, `TAPAS_EATING_SECONDS`), initializers (`createInitialPassSlots`, `createInitialChef`, `createInitialServer`), `isSameServerTask`, `computeServerWaypoints`, `resolveStationWalkDestination`, and `resolveStationArrivalFacing`.
+### `/src/engine/floorSimHelpers.ts` (300 lines)
+Defines `PendingPartySpec`, `FloorSimState`, floor/station timing constants (`SERVER_SPEED_PX_PER_SEC`, `DRINK_CALM_FREEZE_SEC`, `VINYL_*`, `STYLIST_*`, `TAPAS_EATING_SECONDS`), room-aware initializers (`createInitialPassSlots`, `createInitialChef`, `createInitialServer`), `isSameServerTask`, `computeServerWaypoints`, `resolveStationWalkDestination`, and `resolveStationArrivalFacing`.
 
-### `/src/engine/floorTickEngine.ts` (532 lines)
-Pure 60fps simulation coordinator (`stepFloorTick`, `FloorTickInput`, `FloorTickOutput`) handling starting period, outage triggers, waiting queue patience, spawning, device/vinyl timers, continuous Stylist setup smoke puffs & dynamic `(shiftLength - 30s)` cooldown pacing, and delegating to `/src/engine/floor/{chefAndPhoneTick,seatedTablesTick,serverWorkerTick}.ts`.
+### `/src/engine/floorTickEngine.ts` (579 lines)
+Pure 60fps simulation coordinator (`stepFloorTick`, `FloorTickInput`, `FloorTickOutput`) handling starting period, outage triggers, waiting queue patience (with `infinitePatience` playtest override), spawning, device/vinyl timers, Stylist setup & cooldown pacing, custom-room obstacle forwarding via `getRoomExtraObstacles`, and delegating to `/src/engine/floor/{chefAndPhoneTick,seatedTablesTick,serverWorkerTick}.ts`.
 
 ### `/src/engine/floor/` (`tickContext.ts`, `chefAndPhoneTick.ts`, `seatedTablesTick.ts`, `serverWorkerTick.ts`)
-- **`tickContext.ts` (86 lines):** Shared mutable tick state contract (`FloorTickContext`) including vinyl, stylist finish target, elapsed shift seconds, and tapas availability.
-- **`chefAndPhoneTick.ts` (347 lines):** Chef stove/pass walk, incoming telephone takeout milestones, vinyl-suppressed ring annoyance & expiration, and packaging completion (`tickChefAndPhoneOrders`).
-- **`seatedTablesTick.ts` (385 lines):** Seated party phase transitions, tourist photo readiness, Nerd `-2♥` phone noise drain, Couple & candle-decor patience scaling, `10s` chilled drink freeze, pre-meal Tapas nibble freeze timer, post-meal Dessert loop, and checkout popups (`tickSeatedTables`).
-- **`serverWorkerTick.ts` (827 lines):** Autonomous Server task validity, destination lookup, orthogonal waypoint stepping, arrival facing, and station/table execution (`tickServerWorker`) including drink chill freeze, pre-meal Tapas appetizer delivery, post-meal Dessert, and Vinyl activation.
+- **`tickContext.ts` (93 lines):** Shared mutable tick state contract (`FloorTickContext`) including room coordinates, custom obstacle lists, vinyl/stylist/tapas flags, and playtest overrides.
+- **`chefAndPhoneTick.ts` (355 lines):** Chef stove/pass walk (dynamically following `roomCoords.chefStoveX/Y`, `chefAisleX`, `chefPlaceX`, and `passDropY`), incoming telephone takeout milestones, vinyl-suppressed ring annoyance, and packaging completion (`tickChefAndPhoneOrders`).
+- **`seatedTablesTick.ts` (388 lines):** Seated party phase transitions, tourist photo readiness, Nerd `-2♥` phone noise drain, Couple & candle-decor patience scaling, `10s` chilled drink freeze, pre-meal Tapas nibble freeze timer, post-meal Dessert loop, and checkout popups (`tickSeatedTables`).
+- **`serverWorkerTick.ts` (835 lines):** Autonomous Server task validity, destination lookup, orthogonal waypoint stepping, arrival facing, and station/table execution (`tickServerWorker`) including drink chill freeze, pre-meal Tapas delivery, post-meal Dessert, and Vinyl activation.
 
 ### `/src/engine/levelIntroBriefs.ts` (202 lines)
-Dynamic generator (`buildLevelIntroBrief`) producing concise opening briefing speech, highlight chips, and proceed cues from `LevelConfig`, `CURRICULUM_STEPS`, table diff summaries, and mechanic/customer archetype unlock thresholds (including Writer, Nerd, Business Woman, Vinyl, Artist, Stylist, Couple, pre-meal Tapas, and Shift `x6` pre-colored chairs).
+Dynamic generator (`buildLevelIntroBrief`) producing concise opening briefing speech, highlight chips, and proceed cues from `LevelConfig`, `CURRICULUM_STEPS`, table diff summaries, and mechanic/customer archetype unlock thresholds.
 
 ### `/src/engine/messageScenarios.ts` (118 lines)
 Assembles `SCENARIO_BLUEPRINTS` from `/src/engine/scenarios/{world2Scenarios,worlds3To12Scenarios}.ts` and exports `ModularMessageResult`, `ScenarioBlueprint`, `getEligibleScenarioIdsForWorld`, and `buildModularMessageCloze`.
@@ -347,21 +493,24 @@ Assembles `SCENARIO_BLUEPRINTS` from `/src/engine/scenarios/{world2Scenarios,wor
 - **`worlds3To12Scenarios.ts` (882 lines):** Exports `WORLDS3_TO_12_SCENARIO_BLUEPRINTS` (Worlds 3–12 Mini-Note blueprints).
 
 ### `/src/engine/narrativeEngine.ts` (510 lines)
-- **`NarrativeContext`, `ProceduralNarrativeResult`, `makeUniqueChoices`, `buildNarrativeContext`, `buildProceduralNarrativeScenario`:** Procedural generator producing state-tracked multi-sentence `MESSAGE_CLOZE` templates across Worlds 2–12.
+Procedural generator (`NarrativeContext`, `ProceduralNarrativeResult`, `makeUniqueChoices`, `buildNarrativeContext`, `buildProceduralNarrativeScenario`) producing state-tracked multi-sentence `MESSAGE_CLOZE` templates across Worlds 2–12.
 
 ### `/src/engine/numbersTimeEngine.ts` (330 lines)
-- **`UNITS` – `HUNDREDS_F`, `SPANISH_MONTHS`, `SPANISH_DAYS`, `SPANISH_ORDINALS`, `numberToSpanishWords`, `numberToEnglishWords`, `formatSpanishClockTime`, `buildNumberAcceptedAlternatives`:** Cardinal number spellers (`0–9,999`), calendar/ordinal tables, clock-time formatter, and answer alternatives.
+Cardinal number spellers (`0–9,999`), calendar/ordinal tables, clock-time formatter (`formatSpanishClockTime`), and answer alternatives (`buildNumberAcceptedAlternatives`).
 
-### `/src/engine/questionGenerator.ts` (758 lines)
-- **`pickNonRepeatingQuestion`, `generateVocabQuestion`, `generateWordTranslationQuestion`, `generateQuestionForTopic`, `generateAlmanacTranslationQuestion`, `generateMessageClozeQuestion`, `getWorldAppliedGrammarSteps`, `generateQuestionForLevel`, `generateQuestionForStep`, `validateSpanishAnswer`:** Question orchestration, recent-prompt deduplication, step routing, and strict accent/synonym validation.
+### `/src/engine/practiceModeTransforms.ts` (242 lines)
+Pure practice-mode question transformers (`reconstructFullSpanishSentence`, `convertQuestionToFullTyping`, `convertQuestionToWordBankScramble`, `convertQuestionToTypedBlank`, `applyPracticeFilterTransform`) enforcing full-sentence/word typing (`WRITING_CLOZE`), sentence unscramble (`WORD_BANK`), and typed blanks (`FILL_BLANKS`) across Almanac, Topics, and Recipes.
+
+### `/src/engine/questionGenerator.ts` (764 lines)
+Question orchestration (`pickNonRepeatingQuestion`, `generateVocabQuestion`, `generateWordTranslationQuestion`, `generateQuestionForTopic`, `generateAlmanacTranslationQuestion`, `generateMessageClozeQuestion`, `getWorldAppliedGrammarSteps`, `generateQuestionForLevel`, `generateQuestionForStep`) and strict accent/synonym validation (`validateSpanishAnswer`).
 
 ### `/src/engine/shiftInitialization.ts` (492 lines)
-Exports `PartyFactoryContext`, `ShiftSetupResult`, `buildWaitingPartyEntity`, `buildIncomingPhoneCallEntity`, `computeShiftSeed`, and `buildShiftSetup` using per-restart entropy for varied shift RNG alongside layout/critic/outage/phone/stylist table-count cap & shift-duration finish target/vinyl initialization.
+Exports `PartyFactoryContext`, `ShiftSetupResult`, `buildWaitingPartyEntity`, `buildIncomingPhoneCallEntity`, `computeShiftSeed`, and `buildShiftSetup` using per-restart entropy for varied shift RNG alongside layout/critic/outage/phone/stylist/vinyl initialization.
 
 ### `/src/engine/shiftSession.ts` (382 lines)
-- **`ShiftSessionTracker`, `TableGenerationContext`, `buildShiftWeightDeck`, `buildPracticeWeightDeck`, `createShiftSessionTracker`, `drawNextShiftVocabId`, `drawNextScenarioId`, `shouldServeMessageNote`, `chooseWeightedInputMode`, `recordGeneratedTicket`:** Shift deduplication and Weight `1/3/5` pacing tracker.
+Shift deduplication and Weight `1/3/5` pacing tracker (`ShiftSessionTracker`, `TableGenerationContext`, `buildShiftWeightDeck`, `buildPracticeWeightDeck`, `createShiftSessionTracker`, `drawNextShiftVocabId`, `drawNextScenarioId`, `shouldServeMessageNote`, `chooseWeightedInputMode`, `recordGeneratedTicket`).
 
-### `/src/engine/shiftTicketHelpers.ts` (180 lines)
+### `/src/engine/shiftTicketHelpers.ts` (179 lines)
 Exports `ACCENT_CHARS`, `PASTEL_BUTTON_STYLES`, `REVEAL_ANSWER_COST`, `buildEffectiveLevelConfig`, `pickStepForTicket`, `checkQuestionHasUncollectedWord`, and `getTableBadgeCoords`.
 
 ### `/src/engine/spanishCommands.ts` (122 lines)
@@ -376,8 +525,8 @@ Modular customer-spawn pacing and queue-overflow simulator exporting `estimateAv
 ### `/src/engine/spiralSelector.ts` (96 lines)
 Implements `buildWeakConceptIdSet` and `selectSpiralItem` to prioritize unseen Almanac words, failed questions, and current-shift items during content selection.
 
-### `/src/engine/tableProgression.ts` (907 lines)
-Defines guest name/color/archetype pools (`WRITER`, `NERD`, `BUSINESS_WOMAN`, `ARTIST`, `COUPLE`, `REGULAR`), seat-rotation helpers, `Shift x6+` pre-colored chair generators (`buildInitialSeatColorsForTable`), deterministic shift layouts (`getLayoutForShiftNumber`, `getTableLayoutForCustomSession`, `computeLevelFloorDiff`, `buildInitialTableSlots`), party-size/interval generators, and re-exports pathfinding primitives from `./floorPathfinding`.
+### `/src/engine/tableProgression.ts` (922 lines)
+Defines guest name/color/archetype pools, seat-rotation helpers, `Shift x6+` pre-colored chair generators (`buildInitialSeatColorsForTable`), deterministic shift layouts (`getLayoutForShiftNumber`, `getTableLayoutForCustomSession`, `computeLevelFloorDiff`, `buildInitialTableSlots` supporting `STANDARD` and `EXPANDED` rooms), party-size/interval generators, and re-exports pathfinding primitives from `./floorPathfinding`.
 
 ### `/src/engine/verbShiftCards.ts` (488 lines)
 Builds Shift Guide Situational Verb Cards (`buildSituationalVerbCard`, `getGrammarShiftFeaturedVerbs`) pairing infinitives and English meanings with contextual speaker/tense pills and beginner usage cues.
@@ -423,12 +572,16 @@ Step builders for progressive, future, preterite, present perfect, imperfect, pr
 
 ## Types & Utilities (`/src/types`, `/src/utils`)
 
-### `/src/types/game.ts` (541 lines)
-- **`Gender` – `PhraseEntry`:** Core vocabulary domain, semantic tag, conjugation, and lexicon entry contracts.
-- **`InputMode` – `TicketQuestion`:** Question payload, answer mode, and bistro visual styling types.
-- **`TableCapacity` – `FloorTapRing`:** Dining floor (decorated candle state, tapas & calm freeze fields), pass ticket, tap ring, and phone-takeout runtime entity state contracts.
-- **`StationWalkKind` – `ChefWorkerState`:** Autonomous Server and Chef state (`GIVE_TAPAS`, `USE_VINYL`, `ASSIGN_STYLIST`), direction, and task queue interfaces.
-- **`StepDefinition` – `PlayerProgressState`:** Curriculum, navigation, custom practice session, and persisted save-data interfaces.
+### `/src/types/game.ts` (548 lines)
+Core domain, lexicon, question payload, dining floor entity, server/chef worker, curriculum, `GameScreen` (including `WORLD_VIEWER` and `DIORAMA_VIEWER`), custom practice session, and persisted save-data TypeScript contracts.
+
+### `/src/utils/customRoomLayout.ts` (1002 lines)
+Whole Room Editor data model & geometry engine:
+- Defines `CustomRoomLayout`, `KitchenPassSide`, `EditableStationId`, `RoomEditorTarget`, `SerializedCustomLevel`, room width/height bounds (`1040–2320` × `600–1120`), 5 `ROOM_SIZE_PRESETS`, `STATION_META`, and the Playtest-only active override registry (`setActiveCustomRoomLayout` / `getActiveCustomRoomLayout`).
+- Derives dynamic room bounds, kitchen alcove/stove/pass/chef coordinates, waiting-line slot coordinates, station obstacles, floor coords, and diorama station coords; provides clamping/resizing helpers, whole-room templates (`DEFAULT`, `ISLAND_CHEF`, `SPLIT_WING`), and JSON serialization/validation (`serializeCustomLevelJson`, `parseCustomLevelJson`).
+
+### `/src/utils/dioramaScreenshotExport.ts` (98 lines)
+Exports `exportDioramaSvgToPng`, cloning the live Diorama SVG into a 1920px-wide pure `#000000`-backdrop PNG cropped strictly to `getDioramaRoomOuterBounds` with frozen animations for 1:1 AI background generation.
 
 ### `/src/utils/mobileViewport.ts` (65 lines)
 Defines `MOBILE_MEDIA_QUERY`, `getIsMobileViewport()`, `useIsMobileViewport()` (reactive `@custom-variant mobile` JS hook), and `useTransientScrollListener()` for `.bistro-scroll-transient` scrollbars.
@@ -436,9 +589,11 @@ Defines `MOBILE_MEDIA_QUERY`, `getIsMobileViewport()`, `useIsMobileViewport()` (
 ### `/src/utils/progressStorage.ts` (527 lines)
 Manages 5-level shop upgrades (`BISTRO_UPGRADES`, `getUpgradeEffects`), `v2 -> v3` save migration, `localStorage` persistence, JSON export/import, star-gating, purchase/active-tier mutators, and Almanac/wrong-question tracking.
 
+### `/src/utils/sound.ts` (1104 lines)
+Audio engine (`OstTrackInfo`, `AudioPrefs`, `SoundEngine`) managing Howler bank caching, menu/shift OST looping & crossfading, gesture unlock, gameplay SFX cues, and mute/volume-synced cooking & electric outage loops.
+
 ### `/src/utils/spanishTts.ts` (82 lines)
 Web Speech API Spanish Text-to-Speech helper (`isSpanishTtsSupported`, `speakSpanish`, `stopSpanishSpeech`) used strictly inside the Almanac UI.
 
-### `/src/utils/sound.ts` (1038 lines)
-- **`OstTrackInfo` – `AudioPrefs`:** Menu jazz track, 3 shift OST tracks, `.ogg` SFX entries, rebalanced attached MP3s, 6 Public Domain cooking variations, and audio preferences key.
-- **`SoundEngine`:** Howler bank caching, menu/shift OST looping & crossfading, gesture unlock, balanced gameplay SFX cues (`playTapasServe`, `playVinylStart`, `playStylistDecoratePoof`, `playPutPlate`), and mute/volume-synced cooking & electric outage loops.
+### `/src/utils/tableEditorLayout.ts` (651 lines)
+Table placement, clamping, validation, auto-arrangement, and density preset engine (`getEditorStationObstacles`, `getTablePlacementBounds`, `clampTablePosition`, `validateTableLayout` with 12px-grid BFS reachability, `findOpenSpotForNewTable`, `autoArrangeTables`, `buildTableEditorPreset`, `reindexTableSlots`, `resizeTableSlot`) supporting standard, expanded, and whole-room custom obstacle layouts.

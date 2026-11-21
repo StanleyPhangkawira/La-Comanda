@@ -298,11 +298,12 @@ export function tickServerWorker(ctx: FloorTickContext): void {
             roomCoords.waitingSlotY[wIdx] ??
             roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
           floatingPopups.push(
-            createBadgeFloatingPopup(roomCoords.waitingX, wy - 50, 'heart', '+1', 'heart')
+            createBadgeFloatingPopup(roomCoords.waitingX, wy - 50, 'heart', '+1 ❄', 'heart')
           );
           return {
             ...p,
             hearts: Math.min(p.maxHearts, p.hearts + 1),
+            calmFreezeSec: Math.max(p.calmFreezeSec ?? 0, DRINK_CALM_FREEZE_SEC),
             happyTimerSec: 1.0,
           };
         });

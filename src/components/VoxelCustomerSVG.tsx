@@ -45,6 +45,7 @@ interface VoxelCustomerSVGProps {
   colorId?: BistroColor;
   phase?: PartyPhase;
   genderHint?: 'man' | 'woman';
+  hideReadingMenu?: boolean;
 }
 
 
@@ -71,6 +72,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   colorId,
   phase,
   genderHint = 'man',
+  hideReadingMenu = false,
 }) => {
   const baseStyle = CHARACTER_STYLES[Math.abs(variant) % CHARACTER_STYLES.length];
   const animDelay = `${(seatIndex * 0.37) % 1.8}s`;
@@ -837,15 +839,17 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
                 <rect x="-2" y="-3.5" width="10.5" height="5" rx="2.6" fill={shirtTop} />
                 <rect x="7" y="-2.5" width="4.8" height="4.8" rx="2.1" fill={baseStyle.skinTop} />
                 {/* Lineless 2.5D Open Bistro Menu Book Held Clearly Above Rim */}
-                <g transform="translate(10.5, -6) rotate(-10)">
-                  <rect x="-2" y="-9.5" width="11.5" height="18" rx="2.6" fill="#7D3D1E" />
-                  <rect x="-2" y="-11" width="11.5" height="17" rx="2.6" fill="#C97544" />
-                  <rect x="-0.5" y="-9.5" width="8.5" height="14" rx="1.6" fill="#EFE6D5" />
-                  <rect x="-0.5" y="-9.5" width="8.5" height="12.5" rx="1.6" fill="#FFFDF7" />
-                  <rect x="1" y="-7" width="5.5" height="1.8" rx="0.9" fill="#C97544" />
-                  <rect x="1" y="-3.2" width="5" height="1.4" rx="0.7" fill="#D5C3A6" />
-                  <rect x="1" y="0.2" width="5.5" height="1.4" rx="0.7" fill="#D5C3A6" />
-                </g>
+                {!hideReadingMenu && (
+                  <g transform="translate(10.5, -6) rotate(-10)">
+                    <rect x="-2" y="-9.5" width="11.5" height="18" rx="2.6" fill="#7D3D1E" />
+                    <rect x="-2" y="-11" width="11.5" height="17" rx="2.6" fill="#C97544" />
+                    <rect x="-0.5" y="-9.5" width="8.5" height="14" rx="1.6" fill="#EFE6D5" />
+                    <rect x="-0.5" y="-9.5" width="8.5" height="12.5" rx="1.6" fill="#FFFDF7" />
+                    <rect x="1" y="-7" width="5.5" height="1.8" rx="0.9" fill="#C97544" />
+                    <rect x="1" y="-3.2" width="5" height="1.4" rx="0.7" fill="#D5C3A6" />
+                    <rect x="1" y="0.2" width="5.5" height="1.4" rx="0.7" fill="#D5C3A6" />
+                  </g>
+                )}
               </g>
             </g>
           ) : isEating ? (
@@ -918,6 +922,59 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
               />
             </g>
           )}
+        </g>
+      </g>
+    </g>
+  );
+};
+
+interface CustomerReadingMenuBookSVGProps {
+  x: number;
+  y: number;
+  facing: 'left' | 'right';
+  seatIndex: number;
+  size?: 'normal' | 'mini';
+  scaleMult?: number;
+  hasTenseFace?: boolean;
+}
+
+/**
+ * Overlay pass for a seated customer's open menu book so 2.5D Diorama tables
+ * render underneath the raised menu book rather than clipping over it.
+ */
+export const CustomerReadingMenuBookSVG: React.FC<CustomerReadingMenuBookSVGProps> = ({
+  x,
+  y,
+  facing,
+  seatIndex,
+  size = 'normal',
+  scaleMult = 1,
+  hasTenseFace = false,
+}) => {
+  const animDelay = `${(seatIndex * 0.37) % 1.8}s`;
+  const scale = (size === 'mini' ? 0.85 : 1.18) * scaleMult;
+  const flipX = facing === 'left' ? -1 : 1;
+
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+      <g transform={`scale(${flipX}, 1)`}>
+        <g
+          className={hasTenseFace ? 'animate-angry-jitter' : ''}
+          style={{ animationDelay: animDelay }}
+        >
+          <g transform="translate(2, 1.5)">
+            <g className="animate-reading-menu" style={{ animationDelay: animDelay }}>
+              <g transform="translate(10.5, -6) rotate(-10)">
+                <rect x="-2" y="-9.5" width="11.5" height="18" rx="2.6" fill="#7D3D1E" />
+                <rect x="-2" y="-11" width="11.5" height="17" rx="2.6" fill="#C97544" />
+                <rect x="-0.5" y="-9.5" width="8.5" height="14" rx="1.6" fill="#EFE6D5" />
+                <rect x="-0.5" y="-9.5" width="8.5" height="12.5" rx="1.6" fill="#FFFDF7" />
+                <rect x="1" y="-7" width="5.5" height="1.8" rx="0.9" fill="#C97544" />
+                <rect x="1" y="-3.2" width="5" height="1.4" rx="0.7" fill="#D5C3A6" />
+                <rect x="1" y="0.2" width="5.5" height="1.4" rx="0.7" fill="#D5C3A6" />
+              </g>
+            </g>
+          </g>
         </g>
       </g>
     </g>
