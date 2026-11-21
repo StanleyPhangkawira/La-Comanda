@@ -12,7 +12,8 @@ export interface World1CustomPropsAndElevationsHandle {
   sync: (
     elevationZones: readonly RoomElevationZone[],
     customProps: readonly RoomCustomProp[],
-    usePbr: boolean
+    usePbr: boolean,
+    revisionKey?: number
   ) => void;
   dispose: () => void;
 }
@@ -197,8 +198,16 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     activeCleanup = () => f.dispose();
   };
 
-  const sync: World1CustomPropsAndElevationsHandle['sync'] = (zones, props, usePbr) => {
-    const sig = JSON.stringify({ z: zones, p: props, pbr: usePbr });
+  const sync: World1CustomPropsAndElevationsHandle['sync'] = (
+    zones,
+    props,
+    usePbr,
+    revisionKey
+  ) => {
+    const sig =
+      revisionKey !== undefined
+        ? `${revisionKey}|${zones.length}|${props.length}|${usePbr ? 1 : 0}`
+        : `${zones.length}|${props.length}|${usePbr ? 1 : 0}|${JSON.stringify({ z: zones, p: props })}`;
     if (sig === lastSignature) return;
     lastSignature = sig;
     rebuild(zones, props, usePbr);

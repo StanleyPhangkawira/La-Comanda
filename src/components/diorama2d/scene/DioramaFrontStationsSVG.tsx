@@ -422,19 +422,6 @@ export const DioramaPhoneStationItemSVG: React.FC<DioramaPhoneStationItemSVGProp
           pointerEvents="none"
         />
       )}
-      {hide3DProps && !aiScreenshotMode && activePhoneCall?.stage === 'RINGING' && (
-        <circle
-          cx="0"
-          cy="-4"
-          r="34"
-          fill="#FACC15"
-          fillOpacity="0.22"
-          stroke="#FDE047"
-          strokeWidth="3.5"
-          className="animate-pulse"
-          pointerEvents="none"
-        />
-      )}
       {!hide3DProps && (
         <ExtrudedStationPlinthSVG
           width={68}

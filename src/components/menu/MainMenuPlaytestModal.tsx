@@ -161,7 +161,7 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
           </span>
         </button>
 
-        {/* Unified Playtest Studio (3D Diorama, 2D Diorama & Classic 2D · Playtest & Inspect) */}
+        {/* Unified Playtest Studio (3D Diorama, 2D Diorama & Classic 2D) */}
         <button
           type="button"
           onClick={() => {
@@ -178,7 +178,7 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
                 Playtest Studio
               </div>
               <div className="text-[11px] text-[#f5e6d8]/90">
-                3D Diorama, 2D Diorama &amp; Classic 2D · Playtest &amp; Inspect
+                3D Diorama, 2D Diorama &amp; Classic 2D · Unified Sandbox
               </div>
             </div>
           </div>

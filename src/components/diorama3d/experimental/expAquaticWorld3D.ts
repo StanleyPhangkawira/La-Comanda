@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { getExperimentalWorldTopology } from '../../../engine/floorTopology';
 import { Active3DRoomDims } from '../world1CameraMath';
 import {
   createExperimentalPbrFactory,
   ExperimentalWorld3DHandle,
 } from './experimentalPbrMaterials';
+import { buildGroundedTierMesh } from './expTierBuilder';
 
 /**
  * Experimental 3D World 1 — Aquatic Observatory Lounge (`underwater`)
@@ -105,21 +107,28 @@ export function buildExpAquaticWorld3D(dims: Active3DRoomDims): ExperimentalWorl
     group.add(disc);
   }
 
-  // 2. Freestanding Curved Glass Sea-Turtle Aquarium Tank (Front-Left Focal Zone)
-  const tankX = -hw + 225;
-  const tankZ = hd - 205;
+  // 2. Freestanding Curved Glass Sea-Turtle Aquarium Tank (Front-Left Viewing Gallery, Clear of Floor)
+  const expTopo = getExperimentalWorldTopology(
+    'underwater',
+    dims.leftX,
+    dims.rightX,
+    dims.topY,
+    dims.botY
+  );
+  const tankX = -hw + 335;
+  const tankZ = hd + 44;
   const tankGroup = new THREE.Group();
   tankGroup.position.set(tankX, 0, tankZ);
-  tankGroup.add(f.box(216, 22, 134, brassDark, 0, 11, 0));
-  tankGroup.add(f.box(224, 10, 142, brass, 0, 24, 0));
-  tankGroup.add(f.box(208, 124, 124, tankWater, 0, 88, 0, { cast: false }));
-  tankGroup.add(f.box(222, 10, 140, brass, 0, 152, 0));
+  tankGroup.add(f.box(168, 20, 92, brassDark, 0, 10, 0));
+  tankGroup.add(f.box(174, 8, 98, brass, 0, 22, 0));
+  tankGroup.add(f.box(162, 114, 86, tankWater, 0, 82, 0, { cast: false }));
+  tankGroup.add(f.box(172, 8, 96, brass, 0, 140, 0));
   // Reef & coral inside tank
-  tankGroup.add(f.sphere(34, reefTeal, -44, 42, -16, { scale: [1.4, 0.7, 1.1] }));
-  tankGroup.add(f.sphere(26, coralPink, -62, 62, -12, { scale: [1.0, 1.3, 0.9] }));
-  tankGroup.add(f.sphere(22, coralAmber, 48, 54, 14, { scale: [1.1, 1.15, 0.9] }));
+  tankGroup.add(f.sphere(28, reefTeal, -32, 38, -12, { scale: [1.3, 0.7, 1.0] }));
+  tankGroup.add(f.sphere(22, coralPink, -48, 56, -8, { scale: [1.0, 1.2, 0.9] }));
+  tankGroup.add(f.sphere(18, coralAmber, 38, 48, 10, { scale: [1.1, 1.15, 0.9] }));
   for (let k = 0; k < 4; k++) {
-    tankGroup.add(f.cyl(4, 7, 72 + k * 8, 7, kelpGreen, -84 + k * 14, 62, 26 - k * 12));
+    tankGroup.add(f.cyl(3.5, 6, 64 + k * 7, 7, kelpGreen, -64 + k * 12, 56, 18 - k * 8));
   }
   // Animated swimming turtles & fish inside tank
   const turtleA = new THREE.Group();
@@ -138,36 +147,32 @@ export function buildExpAquaticWorld3D(dims: Active3DRoomDims): ExperimentalWorl
   }
   group.add(tankGroup);
 
-  // 3. Sunken Coral Viewing Galleries + Curved Brass Balconies (Front-Left & Front-Right Wings)
+  // 3. Perimeter Coral Viewing Balustrade (Outside Playable Floor)
   for (const side of [-1, 1] as const) {
     const gx = side * (hw - 195);
     const gz = hd + 44;
-    // Lower coral gallery basin
     group.add(f.box(380, 18, 92, reefTeal, gx, -32, gz));
     group.add(f.box(370, 56, 86, tankWater, gx, -4, gz, { cast: false }));
     group.add(f.sphere(24, coralPink, gx - side * 80, -14, gz + 6));
     group.add(f.sphere(20, coralAmber, gx + side * 65, -16, gz - 4));
-    // Curved brass balcony balustrade along room edge
     group.add(f.box(370, 8, 12, brass, gx, 46, hd - 6));
     for (let p = -160; p <= 160; p += 40) {
       group.add(f.cyl(4, 5, 46, 8, brassDark, gx + p, 23, hd - 6));
     }
   }
 
-  // 4. Stepped Kitchen Pass Ramp (Back-Right) + Cushioned Alcove Side Booths (Left)
-  const rampX = hw - 260;
-  const rampZ = -hd + 195;
-  for (let s = 0; s < 5; s++) {
-    group.add(f.box(94, 14, 42, rampBrown, rampX, 7 + s * 6, rampZ + s * 38));
-    group.add(f.box(98, 4, 6, brass, rampX, 15 + s * 6, rampZ + s * 38 + 18));
+  // 4. Grounded Playable Multi-Tier Decks & Brass Stairs (Captain's Observation Deck + Sunken Coral Alcove)
+  for (const tier of expTopo.tiers) {
+    group.add(
+      buildGroundedTierMesh(f, {
+        tier,
+        deckMat: tier.elevation >= 0 ? timber : reefTeal,
+        sideMat: tier.elevation >= 0 ? rampBrown : hullDeep,
+        railMat: brass,
+        stepAccentMat: causticGlow,
+      })
+    );
   }
-  // Intimate side booth on left bulkhead
-  const boothX = -hw + 76;
-  const boothZ = -hd + 210;
-  group.add(f.box(46, 52, 138, boothTeal, boothX - 18, 26, boothZ));
-  group.add(f.box(58, 20, 134, boothTeal, boothX + 8, 12, boothZ));
-  group.add(f.box(52, 10, 92, timber, boothX + 68, 42, boothZ));
-  group.add(f.cyl(7, 11, 40, 10, brassDark, boothX + 68, 20, boothZ));
 
   // 5. Glowing Glass Bubble Pendants & Golden Shell Wall Sconces
   const glowingBulbs: THREE.MeshStandardMaterial[] = [bulbGlow, causticGlow];

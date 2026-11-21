@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { ActivePhoneCall, PackagingOrderState } from '../../types/game';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
+import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
+import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
 import { canonToWorld3D, STATION_TABLE_3D_TOP_Y } from './world1CameraMath';
+import { createFloorOutline } from './world1FloorOutline';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 
 export interface World1FrontStationsSyncState {
+  roomSize?: DioramaRoomSize;
+  layoutRev?: number;
+  topology?: FloorTopologyContext;
   showAllStations: boolean;
   isFurnitureUpgraded: boolean;
   hasPodium: boolean;
@@ -498,10 +504,29 @@ export function buildWorld1FrontStations(
   });
   phoneBody.add(handsetGrp);
   phoneGrp.add(phoneBody);
+
+  const phoneOutline = createFloorOutline({
+    width: 114,
+    height: 54,
+    radius: 16,
+    fillHex: '#FACC15',
+    strokeHex: '#FDE047',
+    y: 1.4,
+    z: 1,
+  });
+  trackGeo(phoneOutline.geo);
+  phoneGrp.add(phoneOutline.mesh);
+
   group.add(phoneGrp);
+
+  let lastLayoutKey = '';
+  let lastElapsedSec = 0;
 
   const sync = (state: World1FrontStationsSyncState) => {
     const {
+      roomSize = 'STANDARD',
+      layoutRev = 0,
+      topology,
       showAllStations,
       isFurnitureUpgraded,
       hasPodium,
@@ -513,6 +538,27 @@ export function buildWorld1FrontStations(
       packagingSlot,
       elapsedSec,
     } = state;
+
+    const dt =
+      lastElapsedSec > 0
+        ? Math.min(0.05, Math.max(0.001, elapsedSec - lastElapsedSec))
+        : 0.016;
+    lastElapsedSec = elapsedSec;
+
+    const layoutKey = `${roomSize}|${layoutRev}`;
+    if (layoutKey !== lastLayoutKey) {
+      lastLayoutKey = layoutKey;
+      const liveCoords = getDioramaStationCoords(roomSize);
+      const setPos = (grp: THREE.Group, cx: number, cy: number) => {
+        const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
+        const [wx, , wz] = canonToWorld3D(cx, cy, 0);
+        grp.position.set(wx, elev, wz);
+      };
+      setPos(podiumGrp, liveCoords.podiumX, liveCoords.podiumY);
+      setPos(vinylGrp, liveCoords.vinylX, liveCoords.vinylY);
+      setPos(packagingGrp, liveCoords.packagingX, liveCoords.packagingY);
+      setPos(phoneGrp, liveCoords.phoneX, liveCoords.phoneY);
+    }
 
     trimMeshes.forEach((trim) => {
       trim.visible = isFurnitureUpgraded;
@@ -536,7 +582,18 @@ export function buildWorld1FrontStations(
     activeBag.visible = Boolean(packagingSlot);
 
     phoneGrp.visible = showPhone;
-    if (activePhoneCall?.stage === 'RINGING') {
+    const isRinging = activePhoneCall?.stage === 'RINGING';
+    phoneOutline.update({
+      active: showPhone && isRinging,
+      dt,
+      elapsedSec,
+      solid: false,
+      fillHex: '#FACC15',
+      strokeHex: '#FDE047',
+      fillOpacity: 0.22,
+      strokeWidth: 3.2,
+    });
+    if (isRinging) {
       phoneBody.rotation.z = Math.sin(elapsedSec * 38) * 0.14;
       phoneBody.position.y = PHONE_BASE_Y + Math.abs(Math.sin(elapsedSec * 19)) * 4;
       handsetGrp.position.y = 16.5;
@@ -552,6 +609,7 @@ export function buildWorld1FrontStations(
   };
 
   const dispose = () => {
+    phoneOutline.mat.dispose();
     geos.forEach((g) => g.dispose());
     ownedMats.forEach((m) => m.dispose());
   };

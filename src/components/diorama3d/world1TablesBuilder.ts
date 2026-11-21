@@ -3,6 +3,7 @@ import { BistroColor, TableSlot } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import { getSeatOffsetsForCapacity } from '../floor/floorCoords';
+import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
 import {
   canonToWorld3D,
   CHAIR_3D_SEAT_Y,
@@ -22,6 +23,24 @@ import {
   getWorldTableShapeSpec,
   WorldChairSharedGeos,
 } from './world1FurnitureStyles';
+import { createFloorOutline, FloorOutlineHandle } from './world1FloorOutline';
+
+export interface TableDropHighlightInfo {
+  activeDragType: 'PARTY' | 'DRINK' | 'DESSERT' | 'TAPAS' | 'STYLIST' | 'TRAY' | null;
+  dragPartySize: number;
+  dragTraySlotIndex: number | null;
+  isTrayForPackaging: boolean;
+  isDrinkArmed: boolean;
+  isDessertArmed: boolean;
+  isTapasArmed: boolean;
+  isStylistArmed: boolean;
+  serverCarryingDessert: boolean;
+  serverCarryingTapas: boolean;
+  heldTraySlotIndices: number[];
+  selectedTraySlotIndex: number | null;
+  isStartingPeriod: boolean;
+  tableEditorMode: boolean;
+}
 
 export interface World1TablesSyncState {
   slots: TableSlot[];
@@ -30,6 +49,8 @@ export interface World1TablesSyncState {
   selectedSlotIndex: number | null;
   hoveredSlotIndex: number | null;
   elapsedSec: number;
+  topology?: FloorTopologyContext;
+  dropHighlight?: TableDropHighlightInfo;
 }
 
 export interface World1TablesManagerHandle {
@@ -76,6 +97,7 @@ interface TableVisualBundle {
   stylistFlameMeshes: THREE.Mesh[];
   dirtyGroup: THREE.Group;
   dishEntries: DishVisualEntry[];
+  dropOutline: FloorOutlineHandle;
   disposables: THREE.BufferGeometry[];
   localMats: THREE.Material[];
 }
@@ -337,6 +359,18 @@ export function buildWorld1TablesManager(
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.set(4, 0.7, 5);
     root.add(shadow);
+
+    // 1b. Floor-level drop-highlight outline (y = 1.4, occluded by 3D table & chairs above it)
+    const dropOutline = createFloorOutline({
+      width: tw + 116,
+      height: th + 48,
+      radius: 32,
+      y: 1.4,
+      z: 3,
+    });
+    trackLocal(dropOutline.geo);
+    trackLocalMat(dropOutline.mat);
+    root.add(dropOutline.mesh);
 
     const shapeSpec = getWorldTableShapeSpec(theme, isFurnitureUpgraded, th);
     const isAquatic = theme.id === 'underwater';
@@ -873,6 +907,7 @@ export function buildWorld1TablesManager(
       stylistFlameMeshes: stylistBuild.flameMeshes,
       dirtyGroup,
       dishEntries,
+      dropOutline,
       disposables,
       localMats,
     };
@@ -887,12 +922,23 @@ export function buildWorld1TablesManager(
     bundles.delete(slotIndex);
   };
 
+  let lastElapsedSec = 0;
+
   const sync = ({
     slots,
     isFurnitureUpgraded,
     forceStylizedTables = false,
+    selectedSlotIndex,
+    hoveredSlotIndex,
     elapsedSec,
+    topology,
+    dropHighlight,
   }: World1TablesSyncState) => {
+    const dt =
+      lastElapsedSec > 0
+        ? Math.min(0.05, Math.max(0.001, elapsedSec - lastElapsedSec))
+        : 0.016;
+    lastElapsedSec = elapsedSec;
     const activeIds = new Set<number>();
 
     slots.forEach((slot) => {
@@ -905,8 +951,9 @@ export function buildWorld1TablesManager(
         bundles.set(slot.slotIndex, bundle);
       }
 
+      const elevY = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
       const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
-      bundle.root.position.set(wx, 0, wz);
+      bundle.root.position.set(wx, elevY, wz);
 
       // Sync chair upholstery colors AND streak multiplier / suit emblem decals
       bundle.chairNodes.forEach((node, sIdx) => {
@@ -944,7 +991,120 @@ export function buildWorld1TablesManager(
       }
       bundle.dirtyGroup.visible = isDirty;
 
+      // Floor-level drop-highlight outline (appear -> middle -> disappear animation)
+      const isHovered = hoveredSlotIndex === slot.slotIndex;
+      const isSelected = selectedSlotIndex === slot.slotIndex;
       const party = slot.party;
+      const dh = dropHighlight;
+      const isSettingUpDecor = Boolean(slot.decorSetupTimerSec && slot.decorSetupTimerSec > 0);
+      const isFinishingDecor = Boolean(slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0);
+      const isStarting = Boolean(dh?.isStartingPeriod);
+      const isEditor = Boolean(dh?.tableEditorMode);
+
+      const isValidPartyDrop =
+        !isStarting &&
+        dh?.activeDragType === 'PARTY' &&
+        dh.dragPartySize <= slot.capacity &&
+        isEmpty &&
+        !isSettingUpDecor &&
+        !isFinishingDecor;
+
+      const isValidStylistDrop =
+        !isStarting &&
+        (dh?.activeDragType === 'STYLIST' || dh?.isStylistArmed) &&
+        isEmpty &&
+        !slot.isDecorated &&
+        !isSettingUpDecor &&
+        !isFinishingDecor;
+
+      const isInvalidHoverDrop =
+        (dh?.activeDragType === 'PARTY' &&
+          isHovered &&
+          (!isEmpty || isSettingUpDecor || slot.capacity < dh.dragPartySize)) ||
+        (dh?.activeDragType === 'STYLIST' &&
+          isHovered &&
+          (!isEmpty || slot.isDecorated || isSettingUpDecor));
+
+      const isValidDrinkTarget =
+        Boolean(dh && (dh.activeDragType === 'DRINK' || dh.isDrinkArmed)) &&
+        slot.state === 'OCCUPIED' &&
+        party !== null &&
+        party.phase !== 'CELEBRATING_PAYMENT';
+
+      const isValidDessertTarget =
+        Boolean(dh && (dh.activeDragType === 'DESSERT' || dh.isDessertArmed || dh.serverCarryingDessert)) &&
+        slot.state === 'OCCUPIED' &&
+        party?.phase === 'WAITING_DESSERT';
+
+      const needsPreMealTapas = Boolean(
+        party &&
+          party.wantsTapas &&
+          !party.tapasServed &&
+          (party.phase === 'READING_MENU' || party.phase === 'READY_TO_ORDER') &&
+          party.orderStatus !== 'SERVED'
+      );
+      const isValidTapasTarget =
+        Boolean(dh && (dh.activeDragType === 'TAPAS' || dh.isTapasArmed || dh.serverCarryingTapas)) &&
+        slot.state === 'OCCUPIED' &&
+        needsPreMealTapas;
+
+      const isValidTrayDrop = Boolean(
+        dh &&
+          (dh.heldTraySlotIndices.includes(slot.slotIndex) ||
+            (dh.activeDragType === 'TRAY' &&
+              !dh.isTrayForPackaging &&
+              dh.dragTraySlotIndex === slot.slotIndex) ||
+            dh.selectedTraySlotIndex === slot.slotIndex)
+      );
+
+      const showDropOutline =
+        !isEditor &&
+        (isValidPartyDrop ||
+          isValidStylistDrop ||
+          isInvalidHoverDrop ||
+          isValidDrinkTarget ||
+          isValidDessertTarget ||
+          isValidTapasTarget ||
+          isValidTrayDrop ||
+          isSelected);
+
+      const fillHex = isInvalidHoverDrop
+        ? '#F43F5E'
+        : isValidDessertTarget
+        ? '#F472B6'
+        : isValidTapasTarget
+        ? '#FB923C'
+        : isValidStylistDrop
+        ? '#FBBF24'
+        : isValidDrinkTarget
+        ? '#38BDF8'
+        : isValidTrayDrop || isSelected
+        ? '#F7BA55'
+        : '#34D399';
+      const strokeHex = isInvalidHoverDrop
+        ? '#F43F5E'
+        : isValidDessertTarget
+        ? '#F9A8D4'
+        : isValidTapasTarget
+        ? '#FDBA74'
+        : isValidStylistDrop
+        ? '#FDE68A'
+        : isValidDrinkTarget
+        ? '#7AD0E3'
+        : isValidTrayDrop || isSelected
+        ? '#FDE68A'
+        : '#34D399';
+
+      bundle.dropOutline.update({
+        active: showDropOutline,
+        dt,
+        elapsedSec,
+        solid: isHovered || isSelected,
+        fillHex,
+        strokeHex,
+        fillOpacity: isHovered || isSelected ? 0.30 : 0.15,
+        strokeWidth: isHovered ? 4.2 : 3.0,
+      });
       const isEatingMain = party?.phase === 'EATING';
       const isEatingDessert = party?.phase === 'EATING_DESSERT';
       const isEatingTapas = Boolean(party?.tapasEatTimerSec && party.tapasEatTimerSec > 0);

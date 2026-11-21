@@ -9,6 +9,10 @@ import {
   LevelFloorDiffSummary,
   createInitialSeatedSlots,
 } from '../../../engine/tableProgression';
+import {
+  buildFloorTopologyContext,
+  getFloorElevationAt,
+} from '../../../engine/floorTopology';
 import { STYLIST_SETUP_SEC } from '../../../engine/floorSimHelpers';
 import { WorldThemePalette } from '../../../data/worldThemes';
 import {
@@ -318,6 +322,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
 
   const showAura =
     !hideActors &&
+    !hide3DProps &&
     (isValidPartyDrop ||
       isValidStylistDrop ||
       isInvalidHoverDrop ||
@@ -328,7 +333,12 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       isSelectedTable ||
       isLegacySeatTarget);
 
-  const p = projectFloor(slot.x, slot.y, roomSize);
+  const floorElevY = hide3DProps
+    ? getFloorElevationAt(slot.x, slot.y, buildFloorTopologyContext(roomSize))
+    : 0;
+  const p = floorElevY !== 0
+    ? projectFloorAtHeight(slot.x, slot.y, floorElevY, roomSize)
+    : projectFloor(slot.x, slot.y, roomSize);
   const projectLocal = tablePerspective
     ? createTableLocalProjector(slot.x, slot.y, p, roomSize)
     : undefined;
@@ -338,7 +348,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
 
   const invScale = 1 / Math.max(0.05, p.scale);
   const topCenterPt = hide3DProps
-    ? projectFloorAtHeight(slot.x, slot.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
+    ? projectFloorAtHeight(slot.x, slot.y, floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
     : p;
   const topLocalX = hide3DProps ? (topCenterPt.x - p.x) * invScale : 0;
   const topLocalY = hide3DProps ? (topCenterPt.y - p.y) * invScale : 0;
@@ -346,7 +356,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
     ? projectFloorAtHeight(
         slot.x,
         slot.y + th / 2,
-        DIORAMA_3D_ELEVATIONS.TABLE_SKIRT_BOTTOM_Y,
+        floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_SKIRT_BOTTOM_Y,
         roomSize
       )
     : null;
@@ -356,7 +366,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   const heartsY = frontSkirtBottomPt
     ? (frontSkirtBottomPt.y - p.y) * invScale + 13
     : frontCenterY + frontDepth + 16;
-  const seatElevY = hide3DProps ? DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y : 0;
+  const seatElevY = hide3DProps ? floorElevY + DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y : 0;
   const seatedCustomerOffsetY = hide3DProps ? -14 : -8;
 
   return (

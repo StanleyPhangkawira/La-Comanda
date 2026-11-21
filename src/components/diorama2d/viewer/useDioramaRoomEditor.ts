@@ -30,10 +30,10 @@ import {
   resizeCustomRoomLayout,
   setActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
-import { ViewerMode, getPlaytestCapacities } from './dioramaViewerFixtures';
+import { getPlaytestCapacities } from './dioramaViewerFixtures';
 
 interface UseDioramaRoomEditorParams {
-  viewerMode: ViewerMode;
+  enabled: boolean;
   roomSize: DioramaRoomSize;
   stageInWorld: number;
   worldNumber: number;
@@ -50,7 +50,7 @@ interface UseDioramaRoomEditorParams {
 }
 
 export function useDioramaRoomEditor({
-  viewerMode,
+  enabled,
   roomSize,
   stageInWorld,
   worldNumber,
@@ -65,8 +65,8 @@ export function useDioramaRoomEditor({
   setSelectedSlotIndex,
   setIsPhoneMenuOpen,
 }: UseDioramaRoomEditorParams) {
-  const viewerModeRef = useRef<ViewerMode>(viewerMode);
-  viewerModeRef.current = viewerMode;
+  const enabledRef = useRef<boolean>(enabled);
+  enabledRef.current = enabled;
 
   const [tableEditorMode, setTableEditorMode] = useState<boolean>(false);
   const [editorSelection, setEditorSelection] = useState<RoomEditorTarget | null>(null);
@@ -78,18 +78,18 @@ export function useDioramaRoomEditor({
   customRoomLayoutRef.current = customRoomLayout;
   const [roomLayoutRev, setRoomLayoutRev] = useState<number>(0);
 
-  // Keep the global Playtest room override active ONLY while in Playtest mode;
-  // Inspect mode & Campaign/Shift mode always see null (100% original geometry).
-  setActiveCustomRoomLayout(viewerMode === 'PLAYTEST' ? customRoomLayout : null);
+  // Keep the global Playtest room override active ONLY while in Studio;
+  // Campaign/Shift mode always sees null (100% original geometry).
+  setActiveCustomRoomLayout(enabled ? customRoomLayout : null);
   useEffect(() => {
     return () => {
       setActiveCustomRoomLayout(null);
     };
   }, []);
 
-  // Auto-exit Room Editor mode when switching away from Playtest
+  // Auto-exit Room Editor mode when switching to Classic 2D
   useEffect(() => {
-    if (viewerMode !== 'PLAYTEST') {
+    if (!enabled) {
       setActiveCustomRoomLayout(null);
       if (tableEditorMode) {
         setTableEditorMode(false);
@@ -98,9 +98,9 @@ export function useDioramaRoomEditor({
     } else {
       setActiveCustomRoomLayout(customRoomLayoutRef.current);
     }
-  }, [viewerMode, tableEditorMode]);
+  }, [enabled, tableEditorMode]);
 
-  const isTableEditorActive = viewerMode === 'PLAYTEST' && tableEditorMode && !aiScreenshotMode;
+  const isTableEditorActive = enabled && tableEditorMode && !aiScreenshotMode;
 
   const editorValidation = useMemo(
     () =>
@@ -114,7 +114,7 @@ export function useDioramaRoomEditor({
     const freshLayout = createDefaultCustomRoomLayout(targetRoomSize);
     customRoomLayoutRef.current = freshLayout;
     setCustomRoomLayout(freshLayout);
-    setActiveCustomRoomLayout(viewerModeRef.current === 'PLAYTEST' ? freshLayout : null);
+    setActiveCustomRoomLayout(enabledRef.current ? freshLayout : null);
     setRoomLayoutRev((r) => r + 1);
     setEditorSelection(null);
   }, []);
@@ -208,7 +208,7 @@ export function useDioramaRoomEditor({
   const applyCustomRoomLayout = useCallback(
     (nextLayout: CustomRoomLayout, clampExistingTables = false) => {
       customRoomLayoutRef.current = nextLayout;
-      setActiveCustomRoomLayout(viewerModeRef.current === 'PLAYTEST' ? nextLayout : null);
+      setActiveCustomRoomLayout(enabledRef.current ? nextLayout : null);
       setCustomRoomLayout(nextLayout);
       setRoomLayoutRev((r) => r + 1);
 

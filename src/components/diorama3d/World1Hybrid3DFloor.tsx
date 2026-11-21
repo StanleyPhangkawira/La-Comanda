@@ -28,6 +28,7 @@ import {
   DioramaPerspectiveSceneSVG,
   DioramaServerActorState,
 } from '../diorama2d/DioramaPerspectiveSceneSVG';
+import { TableDropHighlightInfo } from './world1TablesBuilder';
 import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
 import { RoomEditorTarget } from '../../utils/customRoomLayout';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
@@ -343,32 +344,81 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     onDragServePackaging,
   });
 
+  const serverIsMoving =
+    (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
+    (server.activeTask === null && server.taskQueue.length > 0);
+  const serverLastWp = server.waypoints[server.waypoints.length - 1];
+  const serverIsCleaning = server.activeTask?.type === 'BUS' && server.taskWaitSec > 0;
+  const serverIsTakingPhoto = server.cameraFlashSec > 0;
+
+  // Include server.x, server.y, server.direction so animated 2D SVG server glides at 60fps
   const dioramaServerActor = useMemo<DioramaServerActorState>(
     () => ({
       x: server.x,
       y: server.y,
       direction: server.direction,
-      isMoving:
-        (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
-        (server.activeTask === null && server.taskQueue.length > 0),
-      targetX: server.waypoints[server.waypoints.length - 1]?.x ?? null,
-      targetY: server.waypoints[server.waypoints.length - 1]?.y ?? null,
+      isMoving: serverIsMoving,
+      targetX: serverLastWp?.x ?? null,
+      targetY: serverLastWp?.y ?? null,
       waypoints: server.waypoints,
       heldTrays: server.heldTrays,
       carryingDrink: server.carryingDrink,
       carryingDessert: server.carryingDessert,
       carryingTapas: server.carryingTapas,
-      isCleaning: server.activeTask?.type === 'BUS' && server.taskWaitSec > 0,
-      isTakingPhoto: server.cameraFlashSec > 0,
+      isCleaning: serverIsCleaning,
+      isTakingPhoto: serverIsTakingPhoto,
       activeTask: server.activeTask,
       taskQueue: server.taskQueue,
       taskWaitSec: server.taskWaitSec,
     }),
-    [server]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      server.x,
+      server.y,
+      server.direction,
+      serverIsMoving,
+      serverLastWp?.x,
+      serverLastWp?.y,
+      server.heldTrays,
+      server.carryingDrink,
+      server.carryingDessert,
+      server.carryingTapas,
+      serverIsCleaning,
+      serverIsTakingPhoto,
+      server.activeTask?.type,
+      server.taskQueue.length,
+    ]
   );
 
   const hoveredSlotIndex =
     dragCtrl.hoveredHit?.kind === 'TABLE' ? dragCtrl.hoveredHit.slot.slotIndex : null;
+
+  const selectedTrayTicket = selectedTrayId
+    ? passSlots.find((t) => t && t.id === selectedTrayId) ?? null
+    : null;
+  const activeDrag = dragCtrl.dragState;
+  const dropHighlight: TableDropHighlightInfo = {
+    activeDragType: activeDrag?.type ?? null,
+    dragPartySize: activeDrag?.type === 'PARTY' ? activeDrag.party.size : 0,
+    dragTraySlotIndex: activeDrag?.type === 'TRAY' ? activeDrag.ticket.slotIndex : null,
+    isTrayForPackaging:
+      activeDrag?.type === 'TRAY' && activeDrag.ticket.targetType === 'PACKAGING',
+    isDrinkArmed,
+    isDessertArmed,
+    isTapasArmed,
+    isStylistArmed,
+    serverCarryingDessert: server.carryingDessert,
+    serverCarryingTapas: server.carryingTapas,
+    heldTraySlotIndices: server.heldTrays
+      .filter((t) => t.targetType !== 'PACKAGING')
+      .map((t) => t.slotIndex),
+    selectedTraySlotIndex:
+      selectedTrayTicket && selectedTrayTicket.targetType !== 'PACKAGING'
+        ? selectedTrayTicket.slotIndex
+        : null,
+    isStartingPeriod,
+    tableEditorMode,
+  };
 
   const sceneSnapshotRef = useRef<World1LiveSceneSnapshot>({
     slots: upgradeFlags.displaySlots,
@@ -404,6 +454,8 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     packagingSlot,
     electricityOutage,
     customizationExtra,
+    dropHighlight,
+    grabbedPartyId: activeDrag?.type === 'PARTY' ? activeDrag.party.id : null,
   });
 
   sceneSnapshotRef.current = {
@@ -440,6 +492,8 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     packagingSlot,
     electricityOutage,
     customizationExtra,
+    dropHighlight,
+    grabbedPartyId: activeDrag?.type === 'PARTY' ? activeDrag.party.id : null,
   };
 
   const { applyLockedViewBox } = useWorld1ThreeStage({

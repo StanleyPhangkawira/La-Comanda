@@ -304,15 +304,15 @@ export function getCustomRoomContour(
     ];
   }
   if (shape === 'L_LOUNGE') {
-    const cutW = w * 0.22;
-    const cutH = h * 0.28;
+    const stepX = leftX + w * 0.24;
+    const extH = Math.round(Math.min(96, h * 0.14));
     return [
       [leftX, topY],
       [rightX, topY],
-      [rightX, botY],
-      [leftX + cutW, botY],
-      [leftX + cutW, botY - cutH],
-      [leftX, botY - cutH],
+      [rightX, botY + extH],
+      [stepX, botY + extH],
+      [stepX, botY],
+      [leftX, botY],
     ];
   }
   if (shape === 'COURTYARD') {

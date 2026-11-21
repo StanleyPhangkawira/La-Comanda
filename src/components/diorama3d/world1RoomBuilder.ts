@@ -25,6 +25,7 @@ import {
   WORLD1_WALL_H,
 } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
+import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { World1FlatFloorSvg } from './World1FloorAssetSvg';
 import { World1FlatBackWallSvg, World1FlatSideWallSvg } from './World1WallAssetSvgs';
 import { buildWorld1OpenAirPerimeter, World1OpenAirHandle } from './world1OpenAirBuilder';
@@ -187,23 +188,28 @@ export function buildWorld1RoomShell(
     return m;
   };
 
-  const makeSurfaceMat = (hex: string, roughness = 0.72, metalness = 0.08) =>
+  const makeSurfaceMat = (
+    hex: string,
+    roughness = 0.72,
+    metalness = 0.08,
+    doubleSided = false
+  ) =>
     usePbr
       ? new THREE.MeshStandardMaterial({
           color: new THREE.Color(hex),
           roughness,
           metalness,
-          side: THREE.FrontSide,
+          side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
         })
       : new THREE.MeshBasicMaterial({
           color: new THREE.Color(hex),
-          side: THREE.FrontSide,
+          side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
         });
 
   const floorMat = makeSurfaceMat(worldTheme.floorBase, theme.id === 'neon' ? 0.28 : 0.68, theme.id === 'neon' ? 0.32 : 0.08);
-  const backWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
-  const leftWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
-  const rightWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
+  const backWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
+  const leftWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
+  const rightWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
 
   // 1. Shaped Floor Slab (receives soft shadows in PBR mode)
   const roomShape2D = buildRoomContourShape(effectiveShape, dims);
@@ -241,8 +247,9 @@ export function buildWorld1RoomShell(
   plinthTrimGeo.translate(0, -5.0, 0);
   group.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
 
-  // 3. Front Entrance Steps beneath entrance door
-  const doorWorldX = Math.max(dims.leftX + 94, 106) - WORLD1_CANON_CX;
+  // 3. Front Entrance Steps beneath active entrance door
+  const stationCoords = getDioramaStationCoords(roomSize);
+  const [doorWorldX] = canonToWorld3D(stationCoords.doorX, stationCoords.doorY, 0);
   const stepTopMat = trackMat(makeSurfaceMat(exterior.plinthTop, 0.6, 0.18));
   const step1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(156, 14, 20)), stepTopMat);
   step1.position.set(doorWorldX, -7, dims.halfD + 10);
@@ -268,6 +275,63 @@ export function buildWorld1RoomShell(
       openAirHandle.group.scale.set(sx, 1, sz);
     }
     group.add(openAirHandle.group);
+  } else if (effectiveShape === 'L_LOUNGE' || effectiveShape === 'COURTYARD') {
+    // Contour-driven wall builder for outer back/side perimeter walls only (never block front steps!)
+    const contourPts = getCustomRoomContour(
+      effectiveShape,
+      dims.leftX,
+      dims.rightX,
+      dims.topY,
+      dims.botY
+    );
+    const rimThick = 24;
+    const rimMat = trackMat(makeSurfaceMat(worldTheme.wallOuterRim, 0.6, 0.15));
+    for (let i = 0; i < contourPts.length; i++) {
+      const [ax, ay] = contourPts[i];
+      const [bx, by] = contourPts[(i + 1) % contourPts.length];
+      // Skip all front-facing perimeter segments (bottom edges & forward L-step edges)
+      const isBottomFacing = ay >= dims.botY - 65 && by >= dims.botY - 65;
+      if (isBottomFacing) continue;
+
+      const [awx, , awz] = canonToWorld3D(ax, ay, 0);
+      const [bwx, , bwz] = canonToWorld3D(bx, by, 0);
+      const segLen = Math.hypot(bwx - awx, bwz - awz);
+      if (segLen < 8) continue;
+      const midX = (awx + bwx) * 0.5;
+      const midZ = (awz + bwz) * 0.5;
+      const dx = bwx - awx;
+      const dz = bwz - awz;
+      const rotY = Math.atan2(-dz, dx);
+      const segMat =
+        Math.abs(dx) >= Math.abs(dz)
+          ? backWallMat
+          : dz > 0
+          ? rightWallMat
+          : leftWallMat;
+      const segGeo = trackGeo(new THREE.PlaneGeometry(segLen + 2, WORLD1_WALL_H));
+      const segMesh = new THREE.Mesh(segGeo, segMat);
+      segMesh.position.set(midX, WORLD1_WALL_H * 0.5, midZ);
+      segMesh.rotation.y = rotY;
+      segMesh.receiveShadow = usePbr;
+      if (Math.abs(dx) >= Math.abs(dz) && Math.abs(midZ - -dims.halfD) < 20) {
+        segMesh.name = 'room_back_wall';
+      }
+      group.add(segMesh);
+
+      const nx = dz / segLen;
+      const nz = -dx / segLen;
+      const rimMesh = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(segLen + rimThick, rimThick, rimThick)),
+        rimMat
+      );
+      rimMesh.position.set(
+        midX + nx * rimThick * 0.5,
+        WORLD1_WALL_H + rimThick * 0.5,
+        midZ + nz * rimThick * 0.5
+      );
+      rimMesh.rotation.y = rotY;
+      group.add(rimMesh);
+    }
   } else {
     const backInset = effectiveShape === 'OCTAGON' ? 76 : effectiveShape === 'TERRACE' ? 42 : 0;
     const sideDrop = effectiveShape === 'OCTAGON' ? 64 : effectiveShape === 'TERRACE' ? 38 : 0;
@@ -301,8 +365,7 @@ export function buildWorld1RoomShell(
     if (backInset > 0 && sideDrop > 0) {
       const chamferLen = Math.hypot(backInset, sideDrop) + 8;
       const chamferGeo = trackGeo(new THREE.PlaneGeometry(chamferLen, WORLD1_WALL_H));
-      const chamferMat = trackMat(makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05));
-      chamferMat.side = THREE.DoubleSide;
+      const chamferMat = trackMat(makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false));
       const ang = Math.atan2(sideDrop, backInset);
 
       const leftChamfer = new THREE.Mesh(chamferGeo, chamferMat);

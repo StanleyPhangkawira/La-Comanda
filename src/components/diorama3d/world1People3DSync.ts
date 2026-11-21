@@ -14,11 +14,15 @@ import {
   getWaitingClusterOffsets,
 } from '../floor/floorCoords';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
+import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
+import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 
 export interface World1PeopleSyncState {
   visible: boolean;
+  roomSize?: DioramaRoomSize;
+  topology?: FloorTopologyContext;
   slots: TableSlot[];
   waitingQueue: CustomerParty[];
   waitingSlotY: readonly number[];
@@ -433,12 +437,24 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     group.visible = state.visible;
     if (!state.visible) return;
 
-    const { slots, waitingQueue, waitingSlotY, server, chef, stylistAvailable, showAllStations, elapsedSec } =
-      state;
+    const {
+      roomSize = 'STANDARD',
+      topology,
+      slots,
+      waitingQueue,
+      waitingSlotY,
+      server,
+      chef,
+      stylistAvailable,
+      showAllStations,
+      elapsedSec,
+    } = state;
+    const liveCoords = getDioramaStationCoords(roomSize);
 
     // 1. Server
+    const svElev = topology ? getFloorElevationAt(server.x, server.y, topology) : 0;
     const [svX, , svZ] = canonToWorld3D(server.x, server.y, 0);
-    serverRoot.position.set(svX, 0, svZ);
+    serverRoot.position.set(svX, svElev, svZ);
     serverBody.rotation.y = directionToYaw(server.direction);
     const svMoving =
       (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
@@ -455,10 +471,11 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     svRightArm.rotation.x = carryingAnything ? -0.9 : stride * 0.4;
 
     // 2. Chef
-    const cx = chef ? chef.x : coords.chefX;
-    const cy = chef ? chef.y : coords.chefY;
+    const cx = chef ? chef.x : liveCoords.chefX;
+    const cy = chef ? chef.y : liveCoords.chefY;
+    const chElev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
     const [chX, , chZ] = canonToWorld3D(cx, cy, 0);
-    chefRoot.position.set(chX, 0, chZ);
+    chefRoot.position.set(chX, chElev, chZ);
     chefBody.rotation.y = directionToYaw(chef?.direction ?? 'left');
     const chWalking = chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
     const chCooking = chef?.state === 'COOKING';
@@ -471,6 +488,11 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     // 3. Stylist
     stylistRoot.visible = stylistAvailable || showAllStations;
     if (stylistRoot.visible) {
+      const styElev = topology
+        ? getFloorElevationAt(liveCoords.stylistX, liveCoords.stylistY, topology)
+        : 0;
+      const [stWx, , stWz] = canonToWorld3D(liveCoords.stylistX, liveCoords.stylistY, 0);
+      stylistRoot.position.set(stWx, styElev, stWz);
       styRightArm.rotation.z = -2.2 + Math.sin(elapsedSec * 5.2) * 0.32;
     }
 
@@ -496,8 +518,11 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
           group.add(rig.root);
         }
 
-        const [wx, , wz] = canonToWorld3D(coords.waitingX + off.dx, wy + off.dy, 0);
-        rig.root.position.set(wx, 0, wz);
+        const wxCanon = liveCoords.waitingX + off.dx;
+        const wyCanon = wy + off.dy;
+        const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology) : 0;
+        const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
+        rig.root.position.set(wx, wElev, wz);
         rig.bodyGrp.rotation.y = 0;
         rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.6 + cIdx + wIdx) * 0.8;
         rig.angryBrows.visible = isAngry;
@@ -507,6 +532,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     slots.forEach((slot) => {
       const party = slot.party;
       if (!party) return;
+      const tableElev = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
       const seats = getSeatOffsetsForCapacity(slot.capacity);
       const isAngry = party.hearts <= 1;
       const seatedList = party.seatedSlots ?? party.customers;
@@ -531,7 +557,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
           slot.y + seat.y,
           0
         );
-        rig.root.position.set(wx, CHAIR_3D_SEAT_Y + 1, wz);
+        rig.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElev + 1, wz);
         rig.bodyGrp.rotation.y = directionToYaw(seat.facing);
         rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.2 + sIdx + slot.slotIndex) * 0.5;
         rig.angryBrows.visible = isAngry;

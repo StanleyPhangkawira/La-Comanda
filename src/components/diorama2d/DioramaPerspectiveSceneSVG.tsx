@@ -16,6 +16,10 @@ import {
   getTableServiceAnchor,
 } from '../../engine/tableProgression';
 import {
+  buildFloorTopologyContext,
+  getFloorElevationAt,
+} from '../../engine/floorTopology';
+import {
   BUS_CLEAN_SECONDS,
   VINYL_MAX_USES,
 } from '../../engine/floorSimHelpers';
@@ -338,7 +342,12 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
     : (hasMoreCustomers ?? (showDemoGuests || waitingQueue.length > 0));
   const isBaseGameInteractive = Boolean(startPartyPointerDown);
 
-  const serverPt = projectFloor(server.x, server.y, roomSize);
+  const serverElevY = hide3DProps
+    ? getFloorElevationAt(server.x, server.y, buildFloorTopologyContext(roomSize))
+    : 0;
+  const serverPt = serverElevY !== 0
+    ? projectFloorAtHeight(server.x, server.y, serverElevY, roomSize)
+    : projectFloor(server.x, server.y, roomSize);
   const heldTrays = server.heldTrays ?? [];
   const hasTakeoutTray = heldTrays.some((t) => t.targetType === 'PACKAGING');
   const isDraggingToGo =
@@ -505,9 +514,9 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   });
 
   if (!hideActors && !hideSvgPeople) {
-    // When rendering 2D SVG Server over 3D WebGL tables, clip her lower legs cleanly at the
-    // table's projected back-top edge whenever she stands behind a table so she never looks
-    // like she is standing on top of the tabletop.
+    // When rendering 2D SVG Server over 3D WebGL tables, gently tuck ONLY her lower legs/shoes
+    // behind the table's projected back-top edge when she stands strictly behind a table.
+    // Clamped at waist height (+4) so her head and upper torso are NEVER cut off.
     let behindTableClipLocalY: number | null = null;
     if (hide3DProps) {
       for (const slot of slots) {
@@ -517,15 +526,17 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         const th = isSix ? 136 : isLarge ? 116 : 76;
         const dx = Math.abs(server.x - slot.x);
         const dyBehind = slot.y - server.y;
-        if (dx <= tw * 0.56 + 26 && dyBehind > 6 && dyBehind <= th * 0.5 + 78) {
+        if (dx <= tw * 0.54 + 20 && dyBehind > 14 && dyBehind <= th * 0.5 + 78) {
           const tableBackEdge = projectFloorAtHeight(
             slot.x,
             slot.y - th * 0.5,
             DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
             roomSize
           );
-          const localClipY =
-            (tableBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4;
+          const localClipY = Math.max(
+            4,
+            (tableBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4
+          );
           if (behindTableClipLocalY === null || localClipY < behindTableClipLocalY) {
             behindTableClipLocalY = localClipY;
           }
@@ -534,24 +545,26 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
 
       const frontStationTables: Array<{ x: number; y: number; tw: number; th: number }> = [];
       if (showVinyl) {
-        frontStationTables.push({ x: coords.vinylX, y: coords.vinylY, tw: 104, th: 70 });
+        frontStationTables.push({ x: coords.vinylX, y: coords.vinylY, tw: 104, th: 44 });
       }
       if (showPhone) {
-        frontStationTables.push({ x: coords.packagingX, y: coords.packagingY, tw: 114, th: 70 });
-        frontStationTables.push({ x: coords.phoneX, y: coords.phoneY, tw: 104, th: 70 });
+        frontStationTables.push({ x: coords.packagingX, y: coords.packagingY, tw: 122, th: 44 });
+        frontStationTables.push({ x: coords.phoneX, y: coords.phoneY, tw: 104, th: 44 });
       }
       for (const st of frontStationTables) {
         const dx = Math.abs(server.x - st.x);
         const dyBehind = st.y - server.y;
-        if (dx <= st.tw * 0.5 + 14 && dyBehind > 6 && dyBehind <= st.th * 0.5 + 78) {
+        if (dx <= st.tw * 0.54 + 14 && dyBehind > 6 && dyBehind <= st.th * 0.5 + 64) {
           const stationBackEdge = projectFloorAtHeight(
             st.x,
             st.y - st.th * 0.5,
             DIORAMA_3D_ELEVATIONS.STATION_TABLE_TOP_Y,
             roomSize
           );
-          const localClipY =
-            (stationBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4;
+          const localClipY = Math.max(
+            6,
+            (stationBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 2
+          );
           if (behindTableClipLocalY === null || localClipY < behindTableClipLocalY) {
             behindTableClipLocalY = localClipY;
           }

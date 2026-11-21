@@ -18,31 +18,52 @@ import {
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import {
   createDefaultRoomLighting,
+  CustomRoomShape,
   RoomCustomizationExtra,
 } from '../../utils/roomCustomizationTypes';
+import {
+  buildFloorTopologyContext,
+  FloorTopologyContext,
+  isExperimentalWorldThemeId,
+  setActiveFloorTopologyMeta,
+} from '../../engine/floorTopology';
 import {
   applyLockedPoseToCamera,
   applyLockedViewBoxToCamera,
   applyOrbitPoseToCamera,
   ORBIT_DEFAULT_TARGET,
 } from './world1CameraMath';
-import { createWorld1MaterialPool } from './world1LightingAndMats';
+import { createWorld1MaterialPool, World1UnlitMaterialPool } from './world1LightingAndMats';
 import {
   bakeWorld1RoomTextures,
   buildWorld1RoomShell,
   World1RoomBuildResult,
 } from './world1RoomBuilder';
-import { buildWorld1ArchProps } from './world1ArchPropsBuilder';
-import { buildWorld1TablesManager } from './world1TablesBuilder';
-import { buildWorld1Stations } from './world1StationsBuilder';
-import { buildWorld1People3D } from './world1People3DSync';
+import { buildWorld1ArchProps, World1ArchPropsHandle } from './world1ArchPropsBuilder';
+import {
+  buildWorld1TablesManager,
+  TableDropHighlightInfo,
+  World1TablesManagerHandle,
+} from './world1TablesBuilder';
+import { buildWorld1Stations, World1StationsHandle } from './world1StationsBuilder';
+import { buildWorld1People3D, World1People3DHandle } from './world1People3DSync';
+import {
+  buildWorld1People2DBillboards,
+  World1People2DBillboardsHandle,
+} from './world1People2DBillboards';
 import { createPbrLightingRig, PbrLightingRigHandle } from './pbrLightingRig';
 import {
   getDefaultLightingMoodForExperimentalWorld,
   isExperimental3DWorldId,
 } from './experimental/buildExperimentalWorld3D';
-import { createWorld1CustomPropsAndElevations } from './world1CustomPropsAndElevations';
-import { createWorld1SeatingStyleOverlay } from './world1SeatingStyleBuilder';
+import {
+  createWorld1CustomPropsAndElevations,
+  World1CustomPropsAndElevationsHandle,
+} from './world1CustomPropsAndElevations';
+import {
+  createWorld1SeatingStyleOverlay,
+  World1SeatingStyleOverlayHandle,
+} from './world1SeatingStyleBuilder';
 
 export interface World1LiveSceneSnapshot {
   slots: TableSlot[];
@@ -78,6 +99,8 @@ export interface World1LiveSceneSnapshot {
   packagingSlot: PackagingOrderState | null;
   electricityOutage: boolean;
   customizationExtra?: RoomCustomizationExtra | null;
+  dropHighlight?: TableDropHighlightInfo;
+  grabbedPartyId?: string | null;
 }
 
 const IS_SOFTWARE_GL = (() => {
@@ -119,6 +142,18 @@ export interface World1ThreeStageHandle {
   applyLockedViewBox: (vx: number, vy: number, vbW: number, vbH: number) => void;
 }
 
+interface ActiveStageHandles {
+  mats: World1UnlitMaterialPool | null;
+  room: World1RoomBuildResult | null;
+  archProps: World1ArchPropsHandle | null;
+  tablesMgr: World1TablesManagerHandle | null;
+  seatingStylesMgr: World1SeatingStyleOverlayHandle | null;
+  customExtrasMgr: World1CustomPropsAndElevationsHandle | null;
+  stationsMgr: World1StationsHandle | null;
+  people3DMgr: World1People3DHandle | null;
+  people2DMgr: World1People2DBillboardsHandle | null;
+}
+
 export function useWorld1ThreeStage({
   worldNumber,
   bonusThemeId = null,
@@ -138,12 +173,24 @@ export function useWorld1ThreeStage({
   waitingSlotY,
   onOrbitCameraChange,
 }: UseWorld1ThreeStageOptions): World1ThreeStageHandle {
+  const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const lockedRenderCamRef = useRef<THREE.PerspectiveCamera | null>(null);
   const lastViewBoxRef = useRef<{ vx: number; vy: number; vbW: number; vbH: number } | null>(null);
-  const roomRef = useRef<World1RoomBuildResult | null>(null);
   const pbrRigRef = useRef<PbrLightingRigHandle | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+
+  const handlesRef = useRef<ActiveStageHandles>({
+    mats: null,
+    room: null,
+    archProps: null,
+    tablesMgr: null,
+    seatingStylesMgr: null,
+    customExtrasMgr: null,
+    stationsMgr: null,
+    people3DMgr: null,
+    people2DMgr: null,
+  });
 
   const allowOrbitRef = useRef(allowOrbitInspect);
   allowOrbitRef.current = allowOrbitInspect;
@@ -157,15 +204,44 @@ export function useWorld1ThreeStage({
   const lightingPreset = customizationExtra?.lighting.preset ?? 'DEFAULT';
   const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT';
 
+  // Keep reactive refs for the persistent animation loop (zero effect restarts on minor state changes)
+  const roomSizeRef = useRef(roomSize);
+  roomSizeRef.current = roomSize;
+  const roomLayoutRevRef = useRef(roomLayoutRev);
+  roomLayoutRevRef.current = roomLayoutRev;
+  const customizationRevRef = useRef(customizationRev);
+  customizationRevRef.current = customizationRev;
+  const isExperimentalRef = useRef(isExperimental);
+  isExperimentalRef.current = isExperimental;
+  const usePbrLightingRef = useRef(usePbrLighting);
+  usePbrLightingRef.current = usePbrLighting;
+  const bonusThemeIdRef = useRef(bonusThemeId);
+  bonusThemeIdRef.current = bonusThemeId;
+  const worldNumberRef = useRef(worldNumber);
+  worldNumberRef.current = worldNumber;
+  const customShapeRef = useRef<CustomRoomShape | null>(customShape);
+  customShapeRef.current = customShape;
+
+  // Cached floor topology rebuilt only when room/customization revision changes
+  const cachedTopologyRef = useRef<{ key: string; ctx: FloorTopologyContext } | null>(null);
+
+  // Sync global topology metadata so pathfinding stays aligned with active shape & experimental world
+  useEffect(() => {
+    const theme = bonusThemeId
+      ? getDioramaThemeById(bonusThemeId)
+      : getDioramaThemeForWorld(worldNumber);
+    const expId = isExperimentalWorldThemeId(bonusThemeId) ? bonusThemeId : null;
+    const effectiveShape = customShape ?? theme.roomShape;
+    setActiveFloorTopologyMeta(effectiveShape, expId);
+  }, [worldNumber, bonusThemeId, customShape]);
+
+  // 1. Mount-Once Persistent WebGLRenderer, Scene, Camera, OrbitControls, PBR Rig & Animation Loop
   useEffect(() => {
     const container = canvasMountRef.current;
     if (!container) return;
 
-    const theme = bonusThemeId
-      ? getDioramaThemeById(bonusThemeId)
-      : getDioramaThemeForWorld(worldNumber);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(theme.exterior.backdropTop);
+    sceneRef.current = scene;
 
     const lockedRenderCam = new THREE.PerspectiveCamera();
     applyLockedPoseToCamera(lockedRenderCam);
@@ -195,49 +271,21 @@ export function useWorld1ThreeStage({
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // 0. PBR Lighting & Shadow Rig (active for all 5 experimental worlds or custom lighting moods)
+    // 0. Persistent PBR Lighting & Shadow Rig (untouched)
     const pbrRig = createPbrLightingRig(renderer, scene, IS_SOFTWARE_GL);
     scene.add(pbrRig.group);
     pbrRigRef.current = pbrRig;
 
-    // 1. Pooled exact-color unlit materials & targeted glow textures
-    const mats = createWorld1MaterialPool(theme);
-
-    // 2. Room Shell (dynamic roomSize, customShape, PBR floor, or 5 bespoke Experimental 3D worlds)
-    const room = buildWorld1RoomShell(mats, theme, {
-      roomSize,
-      customShape,
-      usePbrLighting,
-    });
-    scene.add(room.group);
-    roomRef.current = room;
-
-    const archProps = buildWorld1ArchProps(mats, theme);
-    // Hide standard wall arch props when one of the 5 bespoke experimental 3D worlds owns the architecture
-    archProps.group.visible = !isExperimental;
-    scene.add(archProps.group);
-
-    // 3. Tables, Seating Styles (Barista/Booth), Custom Props/Elevations, Stations, & 3D People
-    const tablesMgr = buildWorld1TablesManager(
-      mats,
-      theme,
-      renderer.capabilities.getMaxAnisotropy()
-    );
-    scene.add(tablesMgr.group);
-
+    // Persistent Room Editor Custom Props, Elevation Zones & Seating Styles
     const seatingStylesMgr = createWorld1SeatingStyleOverlay();
     scene.add(seatingStylesMgr.group);
+    handlesRef.current.seatingStylesMgr = seatingStylesMgr;
 
     const customExtrasMgr = createWorld1CustomPropsAndElevations();
     scene.add(customExtrasMgr.group);
+    handlesRef.current.customExtrasMgr = customExtrasMgr;
 
-    const stationsMgr = buildWorld1Stations(mats, theme);
-    scene.add(stationsMgr.group);
-
-    const peopleMgr = buildWorld1People3D(mats);
-    scene.add(peopleMgr.group);
-
-    // 4. OrbitControls for Optional 3D Inspection
+    // Persistent OrbitControls
     const orbitCam = orbitCameraRef.current;
     applyOrbitPoseToCamera(orbitCam, stageSizeRef.current.width, stageSizeRef.current.height);
     const controls = new OrbitControls(orbitCam, renderer.domElement);
@@ -265,7 +313,6 @@ export function useWorld1ThreeStage({
     controls.addEventListener('change', handleControlChange);
     controlsRef.current = controls;
 
-    // 5. Continuous Animation Loop
     let disposed = false;
     let timerId = 0;
     const startMs = performance.now();
@@ -296,6 +343,7 @@ export function useWorld1ThreeStage({
       const elapsedSec = (performance.now() - startMs) * 0.001;
       const snap = sceneSnapshotRef.current;
       const cam = allowOrbitRef.current ? orbitCameraRef.current : lockedRenderCam;
+      const h = handlesRef.current;
 
       if (allowOrbitRef.current) {
         const moved = controls.update();
@@ -307,34 +355,68 @@ export function useWorld1ThreeStage({
 
       if (snap) {
         pbrRig.update(elapsedSec, snap.electricityOutage);
-        room.updateOpenAir?.(elapsedSec, snap.electricityOutage);
-        if (!isExperimental) {
-          archProps.update({
+        h.room?.updateOpenAir?.(elapsedSec, snap.electricityOutage);
+        if (!isExperimentalRef.current) {
+          h.archProps?.update({
             isDecorUpgraded: snap.isDecorUpgraded,
             doorOpen: snap.hasMoreCustomers || snap.waitingQueue.length > 0,
             isOutage: snap.electricityOutage,
             elapsedSec,
           });
         }
-        tablesMgr.sync({
+
+        // Resolve cached floor topology once per revision
+        const expId = isExperimentalWorldThemeId(bonusThemeIdRef.current)
+          ? bonusThemeIdRef.current
+          : null;
+        const theme = bonusThemeIdRef.current
+          ? getDioramaThemeById(bonusThemeIdRef.current)
+          : getDioramaThemeForWorld(worldNumberRef.current);
+        const effShape = customShapeRef.current ?? theme.roomShape;
+        const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
+        if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
+          cachedTopologyRef.current = {
+            key: topoKey,
+            ctx: buildFloorTopologyContext(
+              roomSizeRef.current,
+              snap.customizationExtra ?? null,
+              expId,
+              effShape
+            ),
+          };
+        }
+        const topology = cachedTopologyRef.current.ctx;
+
+        h.tablesMgr?.sync({
           slots: snap.slots,
           isFurnitureUpgraded: snap.isFurnitureUpgraded,
           forceStylizedTables: snap.forceStylizedTables,
           selectedSlotIndex: snap.selectedSlotIndex,
           hoveredSlotIndex: snap.hoveredSlotIndex,
           elapsedSec,
+          topology,
+          dropHighlight: snap.dropHighlight,
         });
-        seatingStylesMgr.sync(
+
+        h.seatingStylesMgr?.sync(
           snap.slots,
           snap.customizationExtra?.tableStylesBySlot,
-          usePbrLighting
+          usePbrLightingRef.current,
+          topology,
+          customizationRevRef.current + roomLayoutRevRef.current * 1000
         );
-        customExtrasMgr.sync(
+
+        h.customExtrasMgr?.sync(
           snap.customizationExtra?.elevationZones ?? [],
           snap.customizationExtra?.customProps ?? [],
-          usePbrLighting
+          usePbrLightingRef.current,
+          customizationRevRef.current
         );
-        stationsMgr.sync({
+
+        h.stationsMgr?.sync({
+          roomSize: roomSizeRef.current,
+          layoutRev: roomLayoutRevRef.current * 1000 + customizationRevRef.current,
+          topology,
           showAllStations: snap.showAllStations,
           isFurnitureUpgraded: snap.isFurnitureUpgraded,
           hasPodium: snap.hasPodium,
@@ -358,8 +440,29 @@ export function useWorld1ThreeStage({
           electricityOutage: snap.electricityOutage,
           elapsedSec,
         });
-        peopleMgr.sync({
+
+        h.people2DMgr?.sync({
+          visible: false,
+          roomSize: roomSizeRef.current,
+          topology,
+          slots: snap.slots,
+          waitingQueue: snap.waitingQueue,
+          waitingSlotY: snap.waitingSlotY,
+          server: snap.server,
+          chef: snap.chef,
+          stylistAvailable: snap.stylistAvailable,
+          showAllStations: snap.showAllStations,
+          selectedSlotIndex: snap.selectedSlotIndex,
+          selectedTrayId: snap.selectedTrayId,
+          grabbedPartyId: snap.grabbedPartyId,
+          camera: cam,
+          elapsedSec,
+        });
+
+        h.people3DMgr?.sync({
           visible: snap.peopleMode === '3D',
+          roomSize: roomSizeRef.current,
+          topology,
           slots: snap.slots,
           waitingQueue: snap.waitingQueue,
           waitingSlotY: snap.waitingSlotY,
@@ -389,38 +492,169 @@ export function useWorld1ThreeStage({
       controls.removeEventListener('change', handleControlChange);
       controls.dispose();
       controlsRef.current = null;
-      peopleMgr.dispose();
-      stationsMgr.dispose();
-      customExtrasMgr.dispose();
-      seatingStylesMgr.dispose();
-      tablesMgr.dispose();
-      archProps.dispose();
-      room.dispose();
-      roomRef.current = null;
+      const h = handlesRef.current;
+      h.people2DMgr?.dispose();
+      h.people3DMgr?.dispose();
+      h.stationsMgr?.dispose();
+      h.customExtrasMgr?.dispose();
+      h.seatingStylesMgr?.dispose();
+      h.tablesMgr?.dispose();
+      h.archProps?.dispose();
+      h.room?.dispose();
+      h.mats?.dispose();
+      handlesRef.current = {
+        mats: null,
+        room: null,
+        archProps: null,
+        tablesMgr: null,
+        seatingStylesMgr: null,
+        customExtrasMgr: null,
+        stationsMgr: null,
+        people3DMgr: null,
+        people2DMgr: null,
+      };
       pbrRig.dispose();
       pbrRigRef.current = null;
-      mats.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
       rendererRef.current = null;
+      sceneRef.current = null;
       lockedRenderCamRef.current = null;
     };
-  }, [
-    worldNumber,
-    bonusThemeId,
-    roomSize,
-    roomLayoutRev,
-    customShape,
-    usePbrLighting,
-    isExperimental,
-    canvasMountRef,
-    orbitCameraRef,
-    sceneSnapshotRef,
-  ]);
+  }, [canvasMountRef, orbitCameraRef, sceneSnapshotRef]);
 
-  // Apply PBR lighting config live whenever lighting mood/sliders/shadows/experimental world change
+  // 2. Rebuild World-Themed Pool, Tables, Stations & People Managers ONLY when Theme Changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !renderer) return;
+
+    const theme = bonusThemeId
+      ? getDioramaThemeById(bonusThemeId)
+      : getDioramaThemeForWorld(worldNumber);
+    scene.background = new THREE.Color(theme.exterior.backdropTop);
+
+    const h = handlesRef.current;
+    if (h.people2DMgr) {
+      scene.remove(h.people2DMgr.group);
+      h.people2DMgr.dispose();
+    }
+    if (h.people3DMgr) {
+      scene.remove(h.people3DMgr.group);
+      h.people3DMgr.dispose();
+    }
+    if (h.stationsMgr) {
+      scene.remove(h.stationsMgr.group);
+      h.stationsMgr.dispose();
+    }
+    if (h.tablesMgr) {
+      scene.remove(h.tablesMgr.group);
+      h.tablesMgr.dispose();
+    }
+    h.mats?.dispose();
+
+    const mats = createWorld1MaterialPool(theme);
+    const tablesMgr = buildWorld1TablesManager(
+      mats,
+      theme,
+      renderer.capabilities.getMaxAnisotropy()
+    );
+    const stationsMgr = buildWorld1Stations(mats, theme);
+    const people3DMgr = buildWorld1People3D(mats);
+    const people2DMgr = buildWorld1People2DBillboards(mats);
+
+    scene.add(tablesMgr.group);
+    scene.add(stationsMgr.group);
+    scene.add(people3DMgr.group);
+    scene.add(people2DMgr.group);
+
+    h.mats = mats;
+    h.tablesMgr = tablesMgr;
+    h.stationsMgr = stationsMgr;
+    h.people3DMgr = people3DMgr;
+    h.people2DMgr = people2DMgr;
+
+    return () => {
+      if (h.people2DMgr === people2DMgr) {
+        scene.remove(people2DMgr.group);
+        people2DMgr.dispose();
+        h.people2DMgr = null;
+      }
+      if (h.people3DMgr === people3DMgr) {
+        scene.remove(people3DMgr.group);
+        people3DMgr.dispose();
+        h.people3DMgr = null;
+      }
+      if (h.stationsMgr === stationsMgr) {
+        scene.remove(stationsMgr.group);
+        stationsMgr.dispose();
+        h.stationsMgr = null;
+      }
+      if (h.tablesMgr === tablesMgr) {
+        scene.remove(tablesMgr.group);
+        tablesMgr.dispose();
+        h.tablesMgr = null;
+      }
+      if (h.mats === mats) {
+        mats.dispose();
+        h.mats = null;
+      }
+    };
+  }, [worldNumber, bonusThemeId]);
+
+  // 3. Granular Room Shell & Arch Props Rebuild (NO WebGLRenderer or PMREM teardown!)
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const mats = handlesRef.current.mats;
+    if (!scene || !mats) return;
+
+    const theme = bonusThemeId
+      ? getDioramaThemeById(bonusThemeId)
+      : getDioramaThemeForWorld(worldNumber);
+
+    const h = handlesRef.current;
+    if (h.room) {
+      scene.remove(h.room.group);
+      h.room.dispose();
+    }
+    if (h.archProps) {
+      scene.remove(h.archProps.group);
+      h.archProps.dispose();
+    }
+
+    const room = buildWorld1RoomShell(mats, theme, {
+      roomSize,
+      customShape,
+      usePbrLighting,
+    });
+    scene.add(room.group);
+    h.room = room;
+
+    const archProps = buildWorld1ArchProps(mats, theme, {
+      roomSize,
+      customShape,
+    });
+    archProps.group.visible = !isExperimental;
+    scene.add(archProps.group);
+    h.archProps = archProps;
+
+    return () => {
+      if (h.room === room) {
+        scene.remove(room.group);
+        room.dispose();
+        h.room = null;
+      }
+      if (h.archProps === archProps) {
+        scene.remove(archProps.group);
+        archProps.dispose();
+        h.archProps = null;
+      }
+    };
+  }, [worldNumber, bonusThemeId, roomSize, roomLayoutRev, customShape, usePbrLighting, isExperimental]);
+
+  // 4. Apply PBR lighting config live whenever lighting mood/sliders/shadows/experimental world change
   useEffect(() => {
     const rig = pbrRigRef.current;
     if (!rig) return;
@@ -453,9 +687,9 @@ export function useWorld1ThreeStage({
     sceneSnapshotRef,
   ]);
 
-  // Re-bake SVG floor/carpet/wall textures when world, roomSize, or upgrade tier changes
+  // 5. Re-bake SVG floor/carpet/wall textures when world, roomSize, or upgrade tier changes
   useEffect(() => {
-    const room = roomRef.current;
+    const room = handlesRef.current.room;
     const renderer = rendererRef.current;
     if (!room || !renderer) return;
     const theme = bonusThemeId

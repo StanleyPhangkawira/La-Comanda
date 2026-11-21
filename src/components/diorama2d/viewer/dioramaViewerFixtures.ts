@@ -17,7 +17,6 @@ import { DioramaRoomSize } from '../dioramaPerspective';
 
 export type FrameGuideMode = 'OFF' | 'DESKTOP' | 'MOBILE';
 export type CameraMode = 'FOLLOW' | 'OVERVIEW';
-export type ViewerMode = 'PLAYTEST' | 'INSPECT';
 export type StudioRenderer = 'THREE_D' | 'DIORAMA_2D' | 'CLASSIC_2D';
 
 export const ALL_DIORAMA_THEMES: Diorama2DThemeSpec[] = [

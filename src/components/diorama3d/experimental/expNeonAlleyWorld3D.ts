@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Active3DRoomDims } from '../world1CameraMath';
+import { getExperimentalWorldTopology } from '../../../engine/floorTopology';
+import { Active3DRoomDims, canonToWorld3D } from '../world1CameraMath';
 import {
   createExperimentalPbrFactory,
   ExperimentalWorld3DHandle,
 } from './experimentalPbrMaterials';
+import { buildGroundedTierMesh } from './expTierBuilder';
 
 /**
  * Experimental 3D World 4 — Neon Night-Market Alley (`neon`)
@@ -42,32 +44,38 @@ export function buildExpNeonAlleyWorld3D(dims: Active3DRoomDims): ExperimentalWo
     group.add(f.box(30, 560, dims.depth + 40, darkConcrete, side * (hw + 15), 280, 0));
   }
 
-  // 2. Elevated Steel-Grate Overhead Catwalk Bridge & Upper Balcony Dining Pods
-  const catwalkY = 278;
-  group.add(f.box(dims.width + 20, 16, 118, steelDark, 0, catwalkY, backZ + 68));
-  group.add(f.box(dims.width + 20, 6, 8, neonCyan, 0, catwalkY - 8, backZ + 126, { cast: false }));
-  // Guardrail along catwalk front
-  group.add(f.box(dims.width, 6, 6, steelDark, 0, catwalkY + 46, backZ + 124));
-  for (let px = -hw + 80; px <= hw - 80; px += 120) {
-    group.add(f.cyl(4, 4, 46, 8, steelDark, px, catwalkY + 24, backZ + 124));
-  }
-  // Two elevated balcony dining pods jutting out above left & right rear corners
-  for (const side of [-1, 1] as const) {
-    const podX = side * (hw - 195);
-    const podZ = backZ + 110;
-    group.add(f.box(210, 18, 120, steelDark, podX, catwalkY - 2, podZ + 44));
-    group.add(f.box(214, 5, 6, side < 0 ? neonMagenta : neonCyan, podX, catwalkY - 12, podZ + 104, {
-      cast: false,
-    }));
-    group.add(f.box(198, 42, 6, holoGlass, podX, catwalkY + 26, podZ + 102, { cast: false }));
-    // Glowing silhouette mini table on balcony pod
-    group.add(f.box(74, 8, 48, cedarDark, podX, catwalkY + 42, podZ + 38));
-    group.add(f.sphere(10, neonAmber, podX, catwalkY + 54, podZ + 38));
-  }
+  // 2. Grounded Split-Level Steel & Cedar Izakaya Mezzanine Deck + Staircase (Matched 1:1 with floorTopology)
+  const expTopo = getExperimentalWorldTopology(
+    'neon',
+    dims.leftX,
+    dims.rightX,
+    dims.topY,
+    dims.botY
+  );
+  const mezzTier = expTopo.tiers[0];
+  group.add(
+    buildGroundedTierMesh(f, {
+      tier: mezzTier,
+      deckMat: cedarDark,
+      sideMat: steelDark,
+      railMat: steelDark,
+      stepAccentMat: neonCyan,
+      railHeight: 34,
+    })
+  );
+  // Subtle overhead light beam along back wall (high up out of gameplay collision)
+  const catwalkY = 300;
+  group.add(f.box(dims.width - 60, 12, 22, steelDark, 0, catwalkY, backZ + 14));
+  group.add(f.box(dims.width - 80, 5, 6, neonCyan, 0, catwalkY - 8, backZ + 22, { cast: false }));
 
-  // 3. Long Illuminated Izakaya / Barista Counter (Right Wing) with Stools & Steam Glow
-  const barX = hw - 88;
-  const barZ = 34;
+  // 3. Long Illuminated Izakaya / Barista Counter (Matched 1:1 with floorTopology obstacle)
+  const barObs = expTopo.obstacles[0];
+  const [barCx, , barZ] = canonToWorld3D(
+    (barObs.left + barObs.right) * 0.5,
+    (barObs.top + barObs.bottom) * 0.5,
+    0
+  );
+  const barX = barCx + 18;
   group.add(f.box(76, 64, 310, cedarDark, barX, 32, barZ));
   group.add(f.box(92, 10, 324, steelDark, barX - 4, 68, barZ));
   group.add(f.box(84, 5, 314, neonMagenta, barX - 4, 60, barZ, { cast: false }));

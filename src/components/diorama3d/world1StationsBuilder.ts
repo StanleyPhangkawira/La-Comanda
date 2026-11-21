@@ -6,7 +6,9 @@ import {
 } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
+import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
+import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
 import { canonToWorld3D, PASS_3D_DECK_Y } from './world1CameraMath';
 import {
   createRoundedBlockGeo,
@@ -15,6 +17,9 @@ import {
 import { buildWorld1FrontStations } from './world1FrontStationsBuilder';
 
 export interface World1StationsSyncState {
+  roomSize?: DioramaRoomSize;
+  layoutRev?: number;
+  topology?: FloorTopologyContext;
   showAllStations: boolean;
   isFurnitureUpgraded: boolean;
   hasPodium: boolean;
@@ -177,6 +182,7 @@ export function buildWorld1Stations(
   const trayGlowMat = mats.getAdditive('#FDE047', 0.34, mats.warmGlowTex);
 
   const passTrayNodes: Array<{
+    wellGroup: THREE.Group;
     trayGroup: THREE.Group;
     rimMesh: THREE.Mesh;
     glowMesh: THREE.Mesh;
@@ -218,7 +224,7 @@ export function buildWorld1Stations(
     trayGroup.visible = false;
     wellGrp.add(trayGroup);
     group.add(wellGrp);
-    passTrayNodes.push({ trayGroup, rimMesh, glowMesh });
+    passTrayNodes.push({ wellGroup: wellGrp, trayGroup, rimMesh, glowMesh });
     wellGrp.name = `pass_slot_3d_${idx}`;
   });
 
@@ -585,8 +591,13 @@ export function buildWorld1Stations(
 
   group.add(panelGrp);
 
+  let lastStationLayoutKey = '';
+
   const sync = (state: World1StationsSyncState) => {
     const {
+      roomSize = 'STANDARD',
+      layoutRev = 0,
+      topology,
       showAllStations,
       isFurnitureUpgraded,
       hasPodium,
@@ -607,6 +618,31 @@ export function buildWorld1Stations(
       elapsedSec,
     } = state;
 
+    const layoutKey = `${roomSize}|${layoutRev}`;
+    if (layoutKey !== lastStationLayoutKey) {
+      lastStationLayoutKey = layoutKey;
+      const liveCoords = getDioramaStationCoords(roomSize);
+      const setPos = (grp: THREE.Group, cx: number, cy: number, yOffset = 0, xOffset = 0) => {
+        const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
+        const [wx, , wz] = canonToWorld3D(cx, cy, 0);
+        grp.position.set(wx + xOffset, elev + yOffset, wz);
+      };
+      const pCx = (liveCoords.passLeftX + liveCoords.passRightX) * 0.5;
+      const pCy = (liveCoords.passTopY + liveCoords.passBotY) * 0.5;
+      setPos(passGrp, pCx, pCy);
+      setPos(bellGrp, liveCoords.bellX, liveCoords.bellY, PASS_3D_DECK_Y + 2);
+      passTrayNodes.forEach((node, idx) => {
+        const sy = liveCoords.passSlotYs[idx] ?? liveCoords.passTopY + 52 + idx * 80;
+        setPos(node.wellGroup, liveCoords.passSlotCenterX, sy, PASS_3D_DECK_Y);
+      });
+      setPos(alcoveGrp, liveCoords.alcoveX, liveCoords.alcoveY);
+      setPos(stoveGrp, liveCoords.stoveX, liveCoords.stoveY);
+      setPos(coolerGrp, liveCoords.coolerX, liveCoords.coolerY);
+      setPos(dessertGrp, liveCoords.dessertX, liveCoords.dessertY);
+      setPos(tapasGrp, liveCoords.tapasX, liveCoords.tapasY);
+      setPos(panelGrp, liveCoords.panelX, liveCoords.panelY, 0, 6);
+    }
+
     burnerRingMat.color.setHex(isChefCooking ? 0xf97316 : 0x4b3646);
     panInsideMat.color.setHex(isChefCooking ? 0xf59e0b : 0x334155);
 
@@ -624,6 +660,9 @@ export function buildWorld1Stations(
     });
 
     frontStations.sync({
+      roomSize,
+      layoutRev,
+      topology,
       showAllStations,
       isFurnitureUpgraded,
       hasPodium,

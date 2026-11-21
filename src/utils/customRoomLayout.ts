@@ -95,15 +95,15 @@ export const STATION_META: Record<
   cooler: { label: 'Drink Cooler', shortLabel: 'Cooler', halfW: 54, halfH: 50, blocksWalk: true },
   dessert: { label: 'Dessert Stand', shortLabel: 'Dessert', halfW: 40, halfH: 28, blocksWalk: true },
   tapas: { label: 'Tapas Stand', shortLabel: 'Tapas', halfW: 40, halfH: 28, blocksWalk: true },
-  vinyl: { label: 'Acoustic Vinyl', shortLabel: 'Vinyl', halfW: 46, halfH: 34, blocksWalk: true },
+  vinyl: { label: 'Acoustic Vinyl', shortLabel: 'Vinyl', halfW: 46, halfH: 20, blocksWalk: true },
   packaging: {
     label: 'Packaging Table',
     shortLabel: 'Packaging',
     halfW: 56,
-    halfH: 34,
+    halfH: 20,
     blocksWalk: true,
   },
-  phone: { label: 'Phone Station', shortLabel: 'Phone', halfW: 46, halfH: 34, blocksWalk: true },
+  phone: { label: 'Phone Station', shortLabel: 'Phone', halfW: 46, halfH: 20, blocksWalk: true },
   stylist: { label: 'Bistro Stylist', shortLabel: 'Stylist', halfW: 32, halfH: 32, blocksWalk: false },
   panel: { label: 'Breaker Panel', shortLabel: 'Breaker', halfW: 32, halfH: 36, blocksWalk: false },
 };
@@ -152,6 +152,8 @@ export function isSameRoomEditorTarget(
   if (!a || !b || a.kind !== b.kind) return false;
   if (a.kind === 'TABLE' && b.kind === 'TABLE') return a.slotIndex === b.slotIndex;
   if (a.kind === 'STATION' && b.kind === 'STATION') return a.stationId === b.stationId;
+  if (a.kind === 'PROP' && b.kind === 'PROP') return a.propId === b.propId;
+  if (a.kind === 'ELEVATION' && b.kind === 'ELEVATION') return a.zoneId === b.zoneId;
   return true;
 }
 
@@ -442,8 +444,8 @@ function computeStationWalkAnchor(
   const walkMaxY = ext.canonBotY - 22;
 
   if (stationId === 'vinyl' || stationId === 'packaging' || stationId === 'phone') {
-    const aboveY = pt.y - 52;
-    const belowY = pt.y + 58;
+    const aboveY = pt.y - 46;
+    const belowY = pt.y + 44;
     const targetY = aboveY >= walkMinY + 10 ? aboveY : belowY;
     return {
       x: clampVal(Math.round(pt.x), walkMinX, walkMaxX),

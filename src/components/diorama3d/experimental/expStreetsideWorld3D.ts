@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Active3DRoomDims } from '../world1CameraMath';
+import { getExperimentalWorldTopology } from '../../../engine/floorTopology';
+import { Active3DRoomDims, canonToWorld3D } from '../world1CameraMath';
 import {
   createExperimentalPbrFactory,
   ExperimentalWorld3DHandle,
 } from './experimentalPbrMaterials';
+import { buildGroundedTierMesh } from './expTierBuilder';
 
 /**
  * Experimental 3D World 2 — Streetside Corner Café (`streetside`)
@@ -72,22 +74,34 @@ export function buildExpStreetsideWorld3D(dims: Active3DRoomDims): ExperimentalW
     group.add(f.box(stripeW - 2, 30, 6, mat, sx, 338, backZ + 196));
   }
 
-  // 4. Raised Stepped Timber Indoor Dining Deck (Back-Left Half)
-  const deckW = dims.width * 0.44;
-  const deckD = dims.depth * 0.36;
-  const deckX = -hw + deckW * 0.5 + 16;
-  const deckZ = -hd + deckD * 0.5 + 10;
-  group.add(f.box(deckW, 20, deckD, timberDeck, deckX, 10, deckZ));
-  group.add(f.box(deckW + 8, 8, 14, timberDark, deckX, 4, deckZ + deckD * 0.5 + 12));
-  // Brass divider rail along deck front
-  group.add(f.box(deckW * 0.72, 6, 6, brass, deckX - deckW * 0.12, 56, deckZ + deckD * 0.5 - 4));
-  for (let rx = -deckW * 0.46; rx <= deckW * 0.22; rx += 84) {
-    group.add(f.cyl(4, 4, 52, 8, wroughtIron, deckX + rx, 32, deckZ + deckD * 0.5 - 4));
+  // 4. Grounded Playable Raised Stepped Timber Indoor Dining Deck (Back-Left)
+  const expTopo = getExperimentalWorldTopology(
+    'streetside',
+    dims.leftX,
+    dims.rightX,
+    dims.topY,
+    dims.botY
+  );
+  for (const tier of expTopo.tiers) {
+    group.add(
+      buildGroundedTierMesh(f, {
+        tier,
+        deckMat: timberDeck,
+        sideMat: timberDark,
+        railMat: brass,
+        stepAccentMat: bulbGlow,
+      })
+    );
   }
 
-  // 5. Open Sidewalk Barista Espresso Bar Counter (Right Wing) with Stools & Chrome Machine
-  const barX = hw - 92;
-  const barZ = -18;
+  // 5. Open Sidewalk Barista Espresso Bar Counter (Matched 1:1 with floorTopology obstacle)
+  const barObs = expTopo.obstacles[0];
+  const [barCx, , barZ] = canonToWorld3D(
+    (barObs.left + barObs.right) * 0.5,
+    (barObs.top + barObs.bottom) * 0.5,
+    0
+  );
+  const barX = barCx + 18;
   group.add(f.box(78, 66, 260, timberDark, barX, 33, barZ));
   group.add(f.box(92, 10, 272, limestone, barX - 4, 70, barZ));
   // Chrome twin-group espresso machine

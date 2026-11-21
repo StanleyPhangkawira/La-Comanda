@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Active3DRoomDims } from '../world1CameraMath';
+import { getExperimentalWorldTopology } from '../../../engine/floorTopology';
+import { Active3DRoomDims, canonToWorld3D } from '../world1CameraMath';
 import {
   createExperimentalPbrFactory,
   ExperimentalWorld3DHandle,
 } from './experimentalPbrMaterials';
+import { buildGroundedTierMesh } from './expTierBuilder';
 
 /**
  * Experimental 3D World 5 — Futuristic Orbital Atrium (`futuristic`)
@@ -69,53 +71,64 @@ export function buildExpFuturisticWorld3D(dims: Active3DRoomDims): ExperimentalW
   glassCanopy.position.set(0, 460, backZ + 205);
   group.add(glassCanopy);
 
-  // 2. Curved Floating Ceramic Mezzanine Walkway Along Back Wall
-  const mezzY = 235;
-  group.add(f.box(dims.width * 0.94, 18, 128, ceramicWhite, 0, mezzY, backZ + 66));
-  group.add(f.box(dims.width * 0.94, 5, 8, cyanStrip, 0, mezzY - 10, backZ + 128, { cast: false }));
-  group.add(f.box(dims.width * 0.92, 46, 6, domeGlass, 0, mezzY + 32, backZ + 126, { cast: false }));
-  // Sculptural Y-columns supporting mezzanine
-  for (const cx of [-hw * 0.55, 0, hw * 0.55]) {
-    group.add(f.cyl(12, 20, mezzY, 14, titanium, cx, mezzY * 0.5, backZ + 72));
-    group.add(f.cyl(26, 26, 6, 16, cyanStrip, cx, 4, backZ + 72, { cast: false }));
-  }
+  // 2. Grounded Playable Elevated Ceramic Orbital Mezzanine Terrace + Dual Ramps
+  const expTopo = getExperimentalWorldTopology(
+    'futuristic',
+    dims.leftX,
+    dims.rightX,
+    dims.topY,
+    dims.botY
+  );
+  const mezzTier = expTopo.tiers[0];
+  group.add(
+    buildGroundedTierMesh(f, {
+      tier: mezzTier,
+      deckMat: ceramicWhite,
+      sideMat: titaniumDark,
+      railMat: titanium,
+      stepAccentMat: cyanStrip,
+      railHeight: 32,
+    })
+  );
 
-  // 3. Central Luminous Holographic Atrium Tree Sculpture + Orbiting Plasma Rings
-  const treeBaseX = 0;
-  const treeBaseZ = backZ + 68;
+  // 3. Luminous Holographic Atrium Tree Sculpture on Mezzanine Corner Plinth (Matched 1:1 with floorTopology obstacle)
+  const treeObs = expTopo.obstacles[0];
+  const [treeBaseX, , treeBaseZ] = canonToWorld3D(
+    (treeObs.left + treeObs.right) * 0.5,
+    (treeObs.top + treeObs.bottom) * 0.5,
+    0
+  );
   const treeGroup = new THREE.Group();
-  treeGroup.position.set(treeBaseX, mezzY + 10, treeBaseZ);
-  treeGroup.add(f.cyl(48, 56, 20, 20, ceramicWhite, 0, 10, 0));
-  treeGroup.add(f.cyl(52, 52, 4, 20, cyanStrip, 0, 22, 0, { cast: false }));
-  treeGroup.add(f.cyl(10, 18, 118, 12, titanium, 0, 74, 0));
+  treeGroup.position.set(treeBaseX, mezzTier.elevation, treeBaseZ);
+  treeGroup.add(f.cyl(42, 48, 18, 20, ceramicWhite, 0, 9, 0));
+  treeGroup.add(f.cyl(46, 46, 4, 20, cyanStrip, 0, 20, 0, { cast: false }));
+  treeGroup.add(f.cyl(10, 16, 110, 12, titanium, 0, 70, 0));
   // Holographic canopy cluster
-  treeGroup.add(f.sphere(56, bioEmerald, 0, 152, 0, { scale: [1.35, 0.85, 1.15] }));
-  treeGroup.add(f.sphere(38, cyanStrip, -42, 138, 12));
-  treeGroup.add(f.sphere(36, holoViolet, 44, 146, -8));
+  treeGroup.add(f.sphere(50, bioEmerald, 0, 142, 0, { scale: [1.35, 0.85, 1.15] }));
+  treeGroup.add(f.sphere(34, cyanStrip, -38, 128, 12));
+  treeGroup.add(f.sphere(32, holoViolet, 40, 136, -8));
 
-  const ringA = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(82, 3.2, 8, 36)), cyanStrip);
-  ringA.position.set(0, 148, 0);
+  const ringA = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(74, 3.2, 8, 36)), cyanStrip);
+  ringA.position.set(0, 138, 0);
   ringA.rotation.x = Math.PI * 0.38;
-  const ringB = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(96, 2.8, 8, 36)), holoViolet);
-  ringB.position.set(0, 148, 0);
+  const ringB = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(88, 2.8, 8, 36)), holoViolet);
+  ringB.position.set(0, 138, 0);
   ringB.rotation.x = -Math.PI * 0.34;
   treeGroup.add(ringA, ringB);
   group.add(treeGroup);
 
-  // 4. Sculptural Circular Floating Lounge Pods on Left & Right Outer Wings
+  // 4. Grounded Perimeter Ceramic Balcony Alcoves (Connected directly to room edge, no floating gaps)
   const pods: THREE.Group[] = [];
   for (const side of [-1, 1] as const) {
-    const px = side * (hw + 68);
+    const px = side * (hw + 32);
     const pz = side < 0 ? 75 : -45;
     const pod = new THREE.Group();
-    pod.position.set(px, 28, pz);
-    pod.add(f.cyl(94, 78, 22, 24, ceramicWhite, 0, 0, 0));
-    pod.add(f.cyl(86, 86, 5, 24, cyanStrip, 0, -12, 0, { cast: false }));
-    pod.add(f.cyl(34, 26, 32, 16, titaniumDark, 0, 26, 0));
-    pod.add(f.cyl(44, 44, 6, 18, ceramicWhite, 0, 44, 0));
-    pod.add(f.sphere(10, warmSpot, 0, 56, 0));
-    // Bridge gangway connecting pod to main floor
-    group.add(f.box(68, 12, 64, titanium, side * (hw + 20), 22, pz));
+    pod.position.set(px, 10, pz);
+    pod.add(f.cyl(64, 56, 22, 24, ceramicWhite, 0, 0, 0));
+    pod.add(f.cyl(60, 60, 4, 24, cyanStrip, 0, -10, 0, { cast: false }));
+    pod.add(f.cyl(26, 20, 28, 16, titaniumDark, 0, 24, 0));
+    pod.add(f.sphere(8, warmSpot, 0, 46, 0));
+    group.add(f.box(46, 14, 72, titanium, side * (hw + 8), 8, pz));
     group.add(pod);
     pods.push(pod);
   }
@@ -131,7 +144,7 @@ export function buildExpFuturisticWorld3D(dims: Active3DRoomDims): ExperimentalW
     ringB.rotation.z = -elapsedSec * 0.52;
     ringB.rotation.y = elapsedSec * 0.3;
     pods.forEach((p, idx) => {
-      p.position.y = 28 + Math.sin(elapsedSec * 1.4 + idx * Math.PI) * 5;
+      p.position.y = 10 + Math.sin(elapsedSec * 1.4 + idx * Math.PI) * 1.5;
     });
     const mult = isOutage ? 0.16 : 1;
     cyanStrip.emissiveIntensity = (2.1 + Math.sin(elapsedSec * 2.2) * 0.2) * mult;

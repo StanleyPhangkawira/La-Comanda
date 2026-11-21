@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TableSlot } from '../../types/game';
 import { TableSeatingStyle } from '../../utils/roomCustomizationTypes';
+import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
 import { canonToWorld3D, TABLE_3D_TOP_Y } from './world1CameraMath';
 import { createExperimentalPbrFactory } from './experimental/experimentalPbrMaterials';
 
@@ -9,7 +10,9 @@ export interface World1SeatingStyleOverlayHandle {
   sync: (
     slots: readonly TableSlot[],
     tableStylesBySlot: Record<number, TableSeatingStyle> | undefined,
-    usePbr: boolean
+    usePbr: boolean,
+    topology?: FloorTopologyContext,
+    topologyRev?: number
   ) => void;
   dispose: () => void;
 }
@@ -30,7 +33,8 @@ export function createWorld1SeatingStyleOverlay(): World1SeatingStyleOverlayHand
   const rebuild = (
     slots: readonly TableSlot[],
     styles: Record<number, TableSeatingStyle>,
-    usePbr: boolean
+    usePbr: boolean,
+    topology?: FloorTopologyContext
   ) => {
     cleanup?.();
     cleanup = null;
@@ -58,10 +62,11 @@ export function createWorld1SeatingStyleOverlay(): World1SeatingStyleOverlayHand
     const cushionAccent = mat('#E0B566', 0.8, 0.04);
 
     for (const { slot, style } of activeEntries) {
+      const elevY = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
       const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
       const isQuad = slot.capacity === 4;
       const g = new THREE.Group();
-      g.position.set(wx, 0, wz);
+      g.position.set(wx, elevY, wz);
 
       if (style === 'BARISTA_COUNTER') {
         const barW = isQuad ? 124 : 92;
@@ -112,15 +117,22 @@ export function createWorld1SeatingStyleOverlay(): World1SeatingStyleOverlayHand
     cleanup = () => f.dispose();
   };
 
-  const sync: World1SeatingStyleOverlayHandle['sync'] = (slots, styles, usePbr) => {
+  const sync: World1SeatingStyleOverlayHandle['sync'] = (
+    slots,
+    styles,
+    usePbr,
+    topology,
+    topologyRev = 0
+  ) => {
     const safeStyles = styles ?? {};
-    const sig =
-      JSON.stringify(
-        slots.map((s, idx) => [s.x, s.y, s.capacity, safeStyles[idx] ?? 'STANDARD'])
-      ) + `|${usePbr ? 1 : 0}`;
+    let sig = `${usePbr ? 1 : 0}|${topologyRev}`;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      sig += `|${s.x.toFixed(0)},${s.y.toFixed(0)},${s.capacity},${safeStyles[i] ?? 'S'}`;
+    }
     if (sig === lastSig) return;
     lastSig = sig;
-    rebuild(slots, safeStyles, usePbr);
+    rebuild(slots, safeStyles, usePbr, topology);
   };
 
   const dispose = () => {

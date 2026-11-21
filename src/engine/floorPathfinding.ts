@@ -3,6 +3,11 @@ import {
   getFloorRoomLayoutCoords,
 } from '../components/floor/floorCoords';
 import { ServerWaypoint, TableSlot } from '../types/game';
+import {
+  buildFloorTopologyContext,
+  FloorTopologyContext,
+  isPointInsidePolygon,
+} from './floorTopology';
 
 export interface ObstacleRect {
   left: number;
@@ -54,10 +59,14 @@ function isPointBlocked(
   x: number,
   y: number,
   obstacles: ObstacleRect[],
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  topology?: FloorTopologyContext
 ): boolean {
   const room = getFloorRoomLayoutCoords(roomSize);
   if (x < room.walkMinX || x > room.walkMaxX || y < room.walkMinY || y > room.walkMaxY) {
+    return true;
+  }
+  if (topology && topology.roomShape !== 'RECT' && !isPointInsidePolygon(x, y, topology.contour)) {
     return true;
   }
   for (const r of obstacles) {
@@ -73,13 +82,24 @@ function isOrthogonalSegmentClear(
   y1: number,
   x2: number,
   y2: number,
-  obstacles: ObstacleRect[]
+  obstacles: ObstacleRect[],
+  topology?: FloorTopologyContext
 ): boolean {
   const minX = Math.min(x1, x2);
   const maxX = Math.max(x1, x2);
   const minY = Math.min(y1, y2);
   const maxY = Math.max(y1, y2);
   const EPS = 1.5;
+
+  if (topology && topology.roomShape !== 'RECT') {
+    const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 36));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      if (!isPointInsidePolygon(px, py, topology.contour)) return false;
+    }
+  }
 
   for (const r of obstacles) {
     if (Math.abs(y1 - y2) <= EPS) {
@@ -105,11 +125,14 @@ export function getTableServiceAnchor(
   allSlots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
   roomSize: FloorRoomSize = 'STANDARD',
-  compactFront = false
+  compactFront = false,
+  topologyOverride?: FloorTopologyContext
 ): { x: number; y: number } {
+  const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
   const obstacles = [
     ...allSlots.map((sl) => getTableObstacleRect(sl, compactFront)),
     ...extraObstacles,
+    ...topology.solidObstacles,
   ];
   const rect = getTableObstacleRect(targetSlot, compactFront);
   const pad = 8;
@@ -117,7 +140,7 @@ export function getTableServiceAnchor(
   const candidates = [
     { x: targetSlot.x, y: rect.bottom + pad },
     { x: targetSlot.x, y: rect.top - pad },
-  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles, roomSize));
+  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles, roomSize, topology));
 
   if (candidates.length === 0) {
     return { x: targetSlot.x, y: rect.bottom + pad };
@@ -142,9 +165,11 @@ export function resolveWalkableFloorPoint(
   allSlots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
   roomSize: FloorRoomSize = 'STANDARD',
-  compactFront = false
+  compactFront = false,
+  topologyOverride?: FloorTopologyContext
 ): { x: number; y: number } | null {
   const room = getFloorRoomLayoutCoords(roomSize);
+  const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
   if (
     x < room.floorClickMinX ||
     x > room.floorClickMaxX ||
@@ -164,8 +189,9 @@ export function resolveWalkableFloorPoint(
   const obstacles = [
     ...allSlots.map((sl) => getTableObstacleRect(sl, compactFront)),
     ...extraObstacles,
+    ...topology.solidObstacles,
   ];
-  if (!isPointBlocked(cx, cy, obstacles, roomSize)) {
+  if (!isPointBlocked(cx, cy, obstacles, roomSize, topology)) {
     return { x: cx, y: cy };
   }
 
@@ -174,7 +200,7 @@ export function resolveWalkableFloorPoint(
   let bestDist = Infinity;
   for (let gy = MIN_Y; gy <= MAX_Y; gy += STEP) {
     for (let gx = MIN_X; gx <= MAX_X; gx += STEP) {
-      if (isPointBlocked(gx, gy, obstacles, roomSize)) continue;
+      if (isPointBlocked(gx, gy, obstacles, roomSize, topology)) continue;
       const dist = Math.hypot(gx - cx, gy - cy);
       if (dist <= 160 && dist < bestDist) {
         bestDist = dist;
@@ -232,32 +258,35 @@ export function computeOrthogonalPath(
   slots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
   roomSize: FloorRoomSize = 'STANDARD',
-  compactFront = false
+  compactFront = false,
+  topologyOverride?: FloorTopologyContext
 ): ServerWaypoint[] {
   const EPS = 2;
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
   const room = getFloorRoomLayoutCoords(roomSize);
+  const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
   const obstacles = [
     ...slots.map((sl) => getTableObstacleRect(sl, compactFront)),
     ...extraObstacles,
+    ...topology.solidObstacles,
   ];
 
   // 1. Direct straight line
   if (
     (Math.abs(fromX - toX) <= EPS || Math.abs(fromY - toY) <= EPS) &&
-    isOrthogonalSegmentClear(fromX, fromY, toX, toY, obstacles)
+    isOrthogonalSegmentClear(fromX, fromY, toX, toY, obstacles, topology)
   ) {
     return [{ x: toX, y: toY }];
   }
 
   // 2. Clean 1-bend L-paths
   const hvClear =
-    isOrthogonalSegmentClear(fromX, fromY, toX, fromY, obstacles) &&
-    isOrthogonalSegmentClear(toX, fromY, toX, toY, obstacles);
+    isOrthogonalSegmentClear(fromX, fromY, toX, fromY, obstacles, topology) &&
+    isOrthogonalSegmentClear(toX, fromY, toX, toY, obstacles, topology);
   const vhClear =
-    isOrthogonalSegmentClear(fromX, fromY, fromX, toY, obstacles) &&
-    isOrthogonalSegmentClear(fromX, toY, toX, toY, obstacles);
+    isOrthogonalSegmentClear(fromX, fromY, fromX, toY, obstacles, topology) &&
+    isOrthogonalSegmentClear(fromX, toY, toX, toY, obstacles, topology);
 
   if (hvClear && vhClear) {
     return simplifyOrthogonalWaypoints(fromX, fromY, [
@@ -297,7 +326,7 @@ export function computeOrthogonalPath(
   const blocked = new Uint8Array(COLS * ROWS);
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
-      if (isPointBlocked(cellX(c), cellY(r), obstacles, roomSize)) {
+      if (isPointBlocked(cellX(c), cellY(r), obstacles, roomSize, topology)) {
         blocked[r * COLS + c] = 1;
       }
     }
@@ -418,7 +447,7 @@ export function computeOrthogonalPath(
       if (blocked[nr * COLS + nc]) continue;
       const nextState = ((nr * COLS + nc) << 2) | nd;
       if (closed[nextState]) continue;
-      if (!isOrthogonalSegmentClear(cx, cy, cellX(nc), cellY(nr), obstacles)) {
+      if (!isOrthogonalSegmentClear(cx, cy, cellX(nc), cellY(nr), obstacles, topology)) {
         continue;
       }
 
@@ -448,7 +477,7 @@ export function computeOrthogonalPath(
 
     const first = cellCoords[0];
     if (first && Math.abs(first.x - fromX) > 0.5 && Math.abs(first.y - fromY) > 0.5) {
-      if (isOrthogonalSegmentClear(fromX, fromY, first.x, fromY, obstacles)) {
+      if (isOrthogonalSegmentClear(fromX, fromY, first.x, fromY, obstacles, topology)) {
         rawPoints.push({ x: first.x, y: fromY });
       } else {
         rawPoints.push({ x: fromX, y: first.y });
@@ -457,7 +486,7 @@ export function computeOrthogonalPath(
     rawPoints.push(...cellCoords);
     const last = cellCoords[cellCoords.length - 1];
     if (last && Math.abs(last.x - toX) > 0.5 && Math.abs(last.y - toY) > 0.5) {
-      if (isOrthogonalSegmentClear(last.x, last.y, toX, last.y, obstacles)) {
+      if (isOrthogonalSegmentClear(last.x, last.y, toX, last.y, obstacles, topology)) {
         rawPoints.push({ x: toX, y: last.y });
       } else {
         rawPoints.push({ x: last.x, y: toY });

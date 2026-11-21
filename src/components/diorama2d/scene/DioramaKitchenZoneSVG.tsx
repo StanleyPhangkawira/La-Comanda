@@ -6,7 +6,14 @@ import {
 } from '../../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import { WorldThemePalette } from '../../../data/worldThemes';
-import { DioramaRoomSize, projectFloor } from '../dioramaPerspective';
+import {
+  DIORAMA_3D_ELEVATIONS,
+  DioramaRoomSize,
+  projectFloor,
+  projectFloorAtHeight,
+  ptsToSvgPathD,
+  sampleProjectedRoundedRectPts,
+} from '../dioramaPerspective';
 import {
   ExtrudedCharacterWrapperSVG,
   ExtrudedStationPlinthSVG,
@@ -501,18 +508,35 @@ const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
           {hide3DProps ? (
             <>
               <rect x="-52" y="-50" width="104" height="104" rx="20" fill="transparent" />
-              {!aiScreenshotMode && isDrinkArmed && (
-                <rect
-                  x="-54"
-                  y="-53"
-                  width="108"
-                  height="108"
-                  rx="22"
-                  fill="none"
-                  stroke="#38BDF8"
-                  strokeWidth="4.5"
-                />
-              )}
+              {!aiScreenshotMode && isDrinkArmed && (() => {
+                const invS = 1 / Math.max(0.05, coolerPt.scale);
+                const pts = sampleProjectedRoundedRectPts(
+                  -53,
+                  -51,
+                  106,
+                  102,
+                  20,
+                  (lx, ly) => {
+                    const pt = projectFloorAtHeight(
+                      coords.coolerX + lx,
+                      coords.coolerY + ly,
+                      DIORAMA_3D_ELEVATIONS.COOLER_TOP_Y,
+                      roomSize
+                    );
+                    return [(pt.x - coolerPt.x) * invS, (pt.y - coolerPt.y) * invS];
+                  }
+                );
+                return (
+                  <path
+                    d={ptsToSvgPathD(pts)}
+                    fill="#38BDF8"
+                    fillOpacity="0.16"
+                    stroke="#38BDF8"
+                    strokeWidth="4.5"
+                    strokeLinejoin="round"
+                  />
+                );
+              })()}
             </>
           ) : (
             <ExtrudedStationPlinthSVG

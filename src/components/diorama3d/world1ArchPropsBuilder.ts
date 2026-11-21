@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
+import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
+import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import {
   canonToWorld3D,
+  getActive3DRoomDims,
   WORLD1_CANON_CX,
-  WORLD1_ROOM_D,
-  WORLD1_ROOM_W,
+  WORLD1_CANON_CY,
 } from './world1CameraMath';
 import {
   createRoundedBlockGeo,
@@ -80,14 +82,23 @@ function createTrapezoidHoodGeo(
  *   Porcelain Wall Plates, and Flat-Bottomed COCINA Range Hood
  * - For ALL worlds (INDOOR & OPEN_AIR): 4 World-Themed 3D Corner Planters & Entrance Door
  */
+export interface BuildWorld1ArchPropsOptions {
+  roomSize?: DioramaRoomSize;
+  customShape?: CustomRoomShape | null;
+}
+
 export function buildWorld1ArchProps(
   mats: World1UnlitMaterialPool,
-  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1)
+  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1),
+  options: BuildWorld1ArchPropsOptions = {}
 ): World1ArchPropsHandle {
-  const { worldTheme, layoutMode, roomShape } = theme;
+  const { roomSize = 'STANDARD', customShape = null } = options;
+  const { worldTheme, layoutMode } = theme;
+  const roomShape: CustomRoomShape = customShape ?? theme.roomShape;
   const isOpenAir = layoutMode === 'OPEN_AIR';
   const isAquatic = theme.id === 'underwater';
-  const coords = getDioramaStationCoords('STANDARD');
+  const dims = getActive3DRoomDims(roomSize);
+  const coords = getDioramaStationCoords(roomSize);
   const group = new THREE.Group();
   group.name = `arch_props_${theme.id}`;
 
@@ -108,9 +119,12 @@ export function buildWorld1ArchProps(
     return t;
   };
 
-  const backZ = -WORLD1_ROOM_D * 0.5;
-  const leftX = -WORLD1_ROOM_W * 0.5;
-  const rightX = WORLD1_ROOM_W * 0.5;
+  const backZ = dims.topY - WORLD1_CANON_CY;
+  const frontZ = dims.botY - WORLD1_CANON_CY;
+  const leftX = dims.leftX - WORLD1_CANON_CX;
+  const rightX = dims.rightX - WORLD1_CANON_CX;
+  const roomW = dims.width;
+  const roomD = dims.depth;
 
   const sconceGlowMats: THREE.MeshBasicMaterial[] = [];
   const sconceBulbMats: THREE.MeshBasicMaterial[] = [];
@@ -175,8 +189,19 @@ export function buildWorld1ArchProps(
   const sunbeamGeo = trackGeo(new THREE.PlaneGeometry(winW * 1.02, 340));
   const bushLeafGeo = trackGeo(new THREE.SphereGeometry(10.5, 10, 8));
 
-  [285, 580, 875].forEach((wx, idx) => {
-    const winWorldX = wx + 85 - WORLD1_CANON_CX;
+  const backChamfer =
+    roomShape === 'OCTAGON' || roomShape === 'COURTYARD' ? 90 : roomShape === 'TERRACE' ? 56 : 0;
+  const kitchenBackWx = coords.alcoveX - WORLD1_CANON_CX;
+  const winSpanLeft = leftX + backChamfer + 150;
+  const winSpanRight = Math.min(rightX - backChamfer - 150, kitchenBackWx - 190);
+  const winCount = winSpanRight - winSpanLeft >= 780 ? 3 : winSpanRight - winSpanLeft >= 450 ? 2 : 1;
+  const winWorldXs: number[] = [];
+  for (let i = 0; i < winCount; i++) {
+    const t = winCount === 1 ? 0.5 : i / (winCount - 1);
+    winWorldXs.push(winSpanLeft + t * Math.max(0, winSpanRight - winSpanLeft));
+  }
+
+  winWorldXs.forEach((winWorldX, idx) => {
     const winGrp = new THREE.Group();
     winGrp.name = `window_3d_${idx}`;
     winGrp.position.set(winWorldX, winCenterY, backZ + 2);
@@ -357,22 +382,26 @@ export function buildWorld1ArchProps(
     return sGrp;
   };
 
-  [222, 512, 807, 1098].forEach((sx, idx) => {
+  const backSconceLeft = leftX + backChamfer + 100;
+  const backSconceRight = rightX - backChamfer - 100;
+  [0.08, 0.34, 0.62, 0.88].forEach((u, idx) => {
+    const sx = backSconceLeft + u * Math.max(200, backSconceRight - backSconceLeft);
     const sconce = createSconce(false);
     sconce.name = `back_sconce_${idx}`;
-    sconce.position.set(sx - WORLD1_CANON_CX, 280, backZ + 2);
+    sconce.position.set(sx, 280, backZ + 2);
     group.add(sconce);
   });
 
   const isChamfered = roomShape !== 'RECT';
-  const sideSconceUs = isChamfered ? [0.2, 0.52] : [0.12, 0.5];
-  const sidePlaqueUs = isChamfered ? [0.35, 0.66] : [0.3, 0.7];
+  const sideSconceUs = isChamfered ? [0.22, 0.5] : [0.16, 0.52];
+  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.7];
 
   (['left', 'right'] as const).forEach((side) => {
     const wallX = side === 'left' ? leftX + 2 : rightX - 2;
     const rotY = side === 'left' ? Math.PI / 2 : -Math.PI / 2;
+    const maxZSpan = side === 'left' && roomShape === 'L_LOUNGE' ? roomD * 0.68 : roomD;
     sideSconceUs.forEach((u, idx) => {
-      const wz = -WORLD1_ROOM_D * 0.5 + u * WORLD1_ROOM_D;
+      const wz = backZ + u * maxZSpan;
       const sconce = createSconce(true);
       sconce.name = `${side}_sconce_${idx}`;
       sconce.position.set(wallX, 280, wz);
@@ -392,8 +421,9 @@ export function buildWorld1ArchProps(
   (['left', 'right'] as const).forEach((side) => {
     const wallX = side === 'left' ? leftX + 6 : rightX - 6;
     const rotY = side === 'left' ? Math.PI / 2 : -Math.PI / 2;
+    const maxZSpan = side === 'left' && roomShape === 'L_LOUNGE' ? roomD * 0.68 : roomD;
     sidePlaqueUs.forEach((uMid, idx) => {
-      const wz = -WORLD1_ROOM_D * 0.5 + uMid * WORLD1_ROOM_D;
+      const wz = backZ + uMid * maxZSpan;
       const pGrp = new THREE.Group();
       pGrp.position.set(wallX, 270, wz);
       pGrp.rotation.y = rotY;
@@ -412,9 +442,9 @@ export function buildWorld1ArchProps(
   const plateGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 6, 20));
   const plateRingGeo = trackGeo(new THREE.TorusGeometry(16, 2.2, 8, 20));
   const plateCenterGeo = trackGeo(new THREE.CylinderGeometry(7, 7, 7, 14));
-  [172, 1076].forEach((px) => {
+  [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px) => {
     const plateGrp = new THREE.Group();
-    plateGrp.position.set(px - WORLD1_CANON_CX, 328, backZ + 5);
+    plateGrp.position.set(px, 328, backZ + 5);
     const disc = new THREE.Mesh(plateGeo, creamMat);
     disc.rotation.x = Math.PI / 2;
     plateGrp.add(disc);
@@ -431,9 +461,9 @@ export function buildWorld1ArchProps(
 
   // =========================================================================
   // 5. FLAT-BOTTOMED TRAPEZOID COCINA RANGE HOOD & COPPER SKILLETS
-  //    (Strictly ABOVE COCINA sign: canopy Y = 408..472, lip Y = 398)
+  //    (Tracks active Kitchen alcove X dynamically on back wall)
   // =========================================================================
-  const hoodX = 1278 - WORLD1_CANON_CX;
+  const hoodX = Math.max(leftX + 180, Math.min(rightX - 140, kitchenBackWx));
   const hoodGrp = new THREE.Group();
   hoodGrp.name = 'cocina_range_hood';
   hoodGrp.position.set(hoodX, 0, backZ + 2);
@@ -491,7 +521,7 @@ export function buildWorld1ArchProps(
   } // end if (!isOpenAir)
 
   // =========================================================================
-  // 6. FOUR WORLD-THEMED 3D CORNER PLANTERS (Adapted per worldTheme.plantStyle)
+  // 6. FOUR WORLD-THEMED 3D CORNER PLANTERS (Adapted per roomShape & dims)
   // =========================================================================
   const plantStyle = worldTheme.plantStyle;
   const potBodyGeo = trackGeo(new THREE.CylinderGeometry(23, 17, 36, 18));
@@ -504,7 +534,13 @@ export function buildWorld1ArchProps(
   const planterShadowGeo = trackGeo(new THREE.PlaneGeometry(76, 56));
 
   coords.planters.forEach(({ pid, x, y }) => {
-    const [wx, , wz] = canonToWorld3D(x, y, 0);
+    let [wx, , wz] = canonToWorld3D(x, y, 0);
+    // Keep front-left planter clear of L-Lounge notch when that shape is active
+    if (roomShape === 'L_LOUNGE' && pid === 'bl') {
+      wx = Math.max(wx, leftX + roomW * 0.22 + 52);
+    }
+    wx = Math.max(leftX + 48, Math.min(rightX - 48, wx));
+    wz = Math.max(backZ + 44, Math.min(frontZ - 36, wz));
     const pGrp = new THREE.Group();
     pGrp.name = `planter_3d_${pid}`;
     pGrp.position.set(wx, 0, wz);
