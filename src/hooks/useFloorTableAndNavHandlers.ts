@@ -15,6 +15,7 @@ export interface UseFloorTableAndNavHandlersParams {
   floorStateRef: React.RefObject<FloorSimState>;
   commitFloorState: (next: FloorSimState) => void;
   isMobileViewportRef: React.RefObject<boolean>;
+  compactTableFrontRef?: React.RefObject<boolean>;
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   isTutorialOpen: boolean;
   showServerIntro: boolean;
@@ -24,6 +25,7 @@ export interface UseFloorTableAndNavHandlersParams {
   isTapasArmed: boolean;
   hasDessertStand: boolean;
   hasTapasStand: boolean;
+  hasVinylPlayer?: boolean;
   hasPhoneOrders: boolean;
   setSelectedTrayId: React.Dispatch<React.SetStateAction<string | null>>;
   enqueueServerTasks: (tasks: ServerTask[]) => void;
@@ -39,6 +41,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
     floorStateRef,
     commitFloorState,
     isMobileViewportRef,
+    compactTableFrontRef,
     shiftStatus,
     isTutorialOpen,
     showServerIntro,
@@ -48,6 +51,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
     isTapasArmed,
     hasDessertStand,
     hasTapasStand,
+    hasVinylPlayer = false,
     hasPhoneOrders,
     setSelectedTrayId,
     enqueueServerTasks,
@@ -283,9 +287,21 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
 
+      const compactFront = Boolean(compactTableFrontRef?.current);
       const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportRef.current);
-      const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(roomCoords, hasPhoneOrders);
-      const dest = resolveWalkableFloorPoint(svgX, svgY, prev.slots, extraObstacles, roomSize);
+      const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(
+        roomCoords,
+        hasPhoneOrders,
+        hasVinylPlayer
+      );
+      const dest = resolveWalkableFloorPoint(
+        svgX,
+        svgY,
+        prev.slots,
+        extraObstacles,
+        roomSize,
+        compactFront
+      );
       if (!dest) return;
 
       soundFX.playUiClick();
@@ -306,7 +322,8 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
           dest.y,
           prev.slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          compactFront
         );
         commitFloorState({
           ...prev,
@@ -340,9 +357,11 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       shiftStatus,
       isTutorialOpen,
       showServerIntro,
+      hasVinylPlayer,
       hasPhoneOrders,
       roomSize,
       isMobileViewportRef,
+      compactTableFrontRef,
       commitFloorState,
     ]
   );

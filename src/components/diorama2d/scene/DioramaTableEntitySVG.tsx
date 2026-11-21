@@ -342,8 +342,22 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
     : p;
   const topLocalX = hide3DProps ? (topCenterPt.x - p.x) * invScale : 0;
   const topLocalY = hide3DProps ? (topCenterPt.y - p.y) * invScale : 0;
+  const frontSkirtBottomPt = hide3DProps
+    ? projectFloorAtHeight(
+        slot.x,
+        slot.y + th / 2,
+        DIORAMA_3D_ELEVATIONS.TABLE_SKIRT_BOTTOM_Y,
+        roomSize
+      )
+    : null;
+  const heartsX = frontSkirtBottomPt
+    ? (frontSkirtBottomPt.x - p.x) * invScale
+    : frontCenterX;
+  const heartsY = frontSkirtBottomPt
+    ? (frontSkirtBottomPt.y - p.y) * invScale + 13
+    : frontCenterY + frontDepth + 16;
   const seatElevY = hide3DProps ? DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y : 0;
-  const seatedCustomerOffsetY = hide3DProps ? -12 : -8;
+  const seatedCustomerOffsetY = hide3DProps ? -14 : -8;
 
   return (
     <g
@@ -682,7 +696,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           x={topLocalX - tw / 2 - 42}
           y={topLocalY - th / 2 - 14}
           width={tw + 84}
-          height={th + frontDepth + 28}
+          height={th + 68}
           rx={24}
           fill="transparent"
         />
@@ -783,8 +797,8 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       )}
       {!hideActors && !hideSvgPeople && isFinishingDecor && (
         <BistroStylistSVG
-          x={frontCenterX}
-          y={frontCenterY + frontDepth + 14}
+          x={heartsX}
+          y={hide3DProps ? heartsY : frontCenterY + frontDepth + 14}
           scale={1.18}
           facing="down"
           isCelebrating
@@ -1173,8 +1187,8 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       {/* Patience Hearts Bar (centered horizontally beneath front edge of table in 1-point perspective) */}
       {!hideActors && party && !isCelebratingPayment && (
         <PatienceHeartsBarSVG
-          x={frontCenterX}
-          y={frontCenterY + frontDepth + 16}
+          x={heartsX}
+          y={heartsY}
           hearts={party.hearts}
           calmFreezeSec={party.calmFreezeSec ?? 0}
         />

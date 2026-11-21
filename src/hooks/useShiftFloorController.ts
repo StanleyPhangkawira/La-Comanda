@@ -54,6 +54,7 @@ interface UseShiftFloorControllerParams {
   onAddServed: (delta: number) => void;
   onSubtractDailyParties: (delta: number) => void;
   infinitePatience?: boolean;
+  compactTableFront?: boolean;
   simSpeedMultiplier?: number;
   autoFillOrders?: boolean;
   onAutoFillOrderSlot?: (slotIndex: number) => void;
@@ -90,6 +91,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAddServed,
     onSubtractDailyParties,
     infinitePatience = false,
+    compactTableFront = false,
     simSpeedMultiplier = 1,
     autoFillOrders = false,
     onAutoFillOrderSlot,
@@ -121,6 +123,8 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
   const isMenuOpenRef = useRef<boolean>(false);
   const selectedSlotIndexRef = useRef<number | null>(selectedSlotIndex);
   const isWiringModalOpenRef = useRef<boolean>(isWiringModalOpen);
+  const compactTableFrontRef = useRef<boolean>(compactTableFront);
+  compactTableFrontRef.current = compactTableFront;
 
   useEffect(() => {
     isPhoneMenuOpenRef.current = isPhoneMenuOpen;
@@ -222,6 +226,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     floorStateRef,
     commitFloorState,
     isMobileViewportRef,
+    compactTableFrontRef,
     shiftStatus,
     isTutorialOpen,
     showServerIntro,
@@ -231,6 +236,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     isTapasArmed,
     hasDessertStand,
     hasTapasStand,
+    hasVinylPlayer,
     hasPhoneOrders,
     setSelectedTrayId,
     enqueueServerTasks,
@@ -305,6 +311,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
           selectedSlotIndexNow: selectedSlotIndexRef.current,
           wiringModalNow: isWiringModalOpenRef.current,
           isMobileViewportNow: isMobileViewportRef.current,
+          compactTableFront: compactTableFrontRef.current,
           infinitePatience,
           activeHeartIntervalSec,
           hasDrinkCooler,

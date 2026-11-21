@@ -89,15 +89,15 @@ export const FLOOR_COORDS = {
   VINYL_X: 438,
   VINYL_Y: 674,
   VINYL_WALK_X: 438,
-  VINYL_WALK_Y: 626,
+  VINYL_WALK_Y: 614,
   PACKAGING_X: 605,
   PACKAGING_Y: 674,
   PACKAGING_WALK_X: 605,
-  PACKAGING_WALK_Y: 626,
+  PACKAGING_WALK_Y: 614,
   PHONE_X: 775,
   PHONE_Y: 674,
   PHONE_WALK_X: 775,
-  PHONE_WALK_Y: 626,
+  PHONE_WALK_Y: 614,
   STYLIST_X: 302,
   STYLIST_Y: 756,
 };
@@ -163,17 +163,26 @@ export interface FloorRoomLayoutCoords {
   serverSpawnX: number;
   serverSpawnY: number;
   takeoutObstacle: { left: number; right: number; top: number; bottom: number };
+  vinylObstacle?: { left: number; right: number; top: number; bottom: number };
   customObstacles?: Array<{ left: number; right: number; top: number; bottom: number }>;
 }
 
 export function getRoomExtraObstacles(
   roomCoords: FloorRoomLayoutCoords,
-  hasPhoneOrders: boolean
+  hasPhoneOrders: boolean,
+  hasVinylPlayer = false
 ): Array<{ left: number; right: number; top: number; bottom: number }> {
   if (roomCoords.customObstacles && roomCoords.customObstacles.length > 0) {
     return roomCoords.customObstacles;
   }
-  return hasPhoneOrders ? [roomCoords.takeoutObstacle] : [];
+  const obstacles: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+  if (hasPhoneOrders) {
+    obstacles.push(roomCoords.takeoutObstacle);
+  }
+  if (hasVinylPlayer && roomCoords.vinylObstacle) {
+    obstacles.push(roomCoords.vinylObstacle);
+  }
+  return obstacles;
 }
 
 export function getFloorPodiumAndQueueCoords(
@@ -264,15 +273,15 @@ export function getFloorRoomLayoutCoords(
       vinylX: 390,
       vinylY: 768,
       vinylWalkX: 390,
-      vinylWalkY: 718,
+      vinylWalkY: 708,
       packagingX: 620,
       packagingY: 768,
       packagingWalkX: 620,
-      packagingWalkY: 718,
+      packagingWalkY: 708,
       phoneX: 850,
       phoneY: 768,
       phoneWalkX: 850,
-      phoneWalkY: 718,
+      phoneWalkY: 708,
       stylistX: 210,
       stylistY: 812,
       serverSpawnX: 1248,
@@ -281,6 +290,12 @@ export function getFloorRoomLayoutCoords(
         left: 530,
         right: 930,
         top: 734,
+        bottom: 816,
+      },
+      vinylObstacle: {
+        left: 326,
+        right: 454,
+        top: 730,
         bottom: 816,
       },
     };
@@ -348,7 +363,13 @@ export function getFloorRoomLayoutCoords(
     takeoutObstacle: {
       left: 520,
       right: 850,
-      top: 640,
+      top: 636,
+      bottom: 726,
+    },
+    vinylObstacle: {
+      left: 376,
+      right: 500,
+      top: 636,
       bottom: 726,
     },
   };

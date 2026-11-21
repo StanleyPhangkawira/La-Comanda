@@ -359,20 +359,21 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
       if (onSelectTable) {
         onSelectTable(slot);
       } else if (onSelectWalkTarget) {
-        const extraObstacles = getRoomExtraObstacles(shiftWalkCoords, showPhone);
+        const extraObstacles = getRoomExtraObstacles(shiftWalkCoords, showPhone, showVinyl);
         const anchor = getTableServiceAnchor(
           serverRefForClick.current.x,
           serverRefForClick.current.y,
           slot,
           slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          hide3DProps
         );
         const faceDir: ServerDirection = slot.y < anchor.y ? 'up' : 'down';
         onSelectWalkTarget(anchor.x, anchor.y, faceDir);
       }
     },
-    [onSelectTable, onSelectWalkTarget, shiftWalkCoords, showPhone, slots, roomSize]
+    [onSelectTable, onSelectWalkTarget, shiftWalkCoords, showPhone, showVinyl, slots, roomSize, hide3DProps]
   );
 
   const hasTableClickHandler = Boolean(onSelectTable || onSelectWalkTarget);
@@ -523,6 +524,32 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
           );
           const localClipY =
             (tableBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4;
+          if (behindTableClipLocalY === null || localClipY < behindTableClipLocalY) {
+            behindTableClipLocalY = localClipY;
+          }
+        }
+      }
+
+      const frontStationTables: Array<{ x: number; y: number; tw: number; th: number }> = [];
+      if (showVinyl) {
+        frontStationTables.push({ x: coords.vinylX, y: coords.vinylY, tw: 104, th: 70 });
+      }
+      if (showPhone) {
+        frontStationTables.push({ x: coords.packagingX, y: coords.packagingY, tw: 114, th: 70 });
+        frontStationTables.push({ x: coords.phoneX, y: coords.phoneY, tw: 104, th: 70 });
+      }
+      for (const st of frontStationTables) {
+        const dx = Math.abs(server.x - st.x);
+        const dyBehind = st.y - server.y;
+        if (dx <= st.tw * 0.5 + 14 && dyBehind > 6 && dyBehind <= st.th * 0.5 + 78) {
+          const stationBackEdge = projectFloorAtHeight(
+            st.x,
+            st.y - st.th * 0.5,
+            DIORAMA_3D_ELEVATIONS.STATION_TABLE_TOP_Y,
+            roomSize
+          );
+          const localClipY =
+            (stationBackEdge.y - serverPt.y) / Math.max(0.1, serverPt.scale) + 4;
           if (behindTableClipLocalY === null || localClipY < behindTableClipLocalY) {
             behindTableClipLocalY = localClipY;
           }

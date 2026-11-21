@@ -186,7 +186,8 @@ export function resolveStationWalkDestination(
   slotIndex?: number,
   passSlotIndex?: number,
   isMobile = false,
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  compactFront = false
 ): { x: number; y: number } {
   const room = getFloorRoomLayoutCoords(roomSize, isMobile);
   switch (stationKind) {
@@ -222,7 +223,15 @@ export function resolveStationWalkDestination(
     case 'TABLE': {
       const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
       if (!targetSlot) return { x: fromX, y: fromY };
-      return getTableServiceAnchor(fromX, fromY, targetSlot, slots, extraObstacles, roomSize);
+      return getTableServiceAnchor(
+        fromX,
+        fromY,
+        targetSlot,
+        slots,
+        extraObstacles,
+        roomSize,
+        compactFront
+      );
     }
   }
 }
@@ -263,7 +272,8 @@ export function computeServerWaypoints(
   destY: number,
   slots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  compactFront = false
 ) {
   const room = getFloorRoomLayoutCoords(roomSize);
   const prefix: Array<{ x: number; y: number }> = [];
@@ -282,7 +292,8 @@ export function computeServerWaypoints(
       destY,
       slots,
       extraObstacles,
-      roomSize
+      roomSize,
+      compactFront
     );
     return [...prefix, ...core, { x: destX, y: destY }];
   }
@@ -294,7 +305,8 @@ export function computeServerWaypoints(
     destY,
     slots,
     extraObstacles,
-    roomSize
+    roomSize,
+    compactFront
   );
   return [...prefix, ...core];
 }

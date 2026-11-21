@@ -18,10 +18,30 @@ export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
   bottom: 726,
 };
 
-export function getTableObstacleRect(sl: TableSlot): ObstacleRect {
+export function getTableObstacleRect(sl: TableSlot, compactFront = false): ObstacleRect {
   const halfW = sl.capacity === 6 ? 146 : sl.capacity === 4 ? 143 : 134;
-  const topH = sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 58;
-  const bottomH = sl.capacity === 6 ? 98 : sl.capacity === 4 ? 90 : 74;
+  const topH = compactFront
+    ? sl.capacity === 6
+      ? 94
+      : sl.capacity === 4
+      ? 86
+      : 68
+    : sl.capacity === 6
+    ? 80
+    : sl.capacity === 4
+    ? 72
+    : 58;
+  const bottomH = compactFront
+    ? sl.capacity === 6
+      ? 81
+      : sl.capacity === 4
+      ? 71
+      : 51
+    : sl.capacity === 6
+    ? 98
+    : sl.capacity === 4
+    ? 90
+    : 74;
   return {
     left: sl.x - halfW,
     right: sl.x + halfW,
@@ -84,10 +104,14 @@ export function getTableServiceAnchor(
   targetSlot: TableSlot,
   allSlots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  compactFront = false
 ): { x: number; y: number } {
-  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
-  const rect = getTableObstacleRect(targetSlot);
+  const obstacles = [
+    ...allSlots.map((sl) => getTableObstacleRect(sl, compactFront)),
+    ...extraObstacles,
+  ];
+  const rect = getTableObstacleRect(targetSlot, compactFront);
   const pad = 8;
 
   const candidates = [
@@ -117,7 +141,8 @@ export function resolveWalkableFloorPoint(
   y: number,
   allSlots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  compactFront = false
 ): { x: number; y: number } | null {
   const room = getFloorRoomLayoutCoords(roomSize);
   if (
@@ -136,7 +161,10 @@ export function resolveWalkableFloorPoint(
   const cx = Math.max(MIN_X, Math.min(MAX_X, Math.round(x)));
   const cy = Math.max(MIN_Y, Math.min(MAX_Y, Math.round(y)));
 
-  const obstacles = [...allSlots.map(getTableObstacleRect), ...extraObstacles];
+  const obstacles = [
+    ...allSlots.map((sl) => getTableObstacleRect(sl, compactFront)),
+    ...extraObstacles,
+  ];
   if (!isPointBlocked(cx, cy, obstacles, roomSize)) {
     return { x: cx, y: cy };
   }
@@ -203,13 +231,17 @@ export function computeOrthogonalPath(
   toY: number,
   slots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
-  roomSize: FloorRoomSize = 'STANDARD'
+  roomSize: FloorRoomSize = 'STANDARD',
+  compactFront = false
 ): ServerWaypoint[] {
   const EPS = 2;
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
   const room = getFloorRoomLayoutCoords(roomSize);
-  const obstacles = [...slots.map(getTableObstacleRect), ...extraObstacles];
+  const obstacles = [
+    ...slots.map((sl) => getTableObstacleRect(sl, compactFront)),
+    ...extraObstacles,
+  ];
 
   // 1. Direct straight line
   if (

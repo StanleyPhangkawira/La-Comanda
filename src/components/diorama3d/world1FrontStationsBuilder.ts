@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { ActivePhoneCall, PackagingOrderState } from '../../types/game';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
-import { canonToWorld3D } from './world1CameraMath';
+import {
+  canonToWorld3D,
+  STATION_TABLE_3D_SKIRT_BOTTOM_Y,
+  STATION_TABLE_3D_TOP_Y,
+} from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 
 export interface World1FrontStationsSyncState {
   showAllStations: boolean;
+  isFurnitureUpgraded: boolean;
   hasPodium: boolean;
   hasVinylPlayer: boolean;
   hasPhoneOrders: boolean;
@@ -26,7 +31,9 @@ export interface World1FrontStationsHandle {
 /**
  * Builds high-detail, SVG-faithful grounded 3D front workstations matching
  * TakeoutAndHostStationsSVGs.tsx at exact canonical (wx, 0, wz):
- * - Host Podium, Acoustic Vinyl Player, Packaging Table, and Phone Station.
+ * - Host Podium (freestanding fluted lectern)
+ * - Acoustic Vinyl Player, Packaging Station, and Phone Station each mounted on top of a
+ *   world-styled table (matching world1TablesBuilder.ts legs, skirt lip, apron, slab & cloth).
  */
 export function buildWorld1FrontStations(
   mats: World1UnlitMaterialPool,
@@ -51,8 +58,6 @@ export function buildWorld1FrontStations(
   const walnutDarkMat = mats.getSolid('#4A2511');
   const walnutMidMat = mats.getSolid('#6E3B1E');
   const walnutLightMat = mats.getSolid('#8C4E28');
-  const mapleSlabMat = mats.getSolid('#E8B982');
-  const mapleEdgeMat = mats.getSolid('#C48A4D');
   const brassMat = mats.getSolid('#F7BA55');
   const brassDarkMat = mats.getSolid('#B45309');
   const chromeMat = mats.getSolid('#CBD5E1');
@@ -69,7 +74,16 @@ export function buildWorld1FrontStations(
   const kraftMat = mats.getSolid('#D9A066');
   const kraftDarkMat = mats.getSolid('#B47B44');
   const twineMat = mats.getSolid('#FDE68A');
+
+  // Current-world table materials matching world1TablesBuilder.ts
   const tableSideMat = mats.getSolid(worldTheme.tableSide);
+  const tableTopMat = mats.getSolid(worldTheme.tableTop);
+  const clothShadowMat = mats.getSolid(worldTheme.clothShadow);
+  const clothTopMat = mats.getSolid(worldTheme.clothTop);
+  const clothInnerMat = mats.getSolid(worldTheme.clothInner);
+  const chairLegMat = mats.getSolid(worldTheme.chairLeg);
+  const goldMat = mats.getSolid('#F7BA55');
+
   const shadowMat = trackMat(
     new THREE.MeshBasicMaterial({
       map: mats.softShadowTex,
@@ -83,6 +97,85 @@ export function buildWorld1FrontStations(
     sh.rotation.x = -Math.PI / 2;
     sh.position.set(3, 0.7, 5);
     parent.add(sh);
+  };
+
+  const stationLegGeo = trackGeo(new THREE.CylinderGeometry(4.2, 3.5, 22, 12));
+  const TABLE_SURFACE_Y = STATION_TABLE_3D_TOP_Y + 0.2;
+  const trimMeshes: THREE.Mesh[] = [];
+
+  /**
+   * Builds a world-styled 3D support table under a front station using the exact
+   * leg, beveled skirt lip, apron, tabletop slab, and 3-layer tablecloth style
+   * of world1TablesBuilder.ts.
+   */
+  const addWorldTableStand = (parent: THREE.Group, tw: number, th: number) => {
+    addShadow(parent, tw + 34, th + 28);
+
+    const legOffX = tw * 0.5 - 16;
+    const legOffZ = th * 0.5 - 8.5;
+    [
+      [-legOffX, -legOffZ],
+      [legOffX, -legOffZ],
+      [-legOffX, legOffZ],
+      [legOffX, legOffZ],
+    ].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(stationLegGeo, chairLegMat);
+      leg.position.set(lx, 11, lz);
+      parent.add(leg);
+    });
+
+    const skirtLip = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(tw - 2, 6.5, th - 2, 14)),
+      chairLegMat
+    );
+    skirtLip.position.y = STATION_TABLE_3D_SKIRT_BOTTOM_Y;
+    parent.add(skirtLip);
+
+    const skirt = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(tw, 32.0, th, 15)),
+      tableSideMat
+    );
+    skirt.position.y = 17.5;
+    parent.add(skirt);
+
+    const topSlab = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(tw, 8.5, th, 15)),
+      tableTopMat
+    );
+    topSlab.position.y = 47.5;
+    parent.add(topSlab);
+
+    const clothW = tw - 14;
+    const clothH = th - 12;
+    const clothShadow = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(clothW, 4.0, clothH, 11)),
+      clothShadowMat
+    );
+    clothShadow.position.y = 53.6;
+    parent.add(clothShadow);
+
+    const clothTop = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(clothW - 4, 3.2, clothH - 4, 10)),
+      clothTopMat
+    );
+    clothTop.position.y = 56.2;
+    parent.add(clothTop);
+
+    const clothInner = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(clothW - 12, 1.6, clothH - 12, 8)),
+      clothInnerMat
+    );
+    clothInner.position.y = 58.6;
+    parent.add(clothInner);
+
+    const trim = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(clothW + 3, 2.4, clothH + 3, 12)),
+      goldMat
+    );
+    trim.position.y = 55.0;
+    trim.visible = false;
+    parent.add(trim);
+    trimMeshes.push(trim);
   };
 
   // =========================================================================
@@ -169,53 +262,53 @@ export function buildWorld1FrontStations(
   group.add(podiumGrp);
 
   // =========================================================================
-  // 2. ACOUSTIC VINYL PLAYER (Brass Legs + Walnut Cabinet + Grille + Grooved LP + S-Tonearm)
+  // 2. ACOUSTIC VINYL PLAYER (Mounted on World-Styled Table + Isolation Feet + Walnut Deck)
   // =========================================================================
   const [vinWx, , vinWz] = canonToWorld3D(coords.vinylX, coords.vinylY, 0);
   const vinylGrp = new THREE.Group();
   vinylGrp.name = 'vinyl_station_3d';
   vinylGrp.position.set(vinWx, 0, vinWz);
-  addShadow(vinylGrp, 102, 76);
+  addWorldTableStand(vinylGrp, 104, 70);
 
-  // Tapered brass legs
-  const legGeo = trackGeo(new THREE.CylinderGeometry(2.6, 1.5, 9, 8));
+  // Short brass isolation feet resting on top of the world-styled table
+  const footGeo = trackGeo(new THREE.CylinderGeometry(2.2, 1.8, 2.2, 8));
   [
     [-28, -18],
     [28, -18],
     [-28, 18],
     [28, 18],
   ].forEach(([lx, lz]) => {
-    const leg = new THREE.Mesh(legGeo, brassMat);
-    leg.position.set(lx, 4.5, lz);
-    vinylGrp.add(leg);
+    const foot = new THREE.Mesh(footGeo, brassMat);
+    foot.position.set(lx, TABLE_SURFACE_Y + 1.1, lz);
+    vinylGrp.add(foot);
   });
 
   // Walnut cabinet body + cream turntable deck
-  const vinCab = new THREE.Mesh(trackGeo(createRoundedBlockGeo(74, 15, 52, 8)), walnutMidMat);
-  vinCab.position.y = 7;
+  const vinCab = new THREE.Mesh(trackGeo(createRoundedBlockGeo(74, 13, 50, 7)), walnutMidMat);
+  vinCab.position.y = TABLE_SURFACE_Y + 1.6;
   vinylGrp.add(vinCab);
-  const vinDeck = new THREE.Mesh(trackGeo(createRoundedBlockGeo(66, 2.5, 44, 6)), creamMat);
-  vinDeck.position.y = 21.5;
+  const vinDeck = new THREE.Mesh(trackGeo(createRoundedBlockGeo(66, 2.4, 42, 5)), creamMat);
+  vinDeck.position.y = TABLE_SURFACE_Y + 14.3;
   vinylGrp.add(vinDeck);
 
   // Front speaker grille slats + 2 emerald status pips
-  const grilleBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(44, 9, 2)), walnutDarkMat);
-  grilleBack.position.set(-8, 14.5, 25.8);
+  const grilleBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(44, 8, 2)), walnutDarkMat);
+  grilleBack.position.set(-8, TABLE_SURFACE_Y + 8.1, 24.8);
   vinylGrp.add(grilleBack);
   for (let i = -3; i <= 3; i++) {
-    const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 8, 2.5)), brassMat);
-    slat.position.set(-8 + i * 6, 14.5, 26.2);
+    const slat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 7.2, 2.5)), brassMat);
+    slat.position.set(-8 + i * 6, TABLE_SURFACE_Y + 8.1, 25.2);
     vinylGrp.add(slat);
   }
   [21, 28].forEach((px) => {
-    const pip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(2.2, 8, 6)), emeraldMat);
-    pip.position.set(px, 14.5, 26.5);
+    const pip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(2.0, 8, 6)), emeraldMat);
+    pip.position.set(px, TABLE_SURFACE_Y + 8.1, 25.5);
     vinylGrp.add(pip);
   });
 
   // Spinning grooved LP platter with crimson/gold center label
   const vinylPlatter = new THREE.Group();
-  vinylPlatter.position.set(-8, 24.4, 0);
+  vinylPlatter.position.set(-8, TABLE_SURFACE_Y + 17.2, 0);
   vinylPlatter.add(
     new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(19, 19, 2.2, 24)), vinylBlackMat)
   );
@@ -243,7 +336,7 @@ export function buildWorld1FrontStations(
 
   // Pivoting chrome S-tonearm
   const tonearmPivot = new THREE.Group();
-  tonearmPivot.position.set(22, 25.5, -13);
+  tonearmPivot.position.set(22, TABLE_SURFACE_Y + 18.2, -13);
   tonearmPivot.add(new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 4.6, 3.5, 12)), brassMat));
   const armBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 2.0, 26)), chromeMat);
   armBar.position.set(0, 2, 12);
@@ -255,26 +348,17 @@ export function buildWorld1FrontStations(
   group.add(vinylGrp);
 
   // =========================================================================
-  // 3. PACKAGING TABLE (Walnut Base + Maple Slab + Mat + Flat Kraft Stack + Twine + Tape + Active Box)
+  // 3. PACKAGING STATION (Mounted on World-Styled Table + Wrapping Mat + Kraft Stack + Active Box)
   // =========================================================================
   const [packWx, , packWz] = canonToWorld3D(coords.packagingX, coords.packagingY, 0);
   const packagingGrp = new THREE.Group();
   packagingGrp.name = 'packaging_station_3d';
   packagingGrp.position.set(packWx, 0, packWz);
-  addShadow(packagingGrp, 114, 78);
+  addWorldTableStand(packagingGrp, 114, 70);
 
-  // Walnut base + maple butcher-block slab
-  packagingGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(88, 17, 52, 8)), tableSideMat));
-  const mapleEdge = new THREE.Mesh(trackGeo(createRoundedBlockGeo(92, 4.5, 56, 8)), mapleEdgeMat);
-  mapleEdge.position.y = 16;
-  packagingGrp.add(mapleEdge);
-  const mapleTop = new THREE.Mesh(trackGeo(createRoundedBlockGeo(90, 2.4, 54, 8)), mapleSlabMat);
-  mapleTop.position.y = 20;
-  packagingGrp.add(mapleTop);
-
-  // White wrapping mat in center
+  // White wrapping mat in center on the tablecloth
   const wrapMat = new THREE.Mesh(trackGeo(createRoundedBlockGeo(44, 1.0, 38, 4)), creamMat);
-  wrapMat.position.set(2, 22.3, 1);
+  wrapMat.position.set(2, TABLE_SURFACE_Y + 0.1, 1);
   packagingGrp.add(wrapMat);
 
   // Left stack of flat kraft boxes + twine spool
@@ -283,24 +367,24 @@ export function buildWorld1FrontStations(
       trackGeo(createRoundedBlockGeo(22, 2.4, 24, 2)),
       i % 2 === 0 ? kraftMat : kraftDarkMat
     );
-    flatBox.position.set(-30, 22.5 + i * 2.5, -5);
+    flatBox.position.set(-30, TABLE_SURFACE_Y + 0.2 + i * 2.5, -5);
     packagingGrp.add(flatBox);
   }
   const spool = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(5.5, 5.5, 9, 12)), twineMat);
-  spool.position.set(-30, 27, 15);
+  spool.position.set(-30, TABLE_SURFACE_Y + 4.7, 15);
   packagingGrp.add(spool);
 
   // Right teal tape dispenser + crimson wax stamp pad
   const tapeDisp = new THREE.Mesh(trackGeo(createRoundedBlockGeo(14, 7, 9, 3)), tealMat);
-  tapeDisp.position.set(32, 22.5, -12);
+  tapeDisp.position.set(32, TABLE_SURFACE_Y + 0.2, -12);
   packagingGrp.add(tapeDisp);
   const stampPad = new THREE.Mesh(trackGeo(createRoundedBlockGeo(13, 3.2, 11, 2.5)), crimsonMat);
-  stampPad.position.set(32, 22.5, 11);
+  stampPad.position.set(32, TABLE_SURFACE_Y + 0.2, 11);
   packagingGrp.add(stampPad);
 
   // Active twine-wrapped & wax-sealed takeout box (shown when packagingSlot is occupied)
   const activeBag = new THREE.Group();
-  activeBag.position.set(2, 23, 1);
+  activeBag.position.set(2, TABLE_SURFACE_Y + 0.8, 1);
   activeBag.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(30, 19, 24, 3)), kraftMat));
   const twineA = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(31, 19.6, 2.6)), twineMat);
   twineA.position.y = 9.8;
@@ -316,37 +400,33 @@ export function buildWorld1FrontStations(
   group.add(packagingGrp);
 
   // =========================================================================
-  // 4. PHONE STATION (Walnut Desk + Plum Velvet Blotter + Vintage Plum Rotary Phone + Notepad)
+  // 4. PHONE STATION (Mounted on World-Styled Table + Velvet Blotter + Rotary Phone + Notepad)
   // =========================================================================
   const [phWx, , phWz] = canonToWorld3D(coords.phoneX, coords.phoneY, 0);
   const phoneGrp = new THREE.Group();
   phoneGrp.name = 'phone_station_3d';
   phoneGrp.position.set(phWx, 0, phWz);
-  addShadow(phoneGrp, 98, 76);
+  addWorldTableStand(phoneGrp, 104, 70);
 
-  phoneGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(72, 17, 52, 8)), walnutDarkMat));
-  const phTop = new THREE.Mesh(trackGeo(createRoundedBlockGeo(74, 5.5, 54, 8)), walnutLightMat);
-  phTop.position.y = 17;
-  phoneGrp.add(phTop);
-
-  // Dark-plum velvet desk blotter
+  // Dark-plum velvet desk blotter sitting cleanly on tablecloth
   const blotter = new THREE.Mesh(trackGeo(createRoundedBlockGeo(58, 1.4, 38, 5)), velvetBlotterMat);
-  blotter.position.set(0, 22.2, 1);
+  blotter.position.set(0, TABLE_SURFACE_Y + 0.1, 1);
   phoneGrp.add(blotter);
 
   // Right-side order notepad + yellow pencil
   const notepad = new THREE.Mesh(trackGeo(createRoundedBlockGeo(15, 2.2, 20, 1.5)), paperMat);
-  notepad.position.set(20, 23.4, 2);
+  notepad.position.set(20, TABLE_SURFACE_Y + 1.2, 2);
   phoneGrp.add(notepad);
   const pencil = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 16, 6)), brassMat);
   pencil.rotation.x = Math.PI / 2;
   pencil.rotation.z = 0.25;
-  pencil.position.set(22, 26.2, 4);
+  pencil.position.set(22, TABLE_SURFACE_Y + 4.0, 4);
   phoneGrp.add(pencil);
 
   // Vintage plum bakelite rotary phone with twin brass bells & animated handset
+  const PHONE_BASE_Y = TABLE_SURFACE_Y + 1.4;
   const phoneBody = new THREE.Group();
-  phoneBody.position.set(-8, 22.5, 0);
+  phoneBody.position.set(-8, PHONE_BASE_Y, 0);
   phoneBody.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(28, 11, 24, 6)), plumBakeliteMat));
   const dialFace = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6.8, 6.8, 2.2, 16)), creamMat);
   dialFace.position.set(0, 9.5, 7);
@@ -383,6 +463,7 @@ export function buildWorld1FrontStations(
   const sync = (state: World1FrontStationsSyncState) => {
     const {
       showAllStations,
+      isFurnitureUpgraded,
       hasPodium,
       hasVinylPlayer,
       hasPhoneOrders,
@@ -392,6 +473,10 @@ export function buildWorld1FrontStations(
       packagingSlot,
       elapsedSec,
     } = state;
+
+    trimMeshes.forEach((trim) => {
+      trim.visible = isFurnitureUpgraded;
+    });
 
     podiumGrp.visible = showAllStations || hasPodium;
     podiumGlow.visible = podiumActiveSec > 0;
@@ -412,15 +497,15 @@ export function buildWorld1FrontStations(
     phoneGrp.visible = showPhone;
     if (activePhoneCall?.stage === 'RINGING') {
       phoneBody.rotation.z = Math.sin(elapsedSec * 38) * 0.14;
-      phoneBody.position.y = 22.5 + Math.abs(Math.sin(elapsedSec * 19)) * 4;
+      phoneBody.position.y = PHONE_BASE_Y + Math.abs(Math.sin(elapsedSec * 19)) * 4;
       handsetGrp.position.y = 18.5;
     } else if (activePhoneCall?.stage === 'ANSWERED') {
       phoneBody.rotation.z = 0;
-      phoneBody.position.y = 22.5;
+      phoneBody.position.y = PHONE_BASE_Y;
       handsetGrp.position.y = 24;
     } else {
       phoneBody.rotation.z = 0;
-      phoneBody.position.y = 22.5;
+      phoneBody.position.y = PHONE_BASE_Y;
       handsetGrp.position.y = 17;
     }
   };

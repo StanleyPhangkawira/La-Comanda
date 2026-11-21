@@ -105,7 +105,7 @@ export function validateTableLayout(
 ): TableLayoutValidationSummary {
   const room = getFloorRoomLayoutCoords(roomSize);
   const stationObstacles = getEditorStationObstacles(roomSize, hasTakeoutStations);
-  const tableRects = slots.map(getTableObstacleRect);
+  const tableRects = slots.map((sl) => getTableObstacleRect(sl));
   const allObstacles = [...tableRects, ...stationObstacles];
 
   // Build 12px walkability grid matching floorPathfinding.ts and BFS from server spawn
@@ -402,7 +402,7 @@ export function findOpenSpotForNewTable(
 ): { x: number; y: number } {
   const bounds = getTablePlacementBounds(capacity, roomSize);
   const stationObstacles = getEditorStationObstacles(roomSize, hasTakeoutStations);
-  const existingRects = existingSlots.map(getTableObstacleRect);
+  const existingRects = existingSlots.map((sl) => getTableObstacleRect(sl));
 
   const stepX = 32;
   const stepY = 24;

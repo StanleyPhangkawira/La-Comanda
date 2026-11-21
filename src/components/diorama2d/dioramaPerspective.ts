@@ -129,8 +129,11 @@ export function getFloorProjectorVersion(): number {
  * In 2D SVG mode, projectFloorAtHeight ignores elevY so 2D rendering stays 100% identical.
  */
 export const DIORAMA_3D_ELEVATIONS = {
-  TABLE_TOP_Y: 34,
-  CHAIR_SEAT_Y: 17,
+  TABLE_TOP_Y: 80,
+  TABLE_SKIRT_BOTTOM_Y: 20,
+  STATION_TABLE_TOP_Y: 60,
+  STATION_TABLE_SKIRT_BOTTOM_Y: 14,
+  CHAIR_SEAT_Y: 34,
   PASS_DECK_Y: 26,
   PASS_TRAY_Y: 32,
   COOLER_TOP_Y: 25,
@@ -138,9 +141,9 @@ export const DIORAMA_3D_ELEVATIONS = {
   TAPAS_TOP_Y: 23,
   STOVE_TOP_Y: 32,
   PODIUM_TOP_Y: 26,
-  VINYL_TOP_Y: 24,
-  PACKAGING_TOP_Y: 23,
-  PHONE_TOP_Y: 23,
+  VINYL_TOP_Y: 77,
+  PACKAGING_TOP_Y: 63,
+  PHONE_TOP_Y: 66,
   BREAKER_INDOOR_Y: 92,
   BREAKER_OPEN_AIR_Y: 74,
 } as const;

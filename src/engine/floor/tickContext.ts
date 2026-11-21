@@ -34,6 +34,7 @@ export interface FloorTickContext {
   selectedSlotIndexNow: number | null;
   wiringModalNow: boolean;
   isMobileViewportNow: boolean;
+  compactTableFront: boolean;
   infinitePatience: boolean;
   activeHeartIntervalSec: number;
   hasDrinkCooler: boolean;

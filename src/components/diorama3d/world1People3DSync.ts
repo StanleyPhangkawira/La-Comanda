@@ -306,7 +306,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
   serverBody.add(svHead);
 
   const svTrayGrp = new THREE.Group();
-  svTrayGrp.position.set(0, 24, 16);
+  svTrayGrp.position.set(0, 29, 13);
   svTrayGrp.add(new THREE.Mesh(trayGeo, whiteMat));
   const svCloche = new THREE.Mesh(clocheGeo, silverMat);
   svCloche.position.y = 1.6;
@@ -531,7 +531,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
           slot.y + seat.y,
           0
         );
-        rig.root.position.set(wx, CHAIR_3D_SEAT_Y - 1, wz);
+        rig.root.position.set(wx, CHAIR_3D_SEAT_Y + 1, wz);
         rig.bodyGrp.rotation.y = directionToYaw(seat.facing);
         rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.2 + sIdx + slot.slotIndex) * 0.5;
         rig.angryBrows.visible = isAngry;

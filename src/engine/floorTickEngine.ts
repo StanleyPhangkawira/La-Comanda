@@ -46,6 +46,7 @@ export interface FloorTickInput {
   selectedSlotIndexNow: number | null;
   wiringModalNow: boolean;
   isMobileViewportNow: boolean;
+  compactTableFront?: boolean;
   infinitePatience?: boolean;
   activeHeartIntervalSec: number;
   hasDrinkCooler: boolean;
@@ -98,6 +99,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     selectedSlotIndexNow,
     wiringModalNow,
     isMobileViewportNow,
+    compactTableFront = false,
     infinitePatience = false,
     activeHeartIntervalSec,
     hasDrinkCooler,
@@ -232,7 +234,11 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   };
 
   const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow);
-  const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(roomCoords, hasPhoneOrders);
+  const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(
+    roomCoords,
+    hasPhoneOrders,
+    hasVinylPlayer
+  );
 
   // 1. Waiting Queue Patience (10s chilled drink freeze pauses drain)
   const survivingWaiting: CustomerParty[] = [];
@@ -320,6 +326,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     selectedSlotIndexNow,
     wiringModalNow,
     isMobileViewportNow,
+    compactTableFront,
     infinitePatience,
     activeHeartIntervalSec,
     hasDrinkCooler,

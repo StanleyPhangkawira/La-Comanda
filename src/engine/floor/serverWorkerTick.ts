@@ -40,6 +40,7 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     advanceChain,
     roomSize,
     roomCoords,
+    compactTableFront,
   } = ctx;
 
   const isTaskStillValid = (task: ServerTask): boolean => {
@@ -148,7 +149,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         task.slotIndex,
         task.passSlotIndex,
         isMobileViewportNow,
-        roomSize
+        roomSize,
+        compactTableFront
       );
     }
     if (task.type === 'DRINK_WAITING' || task.type === 'DRINK_TABLE') {
@@ -198,7 +200,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         targetSlot,
         slots,
         extraObstacles,
-        roomSize
+        roomSize,
+        compactTableFront
       );
     }
     if (task.type === 'PICKUP_TRAY') {
@@ -237,7 +240,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         dest.y,
         slots,
         extraObstacles,
-        roomSize
+        roomSize,
+        compactTableFront
       );
     }
   }
@@ -615,7 +619,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.y,
           slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          compactTableFront
         );
       } else {
         server.carryingDrink = false;
@@ -658,7 +663,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.y,
           slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          compactTableFront
         );
       } else {
         server.carryingDrink = false;
@@ -717,7 +723,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.y,
           slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          compactTableFront
         );
       } else {
         server.carryingDessert = false;
@@ -759,7 +766,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           dest.y,
           slots,
           extraObstacles,
-          roomSize
+          roomSize,
+          compactTableFront
         );
       } else {
         server.carryingTapas = false;

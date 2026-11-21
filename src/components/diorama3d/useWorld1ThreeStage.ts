@@ -276,6 +276,7 @@ export function useWorld1ThreeStage({
         });
         stationsMgr.sync({
           showAllStations: snap.showAllStations,
+          isFurnitureUpgraded: snap.isFurnitureUpgraded,
           hasPodium: snap.hasPodium,
           hasDrinkCooler: snap.hasDrinkCooler,
           hasDessertStand: snap.hasDessertStand,

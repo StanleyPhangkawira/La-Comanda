@@ -189,6 +189,7 @@ export const Diorama3DSandboxView: React.FC<Diorama3DSandboxViewProps> = ({ onBa
     onAddTips: handleAddTips,
     onAddServed: handleAddServed,
     onSubtractDailyParties: handleSubtractDaily,
+    compactTableFront: renderMode === 'THREE_D',
   });
 
   const { floorState, floorStateRef, commitFloorState } = floorCtrl;

@@ -221,7 +221,12 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
     ),
     stylistPt: projectFloor(coords.stylistX, coords.stylistY, roomSize),
     panelPt: projectFloorAtHeight(coords.panelX, coords.panelY, panelAnchorElevY, roomSize),
-    phoneHeartsPt: projectFloor(coords.phoneX, coords.phoneY + 36, roomSize),
+    phoneHeartsPt: projectFloorAtHeight(
+      coords.phoneX,
+      coords.phoneY + 36,
+      DIORAMA_3D_ELEVATIONS.STATION_TABLE_SKIRT_BOTTOM_Y - 10,
+      roomSize
+    ),
     chainBadgePt: projectFloor(260, 108, roomSize),
     passSlotPts: coords.passSlotYs.map((slotY) =>
       projectFloorAtHeight(

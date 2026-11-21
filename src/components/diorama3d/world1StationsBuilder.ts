@@ -16,6 +16,7 @@ import { buildWorld1FrontStations } from './world1FrontStationsBuilder';
 
 export interface World1StationsSyncState {
   showAllStations: boolean;
+  isFurnitureUpgraded: boolean;
   hasPodium: boolean;
   hasDrinkCooler: boolean;
   hasDessertStand: boolean;
@@ -587,6 +588,7 @@ export function buildWorld1Stations(
   const sync = (state: World1StationsSyncState) => {
     const {
       showAllStations,
+      isFurnitureUpgraded,
       hasPodium,
       hasDrinkCooler,
       hasDessertStand,
@@ -623,6 +625,7 @@ export function buildWorld1Stations(
 
     frontStations.sync({
       showAllStations,
+      isFurnitureUpgraded,
       hasPodium,
       hasVinylPlayer,
       hasPhoneOrders,
