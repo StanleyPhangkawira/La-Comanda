@@ -9,6 +9,7 @@ import {
   WORLD1_CANON_CX,
   WORLD1_PLINTH_H,
   WORLD1_ROOM_D,
+  WORLD1_ROOM_W,
 } from './world1CameraMath';
 import {
   createRoundedBlockGeo,
@@ -36,16 +37,15 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // 1. Sky gradient
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+    // 1. Sky gradient (horizon positioned slightly higher on canvas so de-elevated cylinder shows rich backdrop in 1:1 cam)
+    const horizonY = h * 0.56;
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY + 40);
     skyGrad.addColorStop(0, exterior.backdropTop);
     skyGrad.addColorStop(0.65, worldTheme.skyBottom);
     skyGrad.addColorStop(1, exterior.backdropBottom);
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Ground/horizon band below horizon line
-    const horizonY = h * 0.66;
     ctx.fillStyle = exterior.outerGroundA;
     ctx.fillRect(0, horizonY, w, h - horizonY);
 
@@ -57,36 +57,23 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
     const isRooftop = id === 'rooftop' || worldNumber === 8 || worldNumber === 9;
 
     // 2. Stars or soft daylight clouds
-    if (isNightSky && !isRooftop) {
-      ctx.fillStyle = '#FEF9C3';
+    if (isNightSky) {
+      ctx.fillStyle = isRooftop ? '#FEF08A' : '#FEF9C3';
       for (let i = 0; i < 110; i++) {
         const sx = ((i * 193) % (w - 20)) + 10;
-        const sy = ((i * 71) % Math.floor(horizonY * 0.72)) + 16;
-        const sr = (i % 3) * 0.9 + 1.2;
-        ctx.globalAlpha = 0.45 + (i % 5) * 0.1;
+        const sy = ((i * 61) % Math.floor(horizonY * 0.72)) + 12;
+        const sr = (i % 3) * 0.8 + 1.2;
+        ctx.globalAlpha = 0.4 + (i % 5) * 0.12;
         ctx.beginPath();
         ctx.arc(sx, sy, sr, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-    } else if (isNightSky) {
-      // Twinkling dusk stars high in the sky
-      ctx.fillStyle = '#FEF08A';
-      for (let i = 0; i < 85; i++) {
-        const sx = ((i * 227) % (w - 20)) + 10;
-        const sy = ((i * 53) % Math.floor(horizonY * 0.52)) + 14;
-        ctx.globalAlpha = 0.35 + (i % 4) * 0.14;
-        ctx.beginPath();
-        ctx.arc(sx, sy, (i % 2) + 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
     } else {
-      // Soft painterly clouds
       ctx.fillStyle = 'rgba(255, 253, 247, 0.55)';
       for (let i = 0; i < 10; i++) {
         const cx = i * 210 + 90;
-        const cy = 78 + (i % 3) * 34;
+        const cy = 62 + (i % 3) * 28;
         ctx.beginPath();
         ctx.ellipse(cx, cy, 74, 22, 0, 0, Math.PI * 2);
         ctx.ellipse(cx - 38, cy + 6, 44, 16, 0, 0, Math.PI * 2);
@@ -97,21 +84,19 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
 
     // 3. World-specific panoramic skyline / sea / courtyard silhouettes
     if (isCoastal) {
-      // Distant sunlit headlands
       ctx.fillStyle = exterior.panoramaBuildingA;
       ctx.globalAlpha = 0.55;
       ctx.beginPath();
       ctx.moveTo(0, horizonY);
       for (let x = 0; x <= w; x += 128) {
-        const peak = Math.sin(x * 0.0045) * 36 + Math.cos(x * 0.011) * 18;
-        ctx.lineTo(x, horizonY - 26 - Math.max(0, peak));
+        const peak = Math.sin(x * 0.0045) * 34 + Math.cos(x * 0.011) * 16;
+        ctx.lineTo(x, horizonY - 24 - Math.max(0, peak));
       }
       ctx.lineTo(w, horizonY);
       ctx.closePath();
       ctx.fill();
       ctx.globalAlpha = 1;
 
-      // Ocean band with sunlit wave sparkles & sailboats
       const seaGrad = ctx.createLinearGradient(0, horizonY, 0, h);
       seaGrad.addColorStop(0, worldNumber === 11 ? '#0369A1' : '#0284C7');
       seaGrad.addColorStop(1, worldNumber === 11 ? '#0C4A6E' : '#0E7490');
@@ -120,7 +105,7 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
 
       ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
       ctx.lineWidth = 3;
-      for (let i = 0; i < 36; i++) {
+      for (let i = 0; i < 40; i++) {
         const wx = (i * 113) % w;
         const wy = horizonY + 18 + (i % 6) * 24;
         ctx.beginPath();
@@ -128,107 +113,62 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
         ctx.quadraticCurveTo(wx + 24, wy - 5, wx + 48, wy);
         ctx.stroke();
       }
-
-      // Crisp white sailboats along horizon
-      for (let s = 0; s < 6; s++) {
-        const bx = 180 + s * 320;
-        const by = horizonY + 12 + (s % 2) * 18;
-        ctx.fillStyle = '#FFFDF7';
-        ctx.beginPath();
-        ctx.moveTo(bx, by - 46);
-        ctx.lineTo(bx + 26, by - 6);
-        ctx.lineTo(bx, by - 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = worldTheme.awningA;
-        ctx.beginPath();
-        ctx.moveTo(bx - 4, by - 36);
-        ctx.lineTo(bx - 22, by - 6);
-        ctx.lineTo(bx - 4, by - 6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#7C2D12';
-        ctx.fillRect(bx - 20, by - 6, 44, 7);
-      }
     } else if (isCourtyard) {
-      // Andalusian whitewashed arched cloister villas & terracotta roofs + cypresses
       const archSpan = 160;
       for (let x = 0; x < w; x += archSpan) {
-        const bh = 116 + ((x / archSpan) % 2) * 28;
+        const bh = 110 + ((x / archSpan) % 2) * 24;
         ctx.fillStyle = '#F7EFE2';
         ctx.fillRect(x + 8, horizonY - bh, archSpan - 16, bh + 18);
-        // Terracotta roof eaves
         ctx.fillStyle = '#C2410C';
         ctx.fillRect(x + 2, horizonY - bh - 14, archSpan - 4, 16);
-        // Arched shadow doorway
         ctx.fillStyle = exterior.wallPanel;
         ctx.beginPath();
-        ctx.arc(x + archSpan * 0.5, horizonY - 38, 28, Math.PI, 0);
-        ctx.lineTo(x + archSpan * 0.5 + 28, horizonY + 12);
-        ctx.lineTo(x + archSpan * 0.5 - 28, horizonY + 12);
+        ctx.arc(x + archSpan * 0.5, horizonY - 34, 26, Math.PI, 0);
+        ctx.lineTo(x + archSpan * 0.5 + 26, horizonY + 12);
+        ctx.lineTo(x + archSpan * 0.5 - 26, horizonY + 12);
         ctx.closePath();
         ctx.fill();
-        // Cypress silhouette between villas
         ctx.fillStyle = '#15803D';
         ctx.beginPath();
-        ctx.ellipse(x + 4, horizonY - 58, 16, 68, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 4, horizonY - 54, 16, 62, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (isStreetside) {
-      // European boulevard townhouses with striped awnings & trees
       const bWidth = 170;
       for (let i = 0; i < Math.ceil(w / bWidth); i++) {
         const bx = i * bWidth;
-        const bh = 148 + (i % 3) * 32;
+        const bh = 136 + (i % 3) * 28;
         ctx.fillStyle = i % 2 === 0 ? exterior.panoramaBuildingA : exterior.panoramaBuildingB;
         ctx.fillRect(bx + 4, horizonY - bh, bWidth - 8, bh + 10);
-        // Roof cornice
         ctx.fillStyle = exterior.wallCornice;
         ctx.fillRect(bx + 2, horizonY - bh - 10, bWidth - 4, 12);
-        // Upper windows
         ctx.fillStyle = '#FEF3C7';
         for (let wx = 0; wx < 3; wx++) {
-          ctx.fillRect(bx + 22 + wx * 46, horizonY - bh + 28, 24, 34);
+          ctx.fillRect(bx + 22 + wx * 46, horizonY - bh + 26, 24, 32);
         }
-        // Striped storefront awning
-        for (let s = 0; s < 5; s++) {
-          ctx.fillStyle = s % 2 === 0 ? worldTheme.awningA : worldTheme.awningB;
-          ctx.fillRect(bx + 14 + s * 28, horizonY - 56, 28, 16);
-        }
-        // Boulevard tree
-        ctx.fillStyle = '#2E6B34';
-        ctx.beginPath();
-        ctx.arc(bx + 4, horizonY - 26, 26, 0, Math.PI * 2);
-        ctx.fill();
       }
-      // Asphalt road + crosswalk dashes
-      ctx.fillStyle = exterior.panoramaStreet;
-      ctx.fillRect(0, horizonY + 12, w, h - horizonY - 12);
     } else {
-      // Rooftop / Night-Market Skyline (W8, W9, Sunset Rooftop)
-      // Warm glowing sunset / city horizon haze
-      const haze = ctx.createLinearGradient(0, horizonY - 120, 0, horizonY + 20);
+      const haze = ctx.createLinearGradient(0, horizonY - 110, 0, horizonY + 20);
       haze.addColorStop(0, 'rgba(253, 224, 71, 0)');
-      haze.addColorStop(1, worldNumber === 9 ? 'rgba(245, 158, 11, 0.34)' : 'rgba(251, 146, 60, 0.28)');
+      haze.addColorStop(
+        1,
+        worldNumber === 9 ? 'rgba(245, 158, 11, 0.36)' : 'rgba(251, 146, 60, 0.30)'
+      );
       ctx.fillStyle = haze;
-      ctx.fillRect(0, horizonY - 120, w, 140);
+      ctx.fillRect(0, horizonY - 110, w, 130);
 
-      // Far skyline layer
       let x = 0;
       let idx = 0;
       while (x < w) {
         const bw = 58 + ((idx * 37) % 66);
-        const bh = 86 + ((idx * 53) % 136);
+        const bh = 78 + ((idx * 53) % 124);
         ctx.fillStyle = idx % 2 === 0 ? exterior.panoramaBuildingA : exterior.panoramaBuildingB;
         ctx.fillRect(x, horizonY - bh, bw - 4, bh + 24);
-        // Lit windows
         ctx.fillStyle = worldNumber === 9 ? '#FBBF24' : '#FEF08A';
         ctx.globalAlpha = 0.72;
         for (let wy = horizonY - bh + 14; wy < horizonY - 12; wy += 20) {
           for (let wx = x + 10; wx < x + bw - 16; wx += 18) {
-            if ((wx + wy + idx) % 3 !== 0) {
-              ctx.fillRect(wx, wy, 8, 10);
-            }
+            if ((wx + wy + idx) % 3 !== 0) ctx.fillRect(wx, wy, 8, 10);
           }
         }
         ctx.globalAlpha = 1;
@@ -247,18 +187,16 @@ function makeOpenAirPanoramaTexture(theme: Diorama2DThemeSpec): THREE.CanvasText
 }
 
 /**
- * Builds the 3D open-air terrace/plaza perimeter for OPEN_AIR worlds
- * (W2, W5, W8, W9, W11, Streetside, Sunset Rooftop):
- * - Low 3D balustrade matching the exact roomShape contour (RECT/OCTAGON/TERRACE)
- * - Corner & side timber/iron lantern poles with draped catenary glowing festoon string lights
- * - Compact open-air kitchen pergola beam over the kitchen alcove
- * - Curved 3D world-matched sky & horizon panorama backdrop + grounded outer plaza/water plane
+ * Builds the 3D open-air terrace/plaza perimeter AND close-up surrounding exteriors & pathways
+ * directly visible inside the locked 1:1 gameplay camera for OPEN_AIR worlds:
+ * W2 Patio Andaluz, W5 Coastal Cantina, W8 Gran Gala Rooftop, W9 Night-Market Plaza,
+ * W11 Harbor Terrace, plus experimental Streetside & Sunset Rooftop.
  */
 export function buildWorld1OpenAirPerimeter(
   mats: World1UnlitMaterialPool,
   theme: Diorama2DThemeSpec
 ): World1OpenAirHandle {
-  const { worldTheme, exterior, roomShape, worldNumber } = theme;
+  const { id, worldTheme, exterior, roomShape, worldNumber } = theme;
   const b = STANDARD_ROOM_BOUNDS;
   const group = new THREE.Group();
   group.name = `open_air_perimeter_${theme.id}`;
@@ -280,7 +218,11 @@ export function buildWorld1OpenAirPerimeter(
     return t;
   };
 
-  // 1. Curved 3D Panoramic Sky & Horizon Backdrop + Grounded Outer Plane
+  const bobbingNodes: Array<{ obj: THREE.Object3D; baseY: number; amp: number; speed: number; phase: number }> = [];
+  const rippleMeshes: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+  const exteriorGlowMats: THREE.MeshBasicMaterial[] = [];
+
+  // 1. De-elevated & Closer Curved 3D Panoramic Sky Backdrop + Outer Ground/Water Plane
   const panoTex = trackTex(makeOpenAirPanoramaTexture(theme));
   const panoMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -290,22 +232,786 @@ export function buildWorld1OpenAirPerimeter(
     })
   );
   const panoCyl = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(4200, 4200, 3200, 48, 1, true)),
+    trackGeo(new THREE.CylinderGeometry(2350, 2350, 1720, 48, 1, true)),
     panoMat
   );
-  panoCyl.position.set(0, 760, -120);
+  panoCyl.position.set(0, 220, -140);
   panoCyl.renderOrder = -20;
   group.add(panoCyl);
 
+  const isCoastal = worldNumber === 5 || worldNumber === 11;
   const outerGroundMat = mats.getSolid(
-    worldNumber === 5 || worldNumber === 11 ? '#0C4A6E' : exterior.outerGroundB
+    worldNumber === 5 ? '#0891B2' : worldNumber === 11 ? '#0369A1' : exterior.outerGroundB
   );
-  const outerGround = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(4250, 40)), outerGroundMat);
+  const outerGround = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(2400, 40)), outerGroundMat);
   outerGround.rotation.x = -Math.PI / 2;
-  outerGround.position.set(0, -WORLD1_PLINTH_H - 1.5, -60);
+  outerGround.position.set(0, -WORLD1_PLINTH_H - 2.5, -80);
   group.add(outerGround);
 
-  // 2. Shaped Low 3D Balustrade along Back, Back-Chamfer, and Side Contour Edges
+  // =========================================================================
+  // 2. CLOSE-UP EXTERIOR PATHWAYS & CONTEXT DECORATIONS (Visible in 1:1 Cam!)
+  // =========================================================================
+  const halfW = WORLD1_ROOM_W * 0.5; // 708
+  const halfD = WORLD1_ROOM_D * 0.5; // 362
+  const extY = -WORLD1_PLINTH_H; // -28
+
+  const addTree = (
+    tx: number,
+    tz: number,
+    style: 'orange' | 'cypress' | 'palm' | 'boulevard' | 'topiary'
+  ) => {
+    const tGrp = new THREE.Group();
+    tGrp.position.set(tx, extY, tz);
+    const trunkMat = mats.getSolid('#6E4325');
+    if (style === 'cypress') {
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(6, 9, 44, 8)), trunkMat);
+      trunk.position.y = 22;
+      tGrp.add(trunk);
+      const cone1 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(28, 138, 10)), mats.getSolid('#14532D'));
+      cone1.position.y = 104;
+      tGrp.add(cone1);
+      const cone2 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(22, 110, 10)), mats.getSolid('#166534'));
+      cone2.position.set(0, 126, 4);
+      tGrp.add(cone2);
+    } else if (style === 'palm') {
+      const segGeo = trackGeo(new THREE.CylinderGeometry(7.5, 10, 48, 8));
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(segGeo, mats.getSolid('#8C5A34'));
+        seg.position.set(i * 7, 24 + i * 44, -i * 4);
+        seg.rotation.z = -0.14 * (i + 1);
+        tGrp.add(seg);
+      }
+      const frondGeo = trackGeo(createRoundedBlockGeo(68, 5, 18, 6));
+      for (let f = 0; f < 7; f++) {
+        const ang = (f / 7) * Math.PI * 2;
+        const fr = new THREE.Mesh(
+          frondGeo,
+          f % 2 === 0 ? mats.getSolid('#15803D') : mats.getSolid('#22C55E')
+        );
+        fr.position.set(22 + Math.cos(ang) * 32, 146, -12 + Math.sin(ang) * 32);
+        fr.rotation.y = -ang;
+        fr.rotation.z = -0.32;
+        tGrp.add(fr);
+      }
+      const cocoGeo = trackGeo(new THREE.SphereGeometry(5.5, 8, 6));
+      [
+        [18, 134, -10],
+        [26, 133, -15],
+      ].forEach(([cx, cy, cz]) => {
+        const coco = new THREE.Mesh(cocoGeo, mats.getSolid('#78350F'));
+        coco.position.set(cx, cy, cz);
+        tGrp.add(coco);
+      });
+    } else if (style === 'topiary') {
+      const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(24, 18, 32, 12)), mats.getSolid('#475569'));
+      pot.position.y = 16;
+      tGrp.add(pot);
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.5, 5.5, 42, 8)), trunkMat);
+      trunk.position.y = 46;
+      tGrp.add(trunk);
+      const ball1 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(24, 12, 10)), mats.getSolid('#166534'));
+      ball1.position.y = 74;
+      tGrp.add(ball1);
+      const ball2 = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(16, 10, 8)), mats.getSolid('#22C55E'));
+      ball2.position.y = 104;
+      tGrp.add(ball2);
+    } else {
+      // Orange tree or European boulevard tree
+      const trunk = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(8, 11, 66, 8)), trunkMat);
+      trunk.position.y = 33;
+      tGrp.add(trunk);
+      const canopyGeo = trackGeo(new THREE.SphereGeometry(32, 12, 10));
+      const c1 = new THREE.Mesh(canopyGeo, mats.getSolid('#15803D'));
+      c1.position.set(0, 88, 0);
+      tGrp.add(c1);
+      const c2 = new THREE.Mesh(canopyGeo, mats.getSolid('#16A34A'));
+      c2.scale.setScalar(0.84);
+      c2.position.set(-22, 82, 10);
+      tGrp.add(c2);
+      const c3 = new THREE.Mesh(canopyGeo, mats.getSolid('#22C55E'));
+      c3.scale.setScalar(0.8);
+      c3.position.set(20, 84, -8);
+      tGrp.add(c3);
+      if (style === 'orange') {
+        const orbGeo = trackGeo(new THREE.SphereGeometry(5, 8, 6));
+        const orangeMat = mats.getSolid('#F97316');
+        [
+          [-16, 88, 28],
+          [14, 96, 26],
+          [4, 78, 30],
+          [26, 86, 14],
+          [-26, 78, 18],
+        ].forEach(([ox, oy, oz]) => {
+          const orb = new THREE.Mesh(orbGeo, orangeMat);
+          orb.position.set(ox, oy, oz);
+          tGrp.add(orb);
+        });
+      }
+    }
+    group.add(tGrp);
+  };
+
+  const addStreetLamp = (lx: number, lz: number, height = 148, lampHex = '#1E293B') => {
+    const lGrp = new THREE.Group();
+    lGrp.position.set(lx, extY, lz);
+    const ironMat = mats.getSolid(lampHex);
+    const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(11, 14, 16, 10)), ironMat);
+    base.position.y = 8;
+    lGrp.add(base);
+    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.2, 5.5, height, 8)), ironMat);
+    pole.position.y = height * 0.5 + 8;
+    lGrp.add(pole);
+    const head = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(13, 9, 18, 8)), mats.getSolid('#FEF08A'));
+    head.position.y = height + 14;
+    lGrp.add(head);
+    const cap = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(16, 10, 8)), ironMat);
+    cap.position.y = height + 26;
+    lGrp.add(cap);
+    const haloMat = mats.getAdditive('#FEF08A', 0.45, mats.warmGlowTex);
+    exteriorGlowMats.push(haloMat);
+    const halo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(86, 86)), haloMat);
+    halo.position.set(0, height + 14, 6);
+    lGrp.add(halo);
+    group.add(lGrp);
+  };
+
+  const addBench = (bx: number, bz: number, rotY = 0, woodHex = '#9A4424') => {
+    const bGrp = new THREE.Group();
+    bGrp.position.set(bx, extY, bz);
+    bGrp.rotation.y = rotY;
+    const ironMat = mats.getSolid('#1E293B');
+    const woodMat = mats.getSolid(woodHex);
+    ([-28, 28] as const).forEach((px) => {
+      const leg = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6, 22, 24)), ironMat);
+      leg.position.set(px, 11, 0);
+      bGrp.add(leg);
+    });
+    const seat = new THREE.Mesh(trackGeo(createRoundedBlockGeo(74, 6, 24, 3)), woodMat);
+    seat.position.set(0, 22, 2);
+    bGrp.add(seat);
+    const back = new THREE.Mesh(trackGeo(createRoundedBlockGeo(74, 20, 6, 3)), woodMat);
+    back.position.set(0, 36, -9);
+    bGrp.add(back);
+    group.add(bGrp);
+  };
+
+  const addSailboat = (
+    bx: number,
+    bz: number,
+    scale = 1,
+    sailAccentHex = '#E11D48',
+    hullHex = '#FFFDF7',
+    rotY = 0.25
+  ) => {
+    const boat = new THREE.Group();
+    boat.position.set(bx, extY + 4, bz);
+    boat.rotation.y = rotY;
+    boat.scale.setScalar(scale);
+
+    const hull = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(92, 18, 34, 14)),
+      mats.getSolid(hullHex)
+    );
+    hull.position.y = 0;
+    boat.add(hull);
+    const stripe = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(88, 5, 35, 13)),
+      mats.getSolid(sailAccentHex)
+    );
+    stripe.position.y = 14;
+    boat.add(stripe);
+    const deck = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(72, 4, 24, 10)),
+      mats.getSolid('#B45309')
+    );
+    deck.position.y = 18;
+    boat.add(deck);
+    const mast = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(2.4, 3.2, 92, 8)),
+      mats.getSolid('#E2E8F0')
+    );
+    mast.position.set(0, 64, 0);
+    boat.add(mast);
+
+    const mainSailShape = new THREE.Shape();
+    mainSailShape.moveTo(0, 0);
+    mainSailShape.lineTo(44, 0);
+    mainSailShape.lineTo(0, 76);
+    mainSailShape.closePath();
+    const mainSail = new THREE.Mesh(
+      trackGeo(new THREE.ExtrudeGeometry(mainSailShape, { depth: 2.5, bevelEnabled: false })),
+      mats.getSolid('#FFFDF7')
+    );
+    mainSail.position.set(3, 28, -1.2);
+    boat.add(mainSail);
+
+    const jibShape = new THREE.Shape();
+    jibShape.moveTo(0, 0);
+    jibShape.lineTo(-32, 0);
+    jibShape.lineTo(0, 62);
+    jibShape.closePath();
+    const jib = new THREE.Mesh(
+      trackGeo(new THREE.ExtrudeGeometry(jibShape, { depth: 2.5, bevelEnabled: false })),
+      mats.getSolid(sailAccentHex)
+    );
+    jib.position.set(-3, 28, -1.2);
+    boat.add(jib);
+
+    group.add(boat);
+    bobbingNodes.push({
+      obj: boat,
+      baseY: extY + 4,
+      amp: 4.5,
+      speed: 1.5,
+      phase: bx * 0.01 + bz * 0.01,
+    });
+  };
+
+  if (worldNumber === 2) {
+    // -----------------------------------------------------------------------
+    // W2: PATIO ANDALUZ COURTYARD — Stone walkways, central Azulejo fountain,
+    // arched whitewashed cloisters, Seville orange trees, cypresses & lamps
+    // -----------------------------------------------------------------------
+    const walkMat = mats.getSolid('#E8D4B8');
+    const curbTrimMat = mats.getSolid('#C26D3D');
+    const flagMat = mats.getSolid('#DFC39D');
+
+    // Wrap-around courtyard stone terrace & pathways
+    const apron = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 460, 8, WORLD1_ROOM_D + 420, 32)),
+      walkMat
+    );
+    apron.position.set(0, extY - 8, -40);
+    group.add(apron);
+
+    const apronTrim = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 478, 5, WORLD1_ROOM_D + 438, 34)),
+      curbTrimMat
+    );
+    apronTrim.position.set(0, extY - 9, -40);
+    group.add(apronTrim);
+
+    // Flagstone paving stones along left, right, back & entrance pathways
+    const stoneGeo = trackGeo(createRoundedBlockGeo(58, 2.2, 42, 6));
+    for (let i = -5; i <= 5; i++) {
+      const sBack = new THREE.Mesh(stoneGeo, flagMat);
+      sBack.position.set(i * 115, extY + 0.5, -halfD - 76);
+      group.add(sBack);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const sL = new THREE.Mesh(stoneGeo, flagMat);
+      sL.position.set(-halfW - 92, extY + 0.5, i * 95);
+      group.add(sL);
+      const sR = new THREE.Mesh(stoneGeo, flagMat);
+      sR.position.set(halfW + 92, extY + 0.5, i * 95);
+      group.add(sR);
+    }
+
+    // Front entrance stepping path leading straight to entrance door
+    const doorWx = 106 - WORLD1_CANON_CX;
+    for (let i = 0; i < 3; i++) {
+      const pStone = new THREE.Mesh(
+        trackGeo(createRoundedBlockGeo(140, 3, 38, 8)),
+        i % 2 === 0 ? flagMat : walkMat
+      );
+      pStone.position.set(doorWx, extY + 1, halfD + 54 + i * 50);
+      group.add(pStone);
+    }
+
+    // Centerpiece Andalusian Azulejo Courtyard Fountain directly behind back balustrade
+    const fGrp = new THREE.Group();
+    fGrp.position.set(0, extY, -halfD - 155);
+    const basinOuter = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(86, 94, 30, 8)),
+      mats.getSolid('#1D4ED8')
+    );
+    basinOuter.position.y = 15;
+    fGrp.add(basinOuter);
+    const basinCoping = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(92, 92, 8, 8)),
+      mats.getSolid('#FFFDF7')
+    );
+    basinCoping.position.y = 32;
+    fGrp.add(basinCoping);
+    const waterDisc = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(78, 78, 4, 8)),
+      mats.getSolid('#38BDF8')
+    );
+    waterDisc.position.y = 29;
+    fGrp.add(waterDisc);
+    const ripple = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(24, 34, 18)),
+      mats.getSolid('#E0F2FE', 0.72)
+    );
+    ripple.rotation.x = -Math.PI / 2;
+    ripple.position.y = 31.8;
+    fGrp.add(ripple);
+    rippleMeshes.push({ mesh: ripple, phase: 0 });
+    const ped = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(16, 22, 54, 10)),
+      mats.getSolid('#F5E6D3')
+    );
+    ped.position.y = 52;
+    fGrp.add(ped);
+    const bowl = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(38, 16, 16, 12)),
+      mats.getSolid('#1E40AF')
+    );
+    bowl.position.y = 82;
+    fGrp.add(bowl);
+    const jet = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(10, 32, 10)),
+      mats.getSolid('#BAE6FD', 0.85)
+    );
+    jet.position.y = 104;
+    fGrp.add(jet);
+    bobbingNodes.push({ obj: jet, baseY: 104, amp: 4, speed: 5.5, phase: 0 });
+    group.add(fGrp);
+
+    // Flanking Whitewashed Arched Cloister Pavilions with Terracotta Tile Roofs
+    ([-460, 460] as const).forEach((vx) => {
+      const vGrp = new THREE.Group();
+      vGrp.position.set(vx, extY, -halfD - 205);
+      const wall = new THREE.Mesh(
+        trackGeo(createRoundedBlockGeo(260, 148, 56, 8)),
+        mats.getSolid('#FBF3E4')
+      );
+      vGrp.add(wall);
+      const roof = new THREE.Mesh(
+        trackGeo(createRoundedBlockGeo(280, 22, 74, 6)),
+        mats.getSolid('#C2410C')
+      );
+      roof.position.y = 148;
+      vGrp.add(roof);
+      // Triple cobalt-trimmed Moorish shadow arches
+      ([-76, 0, 76] as const).forEach((ax) => {
+        const archVoid = new THREE.Mesh(
+          trackGeo(createRoundedBlockGeo(48, 92, 8, 22)),
+          mats.getSolid('#1E3A8A')
+        );
+        archVoid.position.set(ax, 12, 28);
+        vGrp.add(archVoid);
+        const boug = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(16, 8, 6)),
+          mats.getSolid('#E11D48')
+        );
+        boug.position.set(ax + 24, 132, 32);
+        vGrp.add(boug);
+      });
+      group.add(vGrp);
+    });
+
+    // Seville orange trees, cypresses, streetlamps & courtyard benches
+    addTree(-halfW - 140, -halfD - 110, 'orange');
+    addTree(halfW + 140, -halfD - 110, 'orange');
+    addTree(-halfW - 150, 120, 'orange');
+    addTree(halfW + 150, 110, 'orange');
+    addTree(-210, -halfD - 175, 'cypress');
+    addTree(210, -halfD - 175, 'cypress');
+    addStreetLamp(-260, -halfD - 90, 138);
+    addStreetLamp(260, -halfD - 90, 138);
+    addStreetLamp(-halfW - 110, -90, 132);
+    addStreetLamp(halfW + 110, -90, 132);
+    addBench(-halfW - 125, -180, Math.PI / 2, '#9A3412');
+    addBench(halfW + 125, -180, -Math.PI / 2, '#9A3412');
+  } else if (worldNumber === 5) {
+    // -----------------------------------------------------------------------
+    // W5: COASTAL CANTINA EXPRESS — Timber boardwalk pier, rope bollards,
+    // golden beach strip w/ umbrellas, close turquoise bay w/ bobbing sailboats & lighthouse
+    // -----------------------------------------------------------------------
+    const pierWoodMat = mats.getSolid('#B07D52');
+    const pierPlankAlt = mats.getSolid('#9A6940');
+    const pilingMat = mats.getSolid('#5C3A21');
+    const sandMat = mats.getSolid('#F5D799');
+
+    // Wrap-around wooden boardwalk pier deck
+    const pierDeck = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 300, 14, WORLD1_ROOM_D + 260, 14)),
+      pierWoodMat
+    );
+    pierDeck.position.set(0, extY - 8, 12);
+    group.add(pierDeck);
+
+    // Plank accents around the pier perimeter
+    for (let i = -8; i <= 8; i++) {
+      const pStrip = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(22, 2, 118)),
+        i % 2 === 0 ? pierPlankAlt : pierWoodMat
+      );
+      pStrip.position.set(i * 96, extY + 6.5, -halfD - 60);
+      group.add(pStrip);
+    }
+
+    // Thick wooden mooring bollards + sagging ropes along boardwalk edge
+    const bollardGeo = trackGeo(new THREE.CylinderGeometry(11, 13, 46, 10));
+    const capGeo = trackGeo(new THREE.CylinderGeometry(12.5, 12.5, 6, 10));
+    const ropeMat = mats.getSolid('#E5C48F');
+    const backBollardXs = [-760, -520, -260, 0, 260, 520, 760];
+    backBollardXs.forEach((bx, idx) => {
+      const bPost = new THREE.Mesh(bollardGeo, pilingMat);
+      bPost.position.set(bx, extY + 18, -halfD - 110);
+      group.add(bPost);
+      const cap = new THREE.Mesh(capGeo, mats.getSolid('#FACC15'));
+      cap.position.set(bx, extY + 42, -halfD - 110);
+      group.add(cap);
+      if (idx < backBollardXs.length - 1) {
+        const nextX = backBollardXs[idx + 1];
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(bx, extY + 34, -halfD - 110),
+          new THREE.Vector3((bx + nextX) * 0.5, extY + 18, -halfD - 110),
+          new THREE.Vector3(nextX, extY + 34, -halfD - 110)
+        );
+        const rope = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 10, 3.2, 6, false)), ropeMat);
+        group.add(rope);
+      }
+    });
+
+    // Sunlit Golden Sand Beach Bar on the right flank with striped beach umbrellas
+    const beach = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(290, 320, 12, 18)),
+      sandMat
+    );
+    beach.scale.set(0.85, 1, 1.35);
+    beach.position.set(halfW + 250, extY - 6, 40);
+    group.add(beach);
+
+    // Striped Beach Umbrellas on sand beach
+    [
+      [halfW + 195, -90, '#EF4444'],
+      [halfW + 220, 140, '#0284C7'],
+    ].forEach(([ux, uz, col]) => {
+      const uGrp = new THREE.Group();
+      uGrp.position.set(ux as number, extY, uz as number);
+      const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(3.2, 3.8, 86, 8)), mats.getSolid('#FFFDF7'));
+      pole.position.y = 43;
+      uGrp.add(pole);
+      const canopy = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(54, 24, 12)), mats.getSolid(col as string));
+      canopy.position.y = 86;
+      uGrp.add(canopy);
+      const stripeRing = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(42, 18, 12)), mats.getSolid('#FFFDF7'));
+      stripeRing.position.y = 90;
+      uGrp.add(stripeRing);
+      group.add(uGrp);
+    });
+
+    // Red-and-White Coastal Lighthouse on rocky outcrop at back-left
+    const lhGrp = new THREE.Group();
+    lhGrp.position.set(-540, extY - 4, -halfD - 250);
+    const rock = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(68, 0)), mats.getSolid('#64748B'));
+    rock.scale.set(1.3, 0.55, 1.1);
+    rock.position.y = 14;
+    lhGrp.add(rock);
+    const tower = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(20, 32, 148, 14)), mats.getSolid('#FFFDF7'));
+    tower.position.y = 96;
+    lhGrp.add(tower);
+    [68, 118].forEach((sy) => {
+      const band = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(26, 29, 24, 14)), mats.getSolid('#DC2626'));
+      band.position.y = sy;
+      lhGrp.add(band);
+    });
+    const beacon = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(18, 18, 22, 12)), mats.getSolid('#FEF08A'));
+    beacon.position.y = 180;
+    lhGrp.add(beacon);
+    const dome = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(22, 22, 12)), mats.getSolid('#DC2626'));
+    dome.position.y = 202;
+    lhGrp.add(dome);
+    const lhHaloMat = mats.getAdditive('#FEF08A', 0.55, mats.warmGlowTex);
+    exteriorGlowMats.push(lhHaloMat);
+    const lhHalo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(140, 140)), lhHaloMat);
+    lhHalo.position.set(0, 182, 24);
+    lhGrp.add(lhHalo);
+    group.add(lhGrp);
+
+    // Close bobbing 3D sailboats in the turquoise bay right behind & left of pier
+    addSailboat(-80, -halfD - 245, 1.05, '#EA580C', '#FFFDF7', 0.2);
+    addSailboat(370, -halfD - 275, 0.92, '#0284C7', '#FEF3C7', -0.25);
+    addSailboat(-halfW - 230, -80, 0.85, '#F59E0B', '#FFFDF7', 0.9);
+
+    // Swaying coastal palms flanking the pier
+    addTree(-halfW - 110, -halfD - 60, 'palm');
+    addTree(halfW + 130, -halfD - 70, 'palm');
+    addTree(-halfW - 120, 210, 'palm');
+    addTree(halfW + 150, 230, 'palm');
+  } else if (worldNumber === 8) {
+    // -----------------------------------------------------------------------
+    // W8: GRAN GALA ROOFTOP BISTRO — Elevated marble deck wings, glass/brass
+    // parapets, firepit lounges, sculpted topiaries & close glowing Art-Deco towers
+    // -----------------------------------------------------------------------
+    const deckMat = mats.getSolid('#2E263D');
+    const trimGold = mats.getSolid('#FACC15');
+    const deck = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 380, 12, WORLD1_ROOM_D + 280, 26)),
+      deckMat
+    );
+    deck.position.set(0, extY - 8, -20);
+    group.add(deck);
+
+    // Glowing Copper Firepit Wing Lounges left & right of restaurant
+    ([-halfW - 120, halfW + 120] as const).forEach((fx) => {
+      const fGrp = new THREE.Group();
+      fGrp.position.set(fx, extY + 4, -30);
+      const pit = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(36, 42, 24, 12)), mats.getSolid('#4C1D4B'));
+      pit.position.y = 12;
+      fGrp.add(pit);
+      const rim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(36, 4, 8, 16)), trimGold);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 25;
+      fGrp.add(rim);
+      const fire = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(18, 36, 8)), mats.getSolid('#FB923C'));
+      fire.position.y = 40;
+      fGrp.add(fire);
+      bobbingNodes.push({ obj: fire, baseY: 40, amp: 3.5, speed: 6.5, phase: fx * 0.01 });
+      const glowMat = mats.getAdditive('#FDE047', 0.55, mats.warmGlowTex);
+      exteriorGlowMats.push(glowMat);
+      const glow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(110, 110)), glowMat);
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.y = 32;
+      fGrp.add(glow);
+      group.add(fGrp);
+
+      addTree(fx, -210, 'topiary');
+      addTree(fx, 160, 'topiary');
+    });
+
+    // De-elevated Close Glowing Art-Deco Skyline Towers directly behind the rooftop parapet
+    const towerSpecs: Array<[number, number, number, number, string]> = [
+      [-620, -halfD - 260, 160, 320, '#1E1B4B'],
+      [-400, -halfD - 290, 130, 380, '#312E81'],
+      [-170, -halfD - 270, 150, 340, '#1E1B4B'],
+      [70, -halfD - 300, 175, 420, '#2E1065'],
+      [310, -halfD - 275, 140, 350, '#312E81'],
+      [540, -halfD - 260, 165, 310, '#1E1B4B'],
+    ];
+    towerSpecs.forEach(([tx, tz, tw, th, hex], idx) => {
+      const tGrp = new THREE.Group();
+      // Rising from below so top crowns & lit windows frame the upper 1:1 viewport cleanly
+      tGrp.position.set(tx, extY - 140, tz);
+      const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tw, th, 95)), mats.getSolid(hex));
+      body.position.y = th * 0.5;
+      tGrp.add(body);
+      const crown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tw * 0.65, 34, 70)), mats.getSolid('#4C1D95'));
+      crown.position.y = th + 17;
+      tGrp.add(crown);
+      if (idx % 2 === 1) {
+        const spire = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(10, 62, 6)), trimGold);
+        spire.position.y = th + 62;
+        tGrp.add(spire);
+      }
+      // Crisp glowing window bars on front face
+      const winMat = mats.getSolid('#FEF08A');
+      for (let wy = th - 36; wy > th - 210; wy -= 32) {
+        const winRow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tw - 26, 12, 4)), winMat);
+        winRow.position.set(0, wy, 49);
+        tGrp.add(winRow);
+      }
+      group.add(tGrp);
+    });
+  } else if (worldNumber === 9) {
+    // -----------------------------------------------------------------------
+    // W9: AMBER NIGHT-MARKET PLAZA — Cobblestone bazaar lanes, striped-awning
+    // market stalls, spice baskets, central illuminated bazaar arch & lanterns
+    // -----------------------------------------------------------------------
+    const plazaMat = mats.getSolid('#4A251B');
+    const laneMat = mats.getSolid('#6B3424');
+    const basePlaza = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 440, 10, WORLD1_ROOM_D + 380, 28)),
+      plazaMat
+    );
+    basePlaza.position.set(0, extY - 8, -30);
+    group.add(basePlaza);
+
+    // Illuminated Central Moorish Bazaar Arch behind the back rail
+    const archGrp = new THREE.Group();
+    archGrp.position.set(0, extY + 2, -halfD - 160);
+    const stoneMat = mats.getSolid('#9A3412');
+    const goldAccent = mats.getSolid('#FBBF24');
+    ([-85, 85] as const).forEach((px) => {
+      const col = new THREE.Mesh(trackGeo(createRoundedBlockGeo(34, 152, 34, 6)), stoneMat);
+      col.position.set(px, 0, 0);
+      archGrp.add(col);
+    });
+    const lintel = new THREE.Mesh(trackGeo(createRoundedBlockGeo(224, 34, 42, 8)), stoneMat);
+    lintel.position.set(0, 148, 0);
+    archGrp.add(lintel);
+    const archCrest = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(44, 36, 4)), goldAccent);
+    archCrest.rotation.y = Math.PI / 4;
+    archCrest.position.set(0, 198, 0);
+    archGrp.add(archCrest);
+    const centerLantern = new THREE.Mesh(
+      trackGeo(new THREE.OctahedronGeometry(16, 0)),
+      mats.getSolid('#FEF08A')
+    );
+    centerLantern.position.set(0, 126, 0);
+    archGrp.add(centerLantern);
+    const aGlowMat = mats.getAdditive('#FBBF24', 0.6, mats.warmGlowTex);
+    exteriorGlowMats.push(aGlowMat);
+    const aGlow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(130, 130)), aGlowMat);
+    aGlow.position.set(0, 126, 12);
+    archGrp.add(aGlow);
+    group.add(archGrp);
+
+    // 3D Striped-Awning Night-Market Stalls flanking the back and side lanes
+    const addMarketStall = (sx: number, sz: number, rotY: number, stripeHex: string) => {
+      const sGrp = new THREE.Group();
+      sGrp.position.set(sx, extY + 2, sz);
+      sGrp.rotation.y = rotY;
+      const counter = new THREE.Mesh(
+        trackGeo(createRoundedBlockGeo(152, 46, 54, 6)),
+        mats.getSolid('#7C2D12')
+      );
+      sGrp.add(counter);
+      ([-68, 68] as const).forEach((px) => {
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.5, 5.5, 118, 8)), mats.getSolid('#451A03'));
+        post.position.set(px, 59, -18);
+        sGrp.add(post);
+      });
+      // Striped canopy awning
+      for (let i = 0; i < 6; i++) {
+        const stripe = new THREE.Mesh(
+          trackGeo(createRoundedBlockGeo(26, 10, 74, 3)),
+          mats.getSolid(i % 2 === 0 ? stripeHex : '#FEF3C7')
+        );
+        stripe.position.set(-65 + i * 26, 118, 4);
+        stripe.rotation.x = 0.22;
+        sGrp.add(stripe);
+      }
+      // Colorful spice bowls on stall counter
+      [
+        [-42, '#EA580C'],
+        [0, '#FACC15'],
+        [42, '#DC2626'],
+      ].forEach(([bx, col]) => {
+        const basket = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(16, 12, 12, 10)),
+          mats.getSolid('#D97706')
+        );
+        basket.position.set(bx as number, 50, 4);
+        sGrp.add(basket);
+        const spice = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(14, 10, 8)),
+          mats.getSolid(col as string)
+        );
+        spice.scale.set(1, 0.55, 1);
+        spice.position.set(bx as number, 56, 4);
+        sGrp.add(spice);
+      });
+      // Hanging warm stall lantern
+      const lantern = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(9, 8, 6)), mats.getSolid('#FEF08A'));
+      lantern.position.set(0, 96, 22);
+      sGrp.add(lantern);
+      const lGlow = mats.getAdditive('#FBBF24', 0.48, mats.warmGlowTex);
+      exteriorGlowMats.push(lGlow);
+      const halo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(76, 76)), lGlow);
+      halo.position.set(0, 96, 26);
+      sGrp.add(halo);
+      group.add(sGrp);
+    };
+
+    addMarketStall(-390, -halfD - 155, 0, '#BE123C');
+    addMarketStall(390, -halfD - 155, 0, '#D97706');
+    addMarketStall(-halfW - 135, -80, Math.PI / 2, '#C2410C');
+    addMarketStall(halfW + 135, -80, -Math.PI / 2, '#9F1239');
+
+    // Cobblestone lane strips
+    const lane = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(WORLD1_ROOM_W + 220, 2, 74)), laneMat);
+    lane.position.set(0, extY + 1, -halfD - 65);
+    group.add(lane);
+  } else if (worldNumber === 11) {
+    // -----------------------------------------------------------------------
+    // W11: SAN SEBASTIÁN HARBOR TERRACE — White La Concha promenade walkway,
+    // Belle-Époque lamps, benches, stone seawall, close sapphire bay w/ yachts & islet
+    // -----------------------------------------------------------------------
+    const promMat = mats.getSolid('#E2E8F0');
+    const wallStoneMat = mats.getSolid('#94A3B8');
+    const prom = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 320, 14, WORLD1_ROOM_D + 220, 28)),
+      promMat
+    );
+    prom.position.set(0, extY - 8, 20);
+    group.add(prom);
+
+    // White Belle-Époque curved outer promenade curb along seawall
+    const seawall = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 340, 16, 24, 8)),
+      wallStoneMat
+    );
+    seawall.position.set(0, extY + 2, -halfD - 95);
+    group.add(seawall);
+
+    // Classic Belle-Époque Promenade Lamps & Benches
+    [-540, -180, 180, 540].forEach((lx) => addStreetLamp(lx, -halfD - 95, 142, '#F8FAFC'));
+    addBench(-360, -halfD - 70, 0, '#1E3A8A');
+    addBench(360, -halfD - 70, 0, '#1E3A8A');
+    addBench(-halfW - 110, 40, Math.PI / 2, '#1E3A8A');
+    addBench(halfW + 110, 40, -Math.PI / 2, '#1E3A8A');
+
+    // Close bobbing luxury yachts in the sapphire bay right beyond seawall
+    addSailboat(-340, -halfD - 240, 1.1, '#1E3A8A', '#F8FAFC', 0.16);
+    addSailboat(120, -halfD - 275, 0.96, '#0284C7', '#F8FAFC', -0.22);
+    addSailboat(-halfW - 245, -140, 0.9, '#1D4ED8', '#F8FAFC', 1.15);
+
+    // Green Santa Clara Rocky Bay Islet with miniature white lighthouse at back-right
+    const isle = new THREE.Group();
+    isle.position.set(520, extY - 4, -halfD - 270);
+    const baseRock = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(118, 146, 36, 12)), mats.getSolid('#475569'));
+    baseRock.scale.set(1.3, 1, 0.78);
+    baseRock.position.y = 14;
+    isle.add(baseRock);
+    const hill = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(92, 12, 8)), mats.getSolid('#15803D'));
+    hill.scale.set(1.35, 0.62, 0.85);
+    hill.position.y = 42;
+    isle.add(hill);
+    const miniHouse = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(34, 28, 26)), mats.getSolid('#FFFDF7'));
+    miniHouse.position.set(0, 94, 0);
+    isle.add(miniHouse);
+    const miniRoof = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(28, 18, 4)), mats.getSolid('#DC2626'));
+    miniRoof.rotation.y = Math.PI / 4;
+    miniRoof.position.set(0, 117, 0);
+    isle.add(miniRoof);
+    group.add(isle);
+  } else if (id === 'streetside') {
+    // -----------------------------------------------------------------------
+    // STREETSIDE: Cobblestone sidewalk, asphalt avenue + crosswalk, townhouses & trees
+    // -----------------------------------------------------------------------
+    const sidewalk = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 340, 10, WORLD1_ROOM_D + 260, 16)),
+      mats.getSolid(exterior.panoramaSidewalk)
+    );
+    sidewalk.position.set(0, extY - 6, 0);
+    group.add(sidewalk);
+
+    const road = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(2400, 4, 240)),
+      mats.getSolid(exterior.panoramaStreet)
+    );
+    road.position.set(0, extY - 8, -halfD - 220);
+    group.add(road);
+
+    for (let i = -3; i <= 3; i++) {
+      const zebra = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 5, 110)), mats.getSolid('#FFFDF7'));
+      zebra.position.set(i * 46, extY - 7, -halfD - 220);
+      group.add(zebra);
+    }
+
+    addTree(-halfW - 120, -halfD - 80, 'boulevard');
+    addTree(halfW + 120, -halfD - 80, 'boulevard');
+    addStreetLamp(-320, -halfD - 95, 145);
+    addStreetLamp(320, -halfD - 95, 145);
+  } else {
+    // Sunset Rooftop fallback
+    const deck = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(WORLD1_ROOM_W + 320, 10, WORLD1_ROOM_D + 240, 20)),
+      mats.getSolid('#A55B4B')
+    );
+    deck.position.set(0, extY - 6, 0);
+    group.add(deck);
+    addTree(-halfW - 110, -140, 'topiary');
+    addTree(halfW + 110, -140, 'topiary');
+    addStreetLamp(-420, -halfD - 85, 138);
+    addStreetLamp(420, -halfD - 85, 138);
+  }
+
+  // 3. Shaped Low 3D Balustrade along Back, Back-Chamfer, and Side Contour Edges
   const contour = getUnifiedFloorCanonicalContour(
     roomShape,
     b.canonLeftX,
@@ -336,7 +1042,6 @@ export function buildWorld1OpenAirPerimeter(
     group.add(finial);
   };
 
-  // Walk contour edges; keep front entrance edge open (both vertices near canonBotY)
   const frontThresholdY = b.canonBotY - 12;
   const placedPosts = new Set<string>();
   const maybePlaceNewel = (wx: number, wz: number) => {
@@ -349,9 +1054,7 @@ export function buildWorld1OpenAirPerimeter(
   for (let i = 0; i < contour.length; i++) {
     const [ax, ay] = contour[i];
     const [bx, by] = contour[(i + 1) % contour.length];
-    // Skip front-facing edge so the entrance steps & waiting threshold stay wide open
     if (ay >= frontThresholdY && by >= frontThresholdY) continue;
-    // Skip front-left doorway chamfer near entrance door (x < 240, y > 700)
     if (ay > 700 && by > 700 && ax < 260 && bx < 260) continue;
 
     const [wax, , waz] = canonToWorld3D(ax, ay, 0);
@@ -365,19 +1068,16 @@ export function buildWorld1OpenAirPerimeter(
     const midZ = (waz + wbz) * 0.5;
     const yaw = -Math.atan2(dz, dx);
 
-    // Base curb
     const curb = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(len + 6, 12, 16)), curbMat);
     curb.position.set(midX, 6, midZ);
     curb.rotation.y = yaw;
     group.add(curb);
 
-    // Top coping rail
     const topRail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(len + 8, 10, 20)), copingMat);
     topRail.position.set(midX, railHeight, midZ);
     topRail.rotation.y = yaw;
     group.add(topRail);
 
-    // Spaced vertical balusters
     const count = Math.max(1, Math.floor(len / 44));
     for (let k = 1; k < count; k++) {
       const t = k / count;
@@ -386,14 +1086,13 @@ export function buildWorld1OpenAirPerimeter(
       group.add(bal);
     }
 
-    // Corner newel posts for major straight segments
     if (len > 48) {
       maybePlaceNewel(wax, waz);
       maybePlaceNewel(wbx, wbz);
     }
   }
 
-  // 3. Open-Air Kitchen Pergola Header over Kitchen Alcove
+  // 4. Open-Air Kitchen Pergola Header over Kitchen Alcove
   const pergolaX = 1278 - WORLD1_CANON_CX;
   const pergolaZ = -WORLD1_ROOM_D * 0.5 + 22;
   const woodMat = mats.getSolid(worldTheme.windowFrame);
@@ -417,7 +1116,7 @@ export function buildWorld1OpenAirPerimeter(
     group.add(canopyStripe);
   }
 
-  // 4. Timber / Iron Lantern Poles + Draped Catenary Glowing Festoon String Lights
+  // 5. Timber / Iron Lantern Poles + Draped Catenary Glowing Festoon String Lights
   const poleH = 215;
   const poleGeo = trackGeo(new THREE.CylinderGeometry(5, 7, poleH, 10));
   const poleCapGeo = trackGeo(new THREE.SphereGeometry(9, 10, 8));
@@ -486,6 +1185,18 @@ export function buildWorld1OpenAirPerimeter(
     }
   });
 
+  // Subtle coastal water shimmer ring on outer water plane
+  if (isCoastal) {
+    const shimmer = new THREE.Mesh(
+      trackGeo(new THREE.RingGeometry(480, 520, 32)),
+      mats.getSolid('#BAE6FD', 0.22)
+    );
+    shimmer.rotation.x = -Math.PI / 2;
+    shimmer.position.set(0, extY - 1, -halfD - 250);
+    group.add(shimmer);
+    rippleMeshes.push({ mesh: shimmer, phase: 1.4 });
+  }
+
   const update = (elapsedSec: number, isOutage: boolean) => {
     const bulbHex = isOutage ? 0x6b5b4b : isAmberPlaza ? 0xfbbf24 : 0xfef9c3;
     for (let i = 0; i < festoonBulbMats.length; i++) {
@@ -496,6 +1207,24 @@ export function buildWorld1OpenAirPerimeter(
       festoonHaloMats[i].opacity = isOutage
         ? 0.05
         : baseOpacity + Math.sin(elapsedSec * 2.4 + i * 0.7) * 0.06;
+    }
+    for (let i = 0; i < exteriorGlowMats.length; i++) {
+      exteriorGlowMats[i].opacity = isOutage
+        ? 0.08
+        : 0.44 + Math.sin(elapsedSec * 2.1 + i * 1.1) * 0.08;
+    }
+    for (let i = 0; i < bobbingNodes.length; i++) {
+      const bNode = bobbingNodes[i];
+      bNode.obj.position.y = bNode.baseY + Math.sin(elapsedSec * bNode.speed + bNode.phase) * bNode.amp;
+      if (bNode.speed < 2.5) {
+        bNode.obj.rotation.z = Math.sin(elapsedSec * bNode.speed * 0.8 + bNode.phase) * 0.05;
+      }
+    }
+    for (let i = 0; i < rippleMeshes.length; i++) {
+      const r = rippleMeshes[i];
+      const cyc = (elapsedSec * 0.55 + r.phase) % 1;
+      const sc = 0.7 + cyc * 0.9;
+      r.mesh.scale.set(sc, sc, 1);
     }
   };
 

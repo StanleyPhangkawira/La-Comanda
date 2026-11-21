@@ -56,9 +56,7 @@ interface MainMenuViewProps {
   playtestMode: boolean;
   onTogglePlaytestMode: () => void;
   onLaunchPlaytestShift: () => void;
-  onOpenWorldViewer: () => void;
-  onOpenDioramaViewer: () => void;
-  onOpenDiorama3DSandbox: () => void;
+  onOpenPlaytestStudio: () => void;
 }
 
 const PACE_OPTIONS: Array<{
@@ -95,9 +93,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   playtestMode,
   onTogglePlaytestMode,
   onLaunchPlaytestShift,
-  onOpenWorldViewer,
-  onOpenDioramaViewer,
-  onOpenDiorama3DSandbox,
+  onOpenPlaytestStudio,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -661,9 +657,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           onTogglePlaytestMode={onTogglePlaytestMode}
           onLaunchPlaytestShift={onLaunchPlaytestShift}
           onToggleUnlockAll={onToggleUnlockAll}
-          onOpenDiorama3DSandbox={onOpenDiorama3DSandbox}
-          onOpenDioramaViewer={onOpenDioramaViewer}
-          onOpenWorldViewer={onOpenWorldViewer}
+          onOpenPlaytestStudio={onOpenPlaytestStudio}
           onClose={() => setIsPlaytestOpen(false)}
         />
       )}

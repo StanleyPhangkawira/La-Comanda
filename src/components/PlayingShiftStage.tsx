@@ -20,6 +20,8 @@ import { OstTrackInfo, soundFX } from '../utils/sound';
 import { ServerBriefingBubble } from './ServerBriefingBubble';
 import { IsometricCafeFloor } from './IsometricCafeFloor';
 import { DioramaCafeFloor } from './DioramaCafeFloor';
+import { World1Hybrid3DFloor } from './diorama3d/World1Hybrid3DFloor';
+import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import { TutorialRecipeModal } from './TutorialRecipeModal';
 import { AlmanacCaptureOverlay } from './AlmanacCaptureOverlay';
 import { ElectricityWiringModal } from './ElectricityWiringModal';
@@ -50,7 +52,7 @@ export interface PlayingShiftStageProps {
   floorState: FloorSimState;
   currentFloorDiff: LevelFloorDiffSummary | null;
   isMobileViewport: boolean;
-  visualStyle: 'CLASSIC' | 'DIORAMA';
+  visualStyle: ShiftVisualStyle;
   onToggleVisualStyle: () => void;
   // Floor selections & armed states
   selectedSlotIndex: number | null;
@@ -350,7 +352,9 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
           WebkitTouchCallout: 'none',
         }}
       >
-        {visualStyle === 'DIORAMA' ? (
+        {visualStyle === 'THREE_D' ? (
+          <World1Hybrid3DFloor {...commonFloorProps} />
+        ) : visualStyle === 'DIORAMA' ? (
           <DioramaCafeFloor
             {...commonFloorProps}
             blackoutBg={playtestMode ? playtestBlackoutBg : false}

@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { DragState } from '../floor/floorCoords';
-import { clamp, FloorProjectorDelegate } from '../diorama2d/dioramaPerspective';
-import { computeWorld1LockedCameraMetrics } from './world1CameraMath';
+import {
+  clamp,
+  DioramaRoomSize,
+  FloorProjectorDelegate,
+} from '../diorama2d/dioramaPerspective';
+import { computeWorld1LockedCameraMetrics, getActive3DRoomDims, WORLD1_ROOM_W } from './world1CameraMath';
 
 export interface UseWorld1LockedPanLoopOptions {
   stageRef: React.RefObject<HTMLDivElement | null>;
@@ -11,6 +15,9 @@ export interface UseWorld1LockedPanLoopOptions {
   stageSize: { width: number; height: number };
   followServerMode: boolean;
   allowOrbitInspect: boolean;
+  roomSize?: DioramaRoomSize;
+  roomLayoutRev?: number;
+  disablePan?: boolean;
   serverX: number;
   serverY: number;
   hasElectricityPanel: boolean;
@@ -19,10 +26,23 @@ export interface UseWorld1LockedPanLoopOptions {
   applyLockedViewBox: (vx: number, vy: number, vbW: number, vbH: number) => void;
 }
 
+const CURSOR_DEADZONE = 0.08;
+const CURSOR_SMOOTH_RATE = 5.0; // Exponential input low-pass filter (prevents twitch on fast mouse flicks)
+const MAX_CAM_SPEED = 92; // Max camera pan velocity in canonical units/sec
+
+function applyDeadzone(n: number): number {
+  const abs = Math.abs(n);
+  if (abs <= CURSOR_DEADZONE) return 0;
+  return Math.sign(n) * ((abs - CURSOR_DEADZONE) / (1 - CURSOR_DEADZONE));
+}
+
 /**
- * Runs the critically-damped Locked 1-to-1 camera pan loop (cursor parallax on desktop,
+ * Runs the critically-damped Locked 1-to-1 camera pan loop (silky cursor parallax on desktop,
  * server-follow on mobile) updating Three.js setViewOffset and SVG viewBox in lockstep
  * with zero React re-renders per frame.
+ *
+ * Cursor follow range is ~18% broader than before while strictly clamped inside the room's
+ * outer bounds and smoothed via deadzone + low-pass input filtering + velocity cap.
  */
 export function useWorld1LockedPanLoop({
   stageRef,
@@ -32,6 +52,9 @@ export function useWorld1LockedPanLoop({
   stageSize,
   followServerMode,
   allowOrbitInspect,
+  roomSize = 'STANDARD',
+  roomLayoutRev = 0,
+  disablePan = false,
   serverX,
   serverY,
   hasElectricityPanel,
@@ -42,7 +65,8 @@ export function useWorld1LockedPanLoop({
   const camCenterRef = useRef<{ x: number; y: number }>({ x: 720, y: 395 });
   const camVelRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lastViewBoxStrRef = useRef<string>('');
-  const cursorNormRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
+  const rawCursorNormRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
+  const smoothedCursorRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
 
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;
@@ -50,6 +74,10 @@ export function useWorld1LockedPanLoop({
   followServerModeRef.current = followServerMode;
   const allowOrbitRef = useRef(allowOrbitInspect);
   allowOrbitRef.current = allowOrbitInspect;
+  const roomSizeRef = useRef<DioramaRoomSize>(roomSize);
+  roomSizeRef.current = roomSize;
+  const disablePanRef = useRef(disablePan);
+  disablePanRef.current = disablePan;
   const serverPosRef = useRef({ x: serverX, y: serverY });
   serverPosRef.current = { x: serverX, y: serverY };
   const hasPanelRef = useRef(hasElectricityPanel);
@@ -67,7 +95,7 @@ export function useWorld1LockedPanLoop({
       if (!el) return;
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        cursorNormRef.current = {
+        rawCursorNormRef.current = {
           nx: clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1),
           ny: clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1),
         };
@@ -88,8 +116,20 @@ export function useWorld1LockedPanLoop({
 
       if (!allowOrbitRef.current) {
         const followSrv = followServerModeRef.current;
-        const metrics = computeWorld1LockedCameraMetrics(stageSizeRef.current, followSrv);
+        const activeRoomSize = roomSizeRef.current;
+        const metrics = computeWorld1LockedCameraMetrics(
+          stageSizeRef.current,
+          followSrv,
+          activeRoomSize
+        );
         const curCenter = camCenterRef.current;
+
+        // Low-pass filter raw cursor input so rapid mouse sweeps glide calmly
+        const inputAlpha = 1 - Math.exp(-CURSOR_SMOOTH_RATE * dt);
+        const targetRawNx = disablePanRef.current ? 0 : applyDeadzone(rawCursorNormRef.current.nx);
+        const targetRawNy = disablePanRef.current ? 0 : applyDeadzone(rawCursorNormRef.current.ny);
+        smoothedCursorRef.current.nx += (targetRawNx - smoothedCursorRef.current.nx) * inputAlpha;
+        smoothedCursorRef.current.ny += (targetRawNy - smoothedCursorRef.current.ny) * inputAlpha;
 
         let rawTargetX = metrics.baseCenterX;
         let rawTargetY = metrics.baseCenterY;
@@ -97,14 +137,18 @@ export function useWorld1LockedPanLoop({
           const sp = projectorRef.current.projectFloor(
             serverPosRef.current.x,
             serverPosRef.current.y,
-            'STANDARD'
+            activeRoomSize
           );
-          rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.1, -25, 25);
-          rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.1, -16.5, 16.5);
-        } else {
-          const { nx, ny } = cursorNormRef.current;
-          rawTargetX = metrics.baseCenterX + clamp(nx, -1, 1) * 17.5;
-          rawTargetY = metrics.baseCenterY + clamp(ny, -1, 1) * 10.8;
+          rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.12, -30, 30);
+          rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.12, -20, 20);
+        } else if (!disablePanRef.current) {
+          const dims = getActive3DRoomDims(activeRoomSize);
+          const roomScale = clamp(dims.width / WORLD1_ROOM_W, 1.0, 1.32);
+          // Expanded ~18% vs original (17.5 / 10.8 -> 21.0 / 13.0), strictly clamped inside room bounds
+          const panRangeX = 21.0 * roomScale;
+          const panRangeY = 13.0 * roomScale;
+          rawTargetX = metrics.baseCenterX + clamp(smoothedCursorRef.current.nx, -1, 1) * panRangeX;
+          rawTargetY = metrics.baseCenterY + clamp(smoothedCursorRef.current.ny, -1, 1) * panRangeY;
         }
 
         const targetX = clamp(rawTargetX, metrics.minCamX, metrics.maxCamX);
@@ -112,11 +156,19 @@ export function useWorld1LockedPanLoop({
 
         const activeDrag = dragStateRef.current;
         const isHoveringSnap = activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null;
-        const omega = isHoveringSnap ? 2.2 : followSrv ? 5.2 : 5.8;
+        const omega = isHoveringSnap ? 2.0 : followSrv ? 4.4 : 4.2;
 
         const vel = camVelRef.current;
         vel.x += ((targetX - curCenter.x) * omega * omega - 2 * omega * vel.x) * dt;
         vel.y += ((targetY - curCenter.y) * omega * omega - 2 * omega * vel.y) * dt;
+
+        // Soft cap on peak camera velocity so fast cursor flicks never snap/whip
+        const speed = Math.hypot(vel.x, vel.y);
+        if (speed > MAX_CAM_SPEED) {
+          const scale = MAX_CAM_SPEED / speed;
+          vel.x *= scale;
+          vel.y *= scale;
+        }
 
         const unclampedX = curCenter.x + vel.x * dt;
         const unclampedY = curCenter.y + vel.y * dt;
@@ -148,7 +200,7 @@ export function useWorld1LockedPanLoop({
     return () => window.cancelAnimationFrame(rafId);
   }, [dragStateRef, projectorRef, svgRef, updatePanelAnchorRef]);
 
-  const lockedMetrics = computeWorld1LockedCameraMetrics(stageSize, followServerMode);
+  const lockedMetrics = computeWorld1LockedCameraMetrics(stageSize, followServerMode, roomSize);
   const clampedX = clamp(camCenterRef.current.x, lockedMetrics.minCamX, lockedMetrics.maxCamX);
   const clampedY = clamp(camCenterRef.current.y, lockedMetrics.minCamY, lockedMetrics.maxCamY);
   const lockedVx = clampedX - lockedMetrics.vbW * 0.5;
@@ -170,6 +222,7 @@ export function useWorld1LockedPanLoop({
     lockedVy,
     lockedMetrics.vbW,
     lockedMetrics.vbH,
+    roomLayoutRev,
     applyLockedViewBox,
     svgRef,
   ]);

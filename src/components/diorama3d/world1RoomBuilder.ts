@@ -1,44 +1,52 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
-import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import {
+  Diorama2DThemeId,
+  Diorama2DThemeSpec,
+  getDioramaThemeForWorld,
+} from '../diorama2d/diorama2dThemes';
+import {
+  DioramaRoomSize,
   FloorProjectorDelegate,
   getActiveFloorProjector,
-  getUnifiedFloorCanonicalContour,
   setActiveFloorProjector,
-  STANDARD_ROOM_BOUNDS,
 } from '../diorama2d/dioramaPerspective';
 import {
+  CustomRoomShape,
+  getCustomRoomContour,
+} from '../../utils/roomCustomizationTypes';
+import {
+  Active3DRoomDims,
   canonToWorld3D,
+  getActive3DRoomDims,
   WORLD1_CANON_CX,
   WORLD1_PLINTH_H,
-  WORLD1_ROOM_D,
-  WORLD1_ROOM_W,
   WORLD1_WALL_H,
 } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { World1FlatFloorSvg } from './World1FloorAssetSvg';
+import { World1FlatBackWallSvg, World1FlatSideWallSvg } from './World1WallAssetSvgs';
+import { buildWorld1OpenAirPerimeter, World1OpenAirHandle } from './world1OpenAirBuilder';
 import {
-  World1FlatBackWallSvg,
-  World1FlatSideWallSvg,
-} from './World1WallAssetSvgs';
-import {
-  buildWorld1OpenAirPerimeter,
-  World1OpenAirHandle,
-} from './world1OpenAirBuilder';
+  buildExperimentalWorld3D,
+  isExperimental3DWorldId,
+} from './experimental/buildExperimentalWorld3D';
+import { ExperimentalWorld3DHandle } from './experimental/experimentalPbrMaterials';
 
 export interface World1RoomMaterials {
-  floorMat: THREE.MeshBasicMaterial;
-  backWallMat: THREE.MeshBasicMaterial;
-  leftWallMat: THREE.MeshBasicMaterial;
-  rightWallMat: THREE.MeshBasicMaterial;
+  floorMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  backWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  leftWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  rightWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
 export interface World1RoomBuildResult {
   group: THREE.Group;
   materials: World1RoomMaterials;
+  dims: Active3DRoomDims;
+  isExperimental3D: boolean;
   updateOpenAir?: (elapsedSec: number, isOutage: boolean) => void;
   dispose: () => void;
 }
@@ -48,12 +56,6 @@ const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   unprojectFloor: (x, y) => ({ x, y }),
 };
 
-/**
- * Rasterizes an existing React SVG element into a crisp SRGB THREE.CanvasTexture
- * with max anisotropy. When `useFlatProjector` is true, temporarily swaps in a flat
- * identity projector (without bumping projector version) so DioramaProjectedFloorAndCarpetsSVG
- * renders completely un-warped canonical 2D artwork for Three.js to project in 3D.
- */
 function rasterizeSvgElementToTexture(
   element: React.ReactElement,
   width: number,
@@ -106,18 +108,16 @@ function rasterizeSvgElementToTexture(
   img.src = url;
 }
 
-/**
- * Builds a THREE.Shape in (wx, -wz) space from the exact canonical floor contour
- * so rotating by -Math.PI/2 around X yields a flat XZ floor mesh at y = 0 facing +Y.
- */
-function buildRoomContourShape(theme: Diorama2DThemeSpec): THREE.Shape {
-  const b = STANDARD_ROOM_BOUNDS;
-  const contour = getUnifiedFloorCanonicalContour(
-    theme.roomShape,
-    b.canonLeftX,
-    b.canonRightX,
-    b.canonTopY,
-    b.canonBotY
+function buildRoomContourShape(
+  shapeKind: CustomRoomShape,
+  dims: Active3DRoomDims
+): THREE.Shape {
+  const contour = getCustomRoomContour(
+    shapeKind,
+    dims.leftX,
+    dims.rightX,
+    dims.topY,
+    dims.botY
   );
   const shape = new THREE.Shape();
   contour.forEach(([cx, cy], idx) => {
@@ -129,40 +129,49 @@ function buildRoomContourShape(theme: Diorama2DThemeSpec): THREE.Shape {
   return shape;
 }
 
-/**
- * Builds the shaped floor geometry with exact planar UVs matching canonical bounds
- * [canonLeftX..canonRightX, canonTopY..canonBotY] so the baked 2D floor texture aligns 1:1.
- */
-function createShapedFloorGeometry(shape: THREE.Shape): THREE.BufferGeometry {
+function createShapedFloorGeometry(
+  shape: THREE.Shape,
+  dims: Active3DRoomDims
+): THREE.BufferGeometry {
   const geo = new THREE.ShapeGeometry(shape, 1);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const uvs = new Float32Array(pos.count * 2);
-  const halfW = WORLD1_ROOM_W * 0.5;
-  const halfD = WORLD1_ROOM_D * 0.5;
+  const minWx = dims.leftX - WORLD1_CANON_CX;
+  const minWz = dims.topY - 436;
   for (let i = 0; i < pos.count; i++) {
     const wx = pos.getX(i);
     const wz = pos.getZ(i);
-    uvs[i * 2] = (wx + halfW) / WORLD1_ROOM_W;
-    uvs[i * 2 + 1] = 1 - (wz + halfD) / WORLD1_ROOM_D;
+    uvs[i * 2] = (wx - minWx) / Math.max(1, dims.width);
+    uvs[i * 2 + 1] = 1 - (wz - minWz) / Math.max(1, dims.depth);
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   return geo;
 }
 
+export interface BuildWorld1RoomOptions {
+  roomSize?: DioramaRoomSize;
+  customShape?: CustomRoomShape | null;
+  usePbrLighting?: boolean;
+}
+
 /**
- * Builds the exact-color unlit 3D room shell across all 12 worlds + 5 extra worlds:
- * - Shaped 3D floor + extruded plinth + rim trim matching RECT, OCTAGON, or TERRACE
- * - For INDOOR worlds: full back/left/right walls + chamfered back corner walls & cutaway rims
- * - For OPEN_AIR worlds: omits enclosed walls and mounts low 3D balustrade, lantern poles,
- *   draped string lights, kitchen pergola, and world-matched panoramic sky/horizon backdrop.
+ * Builds the 3D room shell across all 12 campaign worlds + 5 bespoke PBR experimental worlds.
+ * Dynamically adapts to STANDARD (6-table), EXPANDED (9-table), and custom Room Editor WxH & shapes.
  */
 export function buildWorld1RoomShell(
   mats: World1UnlitMaterialPool,
-  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1)
+  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1),
+  options: BuildWorld1RoomOptions = {}
 ): World1RoomBuildResult {
-  const { worldTheme, exterior, layoutMode, roomShape } = theme;
-  const isOpenAir = layoutMode === 'OPEN_AIR';
+  const { roomSize = 'STANDARD', customShape = null, usePbrLighting = false } = options;
+  const { worldTheme, exterior, layoutMode } = theme;
+  const dims = getActive3DRoomDims(roomSize);
+  const effectiveShape: CustomRoomShape = customShape ?? theme.roomShape;
+  const isExperimental = isExperimental3DWorldId(theme.id);
+  const isOpenAir = !isExperimental && layoutMode === 'OPEN_AIR';
+  const usePbr = isExperimental || usePbrLighting;
+
   const group = new THREE.Group();
   group.name = `room_shell_${theme.id}`;
 
@@ -178,35 +187,35 @@ export function buildWorld1RoomShell(
     return m;
   };
 
-  const floorMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(worldTheme.floorBase),
-    side: THREE.FrontSide,
-  });
-  const backWallMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(worldTheme.wallBg),
-    side: THREE.FrontSide,
-  });
-  const leftWallMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(worldTheme.wallBg),
-    side: THREE.FrontSide,
-  });
-  const rightWallMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(worldTheme.wallBg),
-    side: THREE.FrontSide,
-  });
+  const makeSurfaceMat = (hex: string, roughness = 0.72, metalness = 0.08) =>
+    usePbr
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color(hex),
+          roughness,
+          metalness,
+          side: THREE.FrontSide,
+        })
+      : new THREE.MeshBasicMaterial({
+          color: new THREE.Color(hex),
+          side: THREE.FrontSide,
+        });
 
-  // 1. Shaped Floor Slab (Y = 0, exact RECT / OCTAGON / TERRACE silhouette)
-  const roomShape2D = buildRoomContourShape(theme);
-  const floorGeo = trackGeo(createShapedFloorGeometry(roomShape2D));
+  const floorMat = makeSurfaceMat(worldTheme.floorBase, theme.id === 'neon' ? 0.28 : 0.68, theme.id === 'neon' ? 0.32 : 0.08);
+  const backWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
+  const leftWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
+  const rightWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05);
+
+  // 1. Shaped Floor Slab (receives soft shadows in PBR mode)
+  const roomShape2D = buildRoomContourShape(effectiveShape, dims);
+  const floorGeo = trackGeo(createShapedFloorGeometry(roomShape2D, dims));
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.set(0, 0, 0);
+  floorMesh.receiveShadow = usePbr;
   floorMesh.name = 'room_floor';
   group.add(floorMesh);
 
-  // 2. Extruded Shaped Plinth & Perimeter Rim Trim matching the roomShape contour
-  const plinthMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(exterior.plinthSide) })
-  );
+  // 2. Extruded Shaped Plinth & Perimeter Rim Trim
+  const plinthMat = trackMat(makeSurfaceMat(exterior.plinthSide, 0.72, 0.14));
   const plinthGeo = trackGeo(
     new THREE.ExtrudeGeometry(roomShape2D, {
       depth: WORLD1_PLINTH_H,
@@ -216,12 +225,11 @@ export function buildWorld1RoomShell(
   plinthGeo.rotateX(-Math.PI / 2);
   plinthGeo.translate(0, -WORLD1_PLINTH_H - 0.6, 0);
   const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
+  plinthMesh.receiveShadow = usePbr;
   plinthMesh.name = 'room_plinth';
   group.add(plinthMesh);
 
-  const plinthTrimMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(exterior.plinthTrim) })
-  );
+  const plinthTrimMat = trackMat(makeSurfaceMat(exterior.plinthTrim, 0.44, 0.35));
   const plinthTrimGeo = trackGeo(
     new THREE.ExtrudeGeometry(roomShape2D, {
       depth: 4.5,
@@ -231,120 +239,99 @@ export function buildWorld1RoomShell(
   plinthTrimGeo.rotateX(-Math.PI / 2);
   plinthTrimGeo.scale(1.004, 1, 1.006);
   plinthTrimGeo.translate(0, -5.0, 0);
-  const plinthTrimMesh = new THREE.Mesh(plinthTrimGeo, plinthTrimMat);
-  group.add(plinthTrimMesh);
+  group.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
 
-  // 3. Front Entrance Steps beneath entrance door (canonX = 106)
-  const doorWorldX = 106 - WORLD1_CANON_CX;
-  const stepTopMat = trackMat(
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(exterior.plinthTop) })
-  );
+  // 3. Front Entrance Steps beneath entrance door
+  const doorWorldX = Math.max(dims.leftX + 94, 106) - WORLD1_CANON_CX;
+  const stepTopMat = trackMat(makeSurfaceMat(exterior.plinthTop, 0.6, 0.18));
   const step1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(156, 14, 20)), stepTopMat);
-  step1.position.set(doorWorldX, -7, WORLD1_ROOM_D * 0.5 + 10);
+  step1.position.set(doorWorldX, -7, dims.halfD + 10);
+  step1.receiveShadow = usePbr;
   group.add(step1);
 
   const step2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(176, 16, 26)), plinthMat);
-  step2.position.set(doorWorldX, -20, WORLD1_ROOM_D * 0.5 + 16);
+  step2.position.set(doorWorldX, -20, dims.halfD + 16);
   group.add(step2);
 
-  // 4. INDOOR Walls + Chamfered Corners OR OPEN_AIR Perimeter + Sky Panorama
+  // 4. Bespoke 3D Experimental Architecture OR Open-Air Perimeter OR Classic Indoor Walls
   let openAirHandle: World1OpenAirHandle | null = null;
+  let experimentalHandle: ExperimentalWorld3DHandle | null = null;
 
-  if (isOpenAir) {
+  if (isExperimental) {
+    experimentalHandle = buildExperimentalWorld3D(theme.id as Diorama2DThemeId, dims);
+    group.add(experimentalHandle.group);
+  } else if (isOpenAir) {
     openAirHandle = buildWorld1OpenAirPerimeter(mats, theme);
+    const sx = dims.width / 1416;
+    const sz = dims.depth / 724;
+    if (Math.abs(sx - 1) > 0.01 || Math.abs(sz - 1) > 0.01) {
+      openAirHandle.group.scale.set(sx, 1, sz);
+    }
     group.add(openAirHandle.group);
   } else {
-    const backInset = roomShape === 'OCTAGON' ? 76 : roomShape === 'TERRACE' ? 42 : 0;
-    const sideDrop = roomShape === 'OCTAGON' ? 64 : roomShape === 'TERRACE' ? 38 : 0;
-    const frontInset = roomShape === 'OCTAGON' ? 78 : roomShape === 'TERRACE' ? 44 : 0;
+    const backInset = effectiveShape === 'OCTAGON' ? 76 : effectiveShape === 'TERRACE' ? 42 : 0;
+    const sideDrop = effectiveShape === 'OCTAGON' ? 64 : effectiveShape === 'TERRACE' ? 38 : 0;
+    const frontInset = effectiveShape === 'OCTAGON' ? 78 : effectiveShape === 'TERRACE' ? 44 : 0;
 
-    // Back Wall Plane (Z = -ROOM_D/2)
-    const backWallGeo = trackGeo(new THREE.PlaneGeometry(WORLD1_ROOM_W, WORLD1_WALL_H));
+    const backWallGeo = trackGeo(new THREE.PlaneGeometry(dims.width, WORLD1_WALL_H));
     const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
-    backWallMesh.position.set(0, WORLD1_WALL_H * 0.5, -WORLD1_ROOM_D * 0.5);
+    backWallMesh.position.set(0, WORLD1_WALL_H * 0.5, -dims.halfD);
+    backWallMesh.receiveShadow = usePbr;
     backWallMesh.name = 'room_back_wall';
     group.add(backWallMesh);
 
-    // Left & Right Side Wall Planes
-    const sideSpanD = WORLD1_ROOM_D - sideDrop - frontInset * 0.6;
-    const sideCenterZ = (-WORLD1_ROOM_D * 0.5 + sideDrop + (WORLD1_ROOM_D * 0.5 - frontInset * 0.6)) * 0.5;
+    const sideSpanD = dims.depth - sideDrop - frontInset * 0.6;
+    const sideCenterZ = (-dims.halfD + sideDrop + (dims.halfD - frontInset * 0.6)) * 0.5;
     const sideWallGeo = trackGeo(new THREE.PlaneGeometry(sideSpanD, WORLD1_WALL_H));
+
     const leftWallMesh = new THREE.Mesh(sideWallGeo, leftWallMat);
     leftWallMesh.rotation.y = Math.PI / 2;
-    leftWallMesh.position.set(-WORLD1_ROOM_W * 0.5, WORLD1_WALL_H * 0.5, sideCenterZ);
+    leftWallMesh.position.set(-dims.halfW, WORLD1_WALL_H * 0.5, sideCenterZ);
+    leftWallMesh.receiveShadow = usePbr;
     leftWallMesh.name = 'room_left_wall';
     group.add(leftWallMesh);
 
     const rightWallMesh = new THREE.Mesh(sideWallGeo, rightWallMat);
     rightWallMesh.rotation.y = -Math.PI / 2;
-    rightWallMesh.position.set(WORLD1_ROOM_W * 0.5, WORLD1_WALL_H * 0.5, sideCenterZ);
+    rightWallMesh.position.set(dims.halfW, WORLD1_WALL_H * 0.5, sideCenterZ);
+    rightWallMesh.receiveShadow = usePbr;
     rightWallMesh.name = 'room_right_wall';
     group.add(rightWallMesh);
 
-    // Angled back corner chamfer walls for OCTAGON / TERRACE indoor worlds (W4, W6, W7, W12, underwater, futuristic)
     if (backInset > 0 && sideDrop > 0) {
       const chamferLen = Math.hypot(backInset, sideDrop) + 8;
       const chamferGeo = trackGeo(new THREE.PlaneGeometry(chamferLen, WORLD1_WALL_H));
-      const chamferMat = trackMat(
-        new THREE.MeshBasicMaterial({
-          color: new THREE.Color(worldTheme.wallBg),
-          side: THREE.DoubleSide,
-        })
-      );
+      const chamferMat = trackMat(makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05));
+      chamferMat.side = THREE.DoubleSide;
       const ang = Math.atan2(sideDrop, backInset);
 
       const leftChamfer = new THREE.Mesh(chamferGeo, chamferMat);
-      leftChamfer.position.set(
-        -WORLD1_ROOM_W * 0.5 + backInset * 0.5,
-        WORLD1_WALL_H * 0.5,
-        -WORLD1_ROOM_D * 0.5 + sideDrop * 0.5
-      );
+      leftChamfer.position.set(-dims.halfW + backInset * 0.5, WORLD1_WALL_H * 0.5, -dims.halfD + sideDrop * 0.5);
       leftChamfer.rotation.y = ang;
       group.add(leftChamfer);
 
       const rightChamfer = new THREE.Mesh(chamferGeo, chamferMat);
-      rightChamfer.position.set(
-        WORLD1_ROOM_W * 0.5 - backInset * 0.5,
-        WORLD1_WALL_H * 0.5,
-        -WORLD1_ROOM_D * 0.5 + sideDrop * 0.5
-      );
+      rightChamfer.position.set(dims.halfW - backInset * 0.5, WORLD1_WALL_H * 0.5, -dims.halfD + sideDrop * 0.5);
       rightChamfer.rotation.y = -ang;
       group.add(rightChamfer);
     }
 
-    // Cutaway Wall Rim Caps
     const rimThick = 24;
-    const rimMat = trackMat(
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(worldTheme.wallOuterRim),
-      })
-    );
+    const rimMat = trackMat(makeSurfaceMat(worldTheme.wallOuterRim, 0.6, 0.15));
     const backRimMesh = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(WORLD1_ROOM_W + rimThick * 2, rimThick, rimThick)),
+      trackGeo(new THREE.BoxGeometry(dims.width + rimThick * 2, rimThick, rimThick)),
       rimMat
     );
-    backRimMesh.position.set(
-      0,
-      WORLD1_WALL_H + rimThick * 0.5,
-      -WORLD1_ROOM_D * 0.5 - rimThick * 0.5
-    );
+    backRimMesh.position.set(0, WORLD1_WALL_H + rimThick * 0.5, -dims.halfD - rimThick * 0.5);
     group.add(backRimMesh);
 
     const sideRimGeo = trackGeo(new THREE.BoxGeometry(rimThick, rimThick, sideSpanD + rimThick));
     const leftRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
-    leftRimMesh.position.set(
-      -WORLD1_ROOM_W * 0.5 - rimThick * 0.5,
-      WORLD1_WALL_H + rimThick * 0.5,
-      sideCenterZ - rimThick * 0.5
-    );
+    leftRimMesh.position.set(-dims.halfW - rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
     group.add(leftRimMesh);
 
     const rightRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
-    rightRimMesh.position.set(
-      WORLD1_ROOM_W * 0.5 + rimThick * 0.5,
-      WORLD1_WALL_H + rimThick * 0.5,
-      sideCenterZ - rimThick * 0.5
-    );
+    rightRimMesh.position.set(dims.halfW + rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
     group.add(rightRimMesh);
   }
 
@@ -364,11 +351,18 @@ export function buildWorld1RoomShell(
       rightWallMat,
       dispose: disposeMaterials,
     },
-    updateOpenAir: openAirHandle
-      ? (elapsedSec, isOutage) => openAirHandle?.update(elapsedSec, isOutage)
-      : undefined,
+    dims,
+    isExperimental3D: isExperimental,
+    updateOpenAir:
+      openAirHandle || experimentalHandle
+        ? (elapsedSec, isOutage) => {
+            openAirHandle?.update(elapsedSec, isOutage);
+            experimentalHandle?.update(elapsedSec, isOutage);
+          }
+        : undefined,
     dispose: () => {
       openAirHandle?.dispose();
+      experimentalHandle?.dispose();
       disposeMaterials();
       staticMaterials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());
@@ -376,12 +370,9 @@ export function buildWorld1RoomShell(
   };
 }
 
-/**
- * Bakes exact 2D SVG floor/carpet/wall artwork into crisp CanvasTextures
- * and applies them unlit onto the 3D room shell across all 17 themes.
- */
 export function bakeWorld1RoomTextures(options: {
   theme?: Diorama2DThemeSpec;
+  roomSize?: DioramaRoomSize;
   materials: World1RoomMaterials;
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;
@@ -392,6 +383,7 @@ export function bakeWorld1RoomTextures(options: {
 }): () => void {
   const {
     theme = getDioramaThemeForWorld(1),
+    roomSize = 'STANDARD',
     materials,
     isFloorUpgraded,
     isCarpetUpgraded,
@@ -402,7 +394,10 @@ export function bakeWorld1RoomTextures(options: {
   } = options;
   const signal = { cancelled: false };
 
-  const assignTexture = (mat: THREE.MeshBasicMaterial, tex: THREE.CanvasTexture) => {
+  const assignTexture = (
+    mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial,
+    tex: THREE.CanvasTexture
+  ) => {
     if (signal.cancelled) {
       tex.dispose();
       return;
@@ -415,10 +410,10 @@ export function bakeWorld1RoomTextures(options: {
     onTextureApplied();
   };
 
-  // Floor texture uses scoped flat-identity projector so DioramaProjectedFloorAndCarpetsSVG bakes 1:1
   rasterizeSvgElementToTexture(
     React.createElement(World1FlatFloorSvg, {
       theme,
+      roomSize,
       isFloorUpgraded,
       isCarpetUpgraded,
       waitingSlotY,
@@ -431,8 +426,8 @@ export function bakeWorld1RoomTextures(options: {
     true
   );
 
-  // Skip baking indoor wall textures for OPEN_AIR worlds
-  if (theme.layoutMode !== 'OPEN_AIR') {
+  // Skip baking flat indoor wall SVG textures for OPEN_AIR worlds and all 5 bespoke 3D Experimental worlds
+  if (theme.layoutMode !== 'OPEN_AIR' && !isExperimental3DWorldId(theme.id)) {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatBackWallSvg, {
         theme,

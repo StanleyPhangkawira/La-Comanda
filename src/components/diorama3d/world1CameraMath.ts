@@ -5,6 +5,7 @@ import {
   DioramaRoomSize,
   FloorProjectorDelegate,
   getDioramaRoomOuterBounds,
+  getRoomBounds,
   lerp,
   ProjectedPoint,
   STANDARD_ROOM_BOUNDS,
@@ -91,6 +92,37 @@ export interface LockedCameraMetrics {
   baseCenterY: number;
 }
 
+export interface Active3DRoomDims {
+  leftX: number;
+  rightX: number;
+  topY: number;
+  botY: number;
+  width: number;
+  depth: number;
+  centerX: number;
+  centerY: number;
+  halfW: number;
+  halfD: number;
+}
+
+export function getActive3DRoomDims(roomSize: DioramaRoomSize = 'STANDARD'): Active3DRoomDims {
+  const b = getRoomBounds(roomSize);
+  const width = b.canonRightX - b.canonLeftX;
+  const depth = b.canonBotY - b.canonTopY;
+  return {
+    leftX: b.canonLeftX,
+    rightX: b.canonRightX,
+    topY: b.canonTopY,
+    botY: b.canonBotY,
+    width,
+    depth,
+    centerX: (b.canonLeftX + b.canonRightX) * 0.5,
+    centerY: (b.canonTopY + b.canonBotY) * 0.5,
+    halfW: width * 0.5,
+    halfD: depth * 0.5,
+  };
+}
+
 export function canonToWorld3D(canonX: number, canonY: number, y = 0): [number, number, number] {
   return [canonX - WORLD1_CANON_CX, y, canonY - WORLD1_CANON_CY];
 }
@@ -147,24 +179,29 @@ export function applyOrbitPoseToCamera(
 }
 
 /**
- * Exact mirror of DioramaCafeFloor's computeDioramaCameraMetrics for STANDARD room.
+ * Exact mirror of DioramaCafeFloor's computeDioramaCameraMetrics supporting STANDARD,
+ * EXPANDED (9-table), and custom Room Editor dimensions.
  */
 export function computeWorld1LockedCameraMetrics(
   stageSize: { width: number; height: number },
-  followServerMode: boolean
+  followServerMode: boolean,
+  roomSize: DioramaRoomSize = 'STANDARD'
 ): LockedCameraMetrics {
-  const outer = getDioramaRoomOuterBounds('STANDARD', true);
+  const outer = getDioramaRoomOuterBounds(roomSize, true);
+  const dims = getActive3DRoomDims(roomSize);
+  const isLargeRoom = roomSize === 'EXPANDED' || dims.width > WORLD1_ROOM_W + 60 || dims.depth > WORLD1_ROOM_D + 40;
   const aspect = Math.max(0.2, stageSize.width / Math.max(1, stageSize.height));
   const isPortrait = aspect < 0.92;
   let baseVbH: number;
   if (followServerMode && isPortrait) {
-    baseVbH = Math.min(outer.height * 0.88, 880);
+    baseVbH = Math.min(outer.height * 0.88, isLargeRoom ? 960 : 880);
   } else {
-    const fullW = Math.max(1720, outer.width * 0.94);
-    const fullH = Math.max(1060, outer.height * 0.94);
+    const fullW = Math.max(isLargeRoom ? 1920 : 1720, outer.width * 0.94);
+    const fullH = Math.max(isLargeRoom ? 1160 : 1060, outer.height * 0.94);
     baseVbH = Math.max(fullH, fullW / Math.max(0.45, aspect));
   }
-  const desiredVbH = baseVbH / GAMEPLAY_DEFAULT_ZOOM;
+  const zoom = isLargeRoom ? 1.16 : GAMEPLAY_DEFAULT_ZOOM;
+  const desiredVbH = baseVbH / zoom;
   const vbH = Math.min(desiredVbH, outer.height, outer.width / aspect);
   const vbW = vbH * aspect;
 
@@ -249,7 +286,7 @@ export function createThreeFloorProjector(
   const unprojectFloor = (
     svgX: number,
     svgY: number,
-    _roomSize: DioramaRoomSize = 'STANDARD'
+    roomSize: DioramaRoomSize = 'STANDARD'
   ): { x: number; y: number } => {
     const cam = getOrbitActive() ? orbitCamera : lockedFullCamera;
     if (!getOrbitActive()) {
@@ -266,12 +303,13 @@ export function createThreeFloorProjector(
     }
     _raycaster.setFromCamera(_ndcVec, cam);
     const hit = _raycaster.ray.intersectPlane(_floorPlane, _hitVec);
+    const dims = getActive3DRoomDims(roomSize);
     if (!hit) {
-      return { x: WORLD1_CANON_CX, y: WORLD1_CANON_CY };
+      return { x: dims.centerX, y: dims.centerY };
     }
     return {
-      x: clamp(hit.x + WORLD1_CANON_CX, WORLD1_CANON_LEFT - 120, WORLD1_CANON_RIGHT + 120),
-      y: clamp(hit.z + WORLD1_CANON_CY, WORLD1_CANON_TOP - 80, WORLD1_CANON_BOT + 120),
+      x: clamp(hit.x + WORLD1_CANON_CX, dims.leftX - 160, dims.rightX + 160),
+      y: clamp(hit.z + WORLD1_CANON_CY, dims.topY - 120, dims.botY + 160),
     };
   };
 

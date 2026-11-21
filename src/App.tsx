@@ -66,9 +66,7 @@ import {
 import { MainMenuView } from './components/MainMenuView';
 import { ServiceMapView } from './components/ServiceMapView';
 import { StudyShopHubView } from './components/StudyShopHubView';
-import { WorldViewerView } from './components/WorldViewerView';
-import { Diorama2DViewerView } from './components/Diorama2DViewerView';
-import { Diorama3DSandboxView } from './components/Diorama3DSandboxView';
+import { PlaytestStudioView } from './components/PlaytestStudioView';
 import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
 import { PlayingShiftStage } from './components/PlayingShiftStage';
 import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
@@ -307,6 +305,7 @@ export default function App() {
     onAutoFillOrderSlot: handleAutoFillOrderSlot,
     onAutoFillPhoneOrder: handleAutoFillPhoneOrder,
     onAutoResolveOutage: handleAutoResolveOutage,
+    compactTableFront: playtest.visualStyle === 'THREE_D',
   });
 
   const { floorState, floorStateRef, commitFloorState } = floorCtrl;
@@ -701,32 +700,14 @@ export default function App() {
             transitionLabel: `Playtesting Shift ${playableLevel.levelNumber}...`,
           });
         }}
-        onOpenWorldViewer={() =>
-          navigateWithTransition('WORLD_VIEWER', { showLoader: false })
-        }
-        onOpenDioramaViewer={() =>
-          navigateWithTransition('DIORAMA_VIEWER', { showLoader: false })
-        }
-        onOpenDiorama3DSandbox={() =>
-          navigateWithTransition('DIORAMA_3D_SANDBOX', { showLoader: false })
+        onOpenPlaytestStudio={() =>
+          navigateWithTransition('PLAYTEST_STUDIO', { showLoader: false })
         }
       />
     );
-  } else if (screen === 'WORLD_VIEWER') {
+  } else if (screen === 'PLAYTEST_STUDIO') {
     activeScreenView = (
-      <WorldViewerView
-        onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
-      />
-    );
-  } else if (screen === 'DIORAMA_VIEWER') {
-    activeScreenView = (
-      <Diorama2DViewerView
-        onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
-      />
-    );
-  } else if (screen === 'DIORAMA_3D_SANDBOX') {
-    activeScreenView = (
-      <Diorama3DSandboxView
+      <PlaytestStudioView
         onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
       />
     );

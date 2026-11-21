@@ -23,7 +23,9 @@ export type RoomEditorTarget =
   | { kind: 'TABLE'; slotIndex: number }
   | { kind: 'WAITING_LINE' }
   | { kind: 'KITCHEN' }
-  | { kind: 'STATION'; stationId: EditableStationId };
+  | { kind: 'STATION'; stationId: EditableStationId }
+  | { kind: 'PROP'; propId: string }
+  | { kind: 'ELEVATION'; zoneId: string };
 
 export interface RoomPoint {
   x: number;

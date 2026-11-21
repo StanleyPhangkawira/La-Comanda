@@ -493,9 +493,7 @@ export type GameScreen =
   | 'SERVICE_MAP'
   | 'STUDY_HUB'
   | 'PLAYING'
-  | 'WORLD_VIEWER'
-  | 'DIORAMA_VIEWER'
-  | 'DIORAMA_3D_SANDBOX';
+  | 'PLAYTEST_STUDIO';
 export type PracticeFilterMode =
   | 'MIXED'
   | 'CHOICE_ONLY'

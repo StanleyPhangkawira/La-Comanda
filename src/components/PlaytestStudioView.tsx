@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Gauge, Play, RotateCcw } from 'lucide-react';
 import { CAMPAIGN_LEVELS, WORLDS, getDifficultyProfile } from '../data/curriculum';
 import {
   buildInitialTableSlots,
@@ -28,13 +29,17 @@ import {
   CustomerParty,
   CustomPracticeSession,
   LevelConfig,
+  StarDifficulty,
   TicketQuestion,
 } from '../types/game';
 import { DioramaCafeFloor } from './DioramaCafeFloor';
+import { IsometricCafeFloor } from './IsometricCafeFloor';
+import { World1Hybrid3DFloor } from './diorama3d/World1Hybrid3DFloor';
+import { ShiftHudConsole } from './ShiftHudConsole';
 import { OrderTicketDrawer } from './OrderTicketDrawer';
 import { ElectricityWiringModal } from './ElectricityWiringModal';
 import { PowerOutageOverlay } from './PowerOutageOverlay';
-import { Diorama2DThemeSpec } from './diorama2d/diorama2dThemes';
+import { Diorama2DThemeId, Diorama2DThemeSpec } from './diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from './diorama2d/dioramaPerspective';
 import { soundFX } from '../utils/sound';
 import { exportDioramaSvgToPng } from '../utils/dioramaScreenshotExport';
@@ -43,37 +48,58 @@ import {
   ALL_DIORAMA_THEMES,
   CameraMode,
   FrameGuideMode,
+  StudioRenderer,
   ViewerMode,
+  buildInspectDemoSceneData,
   getPlaytestCapacities,
 } from './diorama2d/viewer/dioramaViewerFixtures';
 import { useDioramaRoomEditor } from './diorama2d/viewer/useDioramaRoomEditor';
+import { useRoomCustomizationState } from './diorama2d/viewer/useRoomCustomizationState';
 import { DioramaInspectStage } from './diorama2d/viewer/DioramaInspectStage';
-import { DioramaViewerTopBars } from './diorama2d/viewer/DioramaViewerTopBars';
-import { DioramaViewerBottomDock } from './diorama2d/viewer/DioramaViewerBottomDock';
+import { PlaytestStudioTopBars } from './diorama2d/viewer/PlaytestStudioTopBars';
+import { PlaytestStudioBottomDock } from './diorama2d/viewer/PlaytestStudioBottomDock';
+import {
+  CustomRoomLayout,
+  RoomEditorTarget,
+  SerializedCustomLevelTable,
+} from '../utils/customRoomLayout';
+import { PlaceablePropKind } from '../utils/roomCustomizationTypes';
 
-interface Diorama2DViewerViewProps {
+interface PlaytestStudioViewProps {
   onBack: () => void;
 }
 
-export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack }) => {
+const NOOP = () => {};
+const RENDERER_CYCLE: StudioRenderer[] = ['THREE_D', 'DIORAMA_2D', 'CLASSIC_2D'];
+
+export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }) => {
   const isMobileViewport = useIsMobileViewport();
   const isMobileViewportRef = useRef<boolean>(isMobileViewport);
   useEffect(() => {
     isMobileViewportRef.current = isMobileViewport;
   }, [isMobileViewport]);
 
+  // Core studio navigation: 3D Diorama default, Playtest default, World 1 Stage 7
+  const [renderer, setRenderer] = useState<StudioRenderer>('THREE_D');
   const [viewerMode, setViewerMode] = useState<ViewerMode>('PLAYTEST');
-  const [themeIdx, setThemeIdx] = useState<number>(WORLDS.length); // Start on Streetside preview
+  const [themeIdx, setThemeIdx] = useState<number>(0);
   const [stageInWorld, setStageInWorld] = useState<number>(7);
   const [roomSize, setRoomSize] = useState<DioramaRoomSize>('STANDARD');
   const [controlsCollapsed, setControlsCollapsed] = useState<boolean>(false);
+  const [showShiftHud, setShowShiftHud] = useState<boolean>(false);
 
-  // Playtest optional debug toggles — FULL BASE RULES BY DEFAULT!
+  // 3D Diorama specific toggles
+  const [allowOrbitInspect, setAllowOrbitInspect] = useState<boolean>(false);
+  const [resetCamSignal, setResetCamSignal] = useState<number>(0);
+  const [peopleMode, setPeopleMode] = useState<'2D' | '3D'>('2D');
+  const [forceStylizedTables, setForceStylizedTables] = useState<boolean>(false);
+
+  // Playtest optional debug toggles — full base rules by default
   const [infPatience, setInfPatience] = useState<boolean>(false);
   const [autoFillOrders, setAutoFillOrders] = useState<boolean>(false);
   const [simSpeed, setSimSpeed] = useState<1 | 2>(1);
 
-  // Playtest AI-Assist Screenshot mode (max zoomout + #000000 backdrop + perspective zone guides)
+  // 2D Diorama AI-Assist Screenshot capture
   const [aiScreenshotMode, setAiScreenshotMode] = useState<boolean>(false);
   const [aiShowLabels, setAiShowLabels] = useState<boolean>(true);
   const [aiExportStatus, setAiExportStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -82,7 +108,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     playtestSvgElRef.current = el;
   }, []);
 
-  // Inspect & shared showcase settings
+  // Inspect & shared visual settings
   const [cameraMode, setCameraMode] = useState<CameraMode>('OVERVIEW');
   const [autoPatrol, setAutoPatrol] = useState<boolean>(true);
   const [exteriorBorder, setExteriorBorder] = useState<boolean>(true);
@@ -100,12 +126,14 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   const [hasInspectPanOrZoom, setHasInspectPanOrZoom] = useState<boolean>(false);
   const [inspectRecenterSignal, setInspectRecenterSignal] = useState<number>(0);
 
-  // Auto-exit AI-Assist Screenshot when switching away from Playtest
+  const effectiveRoomSize: DioramaRoomSize = renderer === 'CLASSIC_2D' ? 'STANDARD' : roomSize;
+
+  // Auto-exit AI Screenshot if leaving 2D Diorama Playtest
   useEffect(() => {
-    if (viewerMode !== 'PLAYTEST' && aiScreenshotMode) {
+    if ((viewerMode !== 'PLAYTEST' || renderer !== 'DIORAMA_2D') && aiScreenshotMode) {
       setAiScreenshotMode(false);
     }
-  }, [viewerMode, aiScreenshotMode]);
+  }, [viewerMode, renderer, aiScreenshotMode]);
 
   // Escape key exits AI-Assist Screenshot mode cleanly
   useEffect(() => {
@@ -150,6 +178,9 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   const currentTheme: Diorama2DThemeSpec =
     ALL_DIORAMA_THEMES[themeIdx] || ALL_DIORAMA_THEMES[0];
   const isExperimental = currentTheme.kind === 'EXPERIMENTAL';
+  const bonusThemeId: Diorama2DThemeId | null = isExperimental
+    ? (currentTheme.id as Diorama2DThemeId)
+    : null;
   const worldNumber = currentTheme.kind === 'WORLD' ? (currentTheme.worldNumber ?? 1) : 1;
   const levelNumber =
     currentTheme.kind === 'WORLD'
@@ -157,8 +188,9 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
       : 60 + stageInWorld;
 
   // ============================================================================
-  // REAL BASE-GAME ENGINE FOR PLAYTEST MODE (100% MECHANICAL PARITY)
+  // SHARED REAL BASE-GAME ENGINE FOR PLAYTEST MODE (ALL 3 RENDERERS)
   // ============================================================================
+  const selectedDifficulty: StarDifficulty = 2;
   const progressSnapshot = useMemo(() => loadProgressState(), []);
   const upgradeEffects = useMemo(
     () => getUpgradeEffects(progressSnapshot.activeUpgrades),
@@ -171,17 +203,28 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   }, [levelNumber]);
 
   const difficultyProfile = useMemo(
-    () => getDifficultyProfile(playtestLevelConfig, 2),
-    [playtestLevelConfig]
+    () => getDifficultyProfile(playtestLevelConfig, selectedDifficulty),
+    [playtestLevelConfig, selectedDifficulty]
   );
   const activeHeartIntervalSec = useMemo(
     () => Math.max(5, difficultyProfile.heartLossSeconds + upgradeEffects.extraHeartIntervalSec),
     [difficultyProfile.heartLossSeconds, upgradeEffects.extraHeartIntervalSec]
   );
 
+  // Station unlocks: All Stations toggle vs authentic shift-level progression
+  const hasElectricityPanel = showAllStations || levelNumber >= 5;
+  const hasPhoneOrders = showAllStations || levelNumber >= 7;
+  const hasDrinkCooler =
+    showAllStations || upgradeEffects.coolerUnlockedFromStart || levelNumber >= 11;
+  const hasPodium = showAllStations || levelNumber >= 26;
+  const hasVinylPlayer = showAllStations || levelNumber >= 34;
+  const hasDessertStand = showAllStations || levelNumber >= 41;
+  const hasTapasStand = showAllStations || levelNumber >= 55;
+
   const [ptScore, setPtScore] = useState<number>(0);
   const [ptTips, setPtTips] = useState<number>(0);
   const [ptServed, setPtServed] = useState<number>(0);
+  const [dailyTotalParties, setDailyTotalParties] = useState<number>(30);
   const [ptCombo, setPtCombo] = useState<number>(1);
   const [, setPtMaxCombo] = useState<number>(1);
   const [, setPtCorrect] = useState<number>(0);
@@ -253,7 +296,9 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   const handleAddServed = useCallback((delta: number) => {
     setPtServed((prev) => prev + delta);
   }, []);
-  const handleNoopSubtractDaily = useCallback(() => {}, []);
+  const handleSubtractDaily = useCallback((delta: number) => {
+    setDailyTotalParties((n) => Math.max(1, n - delta));
+  }, []);
 
   const handleAutoFillOrderSlot = useCallback((slotIdx: number) => {
     finalizePartyOrderRef.current(slotIdx);
@@ -262,28 +307,29 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     finalizePhoneOrderRef.current();
   }, []);
 
-  const isAiCaptureActive = viewerMode === 'PLAYTEST' && aiScreenshotMode;
+  const isAiCaptureActive =
+    viewerMode === 'PLAYTEST' && renderer === 'DIORAMA_2D' && aiScreenshotMode;
   const [tableEditorPaused, setTableEditorPaused] = useState<boolean>(false);
 
   const floorController = useShiftFloorController({
-    roomSize,
+    roomSize: effectiveRoomSize,
     screen: viewerMode === 'PLAYTEST' ? 'PLAYING' : 'MAIN_MENU',
     shiftStatus: isAiCaptureActive || tableEditorPaused ? 'PAUSED' : ptShiftStatus,
     isTutorialOpen: ptIsTutorialOpen,
     showServerIntro: ptShowServerIntro,
     isMobileViewportRef,
     activeHeartIntervalSec,
-    hasDrinkCooler: true,
-    hasPodium: true,
-    hasDessertStand: true,
-    hasTapasStand: true,
-    hasVinylPlayer: true,
-    hasElectricityPanel: true,
-    hasPhoneOrders: true,
+    hasDrinkCooler,
+    hasPodium,
+    hasDessertStand,
+    hasTapasStand,
+    hasVinylPlayer,
+    hasElectricityPanel,
+    hasPhoneOrders,
     upgradeEffects,
     effectiveLevelConfig: playtestLevelConfig,
     customSession: null,
-    selectedDifficulty: 2,
+    selectedDifficulty,
     spawnIntervalMs: 7600,
     rngRef,
     createWaitingParty,
@@ -291,12 +337,13 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     onAddScore: handleAddScore,
     onAddTips: handleAddTips,
     onAddServed: handleAddServed,
-    onSubtractDailyParties: handleNoopSubtractDaily,
+    onSubtractDailyParties: handleSubtractDaily,
     infinitePatience: infPatience,
     simSpeedMultiplier: simSpeed,
     autoFillOrders,
     onAutoFillOrderSlot: handleAutoFillOrderSlot,
     onAutoFillPhoneOrder: handleAutoFillPhoneOrder,
+    compactTableFront: renderer === 'THREE_D',
   });
 
   const {
@@ -348,8 +395,8 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   } = floorController;
 
   const roomEditor = useDioramaRoomEditor({
-    viewerMode,
-    roomSize,
+    viewerMode: renderer === 'CLASSIC_2D' ? 'INSPECT' : viewerMode,
+    roomSize: effectiveRoomSize,
     stageInWorld,
     worldNumber,
     isExperimental,
@@ -364,9 +411,182 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     setIsPhoneMenuOpen,
   });
 
+  const getCurrentTablesSnapshot = useCallback((): SerializedCustomLevelTable[] => {
+    return floorStateRef.current.slots.map((s) => ({
+      capacity: s.capacity,
+      x: Math.round(s.x),
+      y: Math.round(s.y),
+      isDecorated: s.isDecorated,
+      seatColors: s.seatColors ? [...s.seatColors] : undefined,
+    }));
+  }, [floorStateRef]);
+
+  const handleApplyPresetRoomAndTables = useCallback(
+    (
+      nextRoomSize: DioramaRoomSize,
+      room: CustomRoomLayout,
+      tables: SerializedCustomLevelTable[]
+    ) => {
+      if (nextRoomSize !== roomSize) {
+        setRoomSize(nextRoomSize);
+      }
+      roomEditor.handleEditorImportJson(JSON.stringify({ version: 1, room, tables }));
+    },
+    [roomSize, roomEditor]
+  );
+
+  const roomCustomization = useRoomCustomizationState({
+    isPlaytestMode: viewerMode === 'PLAYTEST',
+    roomSize: effectiveRoomSize,
+    customRoomLayout: roomEditor.customRoomLayout,
+    getCurrentTablesSnapshot,
+    onApplyPresetRoomAndTables: handleApplyPresetRoomAndTables,
+  });
+
+  const handleCombinedEditorMoveTarget = useCallback(
+    (target: RoomEditorTarget, rawCanonX: number, rawCanonY: number) => {
+      if (target.kind === 'PROP') {
+        const snap = roomEditor.editorSnapGrid ? 16 : 1;
+        const x = Math.round(rawCanonX / snap) * snap;
+        const y = Math.round(rawCanonY / snap) * snap;
+        roomCustomization.handleUpdateCustomProp(target.propId, { x, y });
+        return;
+      }
+      if (target.kind === 'ELEVATION') {
+        const snap = roomEditor.editorSnapGrid ? 16 : 1;
+        const x = Math.round(rawCanonX / snap) * snap;
+        const y = Math.round(rawCanonY / snap) * snap;
+        roomCustomization.handleUpdateElevationZone(target.zoneId, { x, y });
+        return;
+      }
+      roomEditor.handleEditorMoveTarget(target, rawCanonX, rawCanonY);
+    },
+    [roomEditor, roomCustomization]
+  );
+
+  const handleAddElevationZoneAndSelect = useCallback(
+    (kind: 'RAISED' | 'SUNKEN') => {
+      const zone = roomCustomization.handleAddElevationZone(kind);
+      roomEditor.setEditorSelection({ kind: 'ELEVATION', zoneId: zone.id });
+    },
+    [roomCustomization, roomEditor]
+  );
+
+  const handleAddCustomPropAndSelect = useCallback(
+    (kind: PlaceablePropKind) => {
+      const prop = roomCustomization.handleAddCustomProp(kind);
+      roomEditor.setEditorSelection({ kind: 'PROP', propId: prop.id });
+    },
+    [roomCustomization, roomEditor]
+  );
+
+  const handleDeleteElevationZoneAndClear = useCallback(
+    (zoneId: string) => {
+      roomCustomization.handleDeleteElevationZone(zoneId);
+      if (
+        roomEditor.editorSelection?.kind === 'ELEVATION' &&
+        roomEditor.editorSelection.zoneId === zoneId
+      ) {
+        roomEditor.setEditorSelection(null);
+      }
+    },
+    [roomCustomization, roomEditor]
+  );
+
+  const handleDeleteCustomPropAndClear = useCallback(
+    (propId: string) => {
+      roomCustomization.handleDeleteCustomProp(propId);
+      if (
+        roomEditor.editorSelection?.kind === 'PROP' &&
+        roomEditor.editorSelection.propId === propId
+      ) {
+        roomEditor.setEditorSelection(null);
+      }
+    },
+    [roomCustomization, roomEditor]
+  );
+
+  const isTableEditorActive =
+    renderer !== 'CLASSIC_2D' && viewerMode === 'PLAYTEST' && roomEditor.isTableEditorActive;
+
   useEffect(() => {
-    setTableEditorPaused(roomEditor.isTableEditorActive);
-  }, [roomEditor.isTableEditorActive]);
+    setTableEditorPaused(isTableEditorActive);
+  }, [isTableEditorActive]);
+
+  const handleChangeRenderer = useCallback(
+    (next: StudioRenderer) => {
+      if (next !== 'DIORAMA_2D') {
+        setAiScreenshotMode(false);
+      }
+      if (next === 'CLASSIC_2D') {
+        roomEditor.setTableEditorMode(false);
+        if (roomSize === 'EXPANDED') {
+          setRoomSize('STANDARD');
+        }
+      }
+      // Experimental 3D worlds are strictly 3D-only; snap back to World 1 when leaving 3D
+      if (next !== 'THREE_D' && themeIdx >= WORLDS.length) {
+        setThemeIdx(0);
+      }
+      if (next === 'THREE_D') {
+        setAllowOrbitInspect(viewerMode === 'INSPECT' && !roomEditor.isTableEditorActive);
+      }
+      setRenderer(next);
+    },
+    [roomEditor, roomSize, viewerMode, themeIdx]
+  );
+
+  const handleCycleRenderer = useCallback(() => {
+    const idx = RENDERER_CYCLE.indexOf(renderer);
+    const next = RENDERER_CYCLE[(idx + 1) % RENDERER_CYCLE.length];
+    handleChangeRenderer(next);
+  }, [renderer, handleChangeRenderer]);
+
+  const handleChangeViewerMode = useCallback(
+    (next: ViewerMode) => {
+      if (next === 'INSPECT') {
+        setAiScreenshotMode(false);
+        roomEditor.setTableEditorMode(false);
+        setShowShiftHud(false);
+        setSelectedSlotIndex(null);
+        setIsPhoneMenuOpen(false);
+        setPtShiftStatus('PLAYING');
+        if (renderer === 'THREE_D') {
+          setAllowOrbitInspect(true);
+        }
+      } else {
+        if (renderer === 'THREE_D') {
+          setAllowOrbitInspect(false);
+        }
+      }
+      setViewerMode(next);
+    },
+    [renderer, roomEditor, setSelectedSlotIndex, setIsPhoneMenuOpen]
+  );
+
+  const handleToggleShiftHud = useCallback(() => {
+    setShowShiftHud((prev) => {
+      const next = !prev;
+      if (next) {
+        setControlsCollapsed(true);
+      } else {
+        setControlsCollapsed(false);
+        setPtShiftStatus('PLAYING');
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleControlsCollapsed = useCallback(() => {
+    setControlsCollapsed((prev) => {
+      const next = !prev;
+      if (!next) {
+        setShowShiftHud(false);
+        setPtShiftStatus('PLAYING');
+      }
+      return next;
+    });
+  }, []);
 
   const handleToggleDrinkArmed = useCallback(() => {
     soundFX.playUiClick();
@@ -395,18 +615,18 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
-      const sizeTag = roomSize === 'EXPANDED' ? 'expanded' : 'standard';
+      const sizeTag = effectiveRoomSize === 'EXPANDED' ? 'expanded' : 'standard';
       const filename = `diorama-ai-guide-${slug || 'room'}-${sizeTag}.png`;
-      await exportDioramaSvgToPng(svgEl, roomSize, filename, 1920);
+      await exportDioramaSvgToPng(svgEl, effectiveRoomSize, filename, 1920);
       setAiExportStatus('saved');
       window.setTimeout(() => setAiExportStatus('idle'), 1800);
     } catch {
       setAiExportStatus('idle');
     }
-  }, [aiExportStatus, currentTheme.name, roomSize]);
+  }, [aiExportStatus, currentTheme.name, effectiveRoomSize]);
 
   const ticketController = useOrderTicketController({
-    roomSize,
+    roomSize: effectiveRoomSize,
     screen: viewerMode === 'PLAYTEST' ? 'PLAYING' : 'MAIN_MENU',
     shiftStatus: ptShiftStatus,
     setShiftStatus: setPtShiftStatus,
@@ -438,9 +658,9 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     activeTicketQuestion,
     isMenuOpen,
     discoveredIdsRef,
-    onAddDiscoveredWords: () => {},
-    onRecordWrongQuestion: () => {},
-    onRemoveWrongQuestion: () => {},
+    onAddDiscoveredWords: NOOP,
+    onRecordWrongQuestion: NOOP,
+    onRemoveWrongQuestion: NOOP,
   });
 
   finalizePartyOrderRef.current = (slotIdx: number) => {
@@ -465,9 +685,9 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   };
 
   const resetPlaytestFloor = useCallback(() => {
-    roomEditor.resetRoomLayoutToDefault(roomSize);
+    roomEditor.resetRoomLayoutToDefault(effectiveRoomSize);
 
-    const seed = 700 + levelNumber * 17 + (roomSize === 'EXPANDED' ? 99 : 0);
+    const seed = 700 + levelNumber * 17 + (effectiveRoomSize === 'EXPANDED' ? 99 : 0);
     const rng = createSeededRng(seed);
     rngRef.current = rng;
     partyCounterRef.current = 1;
@@ -481,14 +701,14 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     );
 
     const capacities = getPlaytestCapacities(
-      roomSize,
+      effectiveRoomSize,
       stageInWorld,
       worldNumber,
       isExperimental
     );
     const baseSlots = buildInitialTableSlots(capacities, {
       levelNumber,
-      roomSize,
+      roomSize: effectiveRoomSize,
     });
     const maxCap = Math.max(...capacities, 2);
 
@@ -505,9 +725,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     starterParty.seatedSlots = createInitialSeatedSlots(starterParty.customers, starterCap);
 
     const seededSlots = baseSlots.map((slot, idx) =>
-      idx === 0
-        ? { ...slot, state: 'OCCUPIED' as const, party: starterParty }
-        : slot
+      idx === 0 ? { ...slot, state: 'OCCUPIED' as const, party: starterParty } : slot
     );
 
     const w1 = createWaitingParty(
@@ -525,7 +743,8 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
       rng
     );
 
-    const sizePool = maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
+    const sizePool =
+      maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
     const pendingParties: PendingPartySpec[] = Array.from({ length: 28 }, (_, i) => ({
       size: sizePool[(i + Math.floor(rng() * sizePool.length)) % sizePool.length],
       weightTier: i % 5 === 0 ? 5 : 3,
@@ -553,8 +772,8 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
       stylistRespawnSec: 0,
       stylistTargetFinishSec: 180,
       elapsedShiftSec: 0,
-      server: createInitialServer(roomSize),
-      chef: createInitialChef(roomSize),
+      server: createInitialServer(effectiveRoomSize),
+      chef: createInitialChef(effectiveRoomSize),
       passSlots: createInitialPassSlots(),
       actionChain: { type: null, count: 0, visibleSec: 0 },
       lastSeatColor: null,
@@ -576,6 +795,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     resetFloorSelectionForNewShift();
     ticketController.resetTicketInputState();
     commitFloorState(freshState);
+    setDailyTotalParties(pendingParties.length + 3);
     setPtScore(0);
     setPtTips(0);
     setPtServed(0);
@@ -586,7 +806,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     setPtShiftStatus('PLAYING');
   }, [
     roomEditor.resetRoomLayoutToDefault,
-    roomSize,
+    effectiveRoomSize,
     stageInWorld,
     worldNumber,
     isExperimental,
@@ -613,7 +833,8 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
       if (toAdd <= 0) return;
 
       soundFX.playGuestArrive();
-      const sizePool = maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
+      const sizePool =
+        maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
       const added: CustomerParty[] = [];
       for (let i = 0; i < toAdd; i++) {
         const size = sizePool[Math.floor(rngRef.current() * sizePool.length)];
@@ -663,7 +884,13 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
       rngRef.current
     );
     commitFloorState({ ...prev, activePhoneCall: call });
-  }, [floorStateRef, createIncomingPhoneCall, playtestLevelConfig, activeHeartIntervalSec, commitFloorState]);
+  }, [
+    floorStateRef,
+    createIncomingPhoneCall,
+    playtestLevelConfig,
+    activeHeartIntervalSec,
+    commitFloorState,
+  ]);
 
   const handleToggleOutage = useCallback(() => {
     const prev = floorStateRef.current;
@@ -690,10 +917,54 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
   }, [floorStateRef, commitFloorState]);
 
   const handleEnterAiScreenshot = useCallback(() => {
+    if (renderer !== 'DIORAMA_2D') return;
     soundFX.playUiClick();
     roomEditor.setTableEditorMode(false);
+    setShowShiftHud(false);
     setAiScreenshotMode(true);
-  }, [roomEditor]);
+  }, [renderer, roomEditor]);
+
+  const handleOpenRoomEditor = useCallback(() => {
+    if (renderer === 'CLASSIC_2D') return;
+    if (renderer === 'THREE_D') {
+      setAllowOrbitInspect(false);
+    }
+    setShowShiftHud(false);
+    roomEditor.handleOpenTableEditor();
+  }, [renderer, roomEditor]);
+
+  // Deterministic Inspect showcase data for 3D Diorama and Classic 2D Inspect modes
+  const inspectDemoData = useMemo(
+    () =>
+      buildInspectDemoSceneData(
+        renderer === 'THREE_D' ? effectiveRoomSize : 'STANDARD',
+        stageInWorld,
+        worldNumber,
+        isExperimental,
+        levelNumber,
+        showDemoGuests,
+        stylistDecorated
+      ),
+    [
+      renderer,
+      effectiveRoomSize,
+      stageInWorld,
+      worldNumber,
+      isExperimental,
+      levelNumber,
+      showDemoGuests,
+      stylistDecorated,
+    ]
+  );
+
+  const inspectIdleServer = useMemo(
+    () => createInitialServer(renderer === 'THREE_D' ? effectiveRoomSize : 'STANDARD'),
+    [renderer, effectiveRoomSize]
+  );
+  const inspectIdleChef = useMemo(
+    () => createInitialChef(renderer === 'THREE_D' ? effectiveRoomSize : 'STANDARD'),
+    [renderer, effectiveRoomSize]
+  );
 
   const coolerCooldownProgress = floorState.coolerReady
     ? 100
@@ -716,8 +987,17 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
         )
       );
 
+  const expertScore = difficultyProfile.expertScore;
+  const isExpertAchieved = ptScore >= expertScore;
+  const expertProgressPct = Math.min(100, Math.round((ptScore / Math.max(1, expertScore)) * 100));
+  const hasIncomingCustomers =
+    floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0;
+
   const playtestHintText = useMemo(() => {
     if (viewerMode !== 'PLAYTEST') return null;
+    if (renderer === 'THREE_D' && allowOrbitInspect) {
+      return '3D Orbit Camera Active — Drag to rotate, scroll to zoom, or switch to Cam: 1:1 to interact with the floor';
+    }
     if (floorState.electricityOutage) {
       return 'Power Outage — Click the Breaker Panel on the right wall to solve the wiring puzzle';
     }
@@ -737,9 +1017,11 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     if (floorState.server.heldTrays.length > 0) {
       return `Holding ${floorState.server.heldTrays.map((t) => `T${t.tableNumber}`).join(', ')} — Click matching table to serve`;
     }
-    return 'Drag waiting guests to tables (scroll wheel rotates seats) · Click ready tables to take Spanish orders · Drag or click pass trays';
+    return 'Drag waiting guests to tables (scroll rotates seats) · Click ready tables for orders · Switch 3D, 2D & Classic live';
   }, [
     viewerMode,
+    renderer,
+    allowOrbitInspect,
     floorState.electricityOutage,
     floorState.server.carryingDrink,
     floorState.server.carryingDessert,
@@ -751,15 +1033,87 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
     isTapasArmed,
   ]);
 
+  const commonPlaytestFloorProps = {
+    worldNumber,
+    levelNumber,
+    hasMoreCustomers: hasIncomingCustomers,
+    slots: floorState.slots,
+    waitingQueue: floorState.waitingQueue,
+    selectedSlotIndex,
+    selectedTrayId,
+    isDrinkArmed,
+    server: floorState.server,
+    chef: floorState.chef,
+    passSlots: floorState.passSlots,
+    actionChain: floorState.actionChain,
+    onSelectReadyTray: handleSelectReadyTray,
+    onClickPassSlot: handleClickPassSlot,
+    onToggleDrinkArmed: handleToggleDrinkArmed,
+    onClickCoolerStation: handleClickCoolerStation,
+    onSeatPartyImmediate: handleSeatPartyImmediate,
+    onClickTable: handleClickTable,
+    onClickFloor: handleClickFloor,
+    onDragServeTray: handleDragServeTray,
+    hasDrinkCooler,
+    coolerReady: floorState.coolerReady,
+    coolerCooldownProgress,
+    onGiveDrink: handleGiveDrink,
+    hasPodium,
+    podiumReady: floorState.podiumReady,
+    podiumCooldownProgress,
+    podiumActiveSec: floorState.podiumActiveSec,
+    onUsePodium: handleUsePodium,
+    hasDessertStand,
+    isDessertArmed,
+    onToggleDessertArmed: handleToggleDessertArmed,
+    onClickDessertStation: handleClickDessertStation,
+    onGiveDessert: handleGiveDessert,
+    hasTapasStand,
+    isTapasArmed,
+    onToggleTapasArmed: handleToggleTapasArmed,
+    onClickTapasStation: handleClickTapasStation,
+    onGiveTapas: handleGiveTapas,
+    hasVinylPlayer,
+    vinylUsesRemaining: floorState.vinylUsesRemaining,
+    vinylActiveSec: floorState.vinylActiveSec,
+    vinylCooldownSec: floorState.vinylCooldownSec,
+    onUseVinyl: handleUseVinyl,
+    stylistAvailable: floorState.stylistAvailable || showAllStations,
+    isStylistArmed,
+    onToggleStylistArmed: handleToggleStylistArmed,
+    onAssignStylist: handleAssignStylist,
+    hasElectricityPanel,
+    electricityOutage: floorState.electricityOutage,
+    onClickElectricityPanel: handleClickElectricityPanel,
+    onPanelAnchorChange: setPanelAnchor,
+    hasPhoneOrders,
+    activePhoneCall: floorState.activePhoneCall,
+    packagingSlot: floorState.packagingSlot,
+    floatingPopups: floorState.floatingPopups,
+    smokePuffs: floorState.smokePuffs,
+    floorTapRing: floorState.floorTapRing,
+    onClickPhone: handleClickPhone,
+    onClickPackagingTable: handleClickPackagingTable,
+    onDragServePackaging: handleDragServePackaging,
+    startingPeriodSec: 0,
+    floorDiff: null,
+    isMobileLayout: isMobileViewport,
+  };
+
+  const stageBgColor =
+    renderer === 'CLASSIC_2D'
+      ? currentTheme.worldTheme.stageBg
+      : isAiCaptureActive || (renderer === 'DIORAMA_2D' && (blackoutBg || customBgUrl))
+      ? '#000000'
+      : currentTheme.exterior.backdropTop;
+
+  const isShiftHudVisible =
+    viewerMode === 'PLAYTEST' && showShiftHud && !isAiCaptureActive && !isTableEditorActive;
+
   return (
     <div
       className="fixed inset-0 w-full h-[100dvh] overflow-hidden select-none"
-      style={{
-        backgroundColor:
-          isAiCaptureActive || blackoutBg || customBgUrl
-            ? '#000000'
-            : currentTheme.exterior.backdropTop,
-      }}
+      style={{ backgroundColor: stageBgColor }}
     >
       <input
         ref={customBgInputRef}
@@ -769,107 +1123,73 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
         className="hidden"
       />
 
+      {/* STAGE LAYER: PLAYTEST (ALL 3 RENDERERS) vs INSPECT (ALL 3 RENDERERS) */}
       {viewerMode === 'PLAYTEST' ? (
-        <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none">
-          <DioramaCafeFloor
-            worldNumber={worldNumber}
-            overrideDioramaTheme={currentTheme}
-            levelNumber={levelNumber}
-            stageInWorldOverride={stageInWorld}
-            roomSize={roomSize}
-            roomLayoutRev={roomEditor.roomLayoutRev}
-            blackoutBg={blackoutBg}
-            customBgUrl={customBgUrl}
-            tablePerspective={tablePerspective}
-            exteriorBorder={exteriorBorder}
-            animateMotion={animateMotion}
-            aiScreenshotMode={isAiCaptureActive}
-            aiShowZoneLabels={aiShowLabels}
-            onSvgElementRef={handlePlaytestSvgRef}
-            tableEditorMode={roomEditor.isTableEditorActive}
-            editorSelection={roomEditor.editorSelection}
-            editorValidationBySlot={roomEditor.editorValidation?.bySlotIndex}
-            editorSnapGrid={roomEditor.editorSnapGrid}
-            onEditorSelectTarget={roomEditor.setEditorSelection}
-            onEditorMoveTarget={roomEditor.handleEditorMoveTarget}
-            hasMoreCustomers={
-              floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
-            }
-            slots={floorState.slots}
-            waitingQueue={floorState.waitingQueue}
-            selectedSlotIndex={selectedSlotIndex}
-            selectedTrayId={selectedTrayId}
-            isDrinkArmed={isDrinkArmed}
-            server={floorState.server}
-            chef={floorState.chef}
-            passSlots={floorState.passSlots}
-            actionChain={floorState.actionChain}
-            onSelectReadyTray={handleSelectReadyTray}
-            onClickPassSlot={handleClickPassSlot}
-            onToggleDrinkArmed={handleToggleDrinkArmed}
-            onClickCoolerStation={handleClickCoolerStation}
-            onSeatPartyImmediate={handleSeatPartyImmediate}
-            onClickTable={handleClickTable}
-            onClickFloor={handleClickFloor}
-            onDragServeTray={handleDragServeTray}
-            hasDrinkCooler={true}
-            coolerReady={floorState.coolerReady}
-            coolerCooldownProgress={coolerCooldownProgress}
-            onGiveDrink={handleGiveDrink}
-            hasPodium={true}
-            podiumReady={floorState.podiumReady}
-            podiumCooldownProgress={podiumCooldownProgress}
-            podiumActiveSec={floorState.podiumActiveSec}
-            onUsePodium={handleUsePodium}
-            hasDessertStand={true}
-            isDessertArmed={isDessertArmed}
-            onToggleDessertArmed={handleToggleDessertArmed}
-            onClickDessertStation={handleClickDessertStation}
-            onGiveDessert={handleGiveDessert}
-            hasTapasStand={true}
-            isTapasArmed={isTapasArmed}
-            onToggleTapasArmed={handleToggleTapasArmed}
-            onClickTapasStation={handleClickTapasStation}
-            onGiveTapas={handleGiveTapas}
-            hasVinylPlayer={true}
-            vinylUsesRemaining={floorState.vinylUsesRemaining}
-            vinylActiveSec={floorState.vinylActiveSec}
-            vinylCooldownSec={floorState.vinylCooldownSec}
-            onUseVinyl={handleUseVinyl}
-            stylistAvailable={floorState.stylistAvailable}
-            isStylistArmed={isStylistArmed}
-            onToggleStylistArmed={handleToggleStylistArmed}
-            onAssignStylist={handleAssignStylist}
-            hasElectricityPanel={true}
-            electricityOutage={floorState.electricityOutage}
-            onClickElectricityPanel={handleClickElectricityPanel}
-            onPanelAnchorChange={setPanelAnchor}
-            hasPhoneOrders={true}
-            activePhoneCall={floorState.activePhoneCall}
-            packagingSlot={floorState.packagingSlot}
-            floatingPopups={floorState.floatingPopups}
-            smokePuffs={floorState.smokePuffs}
-            floorTapRing={floorState.floorTapRing}
-            onClickPhone={handleClickPhone}
-            onClickPackagingTable={handleClickPackagingTable}
-            onDragServePackaging={handleDragServePackaging}
-            startingPeriodSec={0}
-            floorDiff={null}
-            isMobileLayout={isMobileViewport}
-          />
+        <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none flex items-center justify-center">
+          {renderer === 'THREE_D' ? (
+            <World1Hybrid3DFloor
+              {...commonPlaytestFloorProps}
+              roomSize={effectiveRoomSize}
+              roomLayoutRev={roomEditor.roomLayoutRev}
+              customizationExtra={roomCustomization.extra}
+              customizationRev={roomCustomization.customizationRev}
+              bonusThemeId={bonusThemeId}
+              forceStylizedTables={forceStylizedTables}
+              allowOrbitInspect={allowOrbitInspect && !isTableEditorActive}
+              resetCameraSignal={resetCamSignal}
+              showAllStations={showAllStations}
+              peopleMode={peopleMode}
+              tableEditorMode={isTableEditorActive}
+              editorSelection={roomEditor.editorSelection}
+              editorValidationBySlot={roomEditor.editorValidation?.bySlotIndex}
+              editorSnapGrid={roomEditor.editorSnapGrid}
+              onEditorSelectTarget={roomEditor.setEditorSelection}
+              onEditorMoveTarget={handleCombinedEditorMoveTarget}
+            />
+          ) : renderer === 'DIORAMA_2D' ? (
+            <DioramaCafeFloor
+              {...commonPlaytestFloorProps}
+              overrideDioramaTheme={currentTheme}
+              stageInWorldOverride={stageInWorld}
+              roomSize={effectiveRoomSize}
+              roomLayoutRev={roomEditor.roomLayoutRev}
+              customizationExtra={roomCustomization.extra}
+              customizationRev={roomCustomization.customizationRev}
+              blackoutBg={blackoutBg}
+              customBgUrl={customBgUrl}
+              tablePerspective={tablePerspective}
+              exteriorBorder={exteriorBorder}
+              animateMotion={animateMotion}
+              aiScreenshotMode={isAiCaptureActive}
+              aiShowZoneLabels={aiShowLabels}
+              onSvgElementRef={handlePlaytestSvgRef}
+              tableEditorMode={isTableEditorActive}
+              editorSelection={roomEditor.editorSelection}
+              editorValidationBySlot={roomEditor.editorValidation?.bySlotIndex}
+              editorSnapGrid={roomEditor.editorSnapGrid}
+              onEditorSelectTarget={roomEditor.setEditorSelection}
+              onEditorMoveTarget={handleCombinedEditorMoveTarget}
+            />
+          ) : (
+            <IsometricCafeFloor
+              {...commonPlaytestFloorProps}
+              overrideWorldTheme={isExperimental ? currentTheme.worldTheme : undefined}
+            />
+          )}
 
-          {!isAiCaptureActive && !roomEditor.isTableEditorActive && (
+          {!isAiCaptureActive && !isTableEditorActive && (
             <PowerOutageOverlay
-              active={floorState.electricityOutage}
+              active={floorState.electricityOutage && ptShiftStatus === 'PLAYING'}
               wiringModalOpen={isWiringModalOpen}
               panelAnchor={panelAnchor}
             />
           )}
 
           {!isAiCaptureActive &&
-            !roomEditor.isTableEditorActive &&
+            !isTableEditorActive &&
             isWiringModalOpen &&
-            floorState.electricityOutage && (
+            floorState.electricityOutage &&
+            ptShiftStatus === 'PLAYING' && (
               <ElectricityWiringModal
                 levelNumber={playtestLevelConfig.levelNumber}
                 discoveredWordIds={progressSnapshot.discoveredWordIds}
@@ -885,7 +1205,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
               />
             )}
 
-          {!isAiCaptureActive && !roomEditor.isTableEditorActive && (
+          {!isAiCaptureActive && !isTableEditorActive && (
             <OrderTicketDrawer
               isMenuOpen={isMenuOpen}
               isPenaltyLocked={ticketController.isPenaltyLocked}
@@ -920,7 +1240,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
                 setSelectedSlotIndex(null);
                 setIsPhoneMenuOpen(false);
               }}
-              onOpenShiftGuide={() => {}}
+              onOpenShiftGuide={NOOP}
               onRevealWrongAnswer={ticketController.handleRevealWrongAnswer}
               onConfirmCluelessReveal={ticketController.handleCluelessReveal}
               onAnswerSubmit={ticketController.handleAnswerSubmit}
@@ -929,10 +1249,10 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
             />
           )}
         </main>
-      ) : (
+      ) : renderer === 'DIORAMA_2D' ? (
         <DioramaInspectStage
           currentTheme={currentTheme}
-          roomSize={roomSize}
+          roomSize={effectiveRoomSize}
           stageInWorld={stageInWorld}
           worldNumber={worldNumber}
           isExperimental={isExperimental}
@@ -952,12 +1272,203 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
           recenterSignal={inspectRecenterSignal}
           onHasPanOrZoomChange={setHasInspectPanOrZoom}
         />
+      ) : renderer === 'THREE_D' ? (
+        <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none">
+          <World1Hybrid3DFloor
+            worldNumber={worldNumber}
+            levelNumber={levelNumber}
+            hasMoreCustomers={showDemoGuests}
+            slots={inspectDemoData.slots}
+            waitingQueue={inspectDemoData.waitingQueue}
+            selectedSlotIndex={null}
+            selectedTrayId={null}
+            isDrinkArmed={false}
+            server={inspectIdleServer}
+            chef={inspectIdleChef}
+            passSlots={[null, null, null, null]}
+            actionChain={{ type: null, count: 0, visibleSec: 0 }}
+            onSelectReadyTray={NOOP}
+            onToggleDrinkArmed={NOOP}
+            onSeatPartyImmediate={NOOP}
+            onClickTable={NOOP}
+            onDragServeTray={NOOP}
+            hasDrinkCooler={hasDrinkCooler}
+            coolerReady={true}
+            coolerCooldownProgress={100}
+            onGiveDrink={NOOP}
+            hasPodium={hasPodium}
+            podiumReady={true}
+            podiumCooldownProgress={100}
+            hasDessertStand={hasDessertStand}
+            hasTapasStand={hasTapasStand}
+            hasVinylPlayer={hasVinylPlayer}
+            vinylUsesRemaining={2}
+            stylistAvailable={showAllStations}
+            hasElectricityPanel={hasElectricityPanel}
+            electricityOutage={false}
+            hasPhoneOrders={hasPhoneOrders}
+            activePhoneCall={null}
+            packagingSlot={null}
+            floatingPopups={[]}
+            smokePuffs={[]}
+            floorTapRing={null}
+            isMobileLayout={isMobileViewport}
+            roomSize={effectiveRoomSize}
+            roomLayoutRev={roomEditor.roomLayoutRev}
+            customizationExtra={roomCustomization.extra}
+            customizationRev={roomCustomization.customizationRev}
+            bonusThemeId={bonusThemeId}
+            forceStylizedTables={forceStylizedTables}
+            allowOrbitInspect={allowOrbitInspect}
+            resetCameraSignal={resetCamSignal}
+            showAllStations={showAllStations}
+            peopleMode={peopleMode}
+          />
+        </main>
+      ) : (
+        <main className="fixed inset-0 w-full h-[100dvh] flex items-center justify-center overflow-hidden">
+          <IsometricCafeFloor
+            worldNumber={isExperimental ? 0 : worldNumber}
+            overrideWorldTheme={isExperimental ? currentTheme.worldTheme : undefined}
+            levelNumber={levelNumber}
+            hasMoreCustomers={showDemoGuests}
+            slots={inspectDemoData.slots}
+            waitingQueue={inspectDemoData.waitingQueue}
+            selectedSlotIndex={null}
+            selectedTrayId={null}
+            isDrinkArmed={false}
+            server={inspectIdleServer}
+            chef={inspectIdleChef}
+            passSlots={[null, null, null, null]}
+            actionChain={{ type: null, count: 0, visibleSec: 0 }}
+            onSelectReadyTray={NOOP}
+            onToggleDrinkArmed={NOOP}
+            onSeatPartyImmediate={NOOP}
+            onClickTable={NOOP}
+            onDragServeTray={NOOP}
+            hasDrinkCooler={hasDrinkCooler}
+            coolerReady={true}
+            coolerCooldownProgress={100}
+            onGiveDrink={NOOP}
+            hasPodium={hasPodium}
+            podiumReady={true}
+            podiumCooldownProgress={100}
+            hasDessertStand={hasDessertStand}
+            hasTapasStand={hasTapasStand}
+            hasVinylPlayer={hasVinylPlayer}
+            vinylUsesRemaining={2}
+            stylistAvailable={showAllStations}
+            hasElectricityPanel={hasElectricityPanel}
+            electricityOutage={false}
+            hasPhoneOrders={hasPhoneOrders}
+            activePhoneCall={null}
+            packagingSlot={null}
+            floatingPopups={[]}
+            smokePuffs={[]}
+            floorTapRing={null}
+          />
+        </main>
       )}
 
-      {/* TOP BARS: AI-Assist Screenshot Bar, Header Bar, Action Hint Ribbon */}
-      <DioramaViewerTopBars
+      {/* OPTIONAL LIVE IN-GAME SHIFT HUD CONSOLE */}
+      {isShiftHudVisible && (
+        <ShiftHudConsole
+          hasIncomingCustomers={hasIncomingCustomers}
+          customersServed={ptServed}
+          dailyTotalParties={dailyTotalParties}
+          angryDepartures={floorState.angryDepartures}
+          score={ptScore}
+          shiftTipsEarned={ptTips}
+          combo={ptCombo}
+          expertScore={expertScore}
+          isExpertAchieved={isExpertAchieved}
+          expertProgressPct={expertProgressPct}
+          shiftStatus={ptShiftStatus}
+          customSession={null}
+          currentLevelNumber={levelNumber}
+          selectedDifficulty={selectedDifficulty}
+          visualStyle={
+            renderer === 'THREE_D'
+              ? 'THREE_D'
+              : renderer === 'DIORAMA_2D'
+              ? 'DIORAMA'
+              : 'CLASSIC'
+          }
+          onToggleVisualStyle={() => {
+            soundFX.playUiClick();
+            handleCycleRenderer();
+          }}
+          onTogglePause={() => {
+            soundFX.playUiClick();
+            setPtShiftStatus((s) => (s === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
+          }}
+        />
+      )}
+
+      {/* PAUSE OVERLAY (When paused via Shift HUD) */}
+      {viewerMode === 'PLAYTEST' && ptShiftStatus === 'PAUSED' && !isTableEditorActive && !isAiCaptureActive && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55">
+          <div className="cozy-slab-plum rounded-3xl p-6 w-[300px] flex flex-col gap-3 items-center text-center">
+            <h2 className="font-display font-extrabold text-xl text-[#FFFDF7]">
+              Shift {levelNumber} Paused
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                setPtShiftStatus('PLAYING');
+              }}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Resume</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                resetPlaytestFloor();
+              }}
+              className="w-full py-2.5 rounded-xl bg-[#4e2642] hover:bg-[#5e2f50] text-[#FFFDF7] font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Restart Floor</span>
+            </button>
+            {showShiftHud && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiClick();
+                  setShowShiftHud(false);
+                  setControlsCollapsed(false);
+                  setPtShiftStatus('PLAYING');
+                }}
+                className="w-full py-2 rounded-xl bg-[#3b1c32] hover:bg-[#4e2642] text-[#FDE68A] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Gauge className="w-3.5 h-3.5" />
+                <span>Hide Shift HUD &amp; Show Dock</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiBack();
+                onBack();
+              }}
+              className="w-full py-2 rounded-xl bg-[#2a1223] hover:bg-[#3b1c32] text-[#e8d8c0] font-display font-bold text-xs cursor-pointer"
+            >
+              Back to Main Menu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TOP STUDIO BAR & AI SCREENSHOT BAR */}
+      <PlaytestStudioTopBars
+        renderer={renderer}
+        onChangeRenderer={handleChangeRenderer}
         viewerMode={viewerMode}
-        onChangeViewerMode={setViewerMode}
+        onChangeViewerMode={handleChangeViewerMode}
         onBack={onBack}
         currentTheme={currentTheme}
         isExperimental={isExperimental}
@@ -968,8 +1479,10 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
         ptScore={ptScore}
         ptTips={ptTips}
         angryDepartures={floorState.angryDepartures}
+        showShiftHud={showShiftHud}
+        onToggleShiftHud={handleToggleShiftHud}
         isAiCaptureActive={isAiCaptureActive}
-        isTableEditorActive={roomEditor.isTableEditorActive}
+        isTableEditorActive={isTableEditorActive}
         isMenuOpen={isMenuOpen}
         aiShowLabels={aiShowLabels}
         aiExportStatus={aiExportStatus}
@@ -977,19 +1490,22 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
         onDownloadAiScreenshot={handleDownloadAiScreenshot}
         onExitAiScreenshot={() => setAiScreenshotMode(false)}
         onEnterAiScreenshot={handleEnterAiScreenshot}
-        onOpenTableEditor={roomEditor.handleOpenTableEditor}
+        onOpenTableEditor={handleOpenRoomEditor}
         hasInspectPanOrZoom={hasInspectPanOrZoom}
         onRecenterInspectCamera={() => setInspectRecenterSignal((n) => n + 1)}
         controlsCollapsed={controlsCollapsed}
-        onToggleControlsCollapsed={() => setControlsCollapsed((v) => !v)}
+        onToggleControlsCollapsed={handleToggleControlsCollapsed}
         playtestHintText={playtestHintText}
       />
 
-      {/* PLAYTEST WHOLE ROOM EDITOR FLOATING BAR & CONTEXTUAL INSPECTOR */}
-      {roomEditor.isTableEditorActive && roomEditor.editorValidation && (
+      {/* UPGRADED WHOLE ROOM EDITOR BAR (3D DIORAMA & 2D DIORAMA) */}
+      {isTableEditorActive && roomEditor.editorValidation && (
         <DioramaTableEditorBar
-          roomSize={roomSize}
+          roomSize={effectiveRoomSize}
           customRoomLayout={roomEditor.customRoomLayout}
+          customizationExtra={roomCustomization.extra}
+          savedPresets={roomCustomization.presets}
+          activePresetId={roomCustomization.activePresetId}
           slots={floorState.slots}
           selection={roomEditor.editorSelection}
           validation={roomEditor.editorValidation}
@@ -999,7 +1515,12 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
             roomEditor.setEditorSnapGrid((v) => !v);
           }}
           onResizeRoom={roomEditor.handleEditorResizeRoom}
-          onApplyRoomTemplate={roomEditor.handleEditorApplyRoomTemplate}
+          onApplyRoomTemplate={(tpl) => {
+            roomEditor.handleEditorApplyRoomTemplate(tpl);
+            if (tpl === 'DEFAULT') {
+              roomCustomization.handleResetExtra();
+            }
+          }}
           onFlipKitchenPassSide={roomEditor.handleEditorFlipKitchenPassSide}
           onSetWaitingSpacing={roomEditor.handleEditorSetWaitingSpacing}
           onResetTargetPosition={roomEditor.handleEditorResetTargetPosition}
@@ -1007,27 +1528,54 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
           onAutoArrange={roomEditor.handleEditorAutoArrange}
           onApplyPreset={roomEditor.handleEditorApplyPreset}
           onUpdateCapacity={roomEditor.handleEditorUpdateCapacity}
+          onSetTableSeatingStyle={roomCustomization.handleSetTableSeatingStyle}
           onToggleDecorated={roomEditor.handleEditorToggleDecorated}
           onSetSeatColor={roomEditor.handleEditorSetSeatColor}
           onDuplicateTable={roomEditor.handleEditorDuplicateTable}
           onDeleteTable={roomEditor.handleEditorDeleteTable}
+          onSetRoomShape={roomCustomization.handleSetRoomShape}
+          onAddElevationZone={handleAddElevationZoneAndSelect}
+          onUpdateElevationZone={roomCustomization.handleUpdateElevationZone}
+          onCycleElevationMaterial={roomCustomization.handleCycleElevationMaterial}
+          onDeleteElevationZone={handleDeleteElevationZoneAndClear}
+          onAddCustomProp={handleAddCustomPropAndSelect}
+          onUpdateCustomProp={roomCustomization.handleUpdateCustomProp}
+          onDeleteCustomProp={handleDeleteCustomPropAndClear}
+          onClearPropsAndZones={roomCustomization.handleClearCustomPropsAndZones}
+          onSetLightingPreset={roomCustomization.handleSetLightingPreset}
+          onUpdateLighting={roomCustomization.handleUpdateLighting}
+          onSaveNamedPreset={roomCustomization.handleSavePreset}
+          onLoadNamedPreset={roomCustomization.handleLoadPreset}
+          onDuplicateNamedPreset={roomCustomization.handleDuplicatePreset}
+          onDeleteNamedPreset={roomCustomization.handleDeletePreset}
           onImportJson={roomEditor.handleEditorImportJson}
           onDone={roomEditor.handleCloseTableEditor}
         />
       )}
 
-      {/* FLOATING COLLAPSIBLE BOTTOM DOCK */}
+      {/* COLLAPSIBLE BOTTOM STUDIO DOCK */}
       {!controlsCollapsed &&
         !isMenuOpen &&
         !isAiCaptureActive &&
-        !roomEditor.isTableEditorActive && (
-          <DioramaViewerBottomDock
+        !isTableEditorActive &&
+        !isShiftHudVisible && (
+          <PlaytestStudioBottomDock
+            renderer={renderer}
             viewerMode={viewerMode}
             themeIdx={themeIdx}
             onSelectThemeIdx={setThemeIdx}
             stageInWorld={stageInWorld}
             onSelectStageInWorld={setStageInWorld}
-            roomSize={roomSize}
+            showAllStations={showAllStations}
+            onToggleShowAllStations={() => setShowAllStations((v) => !v)}
+            allowOrbitInspect={allowOrbitInspect}
+            onToggleAllowOrbitInspect={() => setAllowOrbitInspect((v) => !v)}
+            onReset3DCamera={() => setResetCamSignal((n) => n + 1)}
+            peopleMode={peopleMode}
+            onTogglePeopleMode={() => setPeopleMode((m) => (m === '2D' ? '3D' : '2D'))}
+            forceStylizedTables={forceStylizedTables}
+            onToggleForceStylizedTables={() => setForceStylizedTables((v) => !v)}
+            roomSize={effectiveRoomSize}
             onToggleRoomSize={() =>
               setRoomSize((s) => (s === 'STANDARD' ? 'EXPANDED' : 'STANDARD'))
             }
@@ -1052,7 +1600,7 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
             onToggleOutage={handleToggleOutage}
             onBusAll={handleBusAll}
             onResetPlaytest={resetPlaytestFloor}
-            onOpenTableEditor={roomEditor.handleOpenTableEditor}
+            onOpenTableEditor={handleOpenRoomEditor}
             onEnterAiScreenshot={handleEnterAiScreenshot}
             cameraMode={cameraMode}
             onToggleCameraMode={() =>
@@ -1066,8 +1614,6 @@ export const Diorama2DViewerView: React.FC<Diorama2DViewerViewProps> = ({ onBack
             onToggleStylistDecorated={() => setStylistDecorated((v) => !v)}
             showDemoGuests={showDemoGuests}
             onToggleShowDemoGuests={() => setShowDemoGuests((v) => !v)}
-            showAllStations={showAllStations}
-            onToggleShowAllStations={() => setShowAllStations((v) => !v)}
             animateMotion={animateMotion}
             onToggleAnimateMotion={() => setAnimateMotion((v) => !v)}
             frameGuide={frameGuide}

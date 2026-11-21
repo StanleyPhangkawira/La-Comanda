@@ -27,6 +27,7 @@ Complete directory and file inventory of **The Pass (La Comanda)**, derived stri
 - `/src/components/diorama2d/viewer`
 - `/src/components/diorama2d/walls`
 - `/src/components/diorama3d`
+- `/src/components/diorama3d/experimental`
 - `/src/components/floor`
 - `/src/components/menu`
 - `/src/data`
@@ -129,7 +130,7 @@ React entry point mounting `<App />` and importing global styles from `./index.c
 
 ### `/src/App.tsx` (984 lines)
 Top-level application shell composing `useShiftFloorController`, `useOrderTicketController`, `useShiftLifecycle`, `useShiftAudioLoops`, `usePlaytestShiftSettings`, and `useScreenTransition`:
-- Manages persisted player progress, campaign/custom session state, screen routing (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`, `WORLD_VIEWER`, `DIORAMA_VIEWER`), and vocabulary hint suppression.
+- Manages persisted player progress, campaign/custom session state, screen routing (`MAIN_MENU`, `SERVICE_MAP`, `STUDY_HUB`, `PLAYING`, `PLAYTEST_STUDIO`), `compactTableFront` sync for 3D campaign shifts, and vocabulary hint suppression.
 - Delegates shift audio loops, Playtest flags, screen curtain transitions, shift start/win/loss lifecycle, and active shift rendering (`PlayingShiftStage`) to dedicated hooks and stage components.
 
 ---
@@ -148,8 +149,8 @@ Extracted dining table, drag-serve, and floor walk navigation handlers (`handleS
 ### `/src/hooks/useOrderTicketController.ts` (719 lines)
 Encapsulates order-ticket input state (`clozeInput`, `selectedScrambleIndices`, `activeBlankIdx`, `filledBlanks`, `feedbackBanner`, `isPenaltyLocked`), Almanac word discovery (`captureWordsFromQuestion`), answer submission & penalty handling (`handleAnswerSubmit`, `handleRevealWrongAnswer`, `handleInsertAccent`), order finalization (`finalizePartyOrder`, `finalizePhoneOrder`), and in-shift keyboard shortcuts (`Esc`, `A–D`/`1–4`, `Enter`).
 
-### `/src/hooks/usePlaytestShiftSettings.ts` (134 lines)
-Manages Playtest sandbox toggles (`unlockAllLevels`, `playtestMode`, `playtestBarOpen`, `playtestInfPatience`, `playtestAutoFill`, `playtestSpeed`, `playtestBlackoutBg`, custom background upload/clear) and persisted `CLASSIC` vs. `DIORAMA` visual style preference (`la_comanda_visual_style`).
+### `/src/hooks/usePlaytestShiftSettings.ts` (140 lines)
+Manages Playtest sandbox toggles (`unlockAllLevels`, `playtestMode`, `playtestBarOpen`, `playtestInfPatience`, `playtestAutoFill`, `playtestSpeed`, `playtestBlackoutBg`, custom background upload/clear) and persisted `ShiftVisualStyle` (`CLASSIC` | `DIORAMA` | `THREE_D`) preference (`la_comanda_visual_style`).
 
 ### `/src/hooks/useScreenTransition.ts` (97 lines)
 Encapsulates black curtain screen transition timing (`runBlackTransition`, `navigateWithTransition`) and walking-server loader vs. fast-fade transition state.
@@ -182,18 +183,10 @@ Reusable music & SFX mute toggle and volume slider control strip shared across m
 ### `/src/components/BistroShopModal.tsx` (219 lines)
 Exports reusable `BistroShopPanel` and `BistroShopModal` displaying Tips balance, 5-level upgrade pips (`Lv.1` base -> `Lv.5` max), rebalanced upgrade prices for the deflated Tips economy, and free `1..Owned` active tier toggles for custom challenge runs.
 
-### `/src/components/Diorama2DViewerView.tsx` (1077 lines)
-Dual-mode **2D Diorama Playtest Sandbox & Inspect Viewer** orchestrator composing `/src/components/diorama2d/viewer/*`:
-- **Playtest Mode:** Runs `useShiftFloorController` + `useOrderTicketController` + `DioramaCafeFloor` across Worlds 1–12 and 5 experimental themes, with live Spanish tickets, debug controls, **AI-Assist Screenshot Mode** (1920px PNG export on `#000000` backdrop), custom background upload, and the **Whole Room Editor** via `useDioramaRoomEditor`.
-- **Inspect Mode:** Delegates manual pan/zoom, auto-patrol server loop, and `16:9`/`9:16` safe-frame guides to `DioramaInspectStage` with clean isolation from Playtest room overrides.
-
-### `/src/components/Diorama3DSandboxView.tsx` (650 lines)
-Isolated **Worlds 1–12 Full 3D Bistro Sandbox** launched strictly from the Playtest modal, driven directly by real campaign shift state (`buildShiftSetup` + `useShiftFloorController` + `useOrderTicketController` + `OrderTicketDrawer` + `PowerOutageOverlay` + `ElectricityWiringModal`), overlaid with the real `ShiftHudConsole`, World 1–12 stepper (`W1..W12`), intra-world shift picker (`S(x1/x4/x6/x10)`), `1:1 / Orbit` camera toggle, `People: 2D / 3D` live character toggle, `All Stations` visibility toggle, and a `Render Mode: 3D / SVG` A/B comparison toggle against `DioramaCafeFloor`.
-
-### `/src/components/DioramaCafeFloor.tsx` (943 lines)
+### `/src/components/DioramaCafeFloor.tsx` (955 lines)
 Production-ready 2.5D one-point perspective Diorama gameplay stage with 100% mechanical parity to `IsometricCafeFloor`:
 - Imperative 60fps spring-damped camera (`svgRef.setAttribute('viewBox', ...)` with zero React re-renders per frame), responsive to custom room outer bounds and `roomLayoutRev`.
-- Delegates drag-and-drop to `useFloorDragController`, shared gradients/filters to `FloorSharedSvgDefs`, upgrade flags to `floorUpgradeVisualFlags`, and scene layers to `DioramaPerspectiveSceneSVG`; manages outage breaker-panel anchor tracking, AI-Assist framing, and Whole Room Editor direct-drag capture.
+- Delegates drag-and-drop to `useFloorDragController`, shared gradients/filters to `FloorSharedSvgDefs`, upgrade flags to `floorUpgradeVisualFlags`, custom room elevations/props/lighting washes to `DioramaCustomExtrasSVG`, and scene layers to `DioramaPerspectiveSceneSVG`; manages outage breaker-panel anchor tracking, AI-Assist framing, and Whole Room Editor direct-drag capture.
 
 ### `/src/components/ElectricityWiringModal.tsx` (482 lines)
 Interactive Breaker Panel wire-matching modal (`ResizeObserver`-backed terminal coordinates, drag/click cable paths) pairing 3–5 Spanish–English wires to restore power.
@@ -213,11 +206,15 @@ Zero-scroll (`100dvh` `overflow-hidden`) desktop Main Menu hub coordinating `Bis
 ### `/src/components/OrderTicketDrawer.tsx` (601 lines)
 Extracted bilingual Order Ticket Drawer (`FeedbackBannerState`, `OrderTicketDrawer`) rendering guest speech bubble, Spanish/English prompt with vocabulary highlights, 2-choice / 4-choice / Scramble / Cloze / multi-blank `MESSAGE_CLOZE` inputs, accent toolbar, reveal-answer trigger, and Shift Guide shortcut.
 
-### `/src/components/PlayingShiftStage.tsx` (478 lines)
-Active gameplay shift stage extracted from `App.tsx`, mounting `IsometricCafeFloor` or `DioramaCafeFloor` alongside `ShiftHudConsole`, `PlaytestShiftToolbar`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, and `PowerOutageOverlay`.
+### `/src/components/PlayingShiftStage.tsx` (492 lines)
+Active gameplay shift stage extracted from `App.tsx`, mounting `World1Hybrid3DFloor`, `DioramaCafeFloor`, or `IsometricCafeFloor` alongside `ShiftHudConsole`, `PlaytestShiftToolbar`, `OrderTicketDrawer`, `ShiftOverlays`, `ServerBriefingBubble`, `TutorialRecipeModal`, `AlmanacCaptureOverlay`, `ElectricityWiringModal`, and `PowerOutageOverlay`.
 
 ### `/src/components/PlaytestShiftToolbar.tsx` (189 lines)
 Collapsible in-shift Playtest debug toolbar (`∞ Patience`, `Auto-Fill`, `1x/2x`, `+Guest`, `Fast Cook`, `Bus All`, `Outage`, `Win`, blackout/custom background upload) rendered over `PlayingShiftStage` when Playtest mode is active.
+
+### `/src/components/PlaytestStudioView.tsx` (1560 lines)
+Unified **Playtest Studio** merging 3D Diorama, 2D Diorama, and Classic 2D across both **Playtest** and **Inspect** modes:
+- Opens in 3D Diorama Playtest by default with live renderer switching (`THREE_D` / `DIORAMA_2D` / `CLASSIC_2D`), optional live in-game `ShiftHudConsole`, collapsible studio dock (`PlaytestStudioTopBars`, `PlaytestStudioBottomDock`), 3D-only gating for the 5 bespoke experimental PBR worlds, Expanded 9-table room toggle across both 3D & 2D Diorama, and the upgraded Whole Room Editor (`useDioramaRoomEditor` + `useRoomCustomizationState`).
 
 ### `/src/components/PowerOutageOverlay.tsx` (438 lines)
 Full-screen pitch-black blackout mask with `requestAnimationFrame`-synced cursor flashlight beam cutout and glowing SVG electrical arcs anchored at the Breaker Panel.
@@ -252,9 +249,6 @@ Detailed inline SVG customer sprite renderer (`VoxelCustomerSVG` front & seated 
 ### `/src/components/WorldDecorSVGs.tsx` (16 lines)
 Re-export barrel unifying all `/src/components/decor/*` props, artwork, and station SVG components.
 
-### `/src/components/WorldViewerView.tsx` (508 lines)
-Classic 2D World Viewer rendering `IsometricCafeFloor` across Worlds 1–12 and the 5 experimental themes (`x1`–`x10` upgrade stages), with collapsible floating controls and toggles for Stylist makeovers, demo guests, and counter stations.
-
 ---
 
 ## 2D Diorama Perspective System (`/src/components/diorama2d`)
@@ -281,11 +275,14 @@ Main depth-sorted 2.5D Diorama scene compositor (`DioramaPerspectiveSceneSVG`, r
 ### `/src/components/diorama2d/DioramaAiGuidesSVG.tsx` (335 lines)
 Perspective-projected color-coded wireframe overlay (`DioramaAiGuidesSVG`) rendered during AI-Assist Screenshot mode, outlining **Floor** (cyan), **Customer Line** (yellow), and **Chef Area** (magenta) with toggleable zone labels synchronized to standard, expanded, or custom room layouts.
 
-### `/src/components/diorama2d/DioramaTableEditorOverlaySVG.tsx` (475 lines)
-Interactive Whole Room Editor SVG overlay (`DioramaTableEditorOverlaySVG`) rendering the alignment snap grid, draggable **Waiting Line** zone & slot markers, draggable **Kitchen / Chef Area** footprint with pass-approach arrow (`←`/`→`), all 10 draggable **Station** footprints, and color-coded walkable/blocked **Table** footprints + service anchor dots.
+### `/src/components/diorama2d/DioramaCustomExtrasSVG.tsx` (150 lines)
+2D Diorama visual synchronization layer rendering Room Editor elevation decks/sunken bays, placeable decorative props, Barista/Booth seating badges, and lighting mood ambient tint washes.
 
-### `/src/components/diorama2d/DioramaTableEditorBar.tsx` (386 lines)
-Floating Whole Room Editor top toolbar (`W×H` dimensions, table/seat/walkability readout, `Layouts` preset drawer, `+2p`/`+4p`/`+6p`, `Arrange`, `Snap`/`Free`, `JSON`, `Done`) delegating bottom selection inspection and JSON import/export to `DioramaEditorInspectorBar` and `DioramaRoomJsonModal`.
+### `/src/components/diorama2d/DioramaTableEditorOverlaySVG.tsx` (590 lines)
+Interactive Whole Room Editor SVG overlay (`DioramaTableEditorOverlaySVG`) shared by both 2D Diorama and 3D Diorama, rendering the alignment snap grid, draggable **Waiting Line** zone & slot markers, draggable **Kitchen / Chef Area** footprint, all 10 draggable **Station** footprints, draggable **Elevation Zones**, draggable **Custom Props**, and color-coded walkable/blocked **Table** footprints + service anchor dots.
+
+### `/src/components/diorama2d/DioramaTableEditorBar.tsx` (468 lines)
+Floating Whole Room Editor top toolbar (`W×H` dimensions, `Layouts`, `Shape`, `Props`, `Light`, `Presets`, `+2p`/`+4p`/`+6p`, `Arrange`, `Snap`/`Free`, `JSON`, `Done`) delegating drawers, bottom selection inspection, and JSON import/export to `RoomEditorCustomizationDrawers`, `DioramaEditorInspectorBar`, and `DioramaRoomJsonModal`.
 
 ### `/src/components/diorama2d/scene/` (Depth-Sorted Scene Sub-Modules)
 - **`dioramaStationCoords.ts` (285 lines):** Computes canonical & custom-room-aware Diorama station coordinates (`getDioramaStationCoords`) and height-aware `buildDioramaStaticGeo(roomSize, isOpenAir)` projecting station/pass anchors at true 3D top surfaces while keeping 2D SVG mode identical.
@@ -309,34 +306,52 @@ Floating Whole Room Editor top toolbar (`W×H` dimensions, table/seat/walkabilit
 - **`DioramaBackWallContentSVG.tsx` (439 lines):** Perspective back-wall moldings, windows, artwork, sconces, entrance door wall framing, and decorative trim.
 - **`DioramaForegroundBorderSVG.tsx` (248 lines):** Memoized foreground room plinth, railing, sill, and framing border rendered over floor entities.
 
-### `/src/components/diorama2d/viewer/` (Diorama Viewer & Room Editor Sub-Modules)
-- **`dioramaViewerFixtures.ts` (260 lines):** Theme catalogs, demo table/party fixtures, and preset definitions for the 2D Diorama Viewer.
+### `/src/components/diorama2d/viewer/` (Playtest Studio & Room Editor Sub-Modules)
+- **`dioramaViewerFixtures.ts` (260 lines):** Theme catalogs, `StudioRenderer` / `ViewerMode` types, demo table/party fixtures, and preset definitions for Playtest Studio.
 - **`useDioramaRoomEditor.ts` (734 lines):** Whole Room Editor state hook managing room resize, table/station/waiting/kitchen drag & keyboard nudge, walkability validation, templates (`Island Chef`, `Split Wing`), and JSON import/export.
-- **`DioramaInspectStage.tsx` (610 lines):** Isolated Inspect Mode viewport with its own 60fps `requestAnimationFrame` patrol server loop, drag-pan, wheel zoom, and `16:9`/`9:16` safe-frame guides.
-- **`DioramaViewerTopBars.tsx` (320 lines):** Floating top navigation, mode switcher (`Playtest` / `Inspect`), AI-Assist Screenshot controls, and theme/stage pills.
-- **`DioramaViewerBottomDock.tsx` (708 lines):** Collapsible Playtest debug control bar (`+Guest`, `Rush +3`, `∞ Patience`, `Auto-Fill`, `1x/2x`, `Fast Cook`, `Phone`, `Outage`, `Bus All`, `Edit Room`, custom background) and world/theme picker dock.
-- **`DioramaEditorInspectorBar.tsx` (312 lines):** Bottom contextual inspector switching controls for selected Table, Chef/Pass Counter, Waiting Line, or Station.
+- **`useRoomCustomizationState.ts` (332 lines):** Upgraded Room Editor state hook managing custom room shapes, lighting mood/shadow sliders, elevation zones, placeable decorative props, per-table seating styles (`STANDARD` / `BARISTA_COUNTER` / `LOUNGE_BOOTH`), and named local preset CRUD.
+- **`DioramaInspectStage.tsx` (610 lines):** Isolated 2D Diorama Inspect Mode viewport with its own 60fps `requestAnimationFrame` patrol server loop, drag-pan, wheel zoom, and `16:9`/`9:16` safe-frame guides.
+- **`PlaytestStudioTopBars.tsx` (407 lines):** Floating top navigation bar with Playtest/Inspect switcher, 3D/2D/Classic renderer switcher, context strip, Shift HUD toggle, Room Editor/AI Capture shortcuts, and dock collapse control.
+- **`PlaytestStudioBottomDock.tsx` (665 lines):** Collapsible Playtest Studio dock with stage selector (`x1–x10`), shared `Stations: All / Shift` and `Std 6 / Expanded 9` toggles, renderer-specific controls, and Playtest vs. Inspect action strips.
+- **`PlaytestWorldPickerRow.tsx` (110 lines):** World picker row (`W1–W12`) that conditionally reveals the 5 experimental PBR worlds strictly when `renderer === 'THREE_D'`.
+- **`RoomEditorCustomizationDrawers.tsx` (285 lines):** Tabbed Room Editor customization drawers (`Shape` & Elevation Zones, `Props` catalog, `Light` mood & shadow/intensity sliders, and `Presets` save/load/duplicate/delete manager).
+- **`DioramaEditorInspectorBar.tsx` (445 lines):** Bottom contextual inspector switching controls for selected Table (capacity, Barista/Booth seating style, chair color, Stylist), Elevation Zone (raise/lower, steps, rail, finish), Custom Prop (rotate, scale, delete), Chef/Pass Counter, Waiting Line, or Station.
 - **`DioramaRoomJsonModal.tsx` (153 lines):** Copy, download `.json`, and paste-to-load custom room layout modal.
 
 ---
 
-## Worlds 1–12 Color-Faithful 3D Three.js Bistro (`/src/components/diorama3d`)
+## Worlds 1–12 & Experimental PBR 3D Bistro (`/src/components/diorama3d`)
 
-- **`world1CameraMath.ts` (277 lines):** Analytically calibrated Three.js `PerspectiveCamera` pose matching the Diorama's `0.68` back-to-front trapezoid (`setViewOffset` locked panning + Orbit camera pose), shared 3D furniture/station elevation constants synced from `DIORAMA_3D_ELEVATIONS`, and single-source-of-truth `createThreeFloorProjector` with height-aware `projectPoint3D`.
-- **`world1LightingAndMats.ts` (315 lines):** Parameterized exact-palette unlit `MeshBasicMaterial` pool (`createWorld1MaterialPool(theme)`), chunky rounded `ExtrudeGeometry` helpers (`createRoundedBlockGeo`, `createWallRoundedPanelGeo`), world-themed sky-glass canvas texture, soft floor shadow texture, and targeted additive glow/sunbeam/spark textures.
-- **`world1ChairDecals.ts` (165 lines):** Procedural `SRGBColorSpace` `CanvasTexture` decal pool (`createChairDecalPool`) generating cached seat color-streak multiplier badges (`x2`–`x9`) and geometric suit emblems (`heart`, `diamond`, `star`, `club`, `four-leaf clover`) matching `BistroSuitEmblemSVG` for 3D chair cushions and backrests.
-- **`world1OpenAirBuilder.ts` (510 lines):** Builds authentic 3D open-air perimeters (`buildWorld1OpenAirPerimeter`) for `OPEN_AIR` worlds (W2, W5, W8, W9, W11, Streetside, Rooftop): curved world-matched panoramic sky/horizon cylinder, outer ground plane, shaped low 3D balustrade matching `RECT`/`OCTAGON`/`TERRACE` contour, open-air kitchen pergola, and lantern poles with animated catenary glowing festoon string lights.
-- **`World1FloorAssetSvg.tsx` (69 lines):** Un-warped flat floor SVG wrapper (`World1FlatFloorSvg`) rendering the exact `DioramaProjectedFloorAndCarpetsSVG` artwork (all 12 worlds' tiles, upgraded center rugs, and custom waiting carpets) inside a scoped flat-identity projector for 1:1 Three.js texture baking.
-- **`World1WallAssetSvgs.tsx` (320 lines):** Parameterized un-warped flat back & side wall SVG asset wrappers (`World1FlatBackWallSvg`, `World1FlatSideWallSvg`) accepting `Diorama2DThemeSpec` with `hide3DReplacedFixtures` support.
-- **`world1RoomBuilder.ts` (480 lines):** Builds shaped (`RECT`/`OCTAGON`/`TERRACE`) unlit 3D floor slabs with planar canonical UVs, extruded shaped plinths, indoor walls with chamfered corners OR `buildWorld1OpenAirPerimeter` for `OPEN_AIR` worlds (`buildWorld1RoomShell(mats, theme)`), plus `bakeWorld1RoomTextures` safely swapping `FLAT_IDENTITY_PROJECTOR` to bake exact 2D SVG floors.
-- **`world1ArchPropsBuilder.ts` (520 lines):** Builds color-faithful 3D architectural props (`buildWorld1ArchProps(mats, theme)`) adapting per `windowStyle` & `plantStyle`, omitting enclosed indoor windows/sconces/plaques/hoods on `OPEN_AIR` worlds while keeping world-matched planters and entrance doors.
-- **`world1TablesBuilder.ts` (1012 lines):** Manages 2x-tall grounded 3D dining tables (`TABLE_3D_TOP_Y = 80` with 4 sturdy legs, deep apron skirt, tabletop slab, cloth) and cushioned armchairs (`CHAIR_3D_SEAT_Y = 34`) with live color-streak & suit-emblem decals from `createChairDecalPool`, centerpieces, candles, dirty clutter, and animated eating-progress plates.
-- **`world1FrontStationsBuilder.ts` (492 lines):** Grounded SVG-faithful 3D front workstations matching `TakeoutAndHostStationsSVGs.tsx` and `AcousticVinylStationSVG`: Host Podium, plus Acoustic Vinyl Player, Packaging Station, and Vintage Plum Rotary Phone each mounted atop a world-styled 3D table (`STATION_TABLE_3D_TOP_Y = 60` matching `world1TablesBuilder.ts` legs, skirt lip, apron, slab, tablecloth & optional gold trim).
-- **`world1StationsBuilder.ts` (679 lines):** Grounded 4-bay 3D pass counter (`PASS_3D_DECK_Y = 26`) + brass bell + live cloche trays, stove alcove, Drink Cooler, Dessert Stand, Tapas Warmer, Wall/Pedestal Breaker Panel (mounted on a grounded steel pedestal post in `OPEN_AIR` worlds; sparks strictly during `electricityOutage`), and composes `buildWorld1FrontStations`.
-- **`world1People3DSync.ts` (455 lines):** Exact-style unlit 3D chibi voxel-rounded people manager (`buildWorld1People3D`) sculpting waiting & seated customers (seated directly on 3D chair cushions at `CHAIR_3D_SEAT_Y`), Server, Chef, and Bistro Stylist for toggleable `People: 3D` mode.
-- **`useWorld1ThreeStage.ts` (425 lines):** Persistent Three.js `WebGLRenderer` (`NoToneMapping`, `SRGBColorSpace`, software-GL GPU-fence paced loop) parameterized by `Diorama2DThemeSpec` with locked viewBox persistence, open-air festoon updates, chair decal anisotropy, `waitingSlotY` floor baking, and optional Orbit inspection controls.
-- **`useWorld1LockedPanLoop.ts` (178 lines):** Critically-damped Locked 1-to-1 spring pan loop updating Three.js `setViewOffset` and the SVG overlay's `viewBox` in lockstep with zero per-frame React re-renders.
-- **`World1Hybrid3DFloor.tsx` (600 lines):** Hybrid Worlds 1–12 3D stage feeding live simulation state & `waitingSlotY` to `useWorld1ThreeStage`, projecting the blackout breaker anchor at true 3D height, and mounting `DioramaPerspectiveSceneSVG` (`hideFloorAndCarpets`, `hide3DProps`, `hideSvgPeople={peopleMode === '3D'}`) for height-aligned 2D SVG people, hitboxes, drag ghosts, centered patience hearts, popups, and puffs.
+- **`world1CameraMath.ts` (305 lines):** Analytically calibrated Three.js `PerspectiveCamera` pose parameterized by `roomSize` (`STANDARD` / `EXPANDED`), shared 3D furniture/station elevation constants synced from `DIORAMA_3D_ELEVATIONS`, and single-source-of-truth `createThreeFloorProjector` with height-aware `projectPoint3D` and `unprojectFloor`.
+- **`world1LightingAndMats.ts` (412 lines):** Parameterized exact-palette unlit `MeshBasicMaterial` pool (`createWorld1MaterialPool(theme)`), chunky rounded/octagonal/border-rim `ExtrudeGeometry` helpers, world-themed sky-glass canvas texture, soft floor shadow texture, and targeted additive glow/sunbeam/spark textures.
+- **`pbrLightingRig.ts` (175 lines):** Full PBR lighting & shadow rig (`createPbrLightingRig`) with `RoomEnvironment` IBL (`PMREMGenerator`), `ACESFilmicToneMapping`, `PCFSoftShadowMap` (auto-disabled on software WebGL), directional key, hemisphere fill, rim light, and 4 glowing fixture `PointLight`s driven by `RoomLightingConfig`.
+- **`world1ChairDecals.ts` (165 lines):** Procedural `SRGBColorSpace` `CanvasTexture` decal pool (`createChairDecalPool`) generating cached seat color-streak multiplier badges (`x2`–`x9`) and geometric suit emblems for 3D chair cushions and backrests.
+- **`world1FurnitureStyles.ts` (545 lines):** Per-world 3D furniture parity module (`getWorldTableShapeSpec`, `buildWorldChair3D`, `buildWorldStylistMakeover3D`) providing unique upgraded table silhouettes, chairs, and full Stylist makeovers across Worlds 1–12 + experimental themes.
+- **`world1SeatingStyleBuilder.ts` (125 lines):** Builds optional Room Editor 3D `BARISTA_COUNTER` (high counter slab, footrail, brass espresso bar, round barstools) and `LOUNGE_BOOTH` (tufted velvet booth banquette & throw pillows) overlays per table slot.
+- **`world1CustomPropsAndElevations.ts` (195 lines):** Builds Room Editor 3D raised decks & sunken bays (with steps, perimeter railings, and selectable Wood/Stone/Brass/Glass finishes) plus 6 placeable decorative 3D props (`AQUARIUM_TANK`, `PLANTER`, `RUG`, `PARTITION`, `LAMP_POST`, `LOUNGE_SOFA`).
+- **`world1OpenAirBuilder.ts` (645 lines):** Builds authentic 3D open-air perimeters and close-up surrounding exteriors & pathways (`buildWorld1OpenAirPerimeter`) for `OPEN_AIR` campaign worlds (W2, W5, W8, W9, W11).
+- **`world1AquaticBuilder.ts` (575 lines):** Legacy/base submarine aquatic architectural helpers retained for reference alongside the bespoke PBR experimental aquatic world.
+- **`World1FloorAssetSvg.tsx` (80 lines):** Un-warped flat floor SVG wrapper (`World1FlatFloorSvg`) parameterized by `roomSize` for 1:1 Three.js floor texture baking.
+- **`World1WallAssetSvgs.tsx` (320 lines):** Parameterized un-warped flat back & side wall SVG asset wrappers (`World1FlatBackWallSvg`, `World1FlatSideWallSvg`).
+- **`world1RoomBuilder.ts` (530 lines):** Builds shaped (`RECT`/`OCTAGON`/`TERRACE`/`L_LOUNGE`/`COURTYARD`) 3D floor slabs supporting `STANDARD` and `EXPANDED` dimensions, PBR shadow reception, indoor/open-air shells, and delegates the 5 experimental 3D worlds to `buildExperimentalWorld3D`.
+- **`world1ArchPropsBuilder.ts` (675 lines):** Builds color-faithful 3D architectural props (`buildWorld1ArchProps(mats, theme)`) adapting per `windowStyle` & `plantStyle`.
+- **`world1TablesBuilder.ts` (1015 lines):** Manages 2x-tall grounded 3D dining tables (`TABLE_3D_TOP_Y = 80`) and cushioned armchairs (`CHAIR_3D_SEAT_Y = 34`) with live decals, dirty clutter, and eating plates.
+- **`world1FrontStationsBuilder.ts` (430 lines):** Grounded slimline 3D front workstations (Host Podium, Acoustic Vinyl Player, Packaging Station, Vintage Rotary Phone).
+- **`world1StationsBuilder.ts` (679 lines):** Grounded 4-bay 3D pass counter, stove alcove, Drink Cooler, Dessert Stand, Tapas Warmer, and Breaker Panel.
+- **`world1People3DSync.ts` (455 lines):** Chibi voxel-rounded 3D people manager (`buildWorld1People3D`) for `People: 3D` mode.
+- **`useWorld1ThreeStage.ts` (490 lines):** Persistent Three.js `WebGLRenderer` coordinating campaign worlds, all 5 PBR experimental worlds, `roomSize`, `roomLayoutRev`, `customizationExtra`, PBR lighting rig, custom props/elevations/seating styles, and Orbit controls.
+- **`useWorld1LockedPanLoop.ts` (215 lines):** Expanded (+18%), strictly room-clamped, low-pass smoothed Locked 1-to-1 cursor-follow spring pan loop (`deadzone = 0.08`, `omega = 4.2`, velocity cap `92 u/s`) updating Three.js `setViewOffset` and SVG `viewBox` in lockstep.
+- **`useWorld1EditorDrag.ts` (95 lines):** Pointer drag controller converting screen coordinates via `unprojectFloor` into canonical floor drags for 3D Room Editor targets.
+- **`World1Hybrid3DFloor.tsx` (660 lines):** Hybrid 3D stage feeding live shift state, `roomSize`, `customizationExtra`, and Room Editor overlays (`DioramaTableEditorOverlaySVG`) over the persistent Three.js scene.
+
+### `/src/components/diorama3d/experimental/` (5 Bespoke Multi-Zone PBR Experimental 3D Worlds — 3D-Only)
+- **`experimentalPbrMaterials.ts` (155 lines):** Shared PBR `MeshStandardMaterial` / `MeshPhysicalMaterial` pool and shadow-enabled mesh factory for experimental 3D worlds.
+- **`expAquaticWorld3D.ts` (185 lines):** **Aquatic Observatory Lounge** (`underwater`) — vaulted brass-ribbed curved glass underwater dome, sunken ruins, animated manta/whale shark/fish, freestanding sea-turtle aquarium tank, side booth lounges, circular observatory viewport, and sunken coral galleries.
+- **`expStreetsideWorld3D.ts` (145 lines):** **Streetside Corner Café** (`streetside`) — sunlit cobblestone sidewalk terrace, striped fabric awning, raised espresso barista bar deck, glowing Victorian streetlamps, wrought-iron rails, and wrought sidewalk bistro nook.
+- **`expRooftopWorld3D.ts` (150 lines):** **Skyline Rooftop Lounge** (`rooftop`) — sunset multi-tier timber deck, infinity glass terrace edge, glowing sunken firepit lounge, pergola string lights, raised skyline cocktail bar, and lit Art-Deco city towers.
+- **`expNeonAlleyWorld3D.ts` (135 lines):** **Neon Night-Market Alley** (`neon`) — rain-slicked reflective alley floor, split-level ramen/izakaya barista counter deck, overhead lanterns, glowing neon signage bars, wet-puddle reflections, and steam vents.
+- **`expFuturisticWorld3D.ts` (140 lines):** **Futuristic Orbital Atrium** (`futuristic`) — floating glass sky-catwalk mezzanine, glowing holo-barista island, brushed titanium curved bulkhead, panoramic nebula starfield viewport, and levitating light rings.
+- **`buildExperimentalWorld3D.ts` (55 lines):** Dispatcher mapping all 5 experimental `Diorama2DThemeId`s to their bespoke 3D PBR builders and default lighting moods.
 
 ---
 
@@ -590,6 +605,12 @@ Defines `MOBILE_MEDIA_QUERY`, `getIsMobileViewport()`, `useIsMobileViewport()` (
 
 ### `/src/utils/progressStorage.ts` (527 lines)
 Manages 5-level shop upgrades (`BISTRO_UPGRADES`, `getUpgradeEffects`), `v2 -> v3` save migration, `localStorage` persistence, JSON export/import, star-gating, purchase/active-tier mutators, and Almanac/wrong-question tracking.
+
+### `/src/utils/roomCustomizationTypes.ts` (245 lines)
+Defines Room Editor customization types & catalogs (`CustomRoomShape`, `LightingMoodPreset`, `RoomLightingConfig`, `LIGHTING_MOOD_SPECS`, `RoomElevationZone`, `PlaceablePropKind`, `PLACEABLE_PROP_CATALOG`, `TableSeatingStyle`, `SEATING_STYLE_OPTIONS`, `RoomCustomizationExtra`, `NamedRoomPreset`, `getElevationAtCanonPoint`, `getCustomRoomContour`).
+
+### `/src/utils/roomPresetsStorage.ts` (150 lines)
+LocalStorage CRUD persistence (`la_comanda_room_presets_v1`) for saving, loading, overwriting, renaming, duplicating, and deleting named room presets plus the Playtest-only active `RoomCustomizationExtra` registry.
 
 ### `/src/utils/sound.ts` (1104 lines)
 Audio engine (`OstTrackInfo`, `AudioPrefs`, `SoundEngine`) managing Howler bank caching, menu/shift OST looping & crossfading, gesture unlock, gameplay SFX cues, and mute/volume-synced cooking & electric outage loops.

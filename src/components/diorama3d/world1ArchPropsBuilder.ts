@@ -86,6 +86,7 @@ export function buildWorld1ArchProps(
 ): World1ArchPropsHandle {
   const { worldTheme, layoutMode, roomShape } = theme;
   const isOpenAir = layoutMode === 'OPEN_AIR';
+  const isAquatic = theme.id === 'underwater';
   const coords = getDioramaStationCoords('STANDARD');
   const group = new THREE.Group();
   group.name = `arch_props_${theme.id}`;
@@ -146,9 +147,9 @@ export function buildWorld1ArchProps(
   const budDotGeo = trackGeo(new THREE.SphereGeometry(3.4, 8, 6));
 
   // =========================================================================
-  // 1-5. INDOOR WALL FIXTURES (Omitted on OPEN_AIR worlds without walls!)
+  // 1-5. INDOOR WALL FIXTURES (Omitted on OPEN_AIR worlds & bespoke Aquatic dome!)
   // =========================================================================
-  if (!isOpenAir) {
+  if (!isOpenAir && !isAquatic) {
   const winStyle = worldTheme.windowStyle;
   const winW = 170;
   const winH = 316;
@@ -525,7 +526,22 @@ export function buildWorld1ArchProps(
     soil.position.y = 43.2;
     pGrp.add(soil);
 
-    if (plantStyle === 'palm' || plantStyle === 'monstera') {
+    if (isAquatic) {
+      // Sculpted wavy seaweed / kelp blades matching Aquatic Restaurant planters
+      const kelpBladeGeo = trackGeo(createRoundedBlockGeo(8.5, 42, 3.2, 3));
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const blade = new THREE.Mesh(
+          kelpBladeGeo,
+          i % 3 === 0 ? leafDarkMat : i % 3 === 1 ? leafMidMat : leafLightMat
+        );
+        blade.scale.y = 0.85 + (i % 3) * 0.25;
+        blade.position.set(Math.cos(ang) * 7, 42, Math.sin(ang) * 7);
+        blade.rotation.y = ang;
+        blade.rotation.z = Math.cos(ang) * 0.16;
+        pGrp.add(blade);
+      }
+    } else if (plantStyle === 'palm' || plantStyle === 'monstera') {
       const trunk = new THREE.Mesh(trunkGeo, trunkMat);
       trunk.position.y = 54;
       pGrp.add(trunk);

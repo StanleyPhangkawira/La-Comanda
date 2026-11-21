@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { soundFX } from '../utils/sound';
+import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 
 interface PlaytestShiftToolbarProps {
   playtestBarOpen: boolean;
@@ -11,7 +12,7 @@ interface PlaytestShiftToolbarProps {
   playtestSpeed: 1 | 2;
   onToggleSpeed: () => void;
   electricityOutage: boolean;
-  visualStyle: 'CLASSIC' | 'DIORAMA';
+  visualStyle: ShiftVisualStyle;
   playtestBlackoutBg: boolean;
   onToggleBlackoutBg: () => void;
   playtestCustomBgUrl: string | null;
@@ -56,13 +57,13 @@ export const PlaytestShiftToolbar: React.FC<PlaytestShiftToolbarProps> = ({
           soundFX.playUiClick();
           onToggleBarOpen();
         }}
-        className="min-h-[36px] px-2.5 rounded-xl bg-[#1E1118]/92 backdrop-blur-md text-[#FDE68A] border border-[#5E3E4D] font-mono font-bold text-[11px] shadow-lg cursor-pointer whitespace-nowrap"
+        className="min-h-[36px] px-2.5 rounded-xl bg-[#1E1118]/95 text-[#FDE68A] border border-[#5E3E4D] font-mono font-bold text-[11px] shadow-lg cursor-pointer whitespace-nowrap"
       >
         {playtestBarOpen ? 'Playtest ▾' : 'Playtest ▸'}
       </button>
 
       {playtestBarOpen && (
-        <div className="flex items-center gap-1 overflow-x-auto bistro-scroll-none px-2 py-1 rounded-xl bg-[#1E1118]/92 backdrop-blur-md border border-[#5E3E4D] shadow-xl">
+        <div className="flex items-center gap-1 overflow-x-auto bistro-scroll-none px-2 py-1 rounded-xl bg-[#1E1118]/95 border border-[#5E3E4D] shadow-xl">
           <button
             type="button"
             onClick={() => {

@@ -4,8 +4,6 @@ import { soundFX } from '../../utils/sound';
 import {
   Box,
   ChevronRight,
-  Eye,
-  Layers,
   Lock,
   Play,
   Sparkles,
@@ -21,9 +19,7 @@ interface MainMenuPlaytestModalProps {
   onTogglePlaytestMode: () => void;
   onLaunchPlaytestShift: () => void;
   onToggleUnlockAll: () => void;
-  onOpenDiorama3DSandbox: () => void;
-  onOpenDioramaViewer: () => void;
-  onOpenWorldViewer: () => void;
+  onOpenPlaytestStudio: () => void;
   onClose: () => void;
 }
 
@@ -34,9 +30,7 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
   onTogglePlaytestMode,
   onLaunchPlaytestShift,
   onToggleUnlockAll,
-  onOpenDiorama3DSandbox,
-  onOpenDioramaViewer,
-  onOpenWorldViewer,
+  onOpenPlaytestStudio,
   onClose,
 }) => (
   <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 z-50">
@@ -49,10 +43,10 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
             </div>
             <div>
               <h2 className="font-display font-bold text-base leading-none">
-                Playtest &amp; Viewers
+                Playtest &amp; Studio
               </h2>
               <div className="text-[11px] font-mono font-bold text-[#694656] mt-0.5">
-                Debug tools &amp; visual inspectors
+                Shift debug tools &amp; unified sandbox
               </div>
             </div>
           </div>
@@ -167,76 +161,28 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
           </span>
         </button>
 
-        {/* Viewer 0: World 1 Three.js 3D Diorama Playtest Sandbox */}
+        {/* Unified Playtest Studio (3D Diorama, 2D Diorama & Classic 2D · Playtest & Inspect) */}
         <button
           type="button"
           onClick={() => {
             soundFX.playUiNode();
             onClose();
-            onOpenDiorama3DSandbox();
+            onOpenPlaytestStudio();
           }}
-          className="w-full p-3 rounded-xl bg-gradient-to-b from-[#6b2d4a] to-[#4b1d34] hover:brightness-110 text-white shadow-[0_3px_0_#2a1223] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+          className="w-full p-3.5 rounded-xl bg-gradient-to-b from-[#6b2d4a] to-[#4b1d34] hover:brightness-110 text-white shadow-[0_3px_0_#2a1223] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
         >
           <div className="flex items-center gap-2.5 text-left">
             <Box className="w-4 h-4 text-[#FDE68A] shrink-0" />
             <div>
               <div className="font-display font-bold text-sm leading-tight">
-                3D Diorama Playtest Sandbox
+                Playtest Studio
               </div>
               <div className="text-[11px] text-[#f5e6d8]/90">
-                World 1 Three.js prototype · SVG / 3D toggle
+                3D Diorama, 2D Diorama &amp; Classic 2D · Playtest &amp; Inspect
               </div>
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-white shrink-0" />
-        </button>
-
-        {/* Viewer 1: Playable 2D Diorama Sandbox */}
-        <button
-          type="button"
-          onClick={() => {
-            soundFX.playUiNode();
-            onClose();
-            onOpenDioramaViewer();
-          }}
-          className="w-full p-3 rounded-xl bg-gradient-to-b from-[#4F46E5] to-[#3730A3] hover:brightness-105 text-white shadow-[0_3px_0_#1E1B4B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5 text-left">
-            <Layers className="w-4 h-4 text-[#FDE68A] shrink-0" />
-            <div>
-              <div className="font-display font-bold text-sm leading-tight">
-                2D Diorama Playtest Sandbox
-              </div>
-              <div className="text-[11px] text-[#E0E7FF]/90">
-                Playable infinite-patience floor · W1–W12 &amp; 5 bonus themes
-              </div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-white shrink-0" />
-        </button>
-
-        {/* Viewer 2: Current 2D Worlds Inspector */}
-        <button
-          type="button"
-          onClick={() => {
-            soundFX.playUiNode();
-            onClose();
-            onOpenWorldViewer();
-          }}
-          className="w-full p-3 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-[1.03] text-[#4A2B0A] shadow-[0_3px_0_#C9832B] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5 text-left">
-            <Eye className="w-4 h-4 text-[#B45309] shrink-0" />
-            <div>
-              <div className="font-display font-bold text-sm leading-tight">
-                2D World Viewer (W1–W12)
-              </div>
-              <div className="text-[11px] font-semibold text-[#8D4B28]">
-                Inspect furniture, carpets, Stylist &amp; stations
-              </div>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-[#8D4B28] shrink-0" />
         </button>
       </div>
     </div>

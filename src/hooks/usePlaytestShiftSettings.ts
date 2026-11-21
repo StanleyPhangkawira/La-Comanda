@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { soundFX } from '../utils/sound';
 
+export type ShiftVisualStyle = 'CLASSIC' | 'DIORAMA' | 'THREE_D';
+
 export function usePlaytestShiftSettings() {
   const [unlockAllLevels, setUnlockAllLevels] = useState<boolean>(() => {
     try {
@@ -53,11 +55,13 @@ export function usePlaytestShiftSettings() {
     });
   }, []);
 
-  const [visualStyle, setVisualStyle] = useState<'CLASSIC' | 'DIORAMA'>(() => {
+  const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
     try {
-      return window.localStorage.getItem('la_comanda_visual_style') === 'DIORAMA'
-        ? 'DIORAMA'
-        : 'CLASSIC';
+      const saved = window.localStorage.getItem('la_comanda_visual_style');
+      if (saved === 'THREE_D' || saved === 'DIORAMA' || saved === 'CLASSIC') {
+        return saved;
+      }
+      return 'CLASSIC';
     } catch {
       return 'CLASSIC';
     }
@@ -66,7 +70,8 @@ export function usePlaytestShiftSettings() {
   const handleToggleVisualStyle = useCallback(() => {
     soundFX.playUiClick();
     setVisualStyle((prev) => {
-      const next = prev === 'DIORAMA' ? 'CLASSIC' : 'DIORAMA';
+      const next: ShiftVisualStyle =
+        prev === 'CLASSIC' ? 'DIORAMA' : prev === 'DIORAMA' ? 'THREE_D' : 'CLASSIC';
       try {
         window.localStorage.setItem('la_comanda_visual_style', next);
       } catch {

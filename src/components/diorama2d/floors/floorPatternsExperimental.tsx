@@ -88,94 +88,90 @@ export function renderExperimentalDiningFloorPattern(
   }
 
   if (id === 'underwater') {
-    const portholeA = projectFloor(
-      roomSize === 'EXPANDED' ? 445 : 418,
-      roomSize === 'EXPANDED' ? 280 : 302,
-      roomSize
-    );
-    const portholeB = projectFloor(
-      roomSize === 'EXPANDED' ? 1055 : 990,
-      roomSize === 'EXPANDED' ? 758 : 695,
-      roomSize
-    );
-    const wave1 = `M ${bounds.diningLeftX} 290 Q 430 220 670 315 T 1180 285`;
-    const wave2 = `M ${bounds.diningLeftX} 610 Q 450 540 720 640 T 1180 615`;
+    const midWave = `M ${bounds.diningLeftX} 388 Q 520 356 720 388 T 1180 382`;
+    const lowerCurve = `M 250 792 Q 395 660 715 654 T 1150 792`;
+    const rugOuterD = projectRoundedRectPathD(430, 622, 560, 158, 32, roomSize);
+    const rugInnerD = projectRoundedRectPathD(448, 636, 524, 130, 24, roomSize);
+    const centerPt = projectFloor(710, 700, roomSize);
     return (
       <g>
         <path
           d={baseTilePaths.mainD}
           fill={worldTheme.floorTileB}
-          stroke="#155D75"
-          strokeOpacity="0.28"
+          stroke="#09364E"
+          strokeOpacity="0.34"
           strokeWidth="1.2"
         />
         <path
           d={baseTilePaths.altD}
           fill={worldTheme.floorTileA}
-          stroke="#155D75"
-          strokeOpacity="0.28"
+          stroke="#09364E"
+          strokeOpacity="0.34"
           strokeWidth="1.2"
         />
+        {/* Sweeping lighter-teal architectural floor walkways */}
         <path
-          d={projectSvgPathD(wave1, roomSize)}
+          d={projectSvgPathD(midWave, roomSize)}
           fill="none"
+          stroke="#2A8CA8"
+          strokeOpacity="0.58"
+          strokeWidth="36"
+          strokeLinecap="round"
+        />
+        <path
+          d={projectSvgPathD(midWave, roomSize)}
+          fill="none"
+          stroke="#67E8F9"
+          strokeOpacity="0.28"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        <path
+          d={projectSvgPathD(lowerCurve, roomSize)}
+          fill="none"
+          stroke="#247F9C"
+          strokeOpacity="0.55"
+          strokeWidth="32"
+          strokeLinecap="round"
+        />
+        {/* Ornate lower-center sea-scroll lounge rug */}
+        <path
+          d={rugOuterD}
+          fill="#1B6D8A"
+          fillOpacity="0.82"
+          stroke="#5AB5CC"
+          strokeWidth="4"
+          strokeOpacity="0.72"
+        />
+        <path
+          d={rugInnerD}
+          fill="#175D78"
+          fillOpacity="0.74"
           stroke="#7CE8F8"
-          strokeOpacity="0.32"
-          strokeWidth="22"
+          strokeWidth="2"
           strokeDasharray="10 6"
-          strokeLinecap="round"
+          strokeOpacity="0.45"
         />
-        <path
-          d={projectSvgPathD(wave2, roomSize)}
-          fill="none"
-          stroke="#5EEAD4"
-          strokeOpacity="0.26"
-          strokeWidth="18"
-          strokeDasharray="9 6"
-          strokeLinecap="round"
-        />
-        {[
-          { pt: portholeA, rx: 58, ry: 34, key: 'ph-a' },
-          { pt: portholeB, rx: 74, ry: 44, key: 'ph-b' },
-        ].map(({ pt, rx, ry, key }) => (
-          <g
-            key={key}
-            transform={`translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) scale(${pt.scale.toFixed(3)})`}
-          >
-            <ellipse cx="0" cy="4" rx={rx + 10} ry={ry + 6} fill="#08324A" fillOpacity="0.48" />
-            <ellipse cx="0" cy="0" rx={rx + 9} ry={ry + 6} fill="#3F6E82" stroke="#164257" strokeWidth="2.5" />
-            <ellipse cx="0" cy="0" rx={rx} ry={ry} fill="#0E6B8A" />
-            <ellipse cx="0" cy="2" rx={rx - 6} ry={ry - 4} fill="#1887A6" />
-            <path
-              d={`M ${-rx * 0.52} ${ry * 0.4} C ${-rx * 0.6} 0 ${-rx * 0.35} ${-ry * 0.4} ${-rx * 0.2} ${-ry * 0.25} C ${-rx * 0.1} 0 ${-rx * 0.15} ${ry * 0.3} ${-rx * 0.2} ${ry * 0.45} Z`}
-              fill="#FB7185"
-              fillOpacity="0.88"
-            />
-            <path
-              d={`M ${rx * 0.15} ${ry * 0.45} C ${rx * 0.22} 0 ${rx * 0.48} ${-ry * 0.3} ${rx * 0.56} ${-ry * 0.1} C ${rx * 0.6} ${ry * 0.15} ${rx * 0.38} ${ry * 0.35} ${rx * 0.3} ${ry * 0.48} Z`}
-              fill="#2DD4BF"
-              fillOpacity="0.88"
-            />
-            <ellipse cx={rx * 0.02} cy={-ry * 0.08} rx="9" ry="4.5" fill="#FDE047" />
-            <polygon
-              points={`${-9},${-ry * 0.08} ${-15},${-ry * 0.08 - 4} ${-15},${-ry * 0.08 + 4}`}
-              fill="#FB923C"
-            />
-            <ellipse cx={-rx * 0.25} cy={-ry * 0.34} rx={rx * 0.38} ry={ry * 0.16} fill="#ECFEFF" fillOpacity="0.28" />
-            {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
-              const rad = (deg * Math.PI) / 180;
-              return (
-                <circle
-                  key={deg}
-                  cx={Math.cos(rad) * (rx + 4.5)}
-                  cy={Math.sin(rad) * (ry + 3)}
-                  r="2.4"
-                  fill="#9BD4E5"
-                />
-              );
-            })}
-          </g>
-        ))}
+        <g
+          transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)}) scale(${centerPt.scale.toFixed(3)})`}
+          opacity="0.28"
+        >
+          <path
+            d="M -180 0 Q -90 -36 0 0 T 180 0"
+            fill="none"
+            stroke="#A5F3FC"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M -140 24 Q -70 -10 0 24 T 140 24"
+            fill="none"
+            stroke="#5EEAD4"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <circle cx="0" cy="0" r="22" fill="none" stroke="#A5F3FC" strokeWidth="3" />
+        </g>
       </g>
     );
   }

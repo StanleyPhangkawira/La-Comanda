@@ -9,12 +9,24 @@ import {
   TABLE_3D_SKIRT_BOTTOM_Y,
   TABLE_3D_TOP_Y,
 } from './world1CameraMath';
-import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import {
+  createBorderRimGeo,
+  createOctagonBlockGeo,
+  createRoundedBlockGeo,
+  World1UnlitMaterialPool,
+} from './world1LightingAndMats';
 import { createChairDecalPool } from './world1ChairDecals';
+import {
+  buildWorldChair3D,
+  buildWorldStylistMakeover3D,
+  getWorldTableShapeSpec,
+  WorldChairSharedGeos,
+} from './world1FurnitureStyles';
 
 export interface World1TablesSyncState {
   slots: TableSlot[];
   isFurnitureUpgraded: boolean;
+  forceStylizedTables?: boolean;
   selectedSlotIndex: number | null;
   hoveredSlotIndex: number | null;
   elapsedSec: number;
@@ -60,8 +72,8 @@ interface TableVisualBundle {
     suitSideMesh: THREE.Mesh;
   }>;
   centerpieceGroup: THREE.Group;
-  candleGroup: THREE.Group;
-  candleFlame: THREE.Mesh;
+  stylistGroup: THREE.Group;
+  stylistFlameMeshes: THREE.Mesh[];
   dirtyGroup: THREE.Group;
   dishEntries: DishVisualEntry[];
   disposables: THREE.BufferGeometry[];
@@ -218,6 +230,8 @@ export function buildWorld1TablesManager(
   const chairFootGeo = trackShared(new THREE.CylinderGeometry(3.2, 2.8, 15, 8));
   const chairBaseGeo = trackShared(createRoundedBlockGeo(34, 20, 34, 10));
   const chairSeatTopGeo = trackShared(createRoundedBlockGeo(32, 7, 32, 9));
+  const chairPillBaseGeo = trackShared(createRoundedBlockGeo(34, 20, 34, 15));
+  const chairPillSeatTopGeo = trackShared(createRoundedBlockGeo(32, 7, 32, 14));
   const chairBackBodyGeo = trackShared(createRoundedBlockGeo(13, 48, 36, 6));
   const chairBackTopGeo = trackShared(createRoundedBlockGeo(13, 10, 36, 6));
   const chairArmGeo = trackShared(createRoundedBlockGeo(24, 16, 7, 3.5));
@@ -225,13 +239,24 @@ export function buildWorld1TablesManager(
   const streakDecalGeo = trackShared(new THREE.PlaneGeometry(24, 24));
   const suitTopDecalGeo = trackShared(new THREE.PlaneGeometry(14, 14));
   const suitSideDecalGeo = trackShared(new THREE.PlaneGeometry(17, 17));
+  const chairSharedGeos: WorldChairSharedGeos = {
+    chairFootGeo,
+    chairBaseGeo,
+    chairSeatTopGeo,
+    chairPillBaseGeo,
+    chairPillSeatTopGeo,
+    chairBackBodyGeo,
+    chairBackTopGeo,
+    chairArmGeo,
+    chairShadowGeo,
+    streakDecalGeo,
+    suitTopDecalGeo,
+    suitSideDecalGeo,
+  };
 
   // Shared tabletop detail & eating dish geometries
   const vaseBaseGeo = trackShared(new THREE.CylinderGeometry(7.5, 6.5, 7, 12));
   const vaseBudGeo = trackShared(new THREE.SphereGeometry(3.2, 8, 6));
-  const candleStickGeo = trackShared(new THREE.CylinderGeometry(4.2, 4.8, 14, 10));
-  const candleFlameGeo = trackShared(new THREE.SphereGeometry(4, 8, 6));
-  const candleHaloGeo = trackShared(new THREE.PlaneGeometry(46, 46));
   const ringPlaneGeo = trackShared(new THREE.PlaneGeometry(40, 40));
   const plateGeo = trackShared(new THREE.CylinderGeometry(12.2, 10.6, 2.4, 16));
   const plateWellGeo = trackShared(new THREE.CylinderGeometry(8.8, 8.2, 1.2, 14));
@@ -313,86 +338,179 @@ export function buildWorld1TablesManager(
     shadow.position.set(4, 0.7, 5);
     root.add(shadow);
 
-    // 2. 2x-tall sturdy dining table: 4 visible corner legs + beveled apron skirt + tabletop slab (top Y = 80)
-    const legOffX = tw * 0.5 - 20;
-    const legOffZ = th * 0.5 - 8.5;
-    [
+    const shapeSpec = getWorldTableShapeSpec(theme, isFurnitureUpgraded, th);
+    const isAquatic = theme.id === 'underwater';
+    const makeTableBlock = (width: number, height: number, depth: number, radius: number) =>
+      trackLocal(
+        shapeSpec.isOctagon
+          ? createOctagonBlockGeo(width, height, depth, radius)
+          : createRoundedBlockGeo(width, height, depth, radius)
+      );
+
+    // 2. Per-world 2x-tall grounded dining table: world-specific legs + beveled apron skirt + tabletop slab (top Y = 80)
+    const legOffX = tw * 0.5 - (shapeSpec.isOctagon ? 24 : 20);
+    const legOffZ = th * 0.5 - (shapeSpec.isOctagon ? 12 : 8.5);
+    const legCoords: Array<[number, number]> = [
       [-legOffX, -legOffZ],
       [legOffX, -legOffZ],
       [-legOffX, legOffZ],
       [legOffX, legOffZ],
-    ].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(tableLegGeo, chairLegMat);
-      leg.position.set(lx, 16, lz);
-      root.add(leg);
-    });
+    ];
+
+    if (shapeSpec.legStyle === 'STEEL_SLED') {
+      const steelMat = mats.getSolid('#94A3B8');
+      const steelLightMat = mats.getSolid('#E2E8F0');
+      const sledBarGeo = trackLocal(new THREE.CylinderGeometry(3.4, 3.4, th - 18, 10));
+      const postGeo = trackLocal(new THREE.CylinderGeometry(3.6, 3.6, 32, 10));
+      ([-legOffX, legOffX] as const).forEach((lx) => {
+        const bar = new THREE.Mesh(sledBarGeo, steelLightMat);
+        bar.rotation.x = Math.PI / 2;
+        bar.position.set(lx, 3.6, 0);
+        root.add(bar);
+        ([-legOffZ, legOffZ] as const).forEach((lz) => {
+          const post = new THREE.Mesh(postGeo, steelMat);
+          post.position.set(lx, 17, lz);
+          root.add(post);
+        });
+      });
+    } else if (shapeSpec.legStyle === 'SPLAYED_BRASS') {
+      const splayedGeo = trackLocal(new THREE.CylinderGeometry(4.4, 2.8, 34, 10));
+      const cuffGeo = trackLocal(new THREE.CylinderGeometry(3.2, 2.7, 9, 10));
+      const brassMat = mats.getSolid('#FACC15');
+      legCoords.forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(splayedGeo, chairLegMat);
+        leg.position.set(lx, 16, lz);
+        leg.rotation.z = lx < 0 ? -0.14 : 0.14;
+        leg.rotation.x = lz < 0 ? 0.14 : -0.14;
+        root.add(leg);
+        const cuff = new THREE.Mesh(cuffGeo, brassMat);
+        cuff.position.set(lx * 1.04, 4.5, lz * 1.08);
+        cuff.rotation.z = leg.rotation.z;
+        cuff.rotation.x = leg.rotation.x;
+        root.add(cuff);
+      });
+    } else {
+      const hasCuff = shapeSpec.legStyle === 'GOLD_CUFF' || shapeSpec.legStyle === 'BRASS_TURNED';
+      const cuffGeo = hasCuff ? trackLocal(new THREE.CylinderGeometry(5.2, 4.5, 9, 12)) : null;
+      const cuffMat =
+        shapeSpec.legStyle === 'BRASS_TURNED' ? mats.getSolid('#D4A34A') : mats.getSolid('#FACC15');
+      legCoords.forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(tableLegGeo, chairLegMat);
+        leg.position.set(lx, 16, lz);
+        root.add(leg);
+        if (cuffGeo) {
+          const cuff = new THREE.Mesh(cuffGeo, cuffMat);
+          cuff.position.set(lx, 4.5, lz);
+          root.add(cuff);
+        }
+      });
+    }
 
     const skirtLip = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(tw - 2, 8.0, th - 2, 17)),
+      makeTableBlock(tw - 2, 8.0, th - 2, Math.max(8, shapeSpec.tableRx - 1)),
       chairLegMat
     );
     skirtLip.position.y = TABLE_3D_SKIRT_BOTTOM_Y;
     root.add(skirtLip);
 
     const skirt = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(tw, 43.0, th, 18)),
-      tableSideMat
+      makeTableBlock(tw, 43.0, th, shapeSpec.tableRx),
+      isAquatic ? mats.getSolid('#133C8A') : tableSideMat
     );
     skirt.position.y = 24.0;
     root.add(skirt);
 
     const topSlab = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(tw, 10.4, th, 18)),
-      tableTopMat
+      makeTableBlock(tw, 10.4, th, shapeSpec.tableRx),
+      isAquatic ? mats.getSolid('#1D54B5') : tableTopMat
     );
     topSlab.position.y = 65.0;
     root.add(topSlab);
 
-    // 3. Rounded inset cream tablecloth (clothShadow -> clothTop -> clothInner, top Y = 80.0)
-    const clothW = tw - 16;
-    const clothH = th - 14;
+    // 3. Rounded / Octagonal / Pill Inset Tablecloth (top Y = 80.0)
+    const clothW = isAquatic ? tw - 4 : tw - 16;
+    const clothH = isAquatic ? th - 4 : th - 14;
     const clothShadow = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(clothW, 5.2, clothH, 13)),
-      clothShadowMat
+      makeTableBlock(clothW, 5.2, clothH, shapeSpec.clothRx),
+      isAquatic ? mats.getSolid('#174296') : clothShadowMat
     );
     clothShadow.position.y = 72.4;
     root.add(clothShadow);
 
     const clothTop = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(clothW - 4, 4.0, clothH - 4, 12)),
-      clothTopMat
+      makeTableBlock(clothW - 4, 4.0, clothH - 4, Math.max(5, shapeSpec.clothRx - 1)),
+      isAquatic ? mats.getSolid('#215AC2') : clothTopMat
     );
     clothTop.position.y = 75.6;
     root.add(clothTop);
 
     const clothInner = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(clothW - 14, 2.0, clothH - 14, 9)),
-      clothInnerMat
+      makeTableBlock(clothW - 14, 2.0, clothH - 14, Math.max(4, shapeSpec.clothRx - 4)),
+      isAquatic ? mats.getSolid('#2B68D6') : clothInnerMat
     );
     clothInner.position.y = 78.4;
     root.add(clothInner);
 
-    if (isFurnitureUpgraded) {
-      const trim = new THREE.Mesh(
-        trackLocal(createRoundedBlockGeo(clothW + 3, 3.2, clothH + 3, 14)),
-        goldMat
+    // Aquatic royal-blue scalloped skirt tassels + overhanging crisp white runner (image_4bc7625a inspiration)
+    if (isAquatic) {
+      const aqGoldMat = mats.getSolid('#F7BA55');
+      const aqWhiteMat = mats.getSolid('#F8FAFC');
+      const aqRunner = new THREE.Mesh(
+        trackLocal(createRoundedBlockGeo(28, 1.5, th + 2, 3)),
+        aqWhiteMat
       );
-      trim.position.y = 74.2;
-      root.add(trim);
+      aqRunner.position.y = 79.4;
+      root.add(aqRunner);
+      const aqRunnerFront = new THREE.Mesh(
+        trackLocal(new THREE.BoxGeometry(28, 42, 2.5)),
+        aqWhiteMat
+      );
+      aqRunnerFront.position.set(0, 56, th * 0.5 + 0.8);
+      root.add(aqRunnerFront);
+      const aqBeadGeo = trackLocal(new THREE.SphereGeometry(3.4, 8, 6));
+      const beadCount = Math.max(5, Math.round(tw / 22));
+      for (let i = 0; i < beadCount; i++) {
+        const bx = -(tw - 22) * 0.5 + (i / (beadCount - 1)) * (tw - 22);
+        const bead = new THREE.Mesh(aqBeadGeo, aqGoldMat);
+        bead.position.set(bx, 24.5, th * 0.5 + 1.2);
+        root.add(bead);
+      }
+    }
+
+    // World-unique upgraded perimeter inlay trim (matches SVG parity per world)
+    if (isFurnitureUpgraded) {
+      const borderMat = mats.getSolid(shapeSpec.borderHex);
+      const trimRim = new THREE.Mesh(
+        trackLocal(
+          createBorderRimGeo(
+            clothW + 2,
+            2.4,
+            clothH + 2,
+            shapeSpec.clothRx + 1,
+            3.6,
+            shapeSpec.isOctagon
+          )
+        ),
+        borderMat
+      );
+      trimRim.position.y = 78.4;
+      root.add(trimRim);
     }
 
     // 4. Empty Table Runner + Terracotta Bud Vase Centerpiece
     const centerpieceGroup = new THREE.Group();
     centerpieceGroup.position.y = TABLE_3D_TOP_Y + 0.5;
-    const runner = new THREE.Mesh(
-      trackLocal(createRoundedBlockGeo(22, 1.2, Math.max(24, th - 26), 4)),
-      runnerMat
-    );
-    centerpieceGroup.add(runner);
-    const vaseBase = new THREE.Mesh(vaseBaseGeo, potDarkMat);
+    if (!isAquatic) {
+      const runner = new THREE.Mesh(
+        trackLocal(createRoundedBlockGeo(22, 1.2, Math.max(24, th - 26), 4)),
+        runnerMat
+      );
+      centerpieceGroup.add(runner);
+    }
+    const vaseBase = new THREE.Mesh(vaseBaseGeo, isAquatic ? goldMat : potDarkMat);
     vaseBase.position.y = 3.5;
     centerpieceGroup.add(vaseBase);
-    const vaseRim = new THREE.Mesh(vaseBaseGeo, potRimMat);
+    const vaseRim = new THREE.Mesh(vaseBaseGeo, isAquatic ? creamMat : potRimMat);
     vaseRim.scale.set(1.06, 0.35, 1.06);
     vaseRim.position.y = 7.2;
     centerpieceGroup.add(vaseRim);
@@ -404,25 +522,19 @@ export function buildWorld1TablesManager(
     centerpieceGroup.add(budB);
     root.add(centerpieceGroup);
 
-    // 5. Stylist Candle Centerpiece (when table is decorated)
-    const candleGroup = new THREE.Group();
-    candleGroup.position.y = TABLE_3D_TOP_Y + 0.7;
-    const holder = new THREE.Mesh(vaseBaseGeo, goldMat);
-    holder.scale.set(1.1, 0.4, 1.1);
-    holder.position.y = 1.6;
-    candleGroup.add(holder);
-    const stick = new THREE.Mesh(candleStickGeo, creamMat);
-    stick.position.y = 8.5;
-    candleGroup.add(stick);
-    const candleFlame = new THREE.Mesh(candleFlameGeo, goldMat);
-    candleFlame.position.y = 17.5;
-    candleGroup.add(candleFlame);
-    const flameHalo = new THREE.Mesh(candleHaloGeo, flameGlowMat);
-    flameHalo.rotation.x = -Math.PI / 2;
-    flameHalo.position.y = 17.5;
-    candleGroup.add(flameHalo);
-    candleGroup.visible = false;
-    root.add(candleGroup);
+    // 5. Full Luxury Bistro Stylist Table Makeover (draped cloth + pleats + tassels + world centerpiece)
+    const stylistBuild = buildWorldStylistMakeover3D({
+      tw,
+      th,
+      theme,
+      shapeSpec,
+      mats,
+      flameGlowMat,
+      trackLocal,
+    });
+    const stylistGroup = stylistBuild.group;
+    stylistGroup.visible = false;
+    root.add(stylistGroup);
 
     // 6. Realistic Dirty Table Clutter Group
     const dirtyGroup = new THREE.Group();
@@ -497,84 +609,32 @@ export function buildWorld1TablesManager(
       const seatStreak = slot.seatStreaks?.[sIdx] ?? 0;
       const cMats = getChairMaterials(seatColor);
       const isLeft = seat.side === 'left';
-      const dir = isLeft ? -1 : 1;
+      const dir: -1 | 1 = isLeft ? -1 : 1;
 
-      const cGrp = new THREE.Group();
-      // Grounded at exact canonical seat offset with ZERO fake Z-shift
-      cGrp.position.set(seat.x, 0, seat.y);
-
-      const cShadow = new THREE.Mesh(chairShadowGeo, shadowMat);
-      cShadow.rotation.x = -Math.PI / 2;
-      cShadow.position.set(dir * -2, 0.7, 5);
-      cGrp.add(cShadow);
-
-      [
-        [-10, -10],
-        [10, -10],
-        [-10, 10],
-        [10, 10],
-      ].forEach(([fx, fz]) => {
-        const leg = new THREE.Mesh(chairFootGeo, chairLegMat);
-        leg.position.set(fx, 7.5, fz);
-        cGrp.add(leg);
+      const chairBuilt = buildWorldChair3D({
+        dir,
+        theme,
+        isFurnitureUpgraded,
+        mats,
+        shadowMat,
+        cMats,
+        shared: chairSharedGeos,
+        trackLocal,
       });
+      chairBuilt.group.position.set(seat.x, 0, seat.y);
+      root.add(chairBuilt.group);
 
-      const cushionFrontMesh = new THREE.Mesh(chairBaseGeo, cMats.front);
-      cushionFrontMesh.position.y = CHAIR_3D_SEAT_Y - 21;
-      cGrp.add(cushionFrontMesh);
-
-      const cushionTopMesh = new THREE.Mesh(chairSeatTopGeo, cMats.top);
-      cushionTopMesh.position.y = CHAIR_3D_SEAT_Y - 3;
-      cGrp.add(cushionTopMesh);
-
-      const armMeshes: THREE.Mesh[] = [];
-      ([-13, 13] as const).forEach((az) => {
-        const arm = new THREE.Mesh(chairArmGeo, cMats.front);
-        arm.position.set(dir * 3, CHAIR_3D_SEAT_Y + 1, az);
-        cGrp.add(arm);
-        armMeshes.push(arm);
-      });
-
-      const backRestMesh = new THREE.Mesh(chairBackBodyGeo, cMats.shadow);
-      backRestMesh.position.set(dir * 14, 15.0, 0);
-      cGrp.add(backRestMesh);
-
-      const backTopMesh = new THREE.Mesh(chairBackTopGeo, cMats.highlight);
-      backTopMesh.position.set(dir * 14, 62.4, 0);
-      cGrp.add(backTopMesh);
-
-      // Chair Streak Multiplier Decal (`x2`..`x4`) on seat cushion
-      const streakMesh = new THREE.Mesh(streakDecalGeo, creamMat);
-      streakMesh.rotation.x = -Math.PI / 2;
-      streakMesh.position.set(dir * -2, CHAIR_3D_SEAT_Y + 4.35, 0);
-      streakMesh.visible = false;
-      cGrp.add(streakMesh);
-
-      // Chair Suit Emblem Decal on top crest & outer backrest face
-      const suitTopMesh = new THREE.Mesh(suitTopDecalGeo, creamMat);
-      suitTopMesh.rotation.x = -Math.PI / 2;
-      suitTopMesh.position.set(dir * 14, 72.65, 0);
-      suitTopMesh.visible = false;
-      cGrp.add(suitTopMesh);
-
-      const suitSideMesh = new THREE.Mesh(suitSideDecalGeo, creamMat);
-      suitSideMesh.rotation.y = dir * (Math.PI / 2);
-      suitSideMesh.position.set(dir * 20.85, 44, 0);
-      suitSideMesh.visible = false;
-      cGrp.add(suitSideMesh);
-
-      root.add(cGrp);
       const node: TableVisualBundle['chairNodes'][number] = {
         seatColor,
         seatStreak,
-        cushionTopMesh,
-        cushionFrontMesh,
-        backRestMesh,
-        backTopMesh,
-        armMeshes,
-        streakMesh,
-        suitTopMesh,
-        suitSideMesh,
+        cushionTopMesh: chairBuilt.cushionTopMesh,
+        cushionFrontMesh: chairBuilt.cushionFrontMesh,
+        backRestMesh: chairBuilt.backRestMesh,
+        backTopMesh: chairBuilt.backTopMesh,
+        armMeshes: chairBuilt.armMeshes,
+        streakMesh: chairBuilt.streakMesh,
+        suitTopMesh: chairBuilt.suitTopMesh,
+        suitSideMesh: chairBuilt.suitSideMesh,
       };
       applyChairDecals(node, seatColor, seatStreak);
       chairNodes.push(node);
@@ -809,8 +869,8 @@ export function buildWorld1TablesManager(
       root,
       chairNodes,
       centerpieceGroup,
-      candleGroup,
-      candleFlame,
+      stylistGroup,
+      stylistFlameMeshes: stylistBuild.flameMeshes,
       dirtyGroup,
       dishEntries,
       disposables,
@@ -827,7 +887,12 @@ export function buildWorld1TablesManager(
     bundles.delete(slotIndex);
   };
 
-  const sync = ({ slots, isFurnitureUpgraded, elapsedSec }: World1TablesSyncState) => {
+  const sync = ({
+    slots,
+    isFurnitureUpgraded,
+    forceStylizedTables = false,
+    elapsedSec,
+  }: World1TablesSyncState) => {
     const activeIds = new Set<number>();
 
     slots.forEach((slot) => {
@@ -867,12 +932,15 @@ export function buildWorld1TablesManager(
 
       const isEmpty = slot.state === 'EMPTY';
       const isDirty = slot.state === 'DIRTY';
-      const isDecorated = Boolean(slot.isDecorated);
+      const isDecorated = Boolean(slot.isDecorated || forceStylizedTables);
       bundle.centerpieceGroup.visible = isEmpty && !isDecorated;
-      bundle.candleGroup.visible = isDecorated && !isDirty;
-      if (bundle.candleGroup.visible) {
+      bundle.stylistGroup.visible = isDecorated && !isDirty;
+      if (bundle.stylistGroup.visible) {
         const flicker = 0.92 + Math.sin(elapsedSec * 9.5 + slot.slotIndex) * 0.14;
-        bundle.candleFlame.scale.set(flicker, 1.15 * flicker, flicker);
+        for (let f = 0; f < bundle.stylistFlameMeshes.length; f++) {
+          const fm = bundle.stylistFlameMeshes[f];
+          fm.scale.set(flicker, 1.12 * flicker, flicker);
+        }
       }
       bundle.dirtyGroup.visible = isDirty;
 

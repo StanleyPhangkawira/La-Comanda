@@ -35,10 +35,14 @@ import {
 } from './diorama2d/DioramaPerspectiveSceneSVG';
 import { TableSlotValidation } from '../utils/tableEditorLayout';
 import { RoomEditorTarget } from '../utils/customRoomLayout';
+import { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
+import { DioramaCustomExtrasSVG } from './diorama2d/DioramaCustomExtrasSVG';
 
 export interface DioramaCafeFloorProps extends BistroFloorProps {
   roomSize?: FloorRoomSize;
   roomLayoutRev?: number;
+  customizationExtra?: RoomCustomizationExtra | null;
+  customizationRev?: number;
   overrideDioramaTheme?: Diorama2DThemeSpec;
   blackoutBg?: boolean;
   customBgUrl?: string | null;
@@ -172,6 +176,8 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   isMobileLayout = false,
   roomSize = 'STANDARD',
   roomLayoutRev = 0,
+  customizationExtra = null,
+  customizationRev = 0,
   blackoutBg = false,
   customBgUrl = null,
   tablePerspective = true,
@@ -835,6 +841,7 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           theme={dioramaTheme}
           roomSize={roomSize}
           roomLayoutRev={roomLayoutRev}
+          customizationRev={customizationRev}
           slots={displaySlots}
           waitingQueue={waitingQueue}
           waitingSlotY={roomCoords.waitingSlotY}
@@ -924,6 +931,13 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           onClickPhone={onClickPhone}
           onClickPackaging={onClickPackagingTable}
           onClickBreakerPanel={onClickElectricityPanel}
+        />
+
+        {/* 2B. ROOM EDITOR CUSTOM EXTRAS (Elevation Decks, Props, Seating Badges, Lighting Mood Wash) */}
+        <DioramaCustomExtrasSVG
+          extra={customizationExtra}
+          slots={displaySlots}
+          roomSize={roomSize}
         />
 
         {/* 3. FOREGROUND EXTERIOR BORDER DETAILS */}

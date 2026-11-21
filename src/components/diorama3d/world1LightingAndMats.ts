@@ -63,6 +63,106 @@ export function createRoundedBlockGeo(
 }
 
 /**
+ * Creates a chamfered octagonal 3D block standing vertically along Y (y = 0..height).
+ * Matches World 2, World 3, and World 9 upgraded octagonal dining tables in SVG mode.
+ */
+export function createOctagonBlockGeo(
+  width: number,
+  height: number,
+  depth: number,
+  chamfer = 14
+): THREE.BufferGeometry {
+  const hw = width * 0.5;
+  const hd = depth * 0.5;
+  const c = Math.min(chamfer, hw * 0.48, hd * 0.48);
+
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + c, -hd);
+  shape.lineTo(hw - c, -hd);
+  shape.lineTo(hw, -hd + c);
+  shape.lineTo(hw, hd - c);
+  shape.lineTo(hw - c, hd);
+  shape.lineTo(-hw + c, hd);
+  shape.lineTo(-hw, hd - c);
+  shape.lineTo(-hw, -hd + c);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingBox();
+  if (geo.boundingBox) {
+    geo.translate(0, -geo.boundingBox.min.y, 0);
+  }
+  return geo;
+}
+
+/**
+ * Creates a clean hollow perimeter inlay rim (rounded-rect or octagonal) standing along Y,
+ * used for world-upgraded tabletop borders and Stylist double gold trim piping.
+ */
+export function createBorderRimGeo(
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  thickness: number,
+  isOctagon = false
+): THREE.BufferGeometry {
+  const buildPath = (w: number, d: number, r: number, oct: boolean) => {
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const path = new THREE.Path();
+    if (oct) {
+      const c = Math.min(r, hw * 0.48, hd * 0.48);
+      path.moveTo(-hw + c, -hd);
+      path.lineTo(hw - c, -hd);
+      path.lineTo(hw, -hd + c);
+      path.lineTo(hw, hd - c);
+      path.lineTo(hw - c, hd);
+      path.lineTo(-hw + c, hd);
+      path.lineTo(-hw, hd - c);
+      path.lineTo(-hw, -hd + c);
+      path.closePath();
+      return path;
+    }
+    const rad = Math.min(r, hw * 0.92, hd * 0.92);
+    path.moveTo(-hw + rad, -hd);
+    path.lineTo(hw - rad, -hd);
+    path.quadraticCurveTo(hw, -hd, hw, -hd + rad);
+    path.lineTo(hw, hd - rad);
+    path.quadraticCurveTo(hw, hd, hw - rad, hd);
+    path.lineTo(-hw + rad, hd);
+    path.quadraticCurveTo(-hw, hd, -hw, hd - rad);
+    path.lineTo(-hw, -hd + rad);
+    path.quadraticCurveTo(-hw, -hd, -hw + rad, -hd);
+    return path;
+  };
+
+  const outerPath = buildPath(width, depth, radius, isOctagon);
+  const shape = new THREE.Shape(outerPath.getPoints(isOctagon ? 1 : 6));
+  const innerW = Math.max(8, width - thickness * 2);
+  const innerD = Math.max(8, depth - thickness * 2);
+  const innerR = Math.max(2, radius - thickness);
+  const holePath = buildPath(innerW, innerD, innerR, isOctagon);
+  shape.holes.push(holePath);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: height,
+    bevelEnabled: false,
+    curveSegments: 6,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.computeBoundingBox();
+  if (geo.boundingBox) {
+    geo.translate(0, -geo.boundingBox.min.y, 0);
+  }
+  return geo;
+}
+
+/**
  * Creates a rounded flat wall-mounted plaque/panel extruded along +Z (facing into the room).
  */
 export function createWallRoundedPanelGeo(

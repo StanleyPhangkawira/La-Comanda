@@ -128,10 +128,10 @@ export const DioramaVinylStationItemSVG: React.FC<DioramaVinylStationItemSVGProp
       }}
     >
       <rect
-        x="-54"
-        y="-34"
-        width="108"
-        height={hide3DProps ? 98 : 70}
+        x="-48"
+        y="-28"
+        width="96"
+        height={hide3DProps ? 64 : 70}
         rx="12"
         fill="transparent"
       />
@@ -261,10 +261,10 @@ export const DioramaPackagingStationItemSVG: React.FC<DioramaPackagingStationIte
         }}
       >
         <rect
-          x="-68"
-          y="-34"
-          width="136"
-          height={hide3DProps ? 96 : 72}
+          x="-64"
+          y="-26"
+          width="128"
+          height={hide3DProps ? 60 : 72}
           rx="12"
           fill="transparent"
         />
@@ -283,11 +283,11 @@ export const DioramaPackagingStationItemSVG: React.FC<DioramaPackagingStationIte
         )}
         {hide3DProps && !aiScreenshotMode && (isValidPackagingTarget || isHoveredPackagingTarget) && (
           <rect
-            x="-52"
-            y="-30"
-            width="104"
-            height="58"
-            rx="16"
+            x="-56"
+            y="-22"
+            width="112"
+            height="42"
+            rx="14"
             fill={isHoveredPackagingTarget ? '#34D399' : '#14B8A6'}
             fillOpacity={isHoveredPackagingTarget ? 0.28 : 0.14}
             stroke={isHoveredPackagingTarget ? '#A7F3D0' : '#34D399'}
@@ -402,10 +402,10 @@ export const DioramaPhoneStationItemSVG: React.FC<DioramaPhoneStationItemSVGProp
       }}
     >
       <rect
-        x="-56"
-        y="-34"
-        width="112"
-        height={hide3DProps ? 96 : 70}
+        x="-52"
+        y="-28"
+        width="104"
+        height={hide3DProps ? 62 : 70}
         rx="12"
         fill="transparent"
       />

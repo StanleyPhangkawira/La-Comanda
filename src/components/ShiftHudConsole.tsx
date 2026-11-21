@@ -1,6 +1,7 @@
 import React from 'react';
-import { Coins, Flame, Layers, Pause, Play } from 'lucide-react';
+import { Box, Coins, Flame, Layers, Pause, Play } from 'lucide-react';
 import { CustomPracticeSession, StarDifficulty } from '../types/game';
+import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 
 interface ShiftHudConsoleProps {
   hasIncomingCustomers: boolean;
@@ -18,7 +19,7 @@ interface ShiftHudConsoleProps {
   currentLevelNumber: number;
   selectedDifficulty: StarDifficulty;
   onTogglePause: () => void;
-  visualStyle?: 'CLASSIC' | 'DIORAMA';
+  visualStyle?: ShiftVisualStyle;
   onToggleVisualStyle?: () => void;
 }
 
@@ -133,16 +134,22 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = ({
           <button
             type="button"
             onClick={onToggleVisualStyle}
-            className={`h-9 px-2 rounded-xl font-display font-extrabold text-[10px] tracking-wide transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
-              visualStyle === 'DIORAMA'
+            className={`h-9 px-2 rounded-xl font-display font-extrabold text-[10px] tracking-wide transition-all flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap ${
+              visualStyle === 'THREE_D'
+                ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-[#082F49] shadow-[0_3px_0_#075985,inset_0_1px_0_rgba(255,255,255,0.45)] active:translate-y-[2px]'
+                : visualStyle === 'DIORAMA'
                 ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-[#FFFDF7] shadow-[0_3px_0_#154236,inset_0_1px_0_rgba(255,255,255,0.3)] active:translate-y-[2px]'
                 : 'bg-[#3D2434] text-[#FDE68A] border border-[#6E495D] shadow-[0_3px_0_#21121B] active:translate-y-[2px]'
             }`}
-            title="Switch between Classic 2D and Diorama view"
-            aria-label="Toggle Diorama view"
+            title="Cycle 3D, 2D Diorama, and Classic 2D view"
+            aria-label="Cycle visual style"
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>{visualStyle === 'DIORAMA' ? 'Diorama' : '2D'}</span>
+            {visualStyle === 'THREE_D' ? (
+              <Box className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{visualStyle === 'THREE_D' ? '3D' : visualStyle === 'DIORAMA' ? 'Diorama' : '2D'}</span>
           </button>
         )}
 
@@ -252,16 +259,28 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = ({
               <button
                 type="button"
                 onClick={onToggleVisualStyle}
-                className={`px-2.5 py-1 rounded-full font-display font-extrabold text-[10px] tracking-wider transition-all flex items-center gap-1 cursor-pointer ${
-                  visualStyle === 'DIORAMA'
+                className={`px-2.5 py-1 rounded-full font-display font-extrabold text-[10px] tracking-wider transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                  visualStyle === 'THREE_D'
+                    ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-[#082F49] shadow-[0_3px_0_#075985,inset_0_1px_0_rgba(255,255,255,0.45)] active:shadow-[0_1px_0_#075985] active:translate-y-[2px]'
+                    : visualStyle === 'DIORAMA'
                     ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-[#FFFDF7] shadow-[0_3px_0_#154236,inset_0_1px_0_rgba(255,255,255,0.3)] active:shadow-[0_1px_0_#154236] active:translate-y-[2px]'
                     : 'bg-[#3D2434] hover:bg-[#4F3044] text-[#FDE68A] shadow-[0_3px_0_#21121B,inset_0_1px_0_rgba(255,255,255,0.12)] active:shadow-[0_1px_0_#21121B] active:translate-y-[2px]'
                 }`}
-                title="Switch between Classic 2D and Diorama view"
-                aria-label="Toggle Diorama view"
+                title="Cycle 3D, 2D Diorama, and Classic 2D view"
+                aria-label="Cycle visual style"
               >
-                <Layers className="w-3 h-3" />
-                <span>{visualStyle === 'DIORAMA' ? 'DIORAMA' : '2D'}</span>
+                {visualStyle === 'THREE_D' ? (
+                  <Box className="w-3 h-3 shrink-0" />
+                ) : (
+                  <Layers className="w-3 h-3 shrink-0" />
+                )}
+                <span>
+                  {visualStyle === 'THREE_D'
+                    ? '3D'
+                    : visualStyle === 'DIORAMA'
+                    ? 'DIORAMA'
+                    : '2D'}
+                </span>
               </button>
             )}
             <button

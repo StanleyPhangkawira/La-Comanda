@@ -13,9 +13,14 @@ import { BistroFloorProps } from '../IsometricCafeFloor';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
 import { computeFloorUpgradeVisualFlags } from '../floor/floorUpgradeVisualFlags';
 import { useFloorDragController } from '../../hooks/useFloorDragController';
-import { getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
+import {
+  Diorama2DThemeId,
+  getDioramaThemeById,
+  getDioramaThemeForWorld,
+} from '../diorama2d/diorama2dThemes';
 import {
   DIORAMA_3D_ELEVATIONS,
+  DioramaRoomSize,
   FloorProjectorDelegate,
   setActiveFloorProjector,
 } from '../diorama2d/dioramaPerspective';
@@ -23,6 +28,10 @@ import {
   DioramaPerspectiveSceneSVG,
   DioramaServerActorState,
 } from '../diorama2d/DioramaPerspectiveSceneSVG';
+import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
+import { RoomEditorTarget } from '../../utils/customRoomLayout';
+import { TableSlotValidation } from '../../utils/tableEditorLayout';
+import { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
 import {
   applyLockedPoseToCamera,
   applyOrbitPoseToCamera,
@@ -33,12 +42,26 @@ import {
   World1LiveSceneSnapshot,
 } from './useWorld1ThreeStage';
 import { useWorld1LockedPanLoop } from './useWorld1LockedPanLoop';
+import { useWorld1EditorDrag } from './useWorld1EditorDrag';
 
 export interface World1Hybrid3DFloorProps extends BistroFloorProps {
+  bonusThemeId?: Diorama2DThemeId | null;
+  roomSize?: DioramaRoomSize;
+  roomLayoutRev?: number;
+  customizationExtra?: RoomCustomizationExtra | null;
+  customizationRev?: number;
+  forceStylizedTables?: boolean;
   allowOrbitInspect?: boolean;
   resetCameraSignal?: number;
   showAllStations?: boolean;
   peopleMode?: '2D' | '3D';
+  // Room Editor props (live 3D editing)
+  tableEditorMode?: boolean;
+  editorSelection?: RoomEditorTarget | null;
+  editorValidationBySlot?: Record<number, TableSlotValidation>;
+  editorSnapGrid?: boolean;
+  onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
+  onEditorMoveTarget?: (target: RoomEditorTarget, x: number, y: number) => void;
 }
 
 /**
@@ -115,16 +138,31 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
   floorDiff = null,
   onSkipStartingPeriod,
   isMobileLayout = false,
+  bonusThemeId = null,
+  roomSize = 'STANDARD',
+  roomLayoutRev = 0,
+  customizationExtra = null,
+  customizationRev = 0,
+  forceStylizedTables = false,
   allowOrbitInspect = false,
   resetCameraSignal = 0,
   showAllStations = false,
   peopleMode = '2D',
+  tableEditorMode = false,
+  editorSelection = null,
+  editorValidationBySlot,
+  editorSnapGrid = true,
+  onEditorSelectTarget,
+  onEditorMoveTarget,
 }) => {
-  const dioramaTheme = useMemo(() => getDioramaThemeForWorld(worldNumber), [worldNumber]);
+  const dioramaTheme = useMemo(
+    () => (bonusThemeId ? getDioramaThemeById(bonusThemeId) : getDioramaThemeForWorld(worldNumber)),
+    [bonusThemeId, worldNumber]
+  );
   const worldTheme = dioramaTheme.worldTheme;
   const roomCoords = useMemo(
-    () => getFloorRoomLayoutCoords('STANDARD', isMobileLayout),
-    [isMobileLayout]
+    () => getFloorRoomLayoutCoords(roomSize, isMobileLayout),
+    [roomSize, isMobileLayout, roomLayoutRev]
   );
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -227,7 +265,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     slots,
     floorDiff,
     levelNumber,
-    roomSize: 'STANDARD',
+    roomSize,
     hasPodium,
     hasVinylPlayer,
     hasTapasStand,
@@ -236,18 +274,29 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     stylistAvailable,
   });
 
-  const clientToCanonCoords = useCallback((clientX: number, clientY: number) => {
-    const svg = svgRef.current;
-    const proj = projectorRef.current;
-    if (!svg || !proj) return { x: 720, y: 410 };
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return { x: 720, y: 410 };
-    const pt = svg.createSVGPoint();
-    pt.x = clientX;
-    pt.y = clientY;
-    const svgPt = pt.matrixTransform(ctm.inverse());
-    return proj.unprojectFloor(svgPt.x, svgPt.y, 'STANDARD');
-  }, []);
+  const clientToCanonCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      const proj = projectorRef.current;
+      if (!svg || !proj) return { x: 720, y: 410 };
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return { x: 720, y: 410 };
+      const pt = svg.createSVGPoint();
+      pt.x = clientX;
+      pt.y = clientY;
+      const svgPt = pt.matrixTransform(ctm.inverse());
+      return proj.unprojectFloor(svgPt.x, svgPt.y, roomSize);
+    },
+    [roomSize]
+  );
+
+  const editorDrag = useWorld1EditorDrag({
+    tableEditorMode,
+    allowOrbitInspect,
+    clientToCanonCoords,
+    onEditorSelectTarget,
+    onEditorMoveTarget,
+  });
 
   const packagingHit = useMemo(
     () => ({ x: roomCoords.packagingX, y: roomCoords.packagingY, halfW: 82, halfH: 56 }),
@@ -264,7 +313,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     clientToFloorCoords: clientToCanonCoords,
     packagingHit,
     waitingHit,
-    cancelDragWhen: electricityOutage || allowOrbitInspect,
+    cancelDragWhen: electricityOutage || allowOrbitInspect || tableEditorMode,
     isStartingPeriod,
     electricityOutage,
     slots,
@@ -333,6 +382,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     selectedTrayId,
     isFurnitureUpgraded: upgradeFlags.isFurnitureUpgraded,
     isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    forceStylizedTables,
     hasMoreCustomers,
     showAllStations,
     peopleMode,
@@ -353,6 +403,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     activePhoneCall,
     packagingSlot,
     electricityOutage,
+    customizationExtra,
   });
 
   sceneSnapshotRef.current = {
@@ -367,6 +418,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     selectedTrayId,
     isFurnitureUpgraded: upgradeFlags.isFurnitureUpgraded,
     isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    forceStylizedTables,
     hasMoreCustomers,
     showAllStations,
     peopleMode,
@@ -387,10 +439,16 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     activePhoneCall,
     packagingSlot,
     electricityOutage,
+    customizationExtra,
   };
 
   const { applyLockedViewBox } = useWorld1ThreeStage({
     worldNumber,
+    bonusThemeId,
+    roomSize,
+    roomLayoutRev,
+    customizationExtra,
+    customizationRev,
     canvasMountRef,
     orbitCameraRef: orbitCameraRef as React.RefObject<THREE.PerspectiveCamera>,
     sceneSnapshotRef,
@@ -412,6 +470,9 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     stageSize,
     followServerMode,
     allowOrbitInspect,
+    roomSize,
+    roomLayoutRev,
+    disablePan: tableEditorMode,
     serverX: server.x,
     serverY: server.y,
     hasElectricityPanel,
@@ -483,19 +544,26 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
         viewBox={viewBox}
         preserveAspectRatio="none"
         onPointerMove={(e) => {
-          if (allowOrbitInspect || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
+          if (editorDrag.handleSvgPointerMove(e)) return;
+          if (allowOrbitInspect || tableEditorMode || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
           dragCtrl.handlePointerMoveEvent(e.pointerId, e.clientX, e.clientY);
         }}
         onPointerUp={(e) => {
-          if (allowOrbitInspect || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
+          if (editorDrag.handleSvgPointerEnd(e)) return;
+          if (allowOrbitInspect || tableEditorMode || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
           dragCtrl.handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, false);
         }}
         onPointerCancel={(e) => {
-          if (allowOrbitInspect || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
+          if (editorDrag.handleSvgPointerEnd(e)) return;
+          if (allowOrbitInspect || tableEditorMode || (!dragCtrl.pendingDragRef.current && !dragCtrl.dragStateRef.current)) return;
           dragCtrl.handlePointerEndEvent(e.pointerId, e.clientX, e.clientY, true);
         }}
         onClick={(e) => {
           if (allowOrbitInspect) return;
+          if (tableEditorMode) {
+            onEditorSelectTarget?.(null);
+            return;
+          }
           if (suppressNextSvgClickRef.current) {
             suppressNextSvgClickRef.current = false;
             return;
@@ -511,7 +579,13 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
         }}
         className={`absolute inset-0 w-full h-full touch-none select-none ${
           allowOrbitInspect ? 'pointer-events-none' : 'pointer-events-auto'
-        } ${dragCtrl.dragState ? 'cursor-grabbing' : isStartingPeriod ? 'cursor-pointer' : ''}`}
+        } ${
+          dragCtrl.dragState || editorDrag.isDraggingEditorTarget
+            ? 'cursor-grabbing'
+            : isStartingPeriod
+            ? 'cursor-pointer'
+            : ''
+        }`}
       >
         <FloorSharedSvgDefs
           variant="DIORAMA"
@@ -521,8 +595,8 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
         />
         <DioramaPerspectiveSceneSVG
           theme={dioramaTheme}
-          roomSize="STANDARD"
-          roomLayoutRev={projectionRev}
+          roomSize={roomSize}
+          roomLayoutRev={projectionRev + roomLayoutRev * 1000}
           slots={upgradeFlags.displaySlots}
           waitingQueue={waitingQueue}
           waitingSlotY={roomCoords.waitingSlotY}
@@ -597,6 +671,18 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
           onClickStylist={onToggleStylistArmed}
           onClickBreakerPanel={onClickElectricityPanel}
         />
+        {tableEditorMode && (
+          <DioramaTableEditorOverlaySVG
+            roomSize={roomSize}
+            roomLayoutRev={projectionRev + roomLayoutRev * 1000}
+            customizationRev={customizationRev}
+            slots={upgradeFlags.displaySlots}
+            editorSelection={editorSelection}
+            validationBySlot={editorValidationBySlot}
+            snapGrid={editorSnapGrid}
+            onEditorTargetPointerDown={editorDrag.handleTargetPointerDown}
+          />
+        )}
       </svg>
     </div>
   );

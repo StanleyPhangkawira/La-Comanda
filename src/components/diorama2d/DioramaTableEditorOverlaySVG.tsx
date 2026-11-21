@@ -18,10 +18,13 @@ import {
   projectFloor,
   projectQuadPoints,
 } from './dioramaPerspective';
+import { PLACEABLE_PROP_CATALOG } from '../../utils/roomCustomizationTypes';
+import { getActiveRoomCustomizationExtra } from '../../utils/roomPresetsStorage';
 
 interface DioramaTableEditorOverlaySVGProps {
   roomSize: DioramaRoomSize;
   roomLayoutRev?: number;
+  customizationRev?: number;
   slots: TableSlot[];
   editorSelection: RoomEditorTarget | null;
   validationBySlot?: Record<number, TableSlotValidation>;
@@ -47,6 +50,7 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
   ({
     roomSize,
     roomLayoutRev = 0,
+    customizationRev = 0,
     slots,
     editorSelection,
     validationBySlot,
@@ -199,12 +203,17 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
       };
     }, [roomSize, roomLayoutRev]);
 
+    const extra = useMemo(() => getActiveRoomCustomizationExtra(), [customizationRev, roomLayoutRev]);
     const isWaitingSelected = editorSelection?.kind === 'WAITING_LINE';
     const isKitchenSelected = editorSelection?.kind === 'KITCHEN';
     const selectedTableIdx =
       editorSelection?.kind === 'TABLE' ? editorSelection.slotIndex : null;
     const selectedStationId =
       editorSelection?.kind === 'STATION' ? editorSelection.stationId : null;
+    const selectedPropId =
+      editorSelection?.kind === 'PROP' ? editorSelection.propId : null;
+    const selectedZoneId =
+      editorSelection?.kind === 'ELEVATION' ? editorSelection.zoneId : null;
 
     return (
       <g data-table-editor-overlay="true">
@@ -427,7 +436,102 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           );
         })}
 
-        {/* Per-Table Real Pathfinding Obstacle Footprints */}
+        {/* Draggable Elevation Zones */}
+        {extra?.elevationZones.map((zone) => {
+          const isSel = selectedZoneId === zone.id;
+          const pts = projectQuadPoints(
+            [
+              [zone.x - zone.w * 0.5, zone.y - zone.d * 0.5],
+              [zone.x + zone.w * 0.5, zone.y - zone.d * 0.5],
+              [zone.x + zone.w * 0.5, zone.y + zone.d * 0.5],
+              [zone.x - zone.w * 0.5, zone.y + zone.d * 0.5],
+            ],
+            roomSize
+          );
+          const centerPt = projectFloor(zone.x, zone.y, roomSize);
+          return (
+            <g
+              key={`ez-ed-${zone.id}`}
+              data-diorama-interactive="true"
+              className="cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) =>
+                onEditorTargetPointerDown?.(
+                  e,
+                  { kind: 'ELEVATION', zoneId: zone.id },
+                  zone.x,
+                  zone.y
+                )
+              }
+              onClick={(e) => e.stopPropagation()}
+            >
+              <polygon
+                points={pts}
+                fill="#A855F7"
+                fillOpacity={isSel ? 0.24 : 0.1}
+                stroke={isSel ? '#E9D5FF' : '#C084FC'}
+                strokeWidth={isSel ? 3.2 : 2}
+                strokeDasharray={isSel ? 'none' : '7 4'}
+              />
+              <g transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)})`} pointerEvents="none">
+                <rect x="-46" y="-10" width="92" height="19" rx="5" fill="#120D14" fillOpacity="0.88" stroke="#C084FC" strokeWidth="1.3" />
+                <text x="0" y="3" textAnchor="middle" fill="#E9D5FF" fontSize="9.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+                  {zone.elevation >= 0 ? `DECK +${zone.elevation}` : `PIT ${zone.elevation}`}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Draggable Custom Decorative Props */}
+        {extra?.customProps.map((prop) => {
+          const isSel = selectedPropId === prop.id;
+          const meta = PLACEABLE_PROP_CATALOG.find((c) => c.kind === prop.kind);
+          const hw = (meta?.halfW ?? 38) * prop.scale;
+          const hh = (meta?.halfH ?? 30) * prop.scale;
+          const pts = projectQuadPoints(
+            [
+              [prop.x - hw, prop.y - hh],
+              [prop.x + hw, prop.y - hh],
+              [prop.x + hw, prop.y + hh],
+              [prop.x - hw, prop.y + hh],
+            ],
+            roomSize
+          );
+          const labelPt = projectFloor(prop.x, prop.y, roomSize);
+          return (
+            <g
+              key={`prop-ed-${prop.id}`}
+              data-diorama-interactive="true"
+              className="cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) =>
+                onEditorTargetPointerDown?.(
+                  e,
+                  { kind: 'PROP', propId: prop.id },
+                  prop.x,
+                  prop.y
+                )
+              }
+              onClick={(e) => e.stopPropagation()}
+            >
+              <polygon
+                points={pts}
+                fill="#22D3EE"
+                fillOpacity={isSel ? 0.28 : 0.14}
+                stroke={isSel ? '#A5F3FC' : '#22D3EE'}
+                strokeWidth={isSel ? 3.2 : 1.8}
+                strokeDasharray={isSel ? 'none' : '5 3'}
+              />
+              <g transform={`translate(${labelPt.x.toFixed(1)}, ${labelPt.y.toFixed(1)})`} pointerEvents="none">
+                <rect x="-34" y="-9" width="68" height="17" rx="5" fill="#120D14" fillOpacity="0.88" stroke="#22D3EE" strokeWidth="1.2" />
+                <text x="0" y="3" textAnchor="middle" fill="#A5F3FC" fontSize="9.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
+                  {(meta?.label ?? prop.kind).toUpperCase()}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Per-Table Real Pathfinding Obstacle Footprints (Interactive Drag Handles) */}
         {slots.map((slot) => {
           const rect = getTableObstacleRect(slot);
           const v = validationBySlot?.[slot.slotIndex];
@@ -456,14 +560,24 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           return (
             <polygon
               key={`fp-${slot.slotIndex}`}
+              data-diorama-interactive="true"
+              className="cursor-grab active:cursor-grabbing"
               points={points}
               fill={fillColor}
-              fillOpacity={isSelected ? 0.22 : isValid ? 0.1 : 0.24}
+              fillOpacity={isSelected ? 0.24 : isValid ? 0.11 : 0.24}
               stroke={strokeColor}
-              strokeOpacity={isSelected ? 0.95 : isValid ? 0.62 : 0.92}
+              strokeOpacity={isSelected ? 0.95 : isValid ? 0.65 : 0.92}
               strokeWidth={isSelected ? 3.2 : 2.2}
               strokeDasharray={isSelected ? 'none' : '7 5'}
-              pointerEvents="none"
+              onPointerDown={(e) =>
+                onEditorTargetPointerDown?.(
+                  e,
+                  { kind: 'TABLE', slotIndex: slot.slotIndex },
+                  slot.x,
+                  slot.y
+                )
+              }
+              onClick={(e) => e.stopPropagation()}
             />
           );
         })}

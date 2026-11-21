@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import { Active3DRoomDims } from '../world1CameraMath';
+import {
+  createExperimentalPbrFactory,
+  ExperimentalWorld3DHandle,
+} from './experimentalPbrMaterials';
+
+/**
+ * Experimental 3D World 5 — Futuristic Orbital Atrium (`futuristic`)
+ * Sculptural white-ceramic & brushed-titanium zero-g conservatory:
+ * - Panoramic geodesic sky-dome ribbing framing a glowing deep-space nebula backdrop
+ * - Sweeping curved floating mezzanine walkway along the back with frameless glass rails
+ * - Central luminous holographic atrium tree sculpture with orbiting plasma rings
+ * - Sleek circular floating lounge pods with cyan underglow on the outer wings
+ * - Cool cyan architectural light strips paired with warm botanical spot highlights
+ */
+export function buildExpFuturisticWorld3D(dims: Active3DRoomDims): ExperimentalWorld3DHandle {
+  const f = createExperimentalPbrFactory();
+  const group = new THREE.Group();
+  group.name = 'exp_futuristic_orbital_atrium';
+
+  const hw = dims.halfW;
+  const hd = dims.halfD;
+
+  // PBR Materials
+  const ceramicWhite = f.std('#EEF4FA', { roughness: 0.26, metalness: 0.08 });
+  const titanium = f.std('#94A3B8', { roughness: 0.22, metalness: 0.86 });
+  const titaniumDark = f.std('#334155', { roughness: 0.32, metalness: 0.78 });
+  const deepSpace = f.std('#091026', {
+    roughness: 0.9,
+    metalness: 0.05,
+    emissive: '#1E1B4B',
+    emissiveIntensity: 0.65,
+  });
+  const domeGlass = f.glass('#BAE6FD', { opacity: 0.2, emissive: '#38BDF8', emissiveIntensity: 0.14 });
+  const cyanStrip = f.emissive('#38BDF8', 2.2);
+  const holoViolet = f.emissive('#A78BFA', 1.9, 0.85);
+  const bioEmerald = f.emissive('#34D399', 1.75);
+  const warmSpot = f.emissive('#FDE68A', 1.6);
+
+  // 1. Deep-Space Nebula Panoramic Backdrop & Geodesic Titanium Sky-Dome Ribs
+  const backZ = -hd;
+  group.add(f.box(dims.width + 260, 700, 18, deepSpace, 0, 350, backZ - 135, { cast: false }));
+  // Starfield specks on backdrop
+  for (let i = 0; i < 28; i++) {
+    const sx = -hw - 80 + ((i * 197) % (dims.width + 160));
+    const sy = 150 + ((i * 113) % 490);
+    group.add(f.sphere(3 + (i % 3), i % 3 === 0 ? cyanStrip : warmSpot, sx, sy, backZ - 122));
+  }
+
+  // Sweeping geodesic ceramic/titanium dome arches overhead
+  const archCount = 6;
+  for (let i = 0; i < archCount; i++) {
+    const t = i / (archCount - 1);
+    const rx = -hw * 0.86 + t * dims.width * 0.86;
+    const archGeo = f.trackGeo(new THREE.TorusGeometry(320, 10, 10, 28, Math.PI * 0.56));
+    const arch = new THREE.Mesh(archGeo, i % 2 === 0 ? ceramicWhite : titanium);
+    arch.position.set(rx, 460, backZ + 205);
+    arch.rotation.y = Math.PI * 0.5;
+    arch.rotation.z = Math.PI * 0.46;
+    arch.castShadow = true;
+    group.add(arch);
+  }
+  const glassCanopy = new THREE.Mesh(
+    f.trackGeo(new THREE.CylinderGeometry(312, 312, dims.width * 0.9, 24, 1, true, 0.02, Math.PI * 0.5)),
+    domeGlass
+  );
+  glassCanopy.rotation.z = Math.PI * 0.5;
+  glassCanopy.position.set(0, 460, backZ + 205);
+  group.add(glassCanopy);
+
+  // 2. Curved Floating Ceramic Mezzanine Walkway Along Back Wall
+  const mezzY = 235;
+  group.add(f.box(dims.width * 0.94, 18, 128, ceramicWhite, 0, mezzY, backZ + 66));
+  group.add(f.box(dims.width * 0.94, 5, 8, cyanStrip, 0, mezzY - 10, backZ + 128, { cast: false }));
+  group.add(f.box(dims.width * 0.92, 46, 6, domeGlass, 0, mezzY + 32, backZ + 126, { cast: false }));
+  // Sculptural Y-columns supporting mezzanine
+  for (const cx of [-hw * 0.55, 0, hw * 0.55]) {
+    group.add(f.cyl(12, 20, mezzY, 14, titanium, cx, mezzY * 0.5, backZ + 72));
+    group.add(f.cyl(26, 26, 6, 16, cyanStrip, cx, 4, backZ + 72, { cast: false }));
+  }
+
+  // 3. Central Luminous Holographic Atrium Tree Sculpture + Orbiting Plasma Rings
+  const treeBaseX = 0;
+  const treeBaseZ = backZ + 68;
+  const treeGroup = new THREE.Group();
+  treeGroup.position.set(treeBaseX, mezzY + 10, treeBaseZ);
+  treeGroup.add(f.cyl(48, 56, 20, 20, ceramicWhite, 0, 10, 0));
+  treeGroup.add(f.cyl(52, 52, 4, 20, cyanStrip, 0, 22, 0, { cast: false }));
+  treeGroup.add(f.cyl(10, 18, 118, 12, titanium, 0, 74, 0));
+  // Holographic canopy cluster
+  treeGroup.add(f.sphere(56, bioEmerald, 0, 152, 0, { scale: [1.35, 0.85, 1.15] }));
+  treeGroup.add(f.sphere(38, cyanStrip, -42, 138, 12));
+  treeGroup.add(f.sphere(36, holoViolet, 44, 146, -8));
+
+  const ringA = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(82, 3.2, 8, 36)), cyanStrip);
+  ringA.position.set(0, 148, 0);
+  ringA.rotation.x = Math.PI * 0.38;
+  const ringB = new THREE.Mesh(f.trackGeo(new THREE.TorusGeometry(96, 2.8, 8, 36)), holoViolet);
+  ringB.position.set(0, 148, 0);
+  ringB.rotation.x = -Math.PI * 0.34;
+  treeGroup.add(ringA, ringB);
+  group.add(treeGroup);
+
+  // 4. Sculptural Circular Floating Lounge Pods on Left & Right Outer Wings
+  const pods: THREE.Group[] = [];
+  for (const side of [-1, 1] as const) {
+    const px = side * (hw + 68);
+    const pz = side < 0 ? 75 : -45;
+    const pod = new THREE.Group();
+    pod.position.set(px, 28, pz);
+    pod.add(f.cyl(94, 78, 22, 24, ceramicWhite, 0, 0, 0));
+    pod.add(f.cyl(86, 86, 5, 24, cyanStrip, 0, -12, 0, { cast: false }));
+    pod.add(f.cyl(34, 26, 32, 16, titaniumDark, 0, 26, 0));
+    pod.add(f.cyl(44, 44, 6, 18, ceramicWhite, 0, 44, 0));
+    pod.add(f.sphere(10, warmSpot, 0, 56, 0));
+    // Bridge gangway connecting pod to main floor
+    group.add(f.box(68, 12, 64, titanium, side * (hw + 20), 22, pz));
+    group.add(pod);
+    pods.push(pod);
+  }
+
+  // 5. Sleek Perimeter Ceramic Curbs with Integrated Cyan Floor Rim Strips
+  for (const side of [-1, 1] as const) {
+    group.add(f.box(18, 28, dims.depth, ceramicWhite, side * (hw + 9), 14, 0));
+    group.add(f.box(6, 5, dims.depth - 20, cyanStrip, side * (hw - 2), 4, 0, { cast: false }));
+  }
+
+  const update = (elapsedSec: number, isOutage: boolean) => {
+    ringA.rotation.z = elapsedSec * 0.7;
+    ringB.rotation.z = -elapsedSec * 0.52;
+    ringB.rotation.y = elapsedSec * 0.3;
+    pods.forEach((p, idx) => {
+      p.position.y = 28 + Math.sin(elapsedSec * 1.4 + idx * Math.PI) * 5;
+    });
+    const mult = isOutage ? 0.16 : 1;
+    cyanStrip.emissiveIntensity = (2.1 + Math.sin(elapsedSec * 2.2) * 0.2) * mult;
+    holoViolet.emissiveIntensity = 1.85 * mult;
+    bioEmerald.emissiveIntensity = 1.7 * mult;
+  };
+
+  return {
+    group,
+    update,
+    dispose: () => {
+      f.dispose();
+      group.clear();
+    },
+  };
+}

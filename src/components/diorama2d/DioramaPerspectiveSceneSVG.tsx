@@ -77,6 +77,7 @@ interface DioramaPerspectiveSceneSVGProps {
   theme: Diorama2DThemeSpec;
   roomSize: DioramaRoomSize;
   roomLayoutRev?: number;
+  customizationRev?: number;
   slots: TableSlot[];
   waitingQueue: CustomerParty[];
   waitingSlotY: readonly number[];
@@ -203,6 +204,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   theme,
   roomSize,
   roomLayoutRev = 0,
+  customizationRev = 0,
   slots,
   waitingQueue,
   waitingSlotY,
@@ -726,6 +728,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         <DioramaTableEditorOverlaySVG
           roomSize={roomSize}
           roomLayoutRev={roomLayoutRev}
+          customizationRev={customizationRev}
           slots={slots}
           editorSelection={editorSelection}
           validationBySlot={editorValidationBySlot}
