@@ -9,6 +9,8 @@ import {
   GameScreen,
   LevelConfig,
   PlayerProgressState,
+  QuizComboBurst,
+  ShiftMistakeRecord,
   StarDifficulty,
   VocabItem,
 } from '../types/game';
@@ -74,6 +76,9 @@ interface UseShiftLifecycleParams {
   setShowServerIntro: React.Dispatch<React.SetStateAction<boolean>>;
   setIsPreShiftTutorial: React.Dispatch<React.SetStateAction<boolean>>;
   setIsTutorialOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setHasViewedShiftGuide: React.Dispatch<React.SetStateAction<boolean>>;
+  setShiftMistakes: React.Dispatch<React.SetStateAction<ShiftMistakeRecord[]>>;
+  setQuizComboBurst: React.Dispatch<React.SetStateAction<QuizComboBurst | null>>;
   setCurrentOst: React.Dispatch<React.SetStateAction<OstTrackInfo | null>>;
   runBlackTransition: (label: string, onMidpoint: () => void, showLoader?: boolean) => void;
 }
@@ -126,6 +131,9 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     setShowServerIntro,
     setIsPreShiftTutorial,
     setIsTutorialOpen,
+    setHasViewedShiftGuide,
+    setShiftMistakes,
+    setQuizComboBurst,
     setCurrentOst,
     runBlackTransition,
   } = params;
@@ -182,6 +190,9 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
         setMaxCombo(1);
         setCorrectAnswersCount(0);
         setWrongAnswersCount(0);
+        setShiftMistakes([]);
+        setHasViewedShiftGuide(false);
+        setQuizComboBurst(null);
         resetTicketInputState();
         setShiftStatus('PLAYING');
         setScreen('PLAYING');
@@ -251,6 +262,9 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
       setShowServerIntro,
       setIsPreShiftTutorial,
       setIsTutorialOpen,
+      setHasViewedShiftGuide,
+      setShiftMistakes,
+      setQuizComboBurst,
       partyCounterRef,
       prevAngryCountRef,
       victoryRecordedRef,

@@ -21,6 +21,7 @@ import { PlaytestStudioTopBars } from './diorama2d/viewer/PlaytestStudioTopBars'
 import { PlaytestStudioBottomDock } from './diorama2d/viewer/PlaytestStudioBottomDock';
 import { StudioWorldStageModal } from './diorama2d/viewer/StudioWorldStageModal';
 import { usePlaytestSandbox } from '../hooks/usePlaytestSandbox';
+import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
 import {
   CustomRoomLayout,
   RoomEditorTarget,
@@ -134,6 +135,11 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
       ? (worldNumber - 1) * 10 + stageInWorld
       : 60 + stageInWorld;
 
+  useEffect(() => {
+    if (renderer === 'CLASSIC_2D') return;
+    setRoomSize(getCampaignRoomSizeForLevel(levelNumber, isExperimental));
+  }, [levelNumber, isExperimental, renderer]);
+
   const isAiCaptureActive = renderer === 'DIORAMA_2D' && aiScreenshotMode;
   const [tableEditorPaused, setTableEditorPaused] = useState<boolean>(false);
   const resetRoomLayoutRef = useRef<(size: DioramaRoomSize) => void>(NOOP);
@@ -240,6 +246,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     handleClickTapasStation,
     handleClickTable,
     handleClickFloor,
+    handleUseAwning,
   } = floorController;
 
   const roomEditor = useDioramaRoomEditor({
@@ -449,6 +456,11 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     onClickPhone: handleClickPhone,
     onClickPackagingTable: handleClickPackagingTable,
     onDragServePackaging: handleDragServePackaging,
+    hasIndoorPatio: floorState.hasIndoorPatio,
+    patioWeather: floorState.patioWeather,
+    awningExtendedSec: floorState.awningExtendedSec,
+    awningCooldownSec: floorState.awningCooldownSec,
+    onUseAwning: handleUseAwning,
     startingPeriodSec: 0,
     floorDiff: null,
     isMobileLayout: isMobileViewport,

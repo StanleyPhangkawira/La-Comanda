@@ -9,10 +9,9 @@ import {
 } from '../../types/game';
 import { CHARACTER_STYLES, EYE_INK } from '../characters/characterPalettes';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
-import {
-  getSeatOffsetsForCapacity,
-  getWaitingClusterOffsets,
-} from '../floor/floorCoords';
+import { getWaitingClusterOffsets } from '../floor/floorCoords';
+import { getSeatOffsetsForTableSlot } from '../../engine/worldMechanics';
+import { isCounterBarCompanion } from '../../engine/counterBarLogic';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
@@ -530,10 +529,12 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     });
 
     slots.forEach((slot) => {
+      if (isCounterBarCompanion(slot)) return;
       const party = slot.party;
       if (!party) return;
       const tableElev = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
-      const seats = getSeatOffsetsForCapacity(slot.capacity);
+      const seats = getSeatOffsetsForTableSlot(slot);
+      const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
       const isAngry = party.hearts <= 1;
       const seatedList = party.seatedSlots ?? party.customers;
 
@@ -553,12 +554,14 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
         }
 
         const [wx, , wz] = canonToWorld3D(
-          slot.x + seat.x + (seat.side === 'left' ? 3 : -3),
+          slot.x + seat.x + (isCounterBar ? 0 : seat.side === 'left' ? 3 : -3),
           slot.y + seat.y,
           0
         );
         rig.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElev + 1, wz);
-        rig.bodyGrp.rotation.y = directionToYaw(seat.facing);
+        rig.bodyGrp.rotation.y = isCounterBar
+          ? Math.PI
+          : directionToYaw(seat.facing === 'back' ? 'up' : seat.facing);
         rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.2 + sIdx + slot.slotIndex) * 0.5;
         rig.angryBrows.visible = isAngry;
       });

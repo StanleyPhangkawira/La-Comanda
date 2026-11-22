@@ -15,13 +15,24 @@ import {
   resolveStationArrivalFacing,
   resolveStationWalkDestination,
 } from '../floorSimHelpers';
-import { createBadgeFloatingPopup } from '../floatingPopups';
+import { createBadgeFloatingPopup, createCleanSparklePopup } from '../floatingPopups';
+import { playCleanTableSparkleSfx } from '../../utils/dragFeedbackSfx';
 import { getTableBadgeCoords } from '../shiftTicketHelpers';
 import {
   ARCHETYPE_RULES,
   getTableServiceAnchor,
 } from '../tableProgression';
 import { FloorTickContext } from './tickContext';
+import {
+  WORLD11_AWNING_CRANK_COORDS,
+  WORLD11_AWNING_DURATION_SEC,
+  computeWorldSeatingTipMultiplier,
+  getBusCleanDurationForSlot,
+} from '../worldMechanics';
+import {
+  getBarGroupCenterX,
+  transitionBarGroupState,
+} from '../counterBarLogic';
 
 export function tickServerWorker(ctx: FloorTickContext): void {
   const {
@@ -95,6 +106,12 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           ctx.vinylUsesRemaining > 0 &&
           ctx.vinylCooldownSec <= 0 &&
           ctx.vinylActiveSec <= 0
+        );
+      case 'USE_AWNING':
+        return (
+          ctx.hasIndoorPatio &&
+          ctx.awningExtendedSec <= 0 &&
+          ctx.awningCooldownSec <= 0
         );
       case 'SERVE_DESSERT': {
         const s = slots[task.slotIndex];
@@ -173,6 +190,9 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     }
     if (task.type === 'USE_VINYL') {
       return { x: roomCoords.vinylWalkX, y: roomCoords.vinylWalkY };
+    }
+    if (task.type === 'USE_AWNING') {
+      return { x: WORLD11_AWNING_CRANK_COORDS.walkX, y: WORLD11_AWNING_CRANK_COORDS.walkY };
     }
     if (task.type === 'FIX_ELECTRICITY') {
       return { x: roomCoords.panelWalkX, y: roomCoords.panelWalkY };
@@ -319,12 +339,15 @@ export function tickServerWorker(ctx: FloorTickContext): void {
           const busBase = Math.floor(45 / 6);
           ctx.scoreDelta += busBase + upgradeEffects.busBonusPoints;
           ctx.tipsDelta += Math.floor((6 * upgradeEffects.tipMultiplier) / 6);
-          soundEvents.push(() => soundFX.playTakeDishes());
-          slots[task.slotIndex] = {
-            ...s,
-            state: 'EMPTY',
-            party: null,
-          };
+          soundEvents.push(() => {
+            soundFX.playTakeDishes();
+            playCleanTableSparkleSfx();
+          });
+          const nextSlots = transitionBarGroupState(slots, task.slotIndex, 'EMPTY');
+          for (let i = 0; i < slots.length; i++) {
+            slots[i] = nextSlots[i];
+          }
+          floatingPopups.push(createCleanSparklePopup(getBarGroupCenterX(s), s.y - 12));
           if (upgradeEffects.busBonusPoints > 0) {
             const badgePt = getTableBadgeCoords(s);
             floatingPopups.push(
@@ -403,6 +426,8 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     server.facing = 'right';
   } else if (pickingUpTapasNow || task.type === 'USE_VINYL') {
     server.direction = 'down';
+  } else if (task.type === 'USE_AWNING') {
+    server.direction = 'up';
   } else if (task.type === 'ANSWER_PHONE' || task.type === 'SERVE_PACKAGING') {
     server.direction = 'down';
   } else if ('slotIndex' in task && task.slotIndex !== undefined) {
@@ -424,8 +449,9 @@ export function tickServerWorker(ctx: FloorTickContext): void {
     const arch = ARCHETYPE_RULES[s.party.archetype];
     const eatDuration = upgradeEffects.eatDurationSec * arch.eatMultiplier;
     advanceChain('SERVE');
+    const worldTipMult = computeWorldSeatingTipMultiplier(s, s.party, ctx.patioWeather);
     const dishTips = Math.floor(
-      (tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier) / 6
+      (tray.tipsValue * arch.tipMultiplier * upgradeEffects.tipMultiplier * worldTipMult) / 6
     );
     const perCustomerPay = Math.floor(
       ((75 + (s.party.weightTier === 5 ? 25 : 0)) * (s.party.hearts >= 4 ? 1.15 : 1.0)) / 6
@@ -457,7 +483,7 @@ export function tickServerWorker(ctx: FloorTickContext): void {
       const s = slots[sIdx];
       if (s?.state === 'DIRTY') {
         server.activeTask = { type: 'BUS', slotIndex: sIdx };
-        server.taskWaitSec = BUS_CLEAN_SECONDS;
+        server.taskWaitSec = getBusCleanDurationForSlot(s, BUS_CLEAN_SECONDS);
         soundEvents.push(() => soundFX.playTableWipe());
       } else if (s?.state === 'OCCUPIED' && s.party) {
         if (s.party.photoPending) {
@@ -520,6 +546,21 @@ export function tickServerWorker(ctx: FloorTickContext): void {
         soundEvents.push(() => soundFX.playVinylStart());
         floatingPopups.push(
           createBadgeFloatingPopup(roomCoords.vinylX, roomCoords.vinylY - 38, 'star', '♪', 'gold')
+        );
+      }
+      server.activeTask = null;
+    } else if (task.stationKind === 'AWNING') {
+      if (ctx.hasIndoorPatio && ctx.awningExtendedSec <= 0 && ctx.awningCooldownSec <= 0) {
+        ctx.awningExtendedSec = WORLD11_AWNING_DURATION_SEC;
+        soundEvents.push(() => soundFX.playUiClick());
+        floatingPopups.push(
+          createBadgeFloatingPopup(
+            WORLD11_AWNING_CRANK_COORDS.x,
+            WORLD11_AWNING_CRANK_COORDS.y - 36,
+            'star',
+            '☂',
+            'gold'
+          )
         );
       }
       server.activeTask = null;
@@ -599,7 +640,7 @@ export function tickServerWorker(ctx: FloorTickContext): void {
   } else if (task.type === 'BUS') {
     const slot = slots[task.slotIndex];
     if (slot?.state === 'DIRTY') {
-      server.taskWaitSec = BUS_CLEAN_SECONDS;
+      server.taskWaitSec = getBusCleanDurationForSlot(slot, BUS_CLEAN_SECONDS);
       soundEvents.push(() => soundFX.playTableWipe());
     } else {
       server.activeTask = null;
@@ -707,6 +748,21 @@ export function tickServerWorker(ctx: FloorTickContext): void {
       soundEvents.push(() => soundFX.playVinylStart());
       floatingPopups.push(
         createBadgeFloatingPopup(roomCoords.vinylX, roomCoords.vinylY - 38, 'star', '♪', 'gold')
+      );
+    }
+    server.activeTask = null;
+  } else if (task.type === 'USE_AWNING') {
+    if (ctx.hasIndoorPatio && ctx.awningExtendedSec <= 0 && ctx.awningCooldownSec <= 0) {
+      ctx.awningExtendedSec = WORLD11_AWNING_DURATION_SEC;
+      soundEvents.push(() => soundFX.playUiClick());
+      floatingPopups.push(
+        createBadgeFloatingPopup(
+          WORLD11_AWNING_CRANK_COORDS.x,
+          WORLD11_AWNING_CRANK_COORDS.y - 36,
+          'star',
+          '☂',
+          'gold'
+        )
       );
     }
     server.activeTask = null;

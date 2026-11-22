@@ -1,3 +1,10 @@
+/**
+ * LEGACY / FROZEN — 2D Diorama Renderer (RETIRED)
+ * Active development targets 3D Hybrid mode (`World1Hybrid3DFloor.tsx`).
+ * Retained solely for legacy viewing/compatibility — do NOT update for new features
+ * or visual QOL unless the user explicitly asks to update 2D Diorama.
+ * (Note: 3D mode still reuses the shared SVG actor/overlay layer in `diorama2d/scene/*` with `hide3DProps=true`.)
+ */
 import React, {
   useCallback,
   useEffect,
@@ -121,6 +128,7 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
   chef,
   passSlots,
   actionChain,
+  quizComboBurst = null,
   onSelectReadyTray,
   onClickPassSlot,
   onToggleDrinkArmed,
@@ -341,6 +349,8 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
     hoveredHit,
     hoveredWaitingMember,
     setHoveredWaitingMember,
+    hoverSeatSparkles,
+    wrongTableHints,
     handlePointerMoveEvent,
     handlePointerEndEvent,
     startPartyPointerDown,
@@ -908,6 +918,9 @@ export const DioramaCafeFloor: React.FC<DioramaCafeFloorProps> = ({
           selectedSlotIndex={selectedSlotIndex}
           selectedTrayId={selectedTrayId}
           actionChain={actionChain}
+          quizComboBurst={quizComboBurst}
+          hoverSeatSparkles={hoverSeatSparkles}
+          wrongTableHints={wrongTableHints}
           floorTapRing={floorTapRing}
           dragState={dragState}
           hoveredHit={hoveredHit}

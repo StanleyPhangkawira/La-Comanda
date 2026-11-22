@@ -1,23 +1,18 @@
 import React, { useCallback } from 'react';
-import {
-  DrinkTarget,
-  getSeatOffsetsForCapacity,
-} from '../components/floor/floorCoords';
+import { DrinkTarget } from '../components/floor/floorCoords';
 import {
   FloorSimState,
-  READ_MENU_SECONDS,
-  SERVICE_BONUS_SECONDS,
   STYLIST_SETUP_SEC,
   isSameServerTask,
 } from '../engine/floorSimHelpers';
-import { createSeatMatchFloatingPopup, FloatingTipPopup } from '../engine/floatingPopups';
-import { ARCHETYPE_RULES, createInitialSeatedSlots } from '../engine/tableProgression';
+import { resolveSeatPartyAtSlot } from '../engine/seatPartyLogic';
 import {
-  BistroColor,
-  SeatMatchPopup,
-  SeatedCustomer,
-  ServerTask,
-} from '../types/game';
+  findCounterBarSeatRun,
+  getCounterBarRunStartingAt,
+  isCounterBarSlot,
+  resolveBarLeadSlotIndex,
+} from '../engine/counterBarLogic';
+import { SeatedCustomer, ServerTask } from '../types/game';
 import { soundFX } from '../utils/sound';
 
 export interface UseFloorStationHandlersParams {
@@ -106,9 +101,14 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       }
       const party = prev.waitingQueue.find((p) => p.id === partyId);
       const slot = prev.slots[slotIndex];
-      if (
-        !party ||
-        !slot ||
+      if (!party || !slot) return;
+
+      if (isCounterBarSlot(slot)) {
+        const barRun =
+          getCounterBarRunStartingAt(prev.slots, slotIndex, party.size) ??
+          findCounterBarSeatRun(prev.slots, party.size, slot.x);
+        if (!barRun) return;
+      } else if (
         slot.state !== 'EMPTY' ||
         (slot.decorSetupTimerSec ?? 0) > 0 ||
         slot.capacity < party.size
@@ -116,141 +116,24 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
         return;
       }
 
-      const finalSlots =
-        overrideSlots && overrideSlots.length === slot.capacity
-          ? overrideSlots
-          : createInitialSeatedSlots(party.customers, slot.capacity);
-      const arch = ARCHETYPE_RULES[party.archetype];
-      const seats = getSeatOffsetsForCapacity(slot.capacity);
-
-      const prevStreaks =
-        slot.seatStreaks && slot.seatStreaks.length === slot.capacity
-          ? slot.seatStreaks
-          : Array.from({ length: slot.capacity }, () => 0);
-
-      const immediateSeatColors = [...slot.seatColors];
-      const nextSeatStreaks = [...prevStreaks];
-      const seatMatchPopups: Array<SeatMatchPopup | null> = Array.from(
-        { length: slot.capacity },
-        () => null
-      );
-      const newFloatingPopups: FloatingTipPopup[] = [];
-
-      let matchedSeats = 0;
-      let firstMatchedColor: BistroColor | null = null;
-      let streakScoreSum = 0;
-      let streakTipsSum = 0;
-
-      for (let sIdx = 0; sIdx < finalSlots.length; sIdx++) {
-        const cust = finalSlots[sIdx];
-        if (!cust) continue;
-
-        const chairColor = slot.seatColors[sIdx];
-        const prevStreak = prevStreaks[sIdx] ?? 0;
-
-        const isSeatMatched = arch.prefersDifferentChairColor
-          ? !chairColor || chairColor !== cust.colorId
-          : Boolean(chairColor && chairColor === cust.colorId);
-
-        if (isSeatMatched) {
-          const nextStreak = Math.min(4, Math.max(2, prevStreak + 1));
-          nextSeatStreaks[sIdx] = nextStreak;
-          immediateSeatColors[sIdx] = cust.colorId;
-          matchedSeats++;
-          if (!firstMatchedColor) firstMatchedColor = cust.colorId;
-
-          const seatBaseAmount = Math.floor(100 / 6);
-          const seatReward = Math.floor((100 * nextStreak) / 6);
-          streakScoreSum += seatReward;
-          streakTipsSum += 14 * nextStreak;
-          seatMatchPopups[sIdx] = {
-            amount: seatBaseAmount,
-            streak: nextStreak,
-            colorId: cust.colorId,
-            timerSec: 1.05,
-          };
-          const seat = seats[sIdx];
-          if (seat) {
-            newFloatingPopups.push(
-              createSeatMatchFloatingPopup(
-                slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
-                slot.y + seat.y - 58,
-                seatBaseAmount,
-                nextStreak,
-                cust.colorId
-              )
-            );
-          }
-        } else {
-          nextSeatStreaks[sIdx] = 1;
-          immediateSeatColors[sIdx] = cust.colorId;
-        }
-      }
-
-      const fullTableMatch = matchedSeats === party.size && matchedSeats >= 2;
-      let nextColorChain = prev.colorChainCount;
-      let nextLastSeatColor = prev.lastSeatColor;
-      let matchScore = 0;
-      let matchTips = 0;
-
-      if (matchedSeats > 0 && firstMatchedColor) {
-        nextColorChain = nextLastSeatColor === firstMatchedColor ? prev.colorChainCount + 1 : 1;
-        nextLastSeatColor = firstMatchedColor;
-        matchScore =
-          streakScoreSum +
-          (fullTableMatch ? Math.floor(100 / 6) : 0) +
-          (nextColorChain >= 2 ? Math.floor((40 * nextColorChain) / 6) : 0);
-        matchTips = Math.floor(
-          ((streakTipsSum + (fullTableMatch ? 16 : 0) + nextColorChain * 5) * tipMultiplier) / 6
-        );
-      } else {
-        nextColorChain = 0;
-        nextLastSeatColor = null;
-      }
+      const outcome = resolveSeatPartyAtSlot(prev, slot, party, tipMultiplier, overrideSlots);
 
       soundFX.playSeatGuests();
-      if (matchedSeats > 0) {
+      if (outcome.matchedSeats > 0 || outcome.scenicSparkle) {
         window.setTimeout(() => soundFX.playColorSeatMatch(), 45);
       }
 
-      const orderedCustomers = finalSlots.filter((c): c is SeatedCustomer => c !== null);
-      const nextSlots = prev.slots.map((s) =>
-        s.slotIndex === slotIndex
-          ? {
-              ...s,
-              state: 'OCCUPIED' as const,
-              seatColors: immediateSeatColors,
-              seatStreaks: nextSeatStreaks,
-              party: {
-                ...party,
-                customers: orderedCustomers,
-                seatedSlots: finalSlots,
-                seatMatchPopups,
-                phase: 'READING_MENU' as const,
-                phaseTimerSec: READ_MENU_SECONDS * arch.readMultiplier,
-                phaseTotalSec: READ_MENU_SECONDS * arch.readMultiplier,
-                hearts: Math.min(party.maxHearts, party.hearts + matchedSeats),
-                secondsUntilHeartLoss: party.secondsUntilHeartLoss + SERVICE_BONUS_SECONDS,
-                question: {
-                  ...party.question,
-                  tableLabel: `Table ${s.tableNumber}`,
-                },
-              },
-            }
-          : s
-      );
-
       commitFloorState({
         ...prev,
-        slots: nextSlots,
+        slots: outcome.nextSlots,
         waitingQueue: prev.waitingQueue.filter((p) => p.id !== partyId),
-        floatingPopups: [...prev.floatingPopups, ...newFloatingPopups],
-        lastSeatColor: nextLastSeatColor,
-        colorChainCount: nextColorChain,
+        floatingPopups: [...prev.floatingPopups, ...outcome.newFloatingPopups],
+        lastSeatColor: outcome.nextLastSeatColor,
+        colorChainCount: outcome.nextColorChain,
       });
 
-      if (matchScore > 0) onAddScore(matchScore);
-      if (matchTips > 0) onAddTips(matchTips);
+      if (outcome.matchScore > 0) onAddScore(outcome.matchScore);
+      if (outcome.matchTips > 0) onAddTips(outcome.matchTips);
     },
     [
       floorStateRef,
@@ -278,7 +161,8 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       if (target.kind === 'WAITING') {
         enqueueServerTasks([{ type: 'DRINK_WAITING', partyId: target.partyId }]);
       } else {
-        enqueueServerTasks([{ type: 'DRINK_TABLE', slotIndex: target.slotIndex }]);
+        const resolvedIdx = resolveBarLeadSlotIndex(prev.slots, target.slotIndex);
+        enqueueServerTasks([{ type: 'DRINK_TABLE', slotIndex: resolvedIdx }]);
       }
     },
     [hasDrinkCooler, floorStateRef, setIsDrinkArmed, enqueueServerTasks]
@@ -309,11 +193,12 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
         soundFX.playWrongPenalty();
         return;
       }
-      const slot = prev.slots[slotIndex];
+      const resolvedIdx = resolveBarLeadSlotIndex(prev.slots, slotIndex);
+      const slot = prev.slots[resolvedIdx];
       if (!slot || slot.state !== 'OCCUPIED' || slot.party?.phase !== 'WAITING_DESSERT') return;
       soundFX.playUiClick();
       setIsDessertArmed(false);
-      enqueueServerTasks([{ type: 'SERVE_DESSERT', slotIndex }]);
+      enqueueServerTasks([{ type: 'SERVE_DESSERT', slotIndex: resolvedIdx }]);
     },
     [hasDessertStand, floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, setIsDessertArmed, enqueueServerTasks]
   );
@@ -327,7 +212,8 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
         soundFX.playWrongPenalty();
         return;
       }
-      const slot = prev.slots[slotIndex];
+      const resolvedIdx = resolveBarLeadSlotIndex(prev.slots, slotIndex);
+      const slot = prev.slots[resolvedIdx];
       if (
         !slot ||
         slot.state !== 'OCCUPIED' ||
@@ -341,7 +227,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       }
       soundFX.playUiClick();
       setIsTapasArmed(false);
-      enqueueServerTasks([{ type: 'SERVE_TAPAS', slotIndex }]);
+      enqueueServerTasks([{ type: 'SERVE_TAPAS', slotIndex: resolvedIdx }]);
     },
     [hasTapasStand, floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, setIsTapasArmed, enqueueServerTasks]
   );
@@ -374,6 +260,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       if (
         !prev.stylistAvailable ||
         !slot ||
+        isCounterBarSlot(slot) ||
         slot.state !== 'EMPTY' ||
         slot.isDecorated ||
         (slot.decorSetupTimerSec ?? 0) > 0 ||
@@ -427,6 +314,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
         soundFX.playWrongPenalty();
         return;
       }
+      const resolvedIdx = resolveBarLeadSlotIndex(prev.slots, slotIndex);
       const passIdx = prev.passSlots.findIndex((t) => t !== null && t.id === ticketId && t.ready);
       const ticket = passIdx >= 0 ? prev.passSlots[passIdx] ?? undefined : undefined;
       const heldTicket = prev.server.heldTrays.find((t) => t.id === ticketId);
@@ -434,7 +322,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       if (
         !targetTicket ||
         targetTicket.targetType === 'PACKAGING' ||
-        targetTicket.slotIndex !== slotIndex
+        targetTicket.slotIndex !== resolvedIdx
       ) {
         return;
       }
@@ -444,10 +332,10 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       if (ticket) {
         enqueueServerTasks([
           { type: 'PICKUP_TRAY', ticketId: ticket.id, passSlotIndex: passIdx },
-          { type: 'SERVE_TRAY', slotIndex },
+          { type: 'SERVE_TRAY', slotIndex: resolvedIdx },
         ]);
       } else {
-        enqueueServerTasks([{ type: 'SERVE_TRAY', slotIndex }]);
+        enqueueServerTasks([{ type: 'SERVE_TRAY', slotIndex: resolvedIdx }]);
       }
     },
     [floorStateRef, setSelectedTrayId, enqueueServerTasks]
@@ -550,6 +438,22 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
     }
   }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, setSelectedTrayId, enqueueServerTasks]);
 
+  const handleUseAwning = useCallback(() => {
+    const prev = floorStateRef.current;
+    if (!prev.hasIndoorPatio) return;
+    if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
+    if (prev.electricityOutage) {
+      soundFX.playWrongPenalty();
+      return;
+    }
+    soundFX.playUiClick();
+    if (prev.awningExtendedSec <= 0 && prev.awningCooldownSec <= 0) {
+      enqueueServerTasks([{ type: 'USE_AWNING' }]);
+    } else {
+      enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'AWNING' }]);
+    }
+  }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
+
   return {
     enqueueServerTasks,
     handleSeatPartyImmediate,
@@ -558,6 +462,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
     handleGiveDessert,
     handleGiveTapas,
     handleUseVinyl,
+    handleUseAwning,
     handleAssignStylist,
     handleClickElectricityPanel,
     handleDragServeTray,

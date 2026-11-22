@@ -39,13 +39,13 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = ({
   currentLevelNumber,
   selectedDifficulty,
   onTogglePause,
-  visualStyle = 'CLASSIC',
+  visualStyle = 'THREE_D',
   onToggleVisualStyle,
 }) => {
   return (
     <>
       {/* MOBILE TOP-LEFT HUD POD: SHRUNKEN OPEN/CLOSED + ANGRY STRIKES */}
-      <div className="flex desktop:hidden fixed top-1.5 left-2 z-20 pointer-events-auto">
+      <div className="flex desktop:hidden fixed top-1.5 left-2 z-[28] pointer-events-auto">
         <div className="cozy-slab-plum rounded-xl px-1.5 py-0.5 flex flex-col gap-0.5 min-w-[96px]">
           <div className="flex items-center justify-between gap-1.5 w-full">
             <span
@@ -87,7 +87,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = ({
       </div>
 
       {/* MOBILE TOP-RIGHT HUD CLUSTER: SHRUNKEN MONEY BANK + SMALL CIRCLE PAUSE */}
-      <div className="flex desktop:hidden fixed top-2 right-2 z-20 items-center gap-1.5 pointer-events-auto">
+      <div className="flex desktop:hidden fixed top-2 right-2 z-[28] items-center gap-1.5 pointer-events-auto">
         <div className="cozy-slab-plum rounded-xl px-2 py-1 min-w-[116px]">
           <div className="flex items-center justify-between gap-1.5 text-[8px] font-display font-extrabold uppercase tracking-wide leading-none">
             <span className={isExpertAchieved ? 'text-[#FDE68A]' : 'text-[#F7BA55]'}>
@@ -169,7 +169,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = ({
       </div>
 
       {/* COZY BISTRO BOTTOM-CENTER IN-GAME HUD CONSOLE (Desktop Only) */}
-      <div className="hidden desktop:flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-20 items-end gap-2 px-2 pointer-events-auto">
+      <div className="hidden desktop:flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-[28] items-end gap-2 px-2 pointer-events-auto">
         <div className="cozy-slab-plum rounded-2xl px-3 py-1.5 flex flex-col items-center gap-1 min-w-[134px]">
           <div className="flex items-center gap-2 w-full justify-between">
             <span

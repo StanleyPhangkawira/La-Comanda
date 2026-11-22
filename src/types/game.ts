@@ -302,12 +302,26 @@ export interface CustomerParty {
   perCustomerPayment?: number;
 }
 
+export type TableVariant = 'STANDARD' | 'COUNTER_BAR' | 'PLUSH_BOOTH';
+export type SeatZone = 'INDOOR' | 'PATIO';
+export type PatioWeatherState = 'CLEAR' | 'SUNBURST' | 'RAIN';
+
 export interface TableSlot {
   slotIndex: number;
   tableNumber: number;
   capacity: TableCapacity;
   seatColors: Array<BistroColor | null>;
   seatStreaks: number[];
+  tableVariant?: TableVariant;
+  seatZone?: SeatZone;
+  isScenic?: boolean;
+  colorLocked?: boolean;
+  /** 0..5 index for World 9 unified free-combine Counter Bar stools */
+  barSeatIndex?: number;
+  /** On a Counter Bar lead stool: how many contiguous stools (1..6) the seated/dirty group occupies */
+  barSpan?: number;
+  /** On a Counter Bar companion stool: slotIndex of the lead stool that owns this group */
+  barLeadSlotIndex?: number | null;
   isDecorated?: boolean;
   decorSetupTimerSec?: number;
   decorFinishTimerSec?: number;
@@ -391,7 +405,8 @@ export type StationWalkKind =
   | 'VINYL'
   | 'PHONE'
   | 'PACKAGING'
-  | 'PANEL';
+  | 'PANEL'
+  | 'AWNING';
 
 export type ServerTask =
   | { type: 'ORDER'; slotIndex: number }
@@ -403,6 +418,7 @@ export type ServerTask =
   | { type: 'DRINK_TABLE'; slotIndex: number }
   | { type: 'USE_PODIUM' }
   | { type: 'USE_VINYL' }
+  | { type: 'USE_AWNING' }
   | { type: 'SERVE_DESSERT'; slotIndex: number }
   | { type: 'SERVE_TAPAS'; slotIndex: number }
   | { type: 'FIX_ELECTRICITY' }
@@ -551,3 +567,21 @@ export interface PlayerProgressState {
   wrongQuestions: TicketQuestion[];
   inspectorPriorityWrongIds?: string[];
 }
+
+export interface ShiftMistakeRecord {
+  id: string;
+  spanishPrompt: string;
+  englishPrompt: string;
+  submittedAnswer: string;
+  correctAnswer: string;
+  explanation: string;
+  stepTitle: string;
+  wasRevealed?: boolean;
+}
+
+export interface QuizComboBurst {
+  id: number;
+  count: number;
+  active: boolean;
+}
+

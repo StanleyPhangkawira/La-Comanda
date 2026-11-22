@@ -1,6 +1,7 @@
 import React from 'react';
 import { WorldThemePalette } from '../../data/worldThemes';
 import { PackagingOrderState, PhoneCallStage } from '../../types/game';
+import { PhoneRingPulseSVG } from '../FloorVisualEffectsSVG';
 
 /**
  * Stately 2.5D Host Maître d' Lectern (NO yellow circle, crystal-clear active glow & bell ripples)
@@ -289,12 +290,15 @@ export const PhoneStationSVG: React.FC<{
         />
       )}
 
-      {/* Ringing / Active Floor Halo */}
+      {/* Ringing / Active Floor Halo + Expanding Pulsing Soundwave Circles */}
       {isRinging && (
-        <g pointerEvents="none" className="animate-station-ready">
-          <ellipse cx="0" cy="2" rx="64" ry="38" fill="url(#stationGoldenOuterGrad)" />
-          <ellipse cx="0" cy="2" rx="54" ry="30" fill="#FB7185" fillOpacity="0.22" />
-        </g>
+        <>
+          <g pointerEvents="none" className="animate-station-ready">
+            <ellipse cx="0" cy="2" rx="64" ry="38" fill="url(#stationGoldenOuterGrad)" />
+            <ellipse cx="0" cy="2" rx="54" ry="30" fill="#FB7185" fillOpacity="0.22" />
+          </g>
+          <PhoneRingPulseSVG x={-14} y={-18} scale={1.15} />
+        </>
       )}
       {isOnLine && (
         <ellipse

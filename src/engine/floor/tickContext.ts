@@ -6,6 +6,7 @@ import {
   CustomerParty,
   LevelConfig,
   PackagingOrderState,
+  PatioWeatherState,
   ServerWorkerState,
   TableSlot,
 } from '../../types/game';
@@ -72,6 +73,11 @@ export interface FloorTickContext {
   stylistRespawnSec: number;
   stylistTargetFinishSec: number;
   elapsedShiftSec: number;
+  hasIndoorPatio: boolean;
+  patioWeather: PatioWeatherState;
+  patioWeatherTimerSec: number;
+  awningExtendedSec: number;
+  awningCooldownSec: number;
   pendingPhoneCalls: number;
   phoneTriggerMilestones: FloorSimState['phoneTriggerMilestones'];
   activePhoneCall: ActivePhoneCall | null;

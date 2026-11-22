@@ -16,6 +16,8 @@ import {
   TableSlot,
   TicketQuestion,
 } from '../types/game';
+import { getTableVisualDims } from './worldMechanics';
+import { getBarGroupCenterX } from './counterBarLogic';
 
 export const ACCENT_CHARS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'];
 
@@ -70,8 +72,8 @@ export function checkQuestionHasUncollectedWord(
 }
 
 export function getTableBadgeCoords(slot: TableSlot): { x: number; y: number } {
-  const th = slot.capacity === 6 ? 136 : slot.capacity >= 4 ? 116 : 76;
-  return { x: slot.x, y: slot.y - th / 2 - 38 };
+  const { th } = getTableVisualDims(slot);
+  return { x: getBarGroupCenterX(slot), y: slot.y - th / 2 - 38 };
 }
 
 export function buildEffectiveLevelConfig(
@@ -175,5 +177,10 @@ export function createInitialEmptyFloorState(): FloorSimState {
     actionChain: { type: null, count: 0, visibleSec: 0 },
     lastSeatColor: null,
     colorChainCount: 0,
+    hasIndoorPatio: false,
+    patioWeather: 'CLEAR',
+    patioWeatherTimerSec: 0,
+    awningExtendedSec: 0,
+    awningCooldownSec: 0,
   };
 }

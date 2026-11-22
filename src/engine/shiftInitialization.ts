@@ -40,6 +40,10 @@ import {
 } from './tableProgression';
 import { estimateShiftDurationSec } from './spawnPacing';
 import {
+  getCampaignRoomSizeForLevel,
+  hasIndoorPatioForLevel,
+} from './worldMechanics';
+import {
   ActivePhoneCall,
   BistroColor,
   CustomPracticeSession,
@@ -345,12 +349,21 @@ export function buildShiftSetup(params: {
   const seed = computeShiftSeed(levelToRun, sessionToRun, difficulty);
   const rng = createSeededRng(seed);
 
+  const campaignRoomSize = getCampaignRoomSizeForLevel(
+    effConfig.levelNumber,
+    Boolean(sessionToRun)
+  );
+  const shiftHasIndoorPatio = hasIndoorPatioForLevel(
+    effConfig.levelNumber,
+    Boolean(sessionToRun)
+  );
   const layout = sessionToRun
     ? getTableLayoutForCustomSession(difficulty)
     : getTableLayoutForLevel(levelToRun, null);
   const initialSlots = buildInitialTableSlots(layout, {
     levelNumber: sessionToRun ? 1 : effConfig.levelNumber,
     rng,
+    roomSize: campaignRoomSize,
   });
   const weightDeck = sessionToRun
     ? buildPracticeWeightDeck(effConfig.targetOrders)
@@ -489,11 +502,16 @@ export function buildShiftSetup(params: {
       smokePuffs: [],
       floorTapRing: null,
       passSlots: createInitialPassSlots(),
-      server: createInitialServer(),
-      chef: createInitialChef(),
+      server: createInitialServer(campaignRoomSize),
+      chef: createInitialChef(campaignRoomSize),
       actionChain: { type: null, count: 0, visibleSec: 0 },
       lastSeatColor: null,
       colorChainCount: 0,
+      hasIndoorPatio: shiftHasIndoorPatio,
+      patioWeather: 'CLEAR',
+      patioWeatherTimerSec: shiftHasIndoorPatio ? 10.5 : 0,
+      awningExtendedSec: 0,
+      awningCooldownSec: 0,
       vinylUsesRemaining: VINYL_MAX_USES_PER_SHIFT,
       vinylActiveSec: 0,
       vinylCooldownSec: 0,

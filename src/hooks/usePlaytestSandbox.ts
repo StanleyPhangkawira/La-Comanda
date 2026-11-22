@@ -5,6 +5,7 @@ import {
   createInitialSeatedSlots,
   createSeededRng,
 } from '../engine/tableProgression';
+import { hasIndoorPatioForLevel } from '../engine/worldMechanics';
 import {
   FloorSimState,
   PendingPartySpec,
@@ -335,6 +336,7 @@ export function usePlaytestSandbox({
     const baseSlots = buildInitialTableSlots(capacities, {
       levelNumber,
       roomSize: effectiveRoomSize,
+      isCustomSession: isExperimental,
     });
     const maxCap = Math.max(...capacities, 2);
 
@@ -377,6 +379,9 @@ export function usePlaytestSandbox({
       isCritic: i % 9 === 4,
     }));
 
+    const enablePatio =
+      effectiveRoomSize === 'EXPANDED' && hasIndoorPatioForLevel(levelNumber, isExperimental);
+
     const freshState: FloorSimState = {
       slots: seededSlots,
       waitingQueue: [w1, w2],
@@ -416,6 +421,11 @@ export function usePlaytestSandbox({
       packagingSlot: null,
       pendingPhoneCalls: 0,
       phoneTriggerMilestones: [],
+      hasIndoorPatio: enablePatio,
+      patioWeather: 'CLEAR',
+      patioWeatherTimerSec: enablePatio ? 9 : 0,
+      awningExtendedSec: 0,
+      awningCooldownSec: 0,
     };
 
     resetFloorSelectionForNewShift();

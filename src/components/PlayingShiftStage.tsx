@@ -4,7 +4,9 @@ import {
   CustomerParty,
   LevelConfig,
   PlayerProgressState,
+  QuizComboBurst,
   SeatedCustomer,
+  ShiftMistakeRecord,
   StarDifficulty,
   StepDefinition,
   StudyHubTab,
@@ -12,7 +14,7 @@ import {
   TopicDefinition,
   VocabItem,
 } from '../types/game';
-import { DrinkTarget } from './floor/floorCoords';
+import { DrinkTarget, FloorRoomSize } from './floor/floorCoords';
 import { FloorSimState } from '../engine/floorSimHelpers';
 import { LevelFloorDiffSummary } from '../engine/tableProgression';
 import { LevelIntroBrief } from '../engine/levelIntroBriefs';
@@ -44,6 +46,9 @@ export interface PlayingShiftStageProps {
   tutorialTopic: TopicDefinition | null;
   tutorialVocabItems: VocabItem[];
   shiftHasNewMaterial: boolean;
+  showShiftGuideNewBadge: boolean;
+  quizComboBurst: QuizComboBurst | null;
+  shiftMistakes: ShiftMistakeRecord[];
   customSession: CustomPracticeSession | null;
   currentLevel: LevelConfig;
   effectiveLevelConfig: LevelConfig;
@@ -52,6 +57,7 @@ export interface PlayingShiftStageProps {
   floorState: FloorSimState;
   currentFloorDiff: LevelFloorDiffSummary | null;
   isMobileViewport: boolean;
+  roomSize: FloorRoomSize;
   visualStyle: ShiftVisualStyle;
   onToggleVisualStyle: () => void;
   // Floor selections & armed states
@@ -98,6 +104,7 @@ export interface PlayingShiftStageProps {
   onClickPhone: () => void;
   onClickPackagingTable: () => void;
   onDragServePackaging: (ticketId: string) => void;
+  onUseAwning: () => void;
   onSkipStartingPeriod: () => void;
   // Intro / Tutorial / Outage callbacks
   onAdvanceServerIntro: () => void;
@@ -233,6 +240,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     chef: floorState.chef,
     passSlots: floorState.passSlots,
     actionChain: floorState.actionChain,
+    quizComboBurst: props.quizComboBurst,
     onSelectReadyTray: props.onSelectReadyTray,
     onClickPassSlot: props.onClickPassSlot,
     onToggleDrinkArmed: props.onToggleDrinkArmed,
@@ -282,6 +290,11 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     onClickPhone: props.onClickPhone,
     onClickPackagingTable: props.onClickPackagingTable,
     onDragServePackaging: props.onDragServePackaging,
+    hasIndoorPatio: floorState.hasIndoorPatio,
+    patioWeather: floorState.patioWeather,
+    awningExtendedSec: floorState.awningExtendedSec,
+    awningCooldownSec: floorState.awningCooldownSec,
+    onUseAwning: props.onUseAwning,
     startingPeriodSec: floorState.startingPeriodSec,
     floorDiff: currentFloorDiff,
     onSkipStartingPeriod: props.onSkipStartingPeriod,
@@ -353,10 +366,11 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         }}
       >
         {visualStyle === 'THREE_D' ? (
-          <World1Hybrid3DFloor {...commonFloorProps} />
+          <World1Hybrid3DFloor {...commonFloorProps} roomSize={props.roomSize} />
         ) : visualStyle === 'DIORAMA' ? (
           <DioramaCafeFloor
             {...commonFloorProps}
+            roomSize={props.roomSize}
             blackoutBg={playtestMode ? playtestBlackoutBg : false}
             customBgUrl={playtestMode ? playtestCustomBgUrl : null}
           />
@@ -432,7 +446,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         disableEnglishPromptHints={props.disableEnglishPromptHints}
         isAlmanacDrill={props.isAlmanacDrill}
         hideNounGenderHints={props.hideNounGenderHints}
-        shiftHasNewMaterial={shiftHasNewMaterial}
+        shiftHasNewMaterial={props.showShiftGuideNewBadge}
         clozeInput={props.clozeInput}
         setClozeInput={props.setClozeInput}
         clozeInputRef={props.clozeInputRef}
@@ -467,6 +481,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         sessionNewWordsCount={props.sessionNewWordsCount}
         correctAnswersCount={props.correctAnswersCount}
         wrongAnswersCount={props.wrongAnswersCount}
+        shiftMistakes={props.shiftMistakes}
         goalScore={props.goalScore}
         expertScore={props.expertScore}
         isExpertAchieved={props.isExpertAchieved}

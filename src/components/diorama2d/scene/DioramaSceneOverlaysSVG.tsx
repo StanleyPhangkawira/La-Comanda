@@ -5,13 +5,26 @@ import {
   CookingTicket,
   CustomerParty,
   FloorTapRing,
+  QuizComboBurst,
   ServerTask,
   TableSlot,
 } from '../../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import { STYLIST_SETUP_SEC } from '../../../engine/floorSimHelpers';
+import {
+  buildFloorTopologyContext,
+  getFloorElevationAt,
+} from '../../../engine/floorTopology';
+import { WORLD11_AWNING_CRANK_COORDS } from '../../../engine/worldMechanics';
+import { getBarGroupCenterX } from '../../../engine/counterBarLogic';
 import { FloatingTipPopup, SmokePuffParticle } from '../../../engine/floatingPopups';
+import { HoverSeatSparkle, WrongTableHint } from '../../../hooks/dragFeedbackHelpers';
 import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../../FloatingTipPopupSVG';
+import {
+  HoverSeatSparklesLayerSVG,
+  ServerHeadComboSVG,
+  WrongTableHintsLayerSVG,
+} from '../../FloorVisualEffectsSVG';
 import {
   DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
@@ -129,6 +142,7 @@ export interface DioramaSceneOverlaysSVGProps {
   staticGeo: DioramaStaticGeo;
   roomSize: DioramaRoomSize;
   isOpenAir?: boolean;
+  hide3DProps?: boolean;
   aiScreenshotMode: boolean;
   showingPrevLayout: boolean;
   showPhone: boolean;
@@ -139,6 +153,9 @@ export interface DioramaSceneOverlaysSVGProps {
   passSlots: Array<CookingTicket | null>;
   server: DioramaServerActorState;
   actionChain?: { type: ChainActionType | null; count: number; visibleSec: number };
+  quizComboBurst?: QuizComboBurst | null;
+  hoverSeatSparkles?: HoverSeatSparkle[];
+  wrongTableHints?: WrongTableHint[];
   dragState: DragState | null;
   baseFloatingPopups: FloatingTipPopup[];
   baseSmokePuffs: SmokePuffParticle[];
@@ -150,6 +167,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
   staticGeo,
   roomSize,
   isOpenAir = false,
+  hide3DProps = false,
   aiScreenshotMode,
   showingPrevLayout,
   showPhone,
@@ -160,13 +178,37 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
   passSlots,
   server,
   actionChain,
+  quizComboBurst = null,
+  hoverSeatSparkles = [],
+  wrongTableHints = [],
   dragState,
   baseFloatingPopups,
   baseSmokePuffs,
   floatingPopups,
   smokePuffs,
 }) => {
-  const { coords, phoneHeartsPt, chainBadgePt } = staticGeo;
+  const { coords, phoneHeartsPt } = staticGeo;
+  const serverElevY = hide3DProps
+    ? getFloorElevationAt(server.x, server.y, buildFloorTopologyContext(roomSize))
+    : 0;
+  const serverBasePt =
+    serverElevY !== 0
+      ? projectFloorAtHeight(server.x, server.y, serverElevY, roomSize)
+      : projectFloor(server.x, server.y, roomSize);
+  const serverHeadX = serverBasePt.x;
+  const serverHeadY = serverBasePt.y - 76 * serverBasePt.scale;
+  const projectedHoverSparkles = hoverSeatSparkles.map((sp) => {
+    const pp = hide3DProps
+      ? projectFloorAtHeight(sp.x, sp.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y * 0.55, roomSize)
+      : projectFloor(sp.x, sp.y, roomSize);
+    return { ...sp, px: pp.x, py: pp.y, pScale: pp.scale };
+  });
+  const projectedWrongHints = wrongTableHints.map((hint) => {
+    const pp = hide3DProps
+      ? projectFloorAtHeight(hint.x, hint.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
+      : projectFloor(hint.x, hint.y, roomSize);
+    return { ...hint, px: pp.x, py: pp.y, pScale: pp.scale };
+  });
 
   const allQueuedTasks: ServerTask[] = [
     ...(server.activeTask ? [server.activeTask] : []),
@@ -186,8 +228,16 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
       const sl = slots[t.slotIndex];
       return sl
         ? {
-            x: sl.x,
-            y: sl.y - (sl.capacity === 6 ? 80 : sl.capacity === 4 ? 72 : 52),
+            x: getBarGroupCenterX(sl),
+            y:
+              sl.y -
+              (sl.tableVariant === 'COUNTER_BAR'
+                ? 56
+                : sl.capacity === 6
+                ? 80
+                : sl.capacity === 4
+                ? 72
+                : 52),
             elevY: DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
           }
         : { x: server.x, y: server.y, elevY: 0 };
@@ -227,6 +277,13 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
       };
     }
     if (t.type === 'MOVE_TO') return { x: t.x, y: t.y, elevY: 0 };
+    if (t.type === 'USE_AWNING') {
+      return {
+        x: WORLD11_AWNING_CRANK_COORDS.x,
+        y: WORLD11_AWNING_CRANK_COORDS.y,
+        elevY: 54,
+      };
+    }
     if (t.type === 'WALK_STATION') return { x: server.x, y: server.y, elevY: 0 };
     const qIdx = waitingQueue.findIndex((p) => p.id === t.partyId);
     return {
@@ -288,47 +345,19 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
         </g>
       )}
 
-      {/* 6b. ACTION CHAIN COMBO BADGE */}
-      {!aiScreenshotMode && actionChain && actionChain.type && actionChain.count >= 2 && actionChain.visibleSec > 0 && (
-        <g
-          transform={`translate(${chainBadgePt.x.toFixed(1)}, ${chainBadgePt.y.toFixed(1)})`}
-          pointerEvents="none"
-          style={{ opacity: Math.min(1, actionChain.visibleSec / 0.45) }}
-        >
-          <rect x="0" y="-18" width="166" height="44" rx="22" fill="#180D14" />
-          <rect x="0" y="-22" width="166" height="44" rx="22" fill="#4B303D" />
-          {actionChain.type === 'ORDER' && (
-            <g transform="translate(24, 0)">
-              <rect x="-7" y="-9" width="14" height="18" rx="2.5" fill="#FFFDF7" />
-              <rect x="-4" y="-4" width="8" height="2" rx="1" fill="#8D4B28" />
-              <rect x="-4" y="1" width="8" height="2" rx="1" fill="#8D4B28" />
-            </g>
-          )}
-          {actionChain.type === 'SERVE' && (
-            <g transform="translate(24, 3)">
-              <path d="M -9 2 A 9 7.5 0 0 1 9 2 Z" fill="#34D399" />
-              <circle cx="0" cy="-7" r="2" fill="#34D399" />
-              <rect x="-11" y="3" width="22" height="2.4" rx="1.2" fill="#34D399" />
-            </g>
-          )}
-          {actionChain.type === 'BUS' && (
-            <g transform="translate(24, 0)">
-              <rect x="-8" y="-5" width="16" height="10" rx="3" fill="#FACC15" />
-              <rect x="-8" y="1" width="16" height="4" rx="1.5" fill="#16A34A" />
-            </g>
-          )}
-          <text
-            x="98"
-            y="7"
-            textAnchor="middle"
-            fill="#FDE68A"
-            fontSize="20"
-            fontWeight="900"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            ×{actionChain.count} +${30 * actionChain.count}
-          </text>
-        </g>
+      {/* 6b. ANIMATED SERVER-HEAD COMBO & ACTION CHAIN VISUALS + DRAG HOVER/DROP FEEDBACK */}
+      {!aiScreenshotMode && (
+        <>
+          <ServerHeadComboSVG
+            x={serverHeadX}
+            y={serverHeadY}
+            scale={serverBasePt.scale}
+            actionChain={actionChain ?? { type: null, count: 0, visibleSec: 0 }}
+            quizComboBurst={quizComboBurst}
+          />
+          <HoverSeatSparklesLayerSVG sparkles={projectedHoverSparkles} />
+          <WrongTableHintsLayerSVG hints={projectedWrongHints} />
+        </>
       )}
 
       {/* 6c. DRAGGED ITEM GHOST LAYER */}

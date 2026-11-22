@@ -1,17 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, RotateCcw, XCircle } from 'lucide-react';
 import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
 import {
   CustomPracticeSession,
   LevelConfig,
   PlayerProgressState,
+  ShiftMistakeRecord,
   StarDifficulty,
   StudyHubTab,
 } from '../types/game';
 import { isWorldUnlocked } from '../utils/progressStorage';
-import { OstTrackInfo } from '../utils/sound';
+import { OstTrackInfo, soundFX } from '../utils/sound';
 import { AudioVolumeControl } from './AudioVolumeControl';
 import { VictoryBillModal } from './VictoryBillModal';
+import { MistakeReviewModal } from './MistakeReviewModal';
 
 interface ShiftOverlaysProps {
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
@@ -30,6 +32,7 @@ interface ShiftOverlaysProps {
   sessionNewWordsCount: number;
   correctAnswersCount: number;
   wrongAnswersCount: number;
+  shiftMistakes?: ShiftMistakeRecord[];
   goalScore: number;
   expertScore: number;
   isExpertAchieved: boolean;
@@ -65,6 +68,7 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
   sessionNewWordsCount,
   correctAnswersCount,
   wrongAnswersCount,
+  shiftMistakes = [],
   goalScore,
   expertScore,
   isExpertAchieved,
@@ -82,6 +86,14 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
   onNavigateToStudyHub,
   onNavigateToMainMenu,
 }) => {
+  const [showMistakesModal, setShowMistakesModal] = useState(false);
+
+  useEffect(() => {
+    if (shiftStatus === 'PLAYING') {
+      setShowMistakesModal(false);
+    }
+  }, [shiftStatus]);
+
   return (
     <>
       {shiftStatus === 'PAUSED' && (
@@ -235,6 +247,8 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                 )
               }
               onMainMenu={onNavigateToMainMenu}
+              mistakesCount={shiftMistakes.length}
+              onReviewMistakes={() => setShowMistakesModal(true)}
             />
           );
         })()}
@@ -268,6 +282,19 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                   <RotateCcw className="w-4 h-4 desktop:w-5 desktop:h-5" />
                   <span>Try Shift Again</span>
                 </button>
+                {shiftMistakes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundFX.playUiClick();
+                      setShowMistakesModal(true);
+                    }}
+                    className="w-full py-2 desktop:py-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FFE4E6] to-[#FECDD3] hover:brightness-105 text-[#881337] font-display font-bold text-xs desktop:text-base shadow-[0_2px_0_#BE123C] desktop:shadow-[0_4px_0_#BE123C] active:shadow-[0_1px_0_#BE123C] active:translate-y-[2px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <XCircle className="w-4 h-4 shrink-0" />
+                    <span>Review Mistakes ({shiftMistakes.length})</span>
+                  </button>
+                )}
                 {customSession && (
                   <button
                     onClick={() =>
@@ -288,6 +315,13 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {showMistakesModal && shiftMistakes.length > 0 && (
+        <MistakeReviewModal
+          mistakes={shiftMistakes}
+          onClose={() => setShowMistakesModal(false)}
+        />
       )}
     </>
   );

@@ -23,6 +23,7 @@ import {
   WriterSideHeadAccessory,
   WriterSideTorsoDetails,
 } from './characters/SpecialArchetypeSVGs';
+import { CustomerBackSpriteSVG } from './characters/CustomerBackSpriteSVG';
 
 export { ChefWorkerSVG, ServerWorkerSVG } from './characters/WorkerSpritesSVGs';
 export { BistroStylistSVG } from './characters/SpecialArchetypeSVGs';
@@ -32,7 +33,7 @@ interface VoxelCustomerSVGProps {
   y: number;
   variant: number;
   archetype?: CustomerArchetype;
-  facing?: 'left' | 'right' | 'front';
+  facing?: 'left' | 'right' | 'front' | 'back';
   served: boolean;
   isCurrentTarget: boolean;
   seatIndex: number;
@@ -74,6 +75,29 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
   genderHint = 'man',
   hideReadingMenu = false,
 }) => {
+  if (facing === 'back') {
+    return (
+      <CustomerBackSpriteSVG
+        x={x}
+        y={y}
+        variant={variant}
+        archetype={archetype}
+        genderHint={genderHint}
+        served={served}
+        isCurrentTarget={isCurrentTarget}
+        seatIndex={seatIndex}
+        size={size}
+        scaleMult={scaleMult}
+        isAngry={isAngry}
+        isAnnoyed={isAnnoyed}
+        isHappy={isHappy || phase === 'CELEBRATING_PAYMENT'}
+        colorId={colorId}
+        phase={phase}
+        hideReadingMenu={hideReadingMenu}
+      />
+    );
+  }
+
   const baseStyle = CHARACTER_STYLES[Math.abs(variant) % CHARACTER_STYLES.length];
   const animDelay = `${(seatIndex * 0.37) % 1.8}s`;
   const blinkDelay = `${(seatIndex * 0.9 + variant * 0.4) % 3.2}s`;
@@ -931,7 +955,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
 interface CustomerReadingMenuBookSVGProps {
   x: number;
   y: number;
-  facing: 'left' | 'right';
+  facing: 'left' | 'right' | 'back';
   seatIndex: number;
   size?: 'normal' | 'mini';
   scaleMult?: number;
@@ -953,6 +977,24 @@ export const CustomerReadingMenuBookSVG: React.FC<CustomerReadingMenuBookSVGProp
 }) => {
   const animDelay = `${(seatIndex * 0.37) % 1.8}s`;
   const scale = (size === 'mini' ? 0.85 : 1.18) * scaleMult;
+  if (facing === 'back') {
+    return (
+      <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
+        <g
+          className={hasTenseFace ? 'animate-angry-jitter' : ''}
+          style={{ animationDelay: animDelay }}
+        >
+          <g transform="translate(0, -34)">
+            <g className="animate-reading-menu" style={{ animationDelay: animDelay }}>
+              <rect x="-11" y="-7.5" width="22" height="12.5" rx="2.6" fill="#7D3D1E" />
+              <rect x="-10" y="-8.5" width="20" height="11.5" rx="2.2" fill="#C97544" />
+              <line x1="0" y1="-8.5" x2="0" y2="3" stroke="#7D3D1E" strokeWidth="1.5" />
+            </g>
+          </g>
+        </g>
+      </g>
+    );
+  }
   const flipX = facing === 'left' ? -1 : 1;
 
   return (

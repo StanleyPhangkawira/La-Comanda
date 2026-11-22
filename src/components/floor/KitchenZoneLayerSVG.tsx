@@ -10,6 +10,7 @@ import {
   KITCHEN_FLOOR_TILES,
   PASS_SLOT_Y,
 } from './floorCoords';
+import { ChefCookingSmokeSVG } from '../FloorVisualEffectsSVG';
 
 interface KitchenZoneLayerSVGProps {
   worldTheme: WorldThemePalette;
@@ -151,14 +152,7 @@ export const KitchenZoneLayerSVG: React.FC<KitchenZoneLayerSVGProps> = ({
             </>
           )}
         </g>
-        {isChefCooking && (
-          <g transform="translate(0, -24)" pointerEvents="none">
-            <g className="animate-steam-rise">
-              <circle cx="-4" cy="0" r="3" fill="#FFFDF7" fillOpacity="0.72" />
-              <circle cx="4" cy="-3" r="2.3" fill="#FFFDF7" fillOpacity="0.6" />
-            </g>
-          </g>
-        )}
+        {isChefCooking && <ChefCookingSmokeSVG x={0} y={-24} scale={1.08} />}
         {/* Active Cooking Progress Bar on Stove */}
         {isChefCooking && chef.activeOrder && (
           <g transform="translate(-24, 18)">

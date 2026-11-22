@@ -36,6 +36,10 @@ import { tickChefAndPhoneOrders } from './floor/chefAndPhoneTick';
 import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext } from './floor/tickContext';
+import {
+  getWorldPatioDividerObstacles,
+  stepPatioWeatherAndAwning,
+} from './worldMechanics';
 
 export interface FloorTickInput {
   roomSize?: FloorRoomSize;
@@ -234,11 +238,10 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   };
 
   const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow);
-  const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(
-    roomCoords,
-    hasPhoneOrders,
-    hasVinylPlayer
-  );
+  const extraObstacles: ObstacleRect[] = [
+    ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
+    ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
+  ];
 
   // 1. Waiting Queue Patience (10s chilled drink freeze pauses drain)
   const survivingWaiting: CustomerParty[] = [];
@@ -376,6 +379,11 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     stylistRespawnSec: prev.stylistRespawnSec,
     stylistTargetFinishSec: prev.stylistTargetFinishSec,
     elapsedShiftSec: nextElapsedShiftSec,
+    hasIndoorPatio: prev.hasIndoorPatio,
+    patioWeather: prev.patioWeather,
+    patioWeatherTimerSec: prev.patioWeatherTimerSec,
+    awningExtendedSec: prev.awningExtendedSec,
+    awningCooldownSec: prev.awningCooldownSec,
     pendingPhoneCalls: prev.pendingPhoneCalls,
     phoneTriggerMilestones: prev.phoneTriggerMilestones.map((m) => ({ ...m })),
     activePhoneCall: prev.activePhoneCall ? { ...prev.activePhoneCall } : null,
@@ -435,6 +443,24 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     } else if (ctx.vinylCooldownSec > 0) {
       ctx.vinylCooldownSec = Math.max(0, ctx.vinylCooldownSec - activeDeviceDt);
     }
+  }
+
+  if (ctx.hasIndoorPatio) {
+    const weatherStep = stepPatioWeatherAndAwning(
+      {
+        hasIndoorPatio: ctx.hasIndoorPatio,
+        patioWeather: ctx.patioWeather,
+        patioWeatherTimerSec: ctx.patioWeatherTimerSec,
+        awningExtendedSec: ctx.awningExtendedSec,
+        awningCooldownSec: ctx.awningCooldownSec,
+      },
+      activeDeviceDt,
+      ctx.rng
+    );
+    ctx.patioWeather = weatherStep.patioWeather;
+    ctx.patioWeatherTimerSec = weatherStep.patioWeatherTimerSec;
+    ctx.awningExtendedSec = weatherStep.awningExtendedSec;
+    ctx.awningCooldownSec = weatherStep.awningCooldownSec;
   }
 
   // Bistro Stylist 12s Table Decorating -> Faster Full-Table Cartoon Smoke + Proud Jump Finish + Customer-Like Poof Out
@@ -572,6 +598,11 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       actionChain: nextActionChain,
       lastSeatColor: prev.lastSeatColor,
       colorChainCount: prev.colorChainCount,
+      hasIndoorPatio: ctx.hasIndoorPatio,
+      patioWeather: ctx.patioWeather,
+      patioWeatherTimerSec: ctx.patioWeatherTimerSec,
+      awningExtendedSec: ctx.awningExtendedSec,
+      awningCooldownSec: ctx.awningCooldownSec,
     },
     scoreDelta: ctx.scoreDelta,
     tipsDelta: ctx.tipsDelta,

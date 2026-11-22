@@ -26,6 +26,7 @@ import {
   CookingTicket,
   CustomerParty,
   GameScreen,
+  ShiftMistakeRecord,
   TableSlot,
   TicketQuestion,
   VocabItem,
@@ -33,8 +34,9 @@ import {
 import {
   FloorRoomSize,
   getFloorRoomLayoutCoords,
-  getSeatOffsetsForCapacity,
 } from '../components/floor/floorCoords';
+import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
+import { transitionBarGroupState } from '../engine/counterBarLogic';
 import { FeedbackBannerState } from '../components/OrderTicketDrawer';
 import { soundFX } from '../utils/sound';
 
@@ -79,6 +81,8 @@ export interface UseOrderTicketControllerArgs {
   onRecordWrongQuestion: (question: TicketQuestion) => void;
   onRecordInspectorPriorityQuestion?: (question: TicketQuestion) => void;
   onRemoveWrongQuestion: (questionId: string) => void;
+  onRecordShiftMistake?: (mistake: ShiftMistakeRecord) => void;
+  onTriggerComboBurst?: (comboCount: number) => void;
 }
 
 export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
@@ -121,6 +125,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onRecordWrongQuestion,
     onRecordInspectorPriorityQuestion,
     onRemoveWrongQuestion,
+    onRecordShiftMistake,
+    onTriggerComboBurst,
   } = args;
 
   const [clozeInput, setClozeInput] = useState<string>('');
@@ -217,6 +223,9 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setScore((s) => s + orderPoints);
       setCombo(nextCombo);
       setMaxCombo((m) => Math.max(m, nextCombo));
+      if (nextCombo >= 2) {
+        onTriggerComboBurst?.(nextCombo);
+      }
       captureWordsFromQuestion(question);
 
       if (party.isCritic && party.criticSourceWrongId && !party.hadWrongAnswer) {
@@ -290,6 +299,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setCombo,
       setMaxCombo,
       onRemoveWrongQuestion,
+      onTriggerComboBurst,
     ]
   );
 
@@ -315,6 +325,9 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setScore((s) => s + orderPoints);
       setCombo(nextCombo);
       setMaxCombo((m) => Math.max(m, nextCombo));
+      if (nextCombo >= 2) {
+        onTriggerComboBurst?.(nextCombo);
+      }
       captureWordsFromQuestion(question);
 
       const ticket: CookingTicket = {
@@ -382,6 +395,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setScore,
       setCombo,
       setMaxCombo,
+      onTriggerComboBurst,
     ]
   );
 
@@ -415,6 +429,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
 
     let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
     let ruleExplanation = activeTicketQuestion.explanation;
+    let mistakeCorrectAnswer = activeTicketQuestion.correctAnswer;
     if (
       activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
       activeTicketQuestion.messageBlanks?.[activeBlankIdx]
@@ -422,11 +437,22 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       const currentBlank = activeTicketQuestion.messageBlanks[activeBlankIdx];
       revealAnswerText = `Blank [${activeBlankIdx + 1}]: "${currentBlank.correctAnswer}"`;
       ruleExplanation = currentBlank.explanation;
+      mistakeCorrectAnswer = currentBlank.correctAnswer;
     }
 
     soundFX.playRevealAnswer();
     setCombo(1);
     setWrongAnswersCount((c) => c + 1);
+    onRecordShiftMistake?.({
+      id: `mst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      spanishPrompt: activeTicketQuestion.spanishPrompt,
+      englishPrompt: activeTicketQuestion.englishPrompt,
+      submittedAnswer: 'Revealed',
+      correctAnswer: mistakeCorrectAnswer,
+      explanation: ruleExplanation,
+      stepTitle: activeTicketQuestion.stepTitle,
+      wasRevealed: true,
+    });
     if (onRecordInspectorPriorityQuestion) {
       onRecordInspectorPriorityQuestion(activeTicketQuestion);
     } else {
@@ -468,6 +494,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     activeBlankIdx,
     setCombo,
     setWrongAnswersCount,
+    onRecordShiftMistake,
     onRecordInspectorPriorityQuestion,
     onRecordWrongQuestion,
     activeMenuSource,
@@ -504,13 +531,23 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       const applyWrongAnswerPenalty = (
         shortMsg: string,
         revealAnswerText: string,
-        rule: string
+        rule: string,
+        correctAnswerStr: string
       ) => {
         soundFX.playWrongPenalty();
         setWrongAnswersCount((c) => c + 1);
         setIsPenaltyLocked(true);
         setCombo(1);
         onRecordWrongQuestion(question);
+        onRecordShiftMistake?.({
+          id: `mst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          spanishPrompt: question.spanishPrompt,
+          englishPrompt: question.englishPrompt,
+          submittedAnswer: submittedAnswer.trim() || '—',
+          correctAnswer: correctAnswerStr,
+          explanation: rule,
+          stepTitle: question.stepTitle,
+        });
 
         if (isTableSource && arch?.wrongAnswerCostsHeart) {
           const prev = floorStateRef.current;
@@ -518,7 +555,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
           if (slot?.state === 'OCCUPIED' && slot.party) {
             const newHearts = slot.party.hearts - 1;
             if (newHearts <= 0) {
-              const seats = getSeatOffsetsForCapacity(slot.capacity);
+              const seats = getSeatOffsetsForTableSlot(slot);
               const seatedList =
                 slot.party.seatedSlots ??
                 createInitialSeatedSlots(slot.party.customers, slot.capacity);
@@ -529,11 +566,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
                     : null
                 )
                 .filter((p): p is NonNullable<typeof p> => p !== null);
-              const nextSlots = prev.slots.map((s) =>
-                s.slotIndex === selectedSlotIndex
-                  ? { ...s, state: 'EMPTY' as const, party: null }
-                  : s
-              );
+              const nextSlots = transitionBarGroupState(prev.slots, selectedSlotIndex!, 'EMPTY');
               commitFloorState({
                 ...prev,
                 slots: nextSlots,
@@ -617,7 +650,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
           applyWrongAnswerPenalty(
             `Blank [${activeBlankIdx + 1}] incorrect`,
             `Blank [${activeBlankIdx + 1}]: "${currentBlank.correctAnswer}"`,
-            currentBlank.explanation
+            currentBlank.explanation,
+            currentBlank.correctAnswer
           );
         }
         return;
@@ -636,7 +670,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
         applyWrongAnswerPenalty(
           accentNote ? 'Watch the accent mark!' : 'Not quite right!',
           `Answer: "${question.correctAnswer}"`,
-          question.explanation
+          question.explanation,
+          question.correctAnswer
         );
       }
     },
@@ -659,6 +694,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setSelectedSlotIndex,
       discoveredIdsRef,
       onRecordWrongQuestion,
+      onRecordShiftMistake,
       setWrongAnswersCount,
       setCombo,
       setCorrectAnswersCount,

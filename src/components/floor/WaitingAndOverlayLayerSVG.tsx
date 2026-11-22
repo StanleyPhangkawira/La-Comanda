@@ -1,9 +1,15 @@
 import React from 'react';
-import { ChainActionType, CustomerParty, TableSlot } from '../../types/game';
+import { ChainActionType, CustomerParty, QuizComboBurst, TableSlot } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { STYLIST_SETUP_SEC } from '../../engine/floorSimHelpers';
 import { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
+import { HoverSeatSparkle, WrongTableHint } from '../../hooks/dragFeedbackHelpers';
 import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../FloatingTipPopupSVG';
+import {
+  HoverSeatSparklesLayerSVG,
+  ServerHeadComboSVG,
+  WrongTableHintsLayerSVG,
+} from '../FloorVisualEffectsSVG';
 import { BistroStylistSVG } from '../VoxelCustomerSVG';
 import {
   ChilledDrinkSVG,
@@ -26,6 +32,7 @@ interface WaitingAndOverlayLayerSVGProps {
   displaySlots: TableSlot[];
   waitingQueue: CustomerParty[];
   waitingSlotY: readonly number[];
+  server: { x: number; y: number };
   dragState: DragState | null;
   hoveredHit: DropHitTarget;
   isStartingPeriod: boolean;
@@ -36,6 +43,9 @@ interface WaitingAndOverlayLayerSVGProps {
   >;
   startPartyPointerDown: (e: React.PointerEvent, party: CustomerParty) => void;
   actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
+  quizComboBurst?: QuizComboBurst | null;
+  hoverSeatSparkles?: HoverSeatSparkle[];
+  wrongTableHints?: WrongTableHint[];
   smokePuffs: SmokePuffParticle[];
   floatingPopups: FloatingTipPopup[];
   electricityOutage: boolean;
@@ -52,6 +62,7 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
   displaySlots,
   waitingQueue,
   waitingSlotY,
+  server,
   dragState,
   hoveredHit,
   isStartingPeriod,
@@ -60,6 +71,9 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
   setHoveredWaitingMember,
   startPartyPointerDown,
   actionChain,
+  quizComboBurst = null,
+  hoverSeatSparkles = [],
+  wrongTableHints = [],
   smokePuffs,
   floatingPopups,
   electricityOutage,
@@ -169,48 +183,19 @@ export const WaitingAndOverlayLayerSVG: React.FC<WaitingAndOverlayLayerSVGProps>
         );
       })}
 
-      {/* 9. TEMPORARY LINELESS 2.5D ACTION CHAIN & COMBO PAYMENT BADGE */}
-      {actionChain.type && actionChain.count >= 2 && actionChain.visibleSec > 0 && (
-        <g
-          transform="translate(260, 108)"
-          pointerEvents="none"
-          style={{ opacity: Math.min(1, actionChain.visibleSec / 0.45) }}
-        >
-          <rect x="0" y="-18" width="166" height="44" rx="22" fill="#180D14" />
-          <rect x="0" y="-22" width="166" height="44" rx="22" fill="#4B303D" />
-          {actionChain.type === 'ORDER' && (
-            <g transform="translate(24, 0)">
-              <rect x="-7" y="-9" width="14" height="18" rx="2.5" fill="#FFFDF7" />
-              <rect x="-4" y="-4" width="8" height="2" rx="1" fill="#8D4B28" />
-              <rect x="-4" y="1" width="8" height="2" rx="1" fill="#8D4B28" />
-            </g>
-          )}
-          {actionChain.type === 'SERVE' && (
-            <g transform="translate(24, 3)">
-              <path d="M -9 2 A 9 7.5 0 0 1 9 2 Z" fill="#34D399" />
-              <circle cx="0" cy="-7" r="2" fill="#34D399" />
-              <rect x="-11" y="3" width="22" height="2.4" rx="1.2" fill="#34D399" />
-            </g>
-          )}
-          {actionChain.type === 'BUS' && (
-            <g transform="translate(24, 0)">
-              <rect x="-8" y="-5" width="16" height="10" rx="3" fill="#FACC15" />
-              <rect x="-8" y="1" width="16" height="4" rx="1.5" fill="#16A34A" />
-            </g>
-          )}
-          <text
-            x="98"
-            y="7"
-            textAnchor="middle"
-            fill="#FDE68A"
-            fontSize="20"
-            fontWeight="900"
-            fontFamily="JetBrains Mono, monospace"
-          >
-            ×{actionChain.count} +${30 * actionChain.count}
-          </text>
-        </g>
-      )}
+      {/* 9. ANIMATED SERVER-HEAD COMBO & ACTION CHAIN VISUALS + DRAG HOVER/DROP FEEDBACK */}
+      <ServerHeadComboSVG
+        x={server.x}
+        y={server.y - 72}
+        actionChain={actionChain}
+        quizComboBurst={quizComboBurst}
+      />
+      <HoverSeatSparklesLayerSVG
+        sparkles={hoverSeatSparkles.map((sp) => ({ ...sp, px: sp.x, py: sp.y, pScale: 1 }))}
+      />
+      <WrongTableHintsLayerSVG
+        hints={wrongTableHints.map((h) => ({ ...h, px: h.x, py: h.y, pScale: 1 }))}
+      />
 
       {/* BISTRO STYLIST NPC STANDING RIGHT OF BOTTOM-LEFT PLANTER NEAR DOOR (Lv. 47+, NO PATIENCE BAR) */}
       {stylistAvailable && !(dragState?.type === 'STYLIST') && (

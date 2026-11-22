@@ -7,6 +7,8 @@ import {
 } from '../components/floor/floorCoords';
 import { FloorSimState, computeServerWaypoints } from '../engine/floorSimHelpers';
 import { ObstacleRect, resolveWalkableFloorPoint } from '../engine/tableProgression';
+import { getWorldPatioDividerObstacles } from '../engine/worldMechanics';
+import { isCounterBarSlot, resolveBarLeadSlotIndex } from '../engine/counterBarLogic';
 import { ServerTask } from '../types/game';
 import { soundFX } from '../utils/sound';
 
@@ -150,19 +152,21 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
   }, [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, enqueueServerTasks]);
 
   const handleClickTable = useCallback(
-    (slotIndex: number) => {
+    (rawSlotIndex: number) => {
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
       if (prev.electricityOutage) {
         soundFX.playWrongPenalty();
         return;
       }
+      const slotIndex = resolveBarLeadSlotIndex(prev.slots, rawSlotIndex);
       const slot = prev.slots[slotIndex];
       if (!slot) return;
 
       if (
         isStylistArmed &&
         prev.stylistAvailable &&
+        !isCounterBarSlot(slot) &&
         slot.state === 'EMPTY' &&
         !slot.isDecorated &&
         !(slot.decorSetupTimerSec && slot.decorSetupTimerSec > 0) &&
@@ -289,11 +293,10 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
 
       const compactFront = Boolean(compactTableFrontRef?.current);
       const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportRef.current);
-      const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(
-        roomCoords,
-        hasPhoneOrders,
-        hasVinylPlayer
-      );
+      const extraObstacles: ObstacleRect[] = [
+        ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
+        ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
+      ];
       const dest = resolveWalkableFloorPoint(
         svgX,
         svgY,

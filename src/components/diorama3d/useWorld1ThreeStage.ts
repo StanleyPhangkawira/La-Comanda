@@ -7,6 +7,7 @@ import {
   CookingTicket,
   CustomerParty,
   PackagingOrderState,
+  PatioWeatherState,
   ServerWorkerState,
   TableSlot,
 } from '../../types/game';
@@ -64,6 +65,10 @@ import {
   createWorld1SeatingStyleOverlay,
   World1SeatingStyleOverlayHandle,
 } from './world1SeatingStyleBuilder';
+import {
+  buildWorld11PatioAndAwning3D,
+  World11PatioAndAwningHandle,
+} from './world11PatioAndAwning3D';
 
 export interface World1LiveSceneSnapshot {
   slots: TableSlot[];
@@ -101,6 +106,15 @@ export interface World1LiveSceneSnapshot {
   customizationExtra?: RoomCustomizationExtra | null;
   dropHighlight?: TableDropHighlightInfo;
   grabbedPartyId?: string | null;
+  hasIndoorPatio?: boolean;
+  patioWeather?: PatioWeatherState;
+  awningExtendedSec?: number;
+  awningCooldownSec?: number;
+  isStylistArmed?: boolean;
+  isDraggingStylist?: boolean;
+  isStartingPeriod?: boolean;
+  hoveredWaitingMember?: { partyId: string; memberIdx: number } | null;
+  hideActors?: boolean;
 }
 
 const IS_SOFTWARE_GL = (() => {
@@ -150,6 +164,7 @@ interface ActiveStageHandles {
   seatingStylesMgr: World1SeatingStyleOverlayHandle | null;
   customExtrasMgr: World1CustomPropsAndElevationsHandle | null;
   stationsMgr: World1StationsHandle | null;
+  patioAwningMgr: World11PatioAndAwningHandle | null;
   people3DMgr: World1People3DHandle | null;
   people2DMgr: World1People2DBillboardsHandle | null;
 }
@@ -188,6 +203,7 @@ export function useWorld1ThreeStage({
     seatingStylesMgr: null,
     customExtrasMgr: null,
     stationsMgr: null,
+    patioAwningMgr: null,
     people3DMgr: null,
     people2DMgr: null,
   });
@@ -441,8 +457,16 @@ export function useWorld1ThreeStage({
           elapsedSec,
         });
 
+        h.patioAwningMgr?.sync({
+          hasIndoorPatio: Boolean(snap.hasIndoorPatio),
+          patioWeather: snap.patioWeather ?? 'CLEAR',
+          awningExtendedSec: snap.awningExtendedSec ?? 0,
+          awningCooldownSec: snap.awningCooldownSec ?? 0,
+          elapsedSec,
+        });
+
         h.people2DMgr?.sync({
-          visible: false,
+          visible: snap.peopleMode === '2D' && !snap.hideActors,
           roomSize: roomSizeRef.current,
           topology,
           slots: snap.slots,
@@ -451,16 +475,20 @@ export function useWorld1ThreeStage({
           server: snap.server,
           chef: snap.chef,
           stylistAvailable: snap.stylistAvailable,
+          isStylistArmed: snap.isStylistArmed,
+          isDraggingStylist: snap.isDraggingStylist,
+          isStartingPeriod: snap.isStartingPeriod,
           showAllStations: snap.showAllStations,
           selectedSlotIndex: snap.selectedSlotIndex,
           selectedTrayId: snap.selectedTrayId,
           grabbedPartyId: snap.grabbedPartyId,
+          hoveredWaitingMember: snap.hoveredWaitingMember,
           camera: cam,
           elapsedSec,
         });
 
         h.people3DMgr?.sync({
-          visible: snap.peopleMode === '3D',
+          visible: snap.peopleMode === '3D' && !snap.hideActors,
           roomSize: roomSizeRef.current,
           topology,
           slots: snap.slots,
@@ -495,6 +523,7 @@ export function useWorld1ThreeStage({
       const h = handlesRef.current;
       h.people2DMgr?.dispose();
       h.people3DMgr?.dispose();
+      h.patioAwningMgr?.dispose();
       h.stationsMgr?.dispose();
       h.customExtrasMgr?.dispose();
       h.seatingStylesMgr?.dispose();
@@ -510,6 +539,7 @@ export function useWorld1ThreeStage({
         seatingStylesMgr: null,
         customExtrasMgr: null,
         stationsMgr: null,
+        patioAwningMgr: null,
         people3DMgr: null,
         people2DMgr: null,
       };
@@ -545,6 +575,10 @@ export function useWorld1ThreeStage({
       scene.remove(h.people3DMgr.group);
       h.people3DMgr.dispose();
     }
+    if (h.patioAwningMgr) {
+      scene.remove(h.patioAwningMgr.group);
+      h.patioAwningMgr.dispose();
+    }
     if (h.stationsMgr) {
       scene.remove(h.stationsMgr.group);
       h.stationsMgr.dispose();
@@ -562,17 +596,23 @@ export function useWorld1ThreeStage({
       renderer.capabilities.getMaxAnisotropy()
     );
     const stationsMgr = buildWorld1Stations(mats, theme);
+    const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
     const people3DMgr = buildWorld1People3D(mats);
-    const people2DMgr = buildWorld1People2DBillboards(mats);
+    const people2DMgr = buildWorld1People2DBillboards(
+      mats,
+      renderer.capabilities.getMaxAnisotropy()
+    );
 
     scene.add(tablesMgr.group);
     scene.add(stationsMgr.group);
+    scene.add(patioAwningMgr.group);
     scene.add(people3DMgr.group);
     scene.add(people2DMgr.group);
 
     h.mats = mats;
     h.tablesMgr = tablesMgr;
     h.stationsMgr = stationsMgr;
+    h.patioAwningMgr = patioAwningMgr;
     h.people3DMgr = people3DMgr;
     h.people2DMgr = people2DMgr;
 
@@ -586,6 +626,11 @@ export function useWorld1ThreeStage({
         scene.remove(people3DMgr.group);
         people3DMgr.dispose();
         h.people3DMgr = null;
+      }
+      if (h.patioAwningMgr === patioAwningMgr) {
+        scene.remove(patioAwningMgr.group);
+        patioAwningMgr.dispose();
+        h.patioAwningMgr = null;
       }
       if (h.stationsMgr === stationsMgr) {
         scene.remove(stationsMgr.group);

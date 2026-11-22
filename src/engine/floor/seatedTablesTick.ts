@@ -1,4 +1,3 @@
-import { getSeatOffsetsForCapacity } from '../../components/IsometricCafeFloor';
 import { soundFX } from '../../utils/sound';
 import {
   ANNOYED_FACE_DURATION_SEC,
@@ -13,6 +12,15 @@ import {
   createInitialSeatedSlots,
 } from '../tableProgression';
 import { FloorTickContext } from './tickContext';
+import {
+  computeWorldSeatingDrainMultiplier,
+  getSeatOffsetsForTableSlot,
+} from '../worldMechanics';
+import {
+  isCounterBarCompanion,
+  isCounterBarSlot,
+  transitionBarGroupState,
+} from '../counterBarLogic';
 
 export function tickSeatedTables(
   ctx: FloorTickContext,
@@ -55,8 +63,10 @@ export function tickSeatedTables(
     server.heldTrays = server.heldTrays.filter((t) => t.partyId !== partyId);
   };
 
+  const barTransitions: Array<{ leadSlotIndex: number; nextState: 'DIRTY' | 'EMPTY' }> = [];
+
   ctx.slots = ctx.slots.map((slot) => {
-    if (slot.state !== 'OCCUPIED' || !slot.party) return slot;
+    if (isCounterBarCompanion(slot) || slot.state !== 'OCCUPIED' || !slot.party) return slot;
     let party = slot.party;
     const arch = ARCHETYPE_RULES[party.archetype];
 
@@ -95,7 +105,15 @@ export function tickSeatedTables(
           : 1.25
         : arch.patienceDrainMultiplier * (slot.isDecorated ? 0.75 : 1.0);
     const vinylDrainMult = ctx.vinylActiveSec > 0 ? 0.75 : 1.0;
-    const effectiveDrainMultiplier = isFrozen ? 0 : baseArchDrain * vinylDrainMult;
+    const worldSeatingDrainMult = computeWorldSeatingDrainMultiplier(
+      slot,
+      party,
+      ctx.patioWeather,
+      ctx.awningExtendedSec
+    );
+    const effectiveDrainMultiplier = isFrozen
+      ? 0
+      : baseArchDrain * vinylDrainMult * worldSeatingDrainMult;
 
     if (!ctx.infinitePatience && triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
       const isEatingPhase =
@@ -105,7 +123,7 @@ export function tickSeatedTables(
       const reducedHearts = party.hearts - heartDrop;
       if (!isEatingPhase && reducedHearts <= 0) {
         ctx.angryDepartures += 1;
-        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
         seats.forEach((seat, sIdx) => {
@@ -113,6 +131,9 @@ export function tickSeatedTables(
           smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
         });
         purgePartyKitchenTickets(party.id);
+        if (isCounterBarSlot(slot)) {
+          barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
+        }
         return {
           ...slot,
           state: 'EMPTY' as const,
@@ -198,7 +219,7 @@ export function tickSeatedTables(
       }
       if (hearts <= 0) {
         ctx.angryDepartures += 1;
-        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
         seats.forEach((seat, sIdx) => {
@@ -206,6 +227,9 @@ export function tickSeatedTables(
           smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
         });
         purgePartyKitchenTickets(party.id);
+        if (isCounterBarSlot(slot)) {
+          barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
+        }
         return {
           ...slot,
           state: 'EMPTY' as const,
@@ -249,14 +273,14 @@ export function tickSeatedTables(
         ctx.tipsDelta += checkoutTips;
         soundEvents.push(() => soundFX.playChaChing());
 
-        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
         seats.forEach((seat, sIdx) => {
           if (!seatedList[sIdx]) return;
           floatingPopups.push(
             createCheckoutFloatingPopup(
-              slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+              slot.x + seat.x + (seat.facing === 'back' ? 0 : seat.side === 'left' ? 2 : -2),
               slot.y + seat.y - 58,
               perCust
             )
@@ -293,13 +317,16 @@ export function tickSeatedTables(
       }
       if (hearts <= 0) {
         ctx.angryDepartures += 1;
-        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
         seats.forEach((seat, sIdx) => {
           if (!seatedList[sIdx]) return;
           smokePuffs.push(createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0));
         });
+        if (isCounterBarSlot(slot)) {
+          barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
+        }
         return {
           ...slot,
           state: 'EMPTY' as const,
@@ -331,14 +358,14 @@ export function tickSeatedTables(
         ctx.tipsDelta += checkoutTips;
         soundEvents.push(() => soundFX.playChaChing());
 
-        const seats = getSeatOffsetsForCapacity(slot.capacity);
+        const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
         seats.forEach((seat, sIdx) => {
           if (!seatedList[sIdx]) return;
           floatingPopups.push(
             createCheckoutFloatingPopup(
-              slot.x + seat.x + (seat.side === 'left' ? 2 : -2),
+              slot.x + seat.x + (seat.facing === 'back' ? 0 : seat.side === 'left' ? 2 : -2),
               slot.y + seat.y - 58,
               finalPerCust
             )
@@ -368,6 +395,9 @@ export function tickSeatedTables(
     if (party.phase === 'CELEBRATING_PAYMENT') {
       const nextTimer = party.phaseTimerSec - activeDeviceDt;
       if (nextTimer <= 0) {
+        if (isCounterBarSlot(slot)) {
+          barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'DIRTY' });
+        }
         return {
           ...slot,
           state: 'DIRTY' as const,
@@ -385,4 +415,8 @@ export function tickSeatedTables(
 
     return { ...slot, party };
   });
+
+  for (const tr of barTransitions) {
+    ctx.slots = transitionBarGroupState(ctx.slots, tr.leadSlotIndex, tr.nextState);
+  }
 }

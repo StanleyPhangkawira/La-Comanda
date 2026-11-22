@@ -38,6 +38,8 @@ interface VictoryBillModalProps {
   onReplay: () => void;
   onOpenSecondary: () => void;
   onMainMenu: () => void;
+  mistakesCount?: number;
+  onReviewMistakes?: () => void;
 }
 
 export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
@@ -60,6 +62,8 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
   onReplay,
   onOpenSecondary,
   onMainMenu,
+  mistakesCount = 0,
+  onReviewMistakes,
 }) => {
   const [animProgress, setAnimProgress] = useState<number>(0);
   const [isStamped, setIsStamped] = useState<boolean>(false);
@@ -279,6 +283,21 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                   </span>
                 </button>
               )
+            )}
+
+            {mistakesCount > 0 && onReviewMistakes && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundFX.playUiClick();
+                  onReviewMistakes();
+                }}
+                className="w-full py-2 desktop:py-2.5 px-3 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#FFE4E6] to-[#FECDD3] hover:brightness-105 text-[#881337] font-display font-bold text-xs desktop:text-sm shadow-[0_3px_0_#BE123C] active:shadow-[0_1px_0_#BE123C] active:translate-y-[2px] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 shrink-0" />
+                <span className="truncate">Review Mistakes ({mistakesCount})</span>
+              </button>
             )}
 
             <div className="grid grid-cols-2 gap-1.5 desktop:gap-2.5">

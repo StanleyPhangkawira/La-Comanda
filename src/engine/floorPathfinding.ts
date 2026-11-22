@@ -8,6 +8,8 @@ import {
   FloorTopologyContext,
   isPointInsidePolygon,
 } from './floorTopology';
+import { getTableSlotObstacleRect } from './worldMechanics';
+import { getBarGroupCenterX } from './counterBarLogic';
 
 export interface ObstacleRect {
   left: number;
@@ -24,35 +26,7 @@ export const TAKEOUT_STATIONS_OBSTACLE: ObstacleRect = {
 };
 
 export function getTableObstacleRect(sl: TableSlot, compactFront = false): ObstacleRect {
-  const halfW = sl.capacity === 6 ? 146 : sl.capacity === 4 ? 143 : 134;
-  const topH = compactFront
-    ? sl.capacity === 6
-      ? 94
-      : sl.capacity === 4
-      ? 86
-      : 68
-    : sl.capacity === 6
-    ? 80
-    : sl.capacity === 4
-    ? 72
-    : 58;
-  const bottomH = compactFront
-    ? sl.capacity === 6
-      ? 81
-      : sl.capacity === 4
-      ? 71
-      : 51
-    : sl.capacity === 6
-    ? 98
-    : sl.capacity === 4
-    ? 90
-    : 74;
-  return {
-    left: sl.x - halfW,
-    right: sl.x + halfW,
-    top: sl.y - topH,
-    bottom: sl.y + bottomH,
-  };
+  return getTableSlotObstacleRect(sl, compactFront);
 }
 
 function isPointBlocked(
@@ -137,13 +111,23 @@ export function getTableServiceAnchor(
   const rect = getTableObstacleRect(targetSlot, compactFront);
   const pad = 8;
 
-  const candidates = [
-    { x: targetSlot.x, y: rect.bottom + pad },
-    { x: targetSlot.x, y: rect.top - pad },
-  ].filter((pt) => !isPointBlocked(pt.x, pt.y, obstacles, roomSize, topology));
+  const anchorX =
+    targetSlot.tableVariant === 'COUNTER_BAR'
+      ? getBarGroupCenterX(targetSlot)
+      : targetSlot.x;
+  const rawCandidates =
+    targetSlot.tableVariant === 'COUNTER_BAR'
+      ? [{ x: anchorX, y: rect.bottom + pad }]
+      : [
+          { x: anchorX, y: rect.bottom + pad },
+          { x: anchorX, y: rect.top - pad },
+        ];
+  const candidates = rawCandidates.filter(
+    (pt) => !isPointBlocked(pt.x, pt.y, obstacles, roomSize, topology)
+  );
 
   if (candidates.length === 0) {
-    return { x: targetSlot.x, y: rect.bottom + pad };
+    return { x: anchorX, y: rect.bottom + pad };
   }
 
   candidates.sort(

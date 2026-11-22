@@ -162,6 +162,9 @@ export const DiningTablesLayerSVG: React.FC<DiningTablesLayerSVGProps> = ({
     if (t.type === 'MOVE_TO') {
       return { x: t.x, y: t.y };
     }
+    if (t.type === 'USE_AWNING') {
+      return { x: 640, y: 295 };
+    }
     if (t.type === 'WALK_STATION') {
       return { x: server.x, y: server.y };
     }

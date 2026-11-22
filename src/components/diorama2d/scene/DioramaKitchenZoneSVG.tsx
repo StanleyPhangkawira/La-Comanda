@@ -27,6 +27,7 @@ import {
 } from '../../WorldDecorSVGs';
 import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import { DioramaStaticGeo } from './dioramaStationCoords';
+import { ChefCookingSmokeSVG } from '../../FloorVisualEffectsSVG';
 
 export interface DioramaKitchenZoneSVGProps {
   staticGeo: DioramaStaticGeo;
@@ -239,22 +240,7 @@ const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
               strokeDashoffset={2 * Math.PI * 17 * (1 - chefCookProgress)}
               transform="rotate(-90 0 -8.5)"
             />
-            <g className="animate-steam-rise">
-              <path
-                d="M -5 -18 Q -8 -26 -3 -32"
-                fill="none"
-                stroke="#FFFDF7"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 4 -19 Q 7 -27 2 -33"
-                fill="none"
-                stroke="#FEF08A"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </g>
+            <ChefCookingSmokeSVG x={0} y={-20} scale={1.15} />
           </g>
         )}
       </g>

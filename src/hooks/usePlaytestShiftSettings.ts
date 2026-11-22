@@ -57,13 +57,13 @@ export function usePlaytestShiftSettings() {
 
   const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
     try {
-      const saved = window.localStorage.getItem('la_comanda_visual_style');
+      const saved = window.localStorage.getItem('la_comanda_visual_style_v2');
       if (saved === 'THREE_D' || saved === 'DIORAMA' || saved === 'CLASSIC') {
         return saved;
       }
-      return 'CLASSIC';
+      return 'THREE_D';
     } catch {
-      return 'CLASSIC';
+      return 'THREE_D';
     }
   });
 
@@ -71,9 +71,9 @@ export function usePlaytestShiftSettings() {
     soundFX.playUiClick();
     setVisualStyle((prev) => {
       const next: ShiftVisualStyle =
-        prev === 'CLASSIC' ? 'DIORAMA' : prev === 'DIORAMA' ? 'THREE_D' : 'CLASSIC';
+        prev === 'THREE_D' ? 'DIORAMA' : prev === 'DIORAMA' ? 'CLASSIC' : 'THREE_D';
       try {
-        window.localStorage.setItem('la_comanda_visual_style', next);
+        window.localStorage.setItem('la_comanda_visual_style_v2', next);
       } catch {
         // Ignore storage write errors
       }

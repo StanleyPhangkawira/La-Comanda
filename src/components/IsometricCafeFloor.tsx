@@ -1,3 +1,9 @@
+/**
+ * LEGACY / FROZEN — Classic 2D Renderer (RETIRED)
+ * Active development targets 3D Hybrid mode (`World1Hybrid3DFloor.tsx`).
+ * Retained solely for legacy viewing/compatibility — do NOT update for new features
+ * or visual QOL unless the user explicitly asks to update Classic 2D.
+ */
 import React, { useRef, useLayoutEffect, useCallback, useMemo } from 'react';
 import type { PanelScreenAnchor } from './PowerOutageOverlay';
 import {
@@ -8,6 +14,8 @@ import {
   CustomerParty,
   FloorTapRing,
   PackagingOrderState,
+  PatioWeatherState,
+  QuizComboBurst,
   SeatedCustomer,
   ServerWorkerState,
   TableSlot,
@@ -64,6 +72,7 @@ export interface BistroFloorProps {
   chef: ChefWorkerState;
   passSlots: Array<CookingTicket | null>;
   actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
+  quizComboBurst?: QuizComboBurst | null;
   onSelectReadyTray: (ticketId: string | null) => void;
   onClickPassSlot?: (passSlotIndex: number) => void;
   onToggleDrinkArmed: () => void;
@@ -100,6 +109,11 @@ export interface BistroFloorProps {
   vinylActiveSec?: number;
   vinylCooldownSec?: number;
   onUseVinyl?: () => void;
+  hasIndoorPatio?: boolean;
+  patioWeather?: PatioWeatherState;
+  awningExtendedSec?: number;
+  awningCooldownSec?: number;
+  onUseAwning?: () => void;
   stylistAvailable?: boolean;
   isStylistArmed?: boolean;
   onToggleStylistArmed?: () => void;
@@ -137,6 +151,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
   chef,
   passSlots,
   actionChain,
+  quizComboBurst = null,
   onSelectReadyTray,
   onClickPassSlot,
   onToggleDrinkArmed,
@@ -286,6 +301,8 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
     hoveredHit,
     hoveredWaitingMember,
     setHoveredWaitingMember,
+    hoverSeatSparkles,
+    wrongTableHints,
     handlePointerMoveEvent,
     handlePointerEndEvent,
     startPartyPointerDown,
@@ -667,6 +684,7 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           displaySlots={displaySlots}
           waitingQueue={waitingQueue}
           waitingSlotY={floorPQ.waitingSlotY}
+          server={server}
           dragState={dragState}
           hoveredHit={hoveredHit}
           isStartingPeriod={isStartingPeriod}
@@ -675,6 +693,9 @@ export const IsometricCafeFloor: React.FC<BistroFloorProps> = ({
           setHoveredWaitingMember={setHoveredWaitingMember}
           startPartyPointerDown={startPartyPointerDown}
           actionChain={actionChain}
+          quizComboBurst={quizComboBurst}
+          hoverSeatSparkles={hoverSeatSparkles}
+          wrongTableHints={wrongTableHints}
           smokePuffs={smokePuffs}
           floatingPopups={floatingPopups}
           electricityOutage={electricityOutage}

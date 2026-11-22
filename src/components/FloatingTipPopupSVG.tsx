@@ -35,6 +35,61 @@ export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = ({
         const x = popup.x;
         const y = popup.y + riseY;
 
+        if (popup.variant === 'CLEAN_SPARKLE') {
+          const t = progress;
+          const easeOut = 1 - Math.pow(1 - t, 3);
+          const spOpacity = t < 0.14 ? t / 0.14 : Math.max(0, 1 - Math.pow((t - 0.14) / 0.86, 1.6));
+          const stars = [
+            { dx: -32, dy: -6, s: 1.15, color: '#FEF08A', delay: 0 },
+            { dx: 30, dy: -10, s: 1.08, color: '#A7F3D0', delay: 0.05 },
+            { dx: 0, dy: -22, s: 1.32, color: '#FFFBEB', delay: 0.02 },
+            { dx: -18, dy: 12, s: 0.88, color: '#6EE7B7', delay: 0.08 },
+            { dx: 20, dy: 10, s: 0.92, color: '#FDE047', delay: 0.06 },
+            { dx: -44, dy: -18, s: 0.72, color: '#FFFDF7', delay: 0.1 },
+            { dx: 42, dy: -20, s: 0.76, color: '#FEF08A', delay: 0.12 },
+          ];
+          return (
+            <g
+              key={popup.id}
+              transform={`translate(${popup.x}, ${popup.y - 16 * easeOut})`}
+              opacity={spOpacity}
+            >
+              {/* Soft clean sheen ring expanding gently over tabletop */}
+              <ellipse
+                cx="0"
+                cy="0"
+                rx={28 + easeOut * 34}
+                ry={16 + easeOut * 18}
+                fill="none"
+                stroke="#A7F3D0"
+                strokeWidth={Math.max(1.2, 3.8 * (1 - t))}
+                strokeOpacity={Math.max(0, 0.72 * (1 - t))}
+              />
+              {stars.map((st, idx) => {
+                const lt = Math.max(0, Math.min(1, (t - st.delay) / Math.max(0.2, 1 - st.delay)));
+                const pulse = Math.sin(lt * Math.PI);
+                const starScale = st.s * (0.4 + pulse * 0.95);
+                const sx = st.dx * (0.62 + easeOut * 0.56);
+                const sy = st.dy - easeOut * (16 + (idx % 3) * 7);
+                const rot = (idx % 2 === 0 ? 1 : -1) * lt * 32;
+                return (
+                  <g
+                    key={idx}
+                    transform={`translate(${sx.toFixed(1)}, ${sy.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${starScale.toFixed(2)})`}
+                  >
+                    <path
+                      d="M 0 -10 L 2.4 -2.4 L 10 0 L 2.4 2.4 L 0 10 L -2.4 2.4 L -10 0 L -2.4 -2.4 Z"
+                      fill={st.color}
+                      stroke="#FFFFFF"
+                      strokeWidth="0.9"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          );
+        }
+
         if (popup.variant === 'SEAT_MATCH') {
           const theme = popup.colorId ? BISTRO_COLOR_THEMES[popup.colorId] : BISTRO_COLOR_THEMES.GOLD;
           const pillW = Math.max(96, popup.label.length * 12 + 22);

@@ -19,12 +19,14 @@ import {
   CustomerWeightTier,
   FloorTapRing,
   PackagingOrderState,
+  PatioWeatherState,
   ServerDirection,
   ServerTask,
   ServerWorkerState,
   StationWalkKind,
   TableSlot,
 } from '../types/game';
+import { WORLD11_AWNING_CRANK_COORDS } from './worldMechanics';
 
 export interface PendingPartySpec {
   size: number;
@@ -71,6 +73,11 @@ export interface FloorSimState {
   actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
   lastSeatColor: BistroColor | null;
   colorChainCount: number;
+  hasIndoorPatio: boolean;
+  patioWeather: PatioWeatherState;
+  patioWeatherTimerSec: number;
+  awningExtendedSec: number;
+  awningCooldownSec: number;
 }
 
 export const READ_MENU_SECONDS = 5.7;
@@ -160,6 +167,7 @@ export function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
       return b.type === 'DRINK_WAITING' && a.partyId === b.partyId;
     case 'USE_PODIUM':
     case 'USE_VINYL':
+    case 'USE_AWNING':
     case 'FIX_ELECTRICITY':
     case 'SERVE_PACKAGING':
       return true;
@@ -220,6 +228,8 @@ export function resolveStationWalkDestination(
       return { x: room.packagingWalkX, y: room.packagingWalkY };
     case 'PANEL':
       return { x: room.panelWalkX, y: room.panelWalkY };
+    case 'AWNING':
+      return { x: WORLD11_AWNING_CRANK_COORDS.walkX, y: WORLD11_AWNING_CRANK_COORDS.walkY };
     case 'TABLE': {
       const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
       if (!targetSlot) return { x: fromX, y: fromY };
@@ -251,6 +261,8 @@ export function resolveStationArrivalFacing(
       return { direction: 'right', facing: 'right' };
     case 'PODIUM':
       return { direction: 'left', facing: 'left' };
+    case 'AWNING':
+      return { direction: 'up' };
     case 'VINYL':
     case 'PHONE':
     case 'PACKAGING':

@@ -15,8 +15,30 @@ import {
   DragState,
   DrinkTarget,
   DropHitTarget,
-  getSeatOffsetsForCapacity,
 } from '../components/floor/floorCoords';
+import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
+import {
+  findCounterBarSeatRun,
+  isCounterBarSlot,
+  resolveBarLeadSlotIndex,
+} from '../engine/counterBarLogic';
+import {
+  buildHoverSeatSparkles,
+  buildWrongTableHintForParty,
+  findFloorDropTarget,
+  getMatchedSeatIndicesForPreview,
+  getPreviewSlotSignature,
+  HOVER_SPARKLE_LIFETIME_MS,
+  HoverSeatSparkle,
+  WRONG_TABLE_HINT_LIFETIME_MS,
+  WrongTableHint,
+} from './dragFeedbackHelpers';
+import {
+  playHoverSeatMatchSfx,
+  playPartyGrabSfx,
+  playSeatRotateSfx,
+  playWrongTableDropSfx,
+} from '../utils/dragFeedbackSfx';
 
 type PendingDrag =
   | {
@@ -124,6 +146,84 @@ export function useFloorDragController({
     partyId: string;
     memberIdx: number;
   } | null>(null);
+  const [hoverSeatSparkles, setHoverSeatSparkles] = useState<HoverSeatSparkle[]>([]);
+  const [wrongTableHints, setWrongTableHints] = useState<WrongTableHint[]>([]);
+  const lastPreviewSigRef = useRef<string | null>(null);
+  const lastMatchedSeatKeyRef = useRef<string | null>(null);
+  const fxTimersRef = useRef<number[]>([]);
+
+  const scheduleFxCleanup = useCallback((fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(() => {
+      fxTimersRef.current = fxTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, delayMs);
+    fxTimersRef.current.push(id);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const id of fxTimersRef.current) {
+        window.clearTimeout(id);
+      }
+      fxTimersRef.current = [];
+    };
+  }, []);
+
+  const inspectPartyHoverFeedback = useCallback(
+    (nextDrag: DragState | null, isWheelRotate: boolean) => {
+      if (
+        !nextDrag ||
+        nextDrag.type !== 'PARTY' ||
+        nextDrag.hoveredTableIdx === null ||
+        !nextDrag.previewSlots
+      ) {
+        lastPreviewSigRef.current = null;
+        lastMatchedSeatKeyRef.current = null;
+        return;
+      }
+
+      const sig = getPreviewSlotSignature(nextDrag.hoveredTableIdx, nextDrag.previewSlots);
+      if (!sig || sig === lastPreviewSigRef.current) return;
+
+      const prevSig = lastPreviewSigRef.current;
+      const sameTableShift = Boolean(
+        prevSig && prevSig.startsWith(`${nextDrag.hoveredTableIdx}:`)
+      );
+      if (isWheelRotate || sameTableShift) {
+        playSeatRotateSfx();
+      }
+      lastPreviewSigRef.current = sig;
+
+      const slot = slots.find((s) => s.slotIndex === nextDrag.hoveredTableIdx);
+      if (!slot) return;
+      const matched = getMatchedSeatIndicesForPreview(
+        slot,
+        nextDrag.party,
+        nextDrag.previewSlots,
+        slots
+      );
+      const matchKey = `${nextDrag.hoveredTableIdx}:${matched.join(',')}`;
+      if (matched.length > 0 && matchKey !== lastMatchedSeatKeyRef.current) {
+        playHoverSeatMatchSfx(matched.length);
+        const sparkles = buildHoverSeatSparkles(
+          slot,
+          nextDrag.previewSlots,
+          matched,
+          Date.now(),
+          slots
+        );
+        if (sparkles.length > 0) {
+          const ids = new Set(sparkles.map((sp) => sp.id));
+          setHoverSeatSparkles((prev) => [...prev.slice(-14), ...sparkles]);
+          scheduleFxCleanup(() => {
+            setHoverSeatSparkles((prev) => prev.filter((sp) => !ids.has(sp.id)));
+          }, HOVER_SPARKLE_LIFETIME_MS);
+        }
+      }
+      lastMatchedSeatKeyRef.current = matchKey;
+    },
+    [scheduleFxCleanup, slots]
+  );
 
   const commitDragState = useCallback((next: DragState | null) => {
     dragStateRef.current = next;
@@ -134,57 +234,55 @@ export function useFloorDragController({
     if (cancelDragWhen) {
       pendingDragRef.current = null;
       activePointerIdRef.current = null;
+      lastPreviewSigRef.current = null;
+      lastMatchedSeatKeyRef.current = null;
       commitDragState(null);
     }
   }, [cancelDragWhen, commitDragState]);
 
   const getDropTargetAt = useCallback(
-    (floorX: number, floorY: number): DropHitTarget => {
-      if (
-        hasPhoneOrders &&
-        Math.abs(floorX - packagingHit.x) <= packagingHit.halfW &&
-        Math.abs(floorY - packagingHit.y) <= packagingHit.halfH
-      ) {
-        return { kind: 'PACKAGING' as const };
-      }
-      for (const slot of slots) {
-        const halfW = slot.capacity === 6 ? 150 : slot.capacity === 4 ? 146 : 132;
-        const halfH = slot.capacity === 6 ? 90 : slot.capacity === 4 ? 82 : 64;
-        if (Math.abs(floorX - slot.x) <= halfW && Math.abs(floorY - slot.y) <= halfH) {
-          return { kind: 'TABLE' as const, slot };
-        }
-      }
-      const fallbackSlotY =
-        waitingHit.slotY[waitingHit.slotY.length - 1] ?? 664;
-      for (let i = 0; i < waitingQueue.length; i++) {
-        const wy = waitingHit.slotY[i] ?? fallbackSlotY;
-        if (
-          Math.abs(floorX - waitingHit.x) <= waitingHit.halfW &&
-          Math.abs(floorY - wy) <= waitingHit.halfH
-        ) {
-          return { kind: 'WAITING' as const, party: waitingQueue[i] };
-        }
-      }
-      return null;
-    },
-    [
-      hasPhoneOrders,
-      packagingHit.x,
-      packagingHit.y,
-      packagingHit.halfW,
-      packagingHit.halfH,
-      slots,
-      waitingQueue,
-      waitingHit.x,
-      waitingHit.slotY,
-      waitingHit.halfW,
-      waitingHit.halfH,
-    ]
+    (floorX: number, floorY: number): DropHitTarget =>
+      findFloorDropTarget(
+        floorX,
+        floorY,
+        slots,
+        waitingQueue,
+        hasPhoneOrders,
+        packagingHit,
+        waitingHit
+      ),
+    [hasPhoneOrders, packagingHit, slots, waitingQueue, waitingHit]
   );
 
   const computePartyDragSnapshot = useCallback(
     (party: CustomerParty, floorX: number, floorY: number): DragState => {
       const hit = getDropTargetAt(floorX, floorY);
+
+      if (hit?.kind === 'TABLE' && isCounterBarSlot(hit.slot)) {
+        const barRun = findCounterBarSeatRun(slots, party.size, floorX);
+        if (barRun) {
+          return {
+            type: 'PARTY',
+            party,
+            svgX: floorX,
+            svgY: floorY,
+            hoveredTableIdx: barRun.leadSlotIndex,
+            spinAnchorX: floorX,
+            // Strictly left-to-right matching waiting-line order
+            previewSlots: [...party.customers],
+          };
+        }
+        return {
+          type: 'PARTY',
+          party,
+          svgX: floorX,
+          svgY: floorY,
+          hoveredTableIdx: null,
+          spinAnchorX: null,
+          previewSlots: null,
+        };
+      }
+
       const hoveredSlot =
         hit?.kind === 'TABLE' &&
         hit.slot.state === 'EMPTY' &&
@@ -195,7 +293,7 @@ export function useFloorDragController({
       const hoveredValidTable = hoveredSlot ? hoveredSlot.slotIndex : null;
 
       if (hoveredSlot && hoveredValidTable !== null) {
-        const seatOffsets = getSeatOffsetsForCapacity(hoveredSlot.capacity);
+        const seatOffsets = getSeatOffsetsForTableSlot(hoveredSlot);
         const snapped = snapPartyToClosestChair(
           party.customers,
           hoveredSlot.capacity,
@@ -224,7 +322,7 @@ export function useFloorDragController({
         previewSlots: null,
       };
     },
-    [getDropTargetAt]
+    [getDropTargetAt, slots]
   );
 
   const handlePointerMoveEvent = useCallback(
@@ -243,7 +341,12 @@ export function useFloorDragController({
             // Ignore synthetic pointers that cannot be captured
           }
           if (pending.kind === 'PARTY') {
-            commitDragState(computePartyDragSnapshot(pending.party, coords.x, coords.y));
+            lastPreviewSigRef.current = null;
+            lastMatchedSeatKeyRef.current = null;
+            playPartyGrabSfx();
+            const snap = computePartyDragSnapshot(pending.party, coords.x, coords.y);
+            commitDragState(snap);
+            inspectPartyHoverFeedback(snap, false);
           } else if (pending.kind === 'TRAY') {
             commitDragState({
               type: 'TRAY',
@@ -270,13 +373,16 @@ export function useFloorDragController({
         commitDragState({ ...active, svgX: coords.x, svgY: coords.y });
         return;
       }
-      commitDragState(computePartyDragSnapshot(active.party, coords.x, coords.y));
+      const snap = computePartyDragSnapshot(active.party, coords.x, coords.y);
+      commitDragState(snap);
+      inspectPartyHoverFeedback(snap, false);
     },
     [
       clientToFloorCoords,
       commitDragState,
       computePartyDragSnapshot,
       coolerReady,
+      inspectPartyHoverFeedback,
       suppressNextSvgClickRef,
       svgRef,
     ]
@@ -318,6 +424,8 @@ export function useFloorDragController({
       if (!active || activePointerIdRef.current !== pointerId) return;
 
       activePointerIdRef.current = null;
+      lastPreviewSigRef.current = null;
+      lastMatchedSeatKeyRef.current = null;
       commitDragState(null);
       try {
         if (svgRef.current?.hasPointerCapture?.(pointerId)) {
@@ -338,7 +446,28 @@ export function useFloorDragController({
 
       if (active.type === 'PARTY' && hit?.kind === 'TABLE') {
         const targetSlot = hit.slot;
-        if (
+        if (isCounterBarSlot(targetSlot)) {
+          const barRun = findCounterBarSeatRun(slots, active.party.size, coords.x);
+          if (barRun) {
+            onSeatPartyImmediate(active.party.id, barRun.leadSlotIndex, [
+              ...active.party.customers,
+            ]);
+          } else {
+            playWrongTableDropSfx();
+            const hint = buildWrongTableHintForParty(
+              targetSlot,
+              active.party,
+              Date.now(),
+              slots
+            );
+            if (hint) {
+              setWrongTableHints((prev) => [...prev.slice(-6), hint]);
+              scheduleFxCleanup(() => {
+                setWrongTableHints((prev) => prev.filter((h) => h.id !== hint.id));
+              }, WRONG_TABLE_HINT_LIFETIME_MS);
+            }
+          }
+        } else if (
           targetSlot.state === 'EMPTY' &&
           !(targetSlot.decorSetupTimerSec && targetSlot.decorSetupTimerSec > 0) &&
           targetSlot.capacity >= active.party.size
@@ -349,7 +478,7 @@ export function useFloorDragController({
               : snapPartyToClosestChair(
                   active.party.customers,
                   targetSlot.capacity,
-                  getSeatOffsetsForCapacity(targetSlot.capacity),
+                  getSeatOffsetsForTableSlot(targetSlot),
                   coords.x - targetSlot.x,
                   coords.y - targetSlot.y
                 );
@@ -358,39 +487,55 @@ export function useFloorDragController({
             targetSlot.slotIndex,
             snappedSlots ?? createInitialSeatedSlots(active.party.customers, targetSlot.capacity)
           );
+        } else {
+          playWrongTableDropSfx();
+          const hint = buildWrongTableHintForParty(targetSlot, active.party);
+          if (hint) {
+            setWrongTableHints((prev) => [...prev.slice(-6), hint]);
+            scheduleFxCleanup(() => {
+              setWrongTableHints((prev) => prev.filter((h) => h.id !== hint.id));
+            }, WRONG_TABLE_HINT_LIFETIME_MS);
+          }
         }
       } else if (active.type === 'DRINK' && hit) {
         if (hit.kind === 'WAITING') {
           onGiveDrink({ kind: 'WAITING', partyId: hit.party.id });
-        } else if (
-          hit.kind === 'TABLE' &&
-          hit.slot.state === 'OCCUPIED' &&
-          hit.slot.party &&
-          hit.slot.party.phase !== 'CELEBRATING_PAYMENT'
-        ) {
-          onGiveDrink({ kind: 'TABLE', slotIndex: hit.slot.slotIndex });
+        } else if (hit.kind === 'TABLE') {
+          const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
+          const leadSlot = slots[leadIdx];
+          if (
+            leadSlot &&
+            leadSlot.state === 'OCCUPIED' &&
+            leadSlot.party &&
+            leadSlot.party.phase !== 'CELEBRATING_PAYMENT'
+          ) {
+            onGiveDrink({ kind: 'TABLE', slotIndex: leadIdx });
+          }
         }
       } else if (active.type === 'DESSERT' && hit?.kind === 'TABLE') {
-        if (
-          hit.slot.state === 'OCCUPIED' &&
-          hit.slot.party?.phase === 'WAITING_DESSERT'
-        ) {
-          onGiveDessert?.(hit.slot.slotIndex);
+        const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
+        const leadSlot = slots[leadIdx];
+        if (leadSlot && leadSlot.state === 'OCCUPIED' && leadSlot.party?.phase === 'WAITING_DESSERT') {
+          onGiveDessert?.(leadIdx);
         }
       } else if (active.type === 'TAPAS' && hit?.kind === 'TABLE') {
-        const tp = hit.slot.party;
+        const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
+        const leadSlot = slots[leadIdx];
+        const tp = leadSlot?.party;
         if (
-          hit.slot.state === 'OCCUPIED' &&
+          leadSlot &&
+          leadSlot.state === 'OCCUPIED' &&
           tp &&
           tp.wantsTapas &&
           !tp.tapasServed &&
           (tp.phase === 'READING_MENU' || tp.phase === 'READY_TO_ORDER') &&
           tp.orderStatus !== 'SERVED'
         ) {
-          onGiveTapas?.(hit.slot.slotIndex);
+          onGiveTapas?.(leadIdx);
         }
       } else if (active.type === 'STYLIST' && hit?.kind === 'TABLE') {
         if (
+          !isCounterBarSlot(hit.slot) &&
           hit.slot.state === 'EMPTY' &&
           !hit.slot.isDecorated &&
           !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0)
@@ -399,7 +544,8 @@ export function useFloorDragController({
         }
       } else if (active.type === 'TRAY' && hit?.kind === 'TABLE') {
         if (active.ticket.targetType !== 'PACKAGING') {
-          onDragServeTray(active.ticket.id, hit.slot.slotIndex);
+          const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
+          onDragServeTray(active.ticket.id, leadIdx);
         }
       } else if (active.type === 'TRAY' && hit?.kind === 'PACKAGING') {
         if (active.ticket.targetType === 'PACKAGING') {
@@ -428,6 +574,7 @@ export function useFloorDragController({
       onToggleDrinkArmed,
       onToggleStylistArmed,
       onToggleTapasArmed,
+      scheduleFxCleanup,
       selectedTrayId,
       suppressNextSvgClickRef,
       svgRef,
@@ -438,11 +585,15 @@ export function useFloorDragController({
     move: handlePointerMoveEvent,
     end: handlePointerEndEvent,
     commitDragState,
+    inspectPartyHoverFeedback,
+    slots,
   });
   latestPointerHandlersRef.current = {
     move: handlePointerMoveEvent,
     end: handlePointerEndEvent,
     commitDragState,
+    inspectPartyHoverFeedback,
+    slots,
   };
 
   useEffect(() => {
@@ -461,14 +612,22 @@ export function useFloorDragController({
     const onWindowWheel = (e: WheelEvent) => {
       const current = dragStateRef.current;
       if (current?.type === 'PARTY' && current.previewSlots) {
+        const hoveredSlot =
+          current.hoveredTableIdx !== null
+            ? latestPointerHandlersRef.current.slots[current.hoveredTableIdx]
+            : null;
+        // Preserve strict left-to-right waiting-line order on Counter Bar
+        if (isCounterBarSlot(hoveredSlot)) return;
         e.preventDefault();
-        latestPointerHandlersRef.current.commitDragState({
+        const nextDrag: DragState = {
           ...current,
           previewSlots:
             e.deltaY >= 0
               ? rotateSeatedSlotsClockwise(current.previewSlots)
               : rotateSeatedSlotsCounterClockwise(current.previewSlots),
-        });
+        };
+        latestPointerHandlersRef.current.commitDragState(nextDrag);
+        latestPointerHandlersRef.current.inspectPartyHoverFeedback(nextDrag, true);
       }
     };
 
@@ -592,6 +751,8 @@ export function useFloorDragController({
     hoveredHit,
     hoveredWaitingMember,
     setHoveredWaitingMember,
+    hoverSeatSparkles,
+    wrongTableHints,
     handlePointerMoveEvent,
     handlePointerEndEvent,
     startPartyPointerDown,

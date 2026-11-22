@@ -68,18 +68,19 @@ void main() {
   float sdf = sdRoundedBox(p, uHalfSize, uRadius);
   float aa = max(fwidth(sdf), 0.75);
 
-  float breath = 0.88 + 0.12 * sin(uTime * 4.2);
+  float breath = 0.90 + 0.10 * sin(uTime * 4.2);
   float fillMask = 1.0 - smoothstep(-aa, aa, sdf);
   float halfStroke = uStrokeWidth * 0.5;
   float strokeMask = 1.0 - smoothstep(halfStroke - aa, halfStroke + aa, abs(sdf));
+  float outerGlowMask = (1.0 - smoothstep(halfStroke, halfStroke + 4.5, abs(sdf))) * 0.36;
 
   float perim = roundedBoxPerim(p, uHalfSize, uRadius);
-  float dashPhase = fract(perim / 22.0 - uTime * 1.45);
-  float dashMask = smoothstep(0.38, 0.44, dashPhase) * (1.0 - smoothstep(0.92, 0.98, dashPhase));
+  float dashPhase = fract(perim / 24.0 - uTime * 1.45);
+  float dashMask = smoothstep(0.26, 0.32, dashPhase) * (1.0 - smoothstep(0.92, 0.98, dashPhase));
   float borderPattern = mix(dashMask, 1.0, uSolid);
 
   float fillA = fillMask * uFillOpacity * breath;
-  float strokeA = strokeMask * borderPattern * 0.95;
+  float strokeA = max(strokeMask, outerGlowMask) * borderPattern * 0.98;
 
   vec3 col = mix(uFillColor, uStrokeColor, clamp(strokeA / max(fillA + strokeA, 0.001), 0.0, 1.0));
   float alpha = max(fillA, strokeA) * vis;
@@ -92,6 +93,13 @@ export interface FloorOutlineHandle {
   mesh: THREE.Mesh;
   geo: THREE.BufferGeometry;
   mat: THREE.ShaderMaterial;
+  setLayout: (
+    width: number,
+    height: number,
+    offsetX?: number,
+    offsetZ?: number,
+    radius?: number
+  ) => void;
   update: (opts: {
     active: boolean;
     dt: number;
@@ -129,8 +137,8 @@ export function createFloorOutline(opts: {
     animDurationSec = 0.18,
   } = opts;
 
-  const planeW = width + 24;
-  const planeH = height + 24;
+  const planeW = width + 36;
+  const planeH = height + 36;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uPlaneSize: { value: new THREE.Vector2(planeW, planeH) },
@@ -141,8 +149,8 @@ export function createFloorOutline(opts: {
       uSolid: { value: 0.0 },
       uFillColor: { value: new THREE.Color(fillHex) },
       uStrokeColor: { value: new THREE.Color(strokeHex) },
-      uFillOpacity: { value: 0.16 },
-      uStrokeWidth: { value: 2.8 },
+      uFillOpacity: { value: 0.22 },
+      uStrokeWidth: { value: 5.2 },
     },
     vertexShader: FLOOR_OUTLINE_VERT,
     fragmentShader: FLOOR_OUTLINE_FRAG,
@@ -168,8 +176,8 @@ export function createFloorOutline(opts: {
     solid = false,
     fillHex: nextFill,
     strokeHex: nextStroke,
-    fillOpacity = 0.16,
-    strokeWidth = 2.8,
+    fillOpacity = 0.22,
+    strokeWidth = 5.2,
   }) => {
     vis = active ? Math.min(1, vis + dt * speed) : Math.max(0, vis - dt * speed);
     if (vis <= 0.002) {
@@ -189,5 +197,23 @@ export function createFloorOutline(opts: {
     }
   };
 
-  return { mesh, geo, mat, update };
+  const setLayout: FloorOutlineHandle['setLayout'] = (
+    nextWidth,
+    nextHeight,
+    offsetX = 0,
+    offsetZ = z,
+    nextRadius
+  ) => {
+    const nextPlaneW = nextWidth + 36;
+    const nextPlaneH = nextHeight + 36;
+    mesh.scale.set(nextPlaneW / planeW, nextPlaneH / planeH, 1);
+    mesh.position.set(offsetX, y, offsetZ);
+    (mat.uniforms.uPlaneSize.value as THREE.Vector2).set(nextPlaneW, nextPlaneH);
+    (mat.uniforms.uHalfSize.value as THREE.Vector2).set(nextWidth * 0.5, nextHeight * 0.5);
+    if (nextRadius !== undefined) {
+      mat.uniforms.uRadius.value = nextRadius;
+    }
+  };
+
+  return { mesh, geo, mat, setLayout, update };
 }

@@ -13,6 +13,10 @@ import {
   computeBalancedSpawnIntervalMs,
   SpawnPacingContext,
 } from './spawnPacing';
+import {
+  buildWorldExclusiveTableSlots,
+  getCampaignRoomSizeForLevel,
+} from './worldMechanics';
 
 export type { ObstacleRect } from './floorPathfinding';
 export {
@@ -491,12 +495,13 @@ export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
   if (n <= 78) return [4, 4, 4, 6, 4, 6, 6, 4];
   if (n <= 80) return [4, 6, 4, 6, 6, 6, 6, 4];
 
-  // World 9 (Lv 81-90): Fresh 6 -> 8 table mix
-  if (n <= 82) return [2, 4, 6, 4, 4, 6];
-  if (n <= 84) return [4, 4, 6, 4, 4, 6, 2];
-  if (n <= 86) return [4, 4, 6, 4, 6, 6, 2];
-  if (n <= 88) return [4, 4, 6, 4, 6, 6, 4, 2];
-  if (n <= 90) return [4, 6, 6, 4, 6, 6, 4, 4];
+  // World 9 (Lv 81-90): L1 standard plaza; L2-10 Unified 6-Seat Free-Combine Counter Bar + Plaza dining
+  if (n === 81) return [2, 4, 6, 4, 4, 6];
+  if (n === 82) return [6, 4, 6, 4, 6];
+  if (n <= 84) return [6, 4, 6, 4, 4, 6];
+  if (n <= 86) return [6, 4, 6, 6, 4, 6];
+  if (n <= 88) return [6, 4, 6, 4, 4, 6, 6];
+  if (n <= 90) return [6, 6, 6, 4, 4, 6, 6];
 
   // World 10 (Lv 91-100): High-capacity bistro floor
   if (n <= 92) return [2, 4, 6, 6, 4, 6];
@@ -505,18 +510,19 @@ export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
   if (n <= 98) return [4, 6, 6, 6, 4, 6, 4, 4];
   if (n <= 100) return [6, 6, 6, 6, 4, 6, 4, 4];
 
-  // World 11 (Lv 101-110): Harbor terrace 6 -> 8 layout
-  if (n <= 102) return [4, 4, 6, 6, 4, 6];
-  if (n <= 104) return [4, 6, 6, 6, 4, 6, 6];
-  if (n <= 106) return [4, 6, 6, 6, 6, 6, 4, 4];
-  if (n <= 108) return [6, 6, 6, 6, 6, 6, 4, 4];
-  if (n <= 110) return [6, 6, 6, 6, 6, 6, 6, 4];
+  // World 11 (Lv 101-110): L1 open terrace; L2 Scenic Harbor Edge; L3-10 Indoor Lounge + Exterior Sidewalk Patio
+  if (n === 101) return [4, 4, 6, 6, 4, 6];
+  if (n === 102) return [4, 4, 6, 4, 6, 6, 4];
+  if (n <= 104) return [4, 6, 4, 4, 6, 4, 4, 6];
+  if (n <= 106) return [4, 6, 6, 6, 6, 4, 4, 6];
+  if (n <= 108) return [6, 6, 6, 6, 6, 4, 4, 6];
+  if (n <= 110) return [6, 6, 6, 6, 6, 6, 4, 4, 6];
 
-  // World 12 (Lv 111-120): Grand A2 Banquet floor
-  if (n <= 112) return [4, 6, 6, 6, 4, 6, 4];
-  if (n <= 114) return [4, 6, 6, 6, 6, 6, 6, 4];
+  // World 12 (Lv 111-120): L1 standard banquet; L2-10 Imperial Plush Lounge Booths (EXPANDED)
+  if (n === 111) return [4, 6, 6, 6, 4, 6, 4];
+  if (n === 112) return [4, 6, 6, 6, 4, 6, 4];
+  if (n <= 114) return [6, 6, 6, 6, 4, 6, 6, 4];
   if (n <= 116) return [6, 6, 6, 6, 6, 6, 6, 4];
-  if (n <= 118) return [6, 6, 6, 6, 6, 6, 6, 6];
   return [6, 6, 6, 6, 6, 6, 6, 6];
 }
 
@@ -585,6 +591,45 @@ export function computeLevelFloorDiff(levelNumber: number): LevelFloorDiffSummar
 
   const prevLevelNumber = levelNumber - 1;
   const prevLayout = getLayoutForShiftNumber(prevLevelNumber);
+
+  // World 9 (Lv 82–90): 6 linked Counter Bar stools occupy slotIndices 0..5, followed by plaza tables 6..N
+  if (levelNumber >= 82 && levelNumber <= 90) {
+    const plazaCurr = currLayout.slice(1);
+    const plazaPrev = prevLevelNumber >= 82 ? prevLayout.slice(1) : [];
+    const barEntries: TableDiffEntry[] = Array.from({ length: 6 }, (_, barIdx) => ({
+      slotIndex: barIdx,
+      status: levelNumber === 82 && barIdx === 0 ? 'ADDED' : 'SAME',
+      currCapacity: 6,
+    }));
+    const plazaEntries: TableDiffEntry[] = plazaCurr.map((currCapacity, idx) => {
+      const slotIndex = 6 + idx;
+      if (levelNumber === 82) {
+        return { slotIndex, status: 'SAME', currCapacity };
+      }
+      if (idx >= plazaPrev.length) {
+        return { slotIndex, status: 'ADDED', currCapacity };
+      }
+      const prevCap = plazaPrev[idx];
+      if (currCapacity > prevCap) {
+        return { slotIndex, status: 'UPGRADED', prevCapacity: prevCap, currCapacity };
+      }
+      if (currCapacity < prevCap) {
+        return { slotIndex, status: 'RESIZED', prevCapacity: prevCap, currCapacity };
+      }
+      return { slotIndex, status: 'SAME', prevCapacity: prevCap, currCapacity };
+    });
+
+    return {
+      prevLevelNumber,
+      currLevelNumber: levelNumber,
+      // Do not flicker standard Lv 81 tables over the new Expanded Counter Bar room on Lv 82
+      prevCapacities: null,
+      entries: [...barEntries, ...plazaEntries],
+      counts: countCapacities(currLayout),
+      prevCounts: countCapacities(prevLayout),
+    };
+  }
+
   const entries: TableDiffEntry[] = currLayout.map((currCapacity, slotIndex) => {
     if (slotIndex >= prevLayout.length) {
       return { slotIndex, status: 'ADDED', currCapacity };
@@ -666,7 +711,12 @@ function buildInitialSeatColorsForTable(
 
 export function buildInitialTableSlots(
   capacities: TableCapacity[],
-  options?: { levelNumber?: number; rng?: () => number; roomSize?: 'STANDARD' | 'EXPANDED' }
+  options?: {
+    levelNumber?: number;
+    rng?: () => number;
+    roomSize?: 'STANDARD' | 'EXPANDED';
+    isCustomSession?: boolean;
+  }
 ): TableSlot[] {
   const count = capacities.length;
   const roomSize = options?.roomSize ?? 'STANDARD';
@@ -760,6 +810,31 @@ export function buildInitialTableSlots(
   const levelInWorld = levelNum > 0 ? ((levelNum - 1) % 10) + 1 : 0;
   const shouldPreColorSeats = levelInWorld >= 6;
   const rng = options?.rng ?? Math.random;
+
+  const isCustomSession = options?.isCustomSession ?? false;
+  const requiredRoomForSpecial =
+    levelNum > 0 ? getCampaignRoomSizeForLevel(levelNum, isCustomSession) : 'STANDARD';
+  if (levelNum > 0 && !isCustomSession && (requiredRoomForSpecial === 'STANDARD' || roomSize === 'EXPANDED')) {
+    const specialSlots = buildWorldExclusiveTableSlots(
+      levelNum,
+      rng,
+      getUnlockedColorsForLevel(levelNum)
+    );
+    if (specialSlots) {
+      if (shouldPreColorSeats) {
+        return specialSlots.map((slot) => {
+          if (slot.colorLocked) return slot;
+          const seatColors = buildInitialSeatColorsForTable(slot.capacity, levelNum, rng, false);
+          return {
+            ...slot,
+            seatColors,
+            seatStreaks: seatColors.map((c) => (c ? 1 : 0)),
+          };
+        });
+      }
+      return specialSlots;
+    }
+  }
 
   const preColoredPerTable = shouldPreColorSeats
     ? capacities.map((cap) => buildInitialSeatColorsForTable(cap, levelNum, rng, false))

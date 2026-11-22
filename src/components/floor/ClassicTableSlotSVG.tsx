@@ -279,7 +279,7 @@ export const ClassicTableSlotSVG: React.FC<ClassicTableSlotSVGProps> = React.mem
                 ? '#F7BA55'
                 : '#34D399'
             }
-            fillOpacity={isHovered || isSelectedTable ? 0.32 : 0.16}
+            fillOpacity={isHovered || isSelectedTable ? 0.36 : 0.21}
             stroke={
               isInvalidHoverDrop
                 ? '#F43F5E'
@@ -295,8 +295,8 @@ export const ClassicTableSlotSVG: React.FC<ClassicTableSlotSVGProps> = React.mem
                 ? '#FDE68A'
                 : '#34D399'
             }
-            strokeWidth={isHovered || previewMatchCount > 0 ? 4 : 2.8}
-            strokeDasharray={isHovered || isSelectedTable ? 'none' : '9 6'}
+            strokeWidth={isHovered || previewMatchCount > 0 ? 6.4 : 4.8}
+            strokeDasharray={isHovered || isSelectedTable ? 'none' : '11 6'}
           />
         )}
 

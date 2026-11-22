@@ -2,7 +2,12 @@ import { BistroColor } from '../types/game';
 
 export const FLOATING_TIP_DURATION_SEC = 1.4;
 
-export type FloatingTipPopupVariant = 'SEAT_MATCH' | 'CHECKOUT' | 'BADGE' | 'ALERT';
+export type FloatingTipPopupVariant =
+  | 'SEAT_MATCH'
+  | 'CHECKOUT'
+  | 'BADGE'
+  | 'ALERT'
+  | 'CLEAN_SPARKLE';
 export type FloatingTipPopupIcon = 'coin' | 'heart' | 'star' | 'none';
 export type FloatingTipPopupTone = 'green' | 'heart' | 'gold' | 'rose';
 
@@ -96,6 +101,20 @@ export function createAlertFloatingPopup(
     tone: 'rose',
     elapsedSec: 0,
     durationSec: FLOATING_TIP_DURATION_SEC,
+  };
+}
+
+export function createCleanSparklePopup(x: number, y: number): FloatingTipPopup {
+  return {
+    id: nextPopupId('clean'),
+    x,
+    y,
+    label: '',
+    variant: 'CLEAN_SPARKLE',
+    icon: 'star',
+    tone: 'gold',
+    elapsedSec: 0,
+    durationSec: 1.05,
   };
 }
 

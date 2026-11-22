@@ -29,6 +29,7 @@ import {
   DioramaServerActorState,
 } from '../diorama2d/DioramaPerspectiveSceneSVG';
 import { TableDropHighlightInfo } from './world1TablesBuilder';
+import { resolveBarLeadSlotIndex } from '../../engine/counterBarLogic';
 import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
 import { RoomEditorTarget } from '../../utils/customRoomLayout';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
@@ -86,6 +87,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
   chef,
   passSlots,
   actionChain,
+  quizComboBurst = null,
   onSelectReadyTray,
   onClickPassSlot,
   onToggleDrinkArmed,
@@ -118,6 +120,11 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
   vinylActiveSec = 0,
   vinylCooldownSec = 0,
   onUseVinyl,
+  hasIndoorPatio = false,
+  patioWeather = 'CLEAR',
+  awningExtendedSec = 0,
+  awningCooldownSec = 0,
+  onUseAwning,
   stylistAvailable = false,
   isStylistArmed = false,
   onToggleStylistArmed,
@@ -390,13 +397,26 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     ]
   );
 
+  const activeDrag = dragCtrl.dragState;
   const hoveredSlotIndex =
-    dragCtrl.hoveredHit?.kind === 'TABLE' ? dragCtrl.hoveredHit.slot.slotIndex : null;
+    activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null
+      ? activeDrag.hoveredTableIdx
+      : dragCtrl.hoveredHit?.kind === 'TABLE'
+      ? resolveBarLeadSlotIndex(slots, dragCtrl.hoveredHit.slot.slotIndex)
+      : null;
 
   const selectedTrayTicket = selectedTrayId
     ? passSlots.find((t) => t && t.id === selectedTrayId) ?? null
     : null;
-  const activeDrag = dragCtrl.dragState;
+  const introDiffEntriesBySlot = useMemo(() => {
+    const map: Record<number, 'SAME' | 'ADDED' | 'UPGRADED' | 'RESIZED'> = {};
+    if (floorDiff?.entries) {
+      floorDiff.entries.forEach((entry) => {
+        map[entry.slotIndex] = entry.status;
+      });
+    }
+    return map;
+  }, [floorDiff]);
   const dropHighlight: TableDropHighlightInfo = {
     activeDragType: activeDrag?.type ?? null,
     dragPartySize: activeDrag?.type === 'PARTY' ? activeDrag.party.size : 0,
@@ -418,6 +438,13 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
         : null,
     isStartingPeriod,
     tableEditorMode,
+    introDiff: isStartingPeriod
+      ? {
+          isOldStartingPhase: upgradeFlags.isOldStartingPhase,
+          didFurnitureUpgrade: upgradeFlags.didFurnitureUpgrade,
+          entriesBySlot: introDiffEntriesBySlot,
+        }
+      : undefined,
   };
 
   const sceneSnapshotRef = useRef<World1LiveSceneSnapshot>({
@@ -456,6 +483,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     customizationExtra,
     dropHighlight,
     grabbedPartyId: activeDrag?.type === 'PARTY' ? activeDrag.party.id : null,
+    hasIndoorPatio,
+    patioWeather,
+    awningExtendedSec,
+    awningCooldownSec,
+    isStylistArmed,
+    isDraggingStylist: activeDrag?.type === 'STYLIST',
+    isStartingPeriod,
+    hoveredWaitingMember,
+    hideActors: tableEditorMode,
   });
 
   sceneSnapshotRef.current = {
@@ -494,6 +530,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
     customizationExtra,
     dropHighlight,
     grabbedPartyId: activeDrag?.type === 'PARTY' ? activeDrag.party.id : null,
+    hasIndoorPatio,
+    patioWeather,
+    awningExtendedSec,
+    awningCooldownSec,
+    isStylistArmed,
+    isDraggingStylist: activeDrag?.type === 'STYLIST',
+    isStartingPeriod,
+    hoveredWaitingMember,
+    hideActors: tableEditorMode,
   };
 
   const { applyLockedViewBox } = useWorld1ThreeStage({
@@ -664,7 +709,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
           tallWall={true}
           hideFloorAndCarpets={true}
           hide3DProps={true}
-          hideSvgPeople={peopleMode === '3D'}
+          hideSvgPeople={!tableEditorMode}
           tablePerspective={true}
           hasMoreCustomers={hasMoreCustomers}
           hasDrinkCooler={showAllStations || hasDrinkCooler}
@@ -697,9 +742,16 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
           vinylUsesRemaining={vinylUsesRemaining}
           vinylActiveSec={vinylActiveSec}
           vinylCooldownSec={vinylCooldownSec}
+          hasIndoorPatio={hasIndoorPatio}
+          patioWeather={patioWeather}
+          awningExtendedSec={awningExtendedSec}
+          awningCooldownSec={awningCooldownSec}
           selectedSlotIndex={selectedSlotIndex}
           selectedTrayId={selectedTrayId}
           actionChain={actionChain}
+          quizComboBurst={quizComboBurst}
+          hoverSeatSparkles={dragCtrl.hoverSeatSparkles}
+          wrongTableHints={dragCtrl.wrongTableHints}
           floorTapRing={floorTapRing}
           dragState={dragCtrl.dragState}
           hoveredHit={dragCtrl.hoveredHit}
@@ -719,6 +771,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = ({
           onClickDessert={onClickDessertStation}
           onClickTapas={onClickTapasStation}
           onClickVinyl={onUseVinyl}
+          onClickAwning={onUseAwning}
           onClickPodium={onUsePodium}
           onClickPhone={onClickPhone}
           onClickPackaging={onClickPackagingTable}

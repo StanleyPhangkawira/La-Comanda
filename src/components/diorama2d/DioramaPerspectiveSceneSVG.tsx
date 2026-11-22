@@ -8,6 +8,8 @@ import {
   CustomerParty,
   FloorTapRing,
   PackagingOrderState,
+  PatioWeatherState,
+  QuizComboBurst,
   ServerDirection,
   TableSlot,
 } from '../../types/game';
@@ -23,6 +25,12 @@ import {
   BUS_CLEAN_SECONDS,
   VINYL_MAX_USES,
 } from '../../engine/floorSimHelpers';
+import {
+  getBusCleanDurationForSlot,
+  getTableVisualDims,
+  getWorldPatioDividerObstacles,
+} from '../../engine/worldMechanics';
+import { resolveBarLeadSlotIndex } from '../../engine/counterBarLogic';
 import { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
 import { Diorama2DThemeSpec } from './diorama2dThemes';
 import {
@@ -69,6 +77,9 @@ import {
   DioramaFloorRingsSVG,
   DioramaSceneOverlaysSVG,
 } from './scene/DioramaSceneOverlaysSVG';
+import { Diorama3DStationStatusSVG } from './scene/Diorama3DStationStatusSVG';
+import { DioramaPatioWeatherOverlaySVG } from './scene/DioramaPatioWeatherOverlaySVG';
+import { HoverSeatSparkle, WrongTableHint } from '../../hooks/dragFeedbackHelpers';
 
 export type {
   DioramaFloatingPopup,
@@ -157,6 +168,10 @@ interface DioramaPerspectiveSceneSVGProps {
   vinylUsesRemaining?: number;
   vinylActiveSec?: number;
   vinylCooldownSec?: number;
+  hasIndoorPatio?: boolean;
+  patioWeather?: PatioWeatherState;
+  awningExtendedSec?: number;
+  awningCooldownSec?: number;
   selectedSlotIndex?: number | null;
   selectedTrayId?: string | null;
   selectedWaitingPartyId?: string | null;
@@ -165,6 +180,9 @@ interface DioramaPerspectiveSceneSVGProps {
   cleaningSlotIndex?: number | null;
   cleaningProgress?: number;
   actionChain?: { type: ChainActionType | null; count: number; visibleSec: number };
+  quizComboBurst?: QuizComboBurst | null;
+  hoverSeatSparkles?: HoverSeatSparkle[];
+  wrongTableHints?: WrongTableHint[];
   floorTapRing?: FloorTapRing | null;
   // Base-game drag-and-drop & hover state
   dragState?: DragState | null;
@@ -195,6 +213,7 @@ interface DioramaPerspectiveSceneSVGProps {
   onClickDessert?: () => void;
   onClickTapas?: () => void;
   onClickVinyl?: () => void;
+  onClickAwning?: () => void;
   onClickPodium?: () => void;
   onClickPhone?: () => void;
   onClickPackaging?: () => void;
@@ -275,6 +294,10 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   vinylUsesRemaining = VINYL_MAX_USES,
   vinylActiveSec = 0,
   vinylCooldownSec = 0,
+  hasIndoorPatio = false,
+  patioWeather = 'CLEAR',
+  awningExtendedSec = 0,
+  awningCooldownSec = 0,
   selectedSlotIndex = null,
   selectedTrayId = null,
   selectedWaitingPartyId = null,
@@ -283,6 +306,9 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   cleaningSlotIndex = null,
   cleaningProgress = 0,
   actionChain,
+  quizComboBurst = null,
+  hoverSeatSparkles = [],
+  wrongTableHints = [],
   floorTapRing = null,
   dragState = null,
   hoveredHit = null,
@@ -306,6 +332,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   onClickDessert,
   onClickTapas,
   onClickVinyl,
+  onClickAwning,
   onClickPodium,
   onClickPhone,
   onClickPackaging,
@@ -370,7 +397,10 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
       if (onSelectTable) {
         onSelectTable(slot);
       } else if (onSelectWalkTarget) {
-        const extraObstacles = getRoomExtraObstacles(shiftWalkCoords, showPhone, showVinyl);
+        const extraObstacles = [
+          ...getRoomExtraObstacles(shiftWalkCoords, showPhone, showVinyl),
+          ...getWorldPatioDividerObstacles(hasIndoorPatio),
+        ];
         const anchor = getTableServiceAnchor(
           serverRefForClick.current.x,
           serverRefForClick.current.y,
@@ -384,7 +414,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         onSelectWalkTarget(anchor.x, anchor.y, faceDir);
       }
     },
-    [onSelectTable, onSelectWalkTarget, shiftWalkCoords, showPhone, showVinyl, slots, roomSize, hide3DProps]
+    [onSelectTable, onSelectWalkTarget, shiftWalkCoords, showPhone, showVinyl, hasIndoorPatio, slots, roomSize, hide3DProps]
   );
 
   const hasTableClickHandler = Boolean(onSelectTable || onSelectWalkTarget);
@@ -424,8 +454,9 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
       (server.taskWaitSec ?? 0) > 0;
     const isCleaningThisTable =
       isBeingCleanedFromServer || (isDirty && cleaningSlotIndex === slot.slotIndex);
+    const busDurationSec = getBusCleanDurationForSlot(slot, BUS_CLEAN_SECONDS);
     const effectiveCleanProgress = isBeingCleanedFromServer
-      ? Math.max(0, Math.min(1, 1 - (server.taskWaitSec ?? 0) / BUS_CLEAN_SECONDS))
+      ? Math.max(0, Math.min(1, 1 - (server.taskWaitSec ?? 0) / busDurationSec))
       : isCleaningThisTable
       ? cleaningProgress
       : 0;
@@ -434,7 +465,11 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
       isStartingPeriod && !showingPrevLayout && floorDiff
         ? floorDiff.entries[slot.slotIndex]
         : undefined;
-    const isHovered = hoveredHit?.kind === 'TABLE' && hoveredHit.slot.slotIndex === idx;
+    const isHovered =
+      dragState?.type === 'PARTY' && dragState.hoveredTableIdx !== null
+        ? dragState.hoveredTableIdx === slot.slotIndex
+        : hoveredHit?.kind === 'TABLE' &&
+          resolveBarLeadSlotIndex(slots, hoveredHit.slot.slotIndex) === slot.slotIndex;
     const hasHeldTrayForThisTable = heldTrays.some(
       (t) => t.targetType !== 'PACKAGING' && t.slotIndex === slot.slotIndex
     );
@@ -520,10 +555,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
     let behindTableClipLocalY: number | null = null;
     if (hide3DProps) {
       for (const slot of slots) {
-        const isSix = slot.capacity === 6;
-        const isLarge = slot.capacity >= 4;
-        const tw = isSix ? 152 : isLarge ? 148 : 130;
-        const th = isSix ? 136 : isLarge ? 116 : 76;
+        const { tw, th } = getTableVisualDims(slot);
         const dx = Math.abs(server.x - slot.x);
         const dyBehind = slot.y - server.y;
         if (dx <= tw * 0.54 + 20 && dyBehind > 14 && dyBehind <= th * 0.5 + 78) {
@@ -890,11 +922,51 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         onEditorTargetPointerDown={onEditorTargetPointerDown}
       />
 
+      {/* 5b. 3D WORKSTATION PROGRESS BARS, READY GLOWS, TIMERS & RINGING PHONE PULSES */}
+      {hide3DProps && !aiScreenshotMode && !tableEditorMode && (
+        <Diorama3DStationStatusSVG
+          roomSize={roomSize}
+          hasDrinkCooler={showCooler}
+          coolerReady={coolerReady}
+          coolerCooldownProgress={coolerCooldownProgress}
+          isDrinkArmed={isDrinkArmed}
+          hasPodium={showPodium}
+          podiumReady={podiumReady}
+          podiumCooldownProgress={podiumCooldownProgress}
+          podiumActiveSec={podiumActiveSec}
+          hasVinylPlayer={showVinyl}
+          vinylUsesRemaining={vinylUsesRemaining}
+          vinylActiveSec={vinylActiveSec}
+          vinylCooldownSec={vinylCooldownSec}
+          hasPhoneOrders={showPhone}
+          activePhoneCall={activePhoneCall}
+          packagingSlot={packagingSlot}
+          isValidPackagingTarget={isValidPackagingTarget}
+          isDraggingDrink={dragState?.type === 'DRINK'}
+        />
+      )}
+
+      {/* 5c. WORLD 11 INDOOR + SIDEWALK PATIO AWNING CRANK & HARBOR WEATHER BADGE */}
+      {hasIndoorPatio && (
+        <DioramaPatioWeatherOverlaySVG
+          roomSize={roomSize}
+          hasIndoorPatio={hasIndoorPatio}
+          patioWeather={patioWeather}
+          awningExtendedSec={awningExtendedSec}
+          awningCooldownSec={awningCooldownSec}
+          isStartingPeriod={isStartingPeriod}
+          aiScreenshotMode={aiScreenshotMode}
+          tableEditorMode={tableEditorMode}
+          onClickAwning={onClickAwning}
+        />
+      )}
+
       {/* 6 & 7. HUD OVERLAYS, DRAG GHOSTS, TIMER RINGS, PUFFS & POPUPS */}
       <DioramaSceneOverlaysSVG
         staticGeo={staticGeo}
         roomSize={roomSize}
         isOpenAir={isOpenAir}
+        hide3DProps={hide3DProps}
         aiScreenshotMode={aiScreenshotMode}
         showingPrevLayout={showingPrevLayout}
         showPhone={showPhone}
@@ -905,6 +977,9 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         passSlots={passSlots}
         server={server}
         actionChain={actionChain}
+        quizComboBurst={quizComboBurst}
+        hoverSeatSparkles={hoverSeatSparkles}
+        wrongTableHints={wrongTableHints}
         dragState={dragState}
         baseFloatingPopups={baseFloatingPopups}
         baseSmokePuffs={baseSmokePuffs}
