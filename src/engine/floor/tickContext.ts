@@ -21,10 +21,12 @@ import {
   FloorRoomSize,
 } from '../../components/floor/floorCoords';
 import { ObstacleRect } from '../floorPathfinding';
+import type { FloorTopologyContext } from '../floorTopology';
 
 export interface FloorTickContext {
   roomSize: FloorRoomSize;
   roomCoords: FloorRoomLayoutCoords;
+  topology?: FloorTopologyContext;
   dt: number;
   slowPatienceDt: number;
   spawnDt: number;

@@ -4,9 +4,10 @@ import {
   DioramaRoomSize,
   getRoomBounds,
   projectFloorAtHeight,
+  ProjectionOverrides,
 } from '../diorama2d/dioramaPerspective';
 import {
-  getActiveCustomRoomLayout,
+  CustomRoomLayout,
   WallItemTransform,
   WallSide,
 } from '../../utils/customRoomLayout';
@@ -45,14 +46,15 @@ export function getWorldWallItemSpecs(
   roomSize: DioramaRoomSize,
   customShape: CustomRoomShape | null,
   isDecorUpgraded: boolean,
-  isExperimental: boolean
+  isExperimental: boolean,
+  customLayout?: CustomRoomLayout | null
 ): WallItemSpec[] {
   if (isExperimental || theme.layoutMode === 'OPEN_AIR' || theme.id === 'underwater') {
     return [];
   }
 
   const roomShape: CustomRoomShape = customShape ?? theme.roomShape;
-  const dims = getActive3DRoomDims(roomSize);
+  const dims = getActive3DRoomDims(roomSize, customLayout);
   const items: WallItemSpec[] = [];
 
   const leftX = dims.leftX - WORLD1_CANON_CX;
@@ -244,13 +246,14 @@ export function unprojectSvgToWallCoords(
   targetSvgY: number,
   seedAlong: number,
   seedHeight: number,
-  roomSize: DioramaRoomSize
+  roomSize: DioramaRoomSize,
+  env?: ProjectionOverrides
 ): { along: number; height: number } {
-  const b = getRoomBounds(roomSize);
+  const b = getRoomBounds(roomSize, env?.customLayout);
   const evalWallPt = (a: number, h: number) => {
-    if (wall === 'back') return projectFloorAtHeight(a, b.canonTopY, h, roomSize);
+    if (wall === 'back') return projectFloorAtHeight(a, b.canonTopY, h, roomSize, env);
     const wx = wall === 'left' ? b.canonLeftX : b.canonRightX;
-    return projectFloorAtHeight(wx, a, h, roomSize);
+    return projectFloorAtHeight(wx, a, h, roomSize, env);
   };
 
   let along = seedAlong;
@@ -287,7 +290,8 @@ export function syncArchPropsDecorZones(
   theme: Diorama2DThemeSpec,
   customShape: CustomRoomShape | null,
   isDecorUpgraded: boolean,
-  isExperimental: boolean
+  isExperimental: boolean,
+  customLayout?: CustomRoomLayout | null
 ): void {
   if (!archPropsGroup) return;
   const specs = getWorldWallItemSpecs(
@@ -295,12 +299,13 @@ export function syncArchPropsDecorZones(
     roomSize,
     customShape,
     isDecorUpgraded,
-    isExperimental
+    isExperimental,
+    customLayout
   );
   if (specs.length === 0) return;
 
-  const wallItems = getActiveCustomRoomLayout()?.wallItems;
-  const bounds = getRoomBounds(roomSize);
+  const wallItems = customLayout?.wallItems;
+  const bounds = getRoomBounds(roomSize, customLayout);
 
   for (const spec of specs) {
     const obj = archPropsGroup.getObjectByName(spec.id);
@@ -333,8 +338,11 @@ export function syncArchPropsDecorZones(
  * (room dimensions/offsets, waiting carpet slots, middle carpet position, kitchen floor position)
  * so `bakeWorld1RoomTextures` can debounce floor texture re-bakes cleanly.
  */
-export function getFloorTextureBakeKey(waitingSlotY?: readonly number[]): string {
-  const custom = getActiveCustomRoomLayout();
+export function getFloorTextureBakeKey(
+  waitingSlotY?: readonly number[],
+  customLayout?: CustomRoomLayout | null
+): string {
+  const custom = customLayout ?? null;
   const dz = custom?.decorZones;
   const wKey = waitingSlotY ? waitingSlotY.join(',') : '';
   const dimKey = custom

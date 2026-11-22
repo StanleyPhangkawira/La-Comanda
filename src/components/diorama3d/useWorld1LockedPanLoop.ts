@@ -5,9 +5,12 @@ import {
   DioramaRoomSize,
   FloorProjectorDelegate,
 } from '../diorama2d/dioramaPerspective';
+import type { CustomRoomLayout } from '../../utils/customRoomLayout';
+import type { FloorSimStore } from '../../state/floorSimStore';
 import { computeWorld1LockedCameraMetrics, getActive3DRoomDims, WORLD1_ROOM_W } from './world1CameraMath';
 
 export interface UseWorld1LockedPanLoopOptions {
+  floorSimStore?: FloorSimStore;
   stageRef: React.RefObject<HTMLDivElement | null>;
   svgRef: React.RefObject<SVGSVGElement | null>;
   projectorRef: React.RefObject<FloorProjectorDelegate | null>;
@@ -16,6 +19,7 @@ export interface UseWorld1LockedPanLoopOptions {
   followServerMode: boolean;
   allowOrbitInspect: boolean;
   roomSize?: DioramaRoomSize;
+  customLayout?: CustomRoomLayout | null;
   roomLayoutRev?: number;
   disablePan?: boolean;
   serverX: number;
@@ -45,6 +49,7 @@ function applyDeadzone(n: number): number {
  * outer bounds and smoothed via deadzone + low-pass input filtering + velocity cap.
  */
 export function useWorld1LockedPanLoop({
+  floorSimStore,
   stageRef,
   svgRef,
   projectorRef,
@@ -53,6 +58,7 @@ export function useWorld1LockedPanLoop({
   followServerMode,
   allowOrbitInspect,
   roomSize = 'STANDARD',
+  customLayout = null,
   roomLayoutRev = 0,
   disablePan = false,
   serverX,
@@ -76,8 +82,12 @@ export function useWorld1LockedPanLoop({
   allowOrbitRef.current = allowOrbitInspect;
   const roomSizeRef = useRef<DioramaRoomSize>(roomSize);
   roomSizeRef.current = roomSize;
+  const customLayoutRef = useRef<CustomRoomLayout | null>(customLayout);
+  customLayoutRef.current = customLayout;
   const disablePanRef = useRef(disablePan);
   disablePanRef.current = disablePan;
+  const floorSimStoreRef = useRef<FloorSimStore | null>(floorSimStore ?? null);
+  floorSimStoreRef.current = floorSimStore ?? null;
   const serverPosRef = useRef({ x: serverX, y: serverY });
   serverPosRef.current = { x: serverX, y: serverY };
   const hasPanelRef = useRef(hasElectricityPanel);
@@ -117,10 +127,12 @@ export function useWorld1LockedPanLoop({
       if (!allowOrbitRef.current) {
         const followSrv = followServerModeRef.current;
         const activeRoomSize = roomSizeRef.current;
+        const activeCustomLayout = customLayoutRef.current;
         const metrics = computeWorld1LockedCameraMetrics(
           stageSizeRef.current,
           followSrv,
-          activeRoomSize
+          activeRoomSize,
+          activeCustomLayout
         );
         const curCenter = camCenterRef.current;
 
@@ -134,15 +146,16 @@ export function useWorld1LockedPanLoop({
         let rawTargetX = metrics.baseCenterX;
         let rawTargetY = metrics.baseCenterY;
         if (followSrv && projectorRef.current) {
+          const liveSrv = floorSimStoreRef.current?.getState().server;
           const sp = projectorRef.current.projectFloor(
-            serverPosRef.current.x,
-            serverPosRef.current.y,
+            liveSrv ? liveSrv.x : serverPosRef.current.x,
+            liveSrv ? liveSrv.y : serverPosRef.current.y,
             activeRoomSize
           );
           rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.12, -30, 30);
           rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.12, -20, 20);
         } else if (!disablePanRef.current) {
-          const dims = getActive3DRoomDims(activeRoomSize);
+          const dims = getActive3DRoomDims(activeRoomSize, activeCustomLayout);
           const roomScale = clamp(dims.width / WORLD1_ROOM_W, 1.0, 1.32);
           // Expanded ~18% vs original (17.5 / 10.8 -> 21.0 / 13.0), strictly clamped inside room bounds
           const panRangeX = 21.0 * roomScale;
@@ -200,7 +213,12 @@ export function useWorld1LockedPanLoop({
     return () => window.cancelAnimationFrame(rafId);
   }, [dragStateRef, projectorRef, svgRef, updatePanelAnchorRef]);
 
-  const lockedMetrics = computeWorld1LockedCameraMetrics(stageSize, followServerMode, roomSize);
+  const lockedMetrics = computeWorld1LockedCameraMetrics(
+    stageSize,
+    followServerMode,
+    roomSize,
+    customLayout
+  );
   const clampedX = clamp(camCenterRef.current.x, lockedMetrics.minCamX, lockedMetrics.maxCamX);
   const clampedY = clamp(camCenterRef.current.y, lockedMetrics.minCamY, lockedMetrics.maxCamY);
   const lockedVx = clampedX - lockedMetrics.vbW * 0.5;

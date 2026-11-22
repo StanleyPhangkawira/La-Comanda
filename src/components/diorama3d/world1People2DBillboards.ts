@@ -9,7 +9,7 @@ import {
 import { getWaitingClusterOffsets } from '../floor/floorCoords';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
-import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
+import { FloorTopologyContext } from '../../engine/floorTopology';
 import { STYLIST_SETUP_SEC } from '../../engine/floorSimHelpers';
 import {
   getSeatOffsetsForTableSlot,
@@ -21,8 +21,6 @@ import {
 import { isCounterBarCompanion, isCounterBarSlot } from '../../engine/counterBarLogic';
 import {
   BistroStylistSVG,
-  ChefWorkerSVG,
-  ServerWorkerSVG,
   VoxelCustomerSVG,
 } from '../VoxelCustomerSVG';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
@@ -36,6 +34,15 @@ import {
   disposePaperDollActor,
   PaperDollActor,
 } from './people2dPaperDollRig';
+import {
+  createBillboardOverlaySharedResources,
+  isActorUnderUpperOverhang,
+  requestChefBillboardBundle,
+  requestServerBillboardBundle,
+  resolveSmoothedActorElevationY,
+  syncActorOverhangPeekHalo,
+  syncActorReadingMenuBook3D,
+} from './people2dBillboardMeshHelpers';
 
 export interface World1People2DBillboardSyncState {
   visible: boolean;
@@ -84,6 +91,7 @@ export function buildWorld1People2DBillboards(
   group.name = 'world_people_2d_billboards';
 
   const sharedPlaneGeo = createPaperDollPlaneGeometry();
+  const overlayShared = createBillboardOverlaySharedResources();
   const shadowGeo = new THREE.PlaneGeometry(46, 32);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: mats.softShadowTex,
@@ -93,6 +101,30 @@ export function buildWorld1People2DBillboards(
 
   const spriteCache = createPaperDollSpriteCache(180, maxAnisotropy);
   const actors = new Map<string, PaperDollActor>();
+
+  const updateActorBillboard = (
+    actor: PaperDollActor,
+    canonX: number,
+    canonY: number,
+    elevY: number,
+    yOffset: number,
+    bundle: ReturnType<typeof spriteCache.getOrRequest>,
+    shadowY?: number
+  ) => {
+    const [wx, , wz] = canonToWorld3D(canonX, canonY, 0);
+    actor.root.position.set(wx, elevY + yOffset, wz);
+    if (actor.shadowMesh && shadowY !== undefined) actor.shadowMesh.position.y = shadowY;
+    bindPaperDollBundle(actor, bundle, sharedPlaneGeo, syncSecRef);
+    animatePaperDollActor(actor, camRef, syncSecRef, BASE_SVG_TO_3D_SCALE, false);
+    syncActorOverhangPeekHalo(
+      actor,
+      isActorUnderUpperOverhang(canonX, canonY, elevY, topoRef),
+      overlayShared
+    );
+  };
+  let syncSecRef = 0;
+  let camRef!: THREE.Camera;
+  let topoRef: FloorTopologyContext | undefined;
 
   const getOrCreateActor = (key: string, seated: boolean): PaperDollActor => {
     const existing = actors.get(key);
@@ -128,49 +160,20 @@ export function buildWorld1People2DBillboards(
       elapsedSec,
     } = state;
 
-    const coords = getDioramaStationCoords(roomSize);
+    const coords = getDioramaStationCoords(roomSize, topology?.customLayout);
     const activeKeys = new Set<string>();
+    syncSecRef = elapsedSec;
+    camRef = camera;
+    topoRef = topology;
 
     // 1. Server Waitress
     {
       const key = 'server';
       activeKeys.add(key);
       const actor = getOrCreateActor(key, false);
-      const elevY = topology ? getFloorElevationAt(server.x, server.y, topology) : 0;
-      const [wx, , wz] = canonToWorld3D(server.x, server.y, 0);
-      const isMoving =
-        (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
-        (server.activeTask === null && server.taskQueue.length > 0);
-      const isCleaning = server.activeTask?.type === 'BUS' && server.taskWaitSec > 0;
-      const isTakingPhoto = server.cameraFlashSec > 0;
-
-      actor.root.position.set(wx, elevY + 31.5, wz);
-      if (actor.shadowMesh) actor.shadowMesh.position.y = -30.7;
-
-      const traysKey = server.heldTrays
-        .map((t) => `${t.colorId}${t.tableNumber}${t.targetType === 'PACKAGING' ? 'P' : ''}`)
-        .join(',');
-      const spriteKey = `srv|${server.direction}|${isMoving ? 1 : 0}|${traysKey}|${
-        server.carryingDrink ? 1 : 0
-      }${server.carryingDessert ? 1 : 0}${server.carryingTapas ? 1 : 0}|${
-        isTakingPhoto ? 1 : 0
-      }|${isCleaning ? 1 : 0}`;
-      const bundle = spriteCache.getOrRequest(spriteKey, () =>
-        React.createElement(ServerWorkerSVG, {
-          x: 0,
-          y: 0,
-          direction: server.direction,
-          isMoving,
-          heldTrays: server.heldTrays,
-          carryingDrink: server.carryingDrink,
-          carryingDessert: server.carryingDessert,
-          carryingTapas: server.carryingTapas,
-          isTakingPhoto,
-          isCleaning,
-        })
-      );
-      bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-      animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+      const elevY = resolveSmoothedActorElevationY(actor, server.x, server.y, topology, elapsedSec);
+      const bundle = requestServerBillboardBundle(spriteCache, server);
+      updateActorBillboard(actor, server.x, server.y, elevY, 31.5, bundle, -30.7);
     }
 
     // 2. Chef
@@ -180,34 +183,9 @@ export function buildWorld1People2DBillboards(
       const actor = getOrCreateActor(key, false);
       const cx = chef ? chef.x : coords.chefX;
       const cy = chef ? chef.y : coords.chefY;
-      const elevY = topology ? getFloorElevationAt(cx, cy, topology) : 0;
-      const [wx, , wz] = canonToWorld3D(cx, cy, 0);
-      const isCooking = chef?.state === 'COOKING';
-      const isWalking =
-        chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
-      const dir = chef?.direction ?? 'left';
-
-      actor.root.position.set(wx, elevY + 28, wz);
-      if (actor.shadowMesh) actor.shadowMesh.position.y = -27.2;
-
-      const orderKey = chef?.carryingOrder
-        ? `${chef.carryingOrder.colorId}${chef.carryingOrder.tableNumber}${
-            chef.carryingOrder.targetType === 'PACKAGING' ? 'P' : ''
-          }`
-        : 'none';
-      const spriteKey = `chef|${dir}|${isCooking ? 1 : 0}|${isWalking ? 1 : 0}|${orderKey}`;
-      const bundle = spriteCache.getOrRequest(spriteKey, () =>
-        React.createElement(ChefWorkerSVG, {
-          x: 0,
-          y: 0,
-          direction: dir,
-          isCooking: Boolean(isCooking),
-          isWalking: Boolean(isWalking),
-          carryingOrder: chef?.carryingOrder ?? null,
-        })
-      );
-      bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-      animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+      const elevY = resolveSmoothedActorElevationY(actor, cx, cy, topology, elapsedSec);
+      const bundle = requestChefBillboardBundle(spriteCache, chef);
+      updateActorBillboard(actor, cx, cy, elevY, 28, bundle, -27.2);
     }
 
     // 3. Idle Bistro Stylist NPC (hidden while dragged as SVG ghost)
@@ -215,15 +193,14 @@ export function buildWorld1People2DBillboards(
       const key = 'stylist_idle';
       activeKeys.add(key);
       const actor = getOrCreateActor(key, false);
-      const elevY = topology
-        ? getFloorElevationAt(coords.stylistX, coords.stylistY, topology)
-        : 0;
-      const [wx, , wz] = canonToWorld3D(coords.stylistX, coords.stylistY, 0);
+      const elevY = resolveSmoothedActorElevationY(
+        actor,
+        coords.stylistX,
+        coords.stylistY,
+        topology,
+        elapsedSec
+      );
       const waving = stylistAvailable && !isStartingPeriod;
-
-      actor.root.position.set(wx, elevY + 28, wz);
-      if (actor.shadowMesh) actor.shadowMesh.position.y = -27.2;
-
       const spriteKey = `sty_idle|${waving ? 1 : 0}|${isStylistArmed ? 1 : 0}`;
       const bundle = spriteCache.getOrRequest(spriteKey, () =>
         React.createElement(BistroStylistSVG, {
@@ -235,8 +212,7 @@ export function buildWorld1People2DBillboards(
           isHovered: isStylistArmed,
         })
       );
-      bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-      animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+      updateActorBillboard(actor, coords.stylistX, coords.stylistY, elevY, 28, bundle, -27.2);
     }
 
     // 4. Waiting Line Guests
@@ -254,15 +230,11 @@ export function buildWorld1People2DBillboards(
         const actor = getOrCreateActor(key, false);
         const gx = coords.waitingX + off.dx;
         const gy = slotY + off.dy;
-        const elevY = topology ? getFloorElevationAt(gx, gy, topology) : 0;
-        const [wx, , wz] = canonToWorld3D(gx, gy, 0);
+        const elevY = resolveSmoothedActorElevationY(actor, gx, gy, topology, elapsedSec);
         const isHovered =
           !isStartingPeriod &&
           hoveredWaitingMember?.partyId === party.id &&
           hoveredWaitingMember?.memberIdx === mIdx;
-
-        actor.root.position.set(wx, elevY + 26, wz);
-        if (actor.shadowMesh) actor.shadowMesh.position.y = -25.2;
 
         const spriteKey = `wait|${cust.avatarVariant}|${party.archetype}|${cust.genderHint}|${
           cust.colorId ?? party.colorId
@@ -284,14 +256,12 @@ export function buildWorld1People2DBillboards(
             colorId: cust.colorId ?? party.colorId,
           })
         );
-        bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-        animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+        updateActorBillboard(actor, gx, gy, elevY, 26, bundle, -25.2);
       });
     });
 
     // 5. Seated Customers + Table-Working / Celebrating Bistro Stylist
     slots.forEach((slot) => {
-      const tableElevY = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
       const isBar = isCounterBarSlot(slot);
       const isBarCompanion = isCounterBarCompanion(slot);
 
@@ -303,6 +273,7 @@ export function buildWorld1People2DBillboards(
         const key = `sty_tbl_${slot.slotIndex}`;
         activeKeys.add(key);
         const actor = getOrCreateActor(key, false);
+        const tableElevY = resolveSmoothedActorElevationY(actor, slot.x, slot.y, topology, elapsedSec);
         let sx = slot.x;
         let sy = slot.y + th * 0.5 + 32;
         let facing: 'down' | 'up' | 'left' | 'right' = 'down';
@@ -327,10 +298,6 @@ export function buildWorld1People2DBillboards(
             facing = 'up';
           }
         }
-        const [wx, , wz] = canonToWorld3D(sx, sy, 0);
-        actor.root.position.set(wx, tableElevY + 28, wz);
-        if (actor.shadowMesh) actor.shadowMesh.position.y = -27.2;
-
         const spriteKey = isFinishingDecor
           ? `sty_celeb|${slot.slotIndex}`
           : `sty_work|${facing}`;
@@ -344,8 +311,7 @@ export function buildWorld1People2DBillboards(
             isCelebrating: isFinishingDecor,
           })
         );
-        bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-        animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+        updateActorBillboard(actor, sx, sy, tableElevY, 28, bundle, -27.2);
       }
 
       if (isBarCompanion) return;
@@ -375,6 +341,7 @@ export function buildWorld1People2DBillboards(
         party.phase === 'EATING' ||
         party.phase === 'EATING_DESSERT' ||
         Boolean(party.tapasEatTimerSec && party.tapasEatTimerSec > 0);
+      const isReadingMenu = party.phase === 'READING_MENU';
       const scaleMult = isBar ? 1.18 : slot.capacity === 6 ? 1.14 : 1.22;
 
       seats.forEach((seat, sIdx) => {
@@ -383,15 +350,11 @@ export function buildWorld1People2DBillboards(
         const key = `seat_${slot.slotIndex}_${sIdx}`;
         activeKeys.add(key);
         const actor = getOrCreateActor(key, true);
+        const tableElevY = resolveSmoothedActorElevationY(actor, slot.x, slot.y, topology, elapsedSec);
         const dxNudge = seat.facing === 'back' ? 0 : seat.side === 'left' ? 2 : -2;
         const dzNudge = isBar ? 4 : 0;
-        const [wx, , wz] = canonToWorld3D(
-          slot.x + seat.x + dxNudge,
-          slot.y + seat.y + dzNudge,
-          0
-        );
-
-        actor.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElevY + 18, wz);
+        const seatCanonX = slot.x + seat.x + dxNudge;
+        const seatCanonY = slot.y + seat.y + dzNudge;
 
         const matchPopup = party.seatMatchPopups?.[sIdx] ?? null;
         const isSeatHappy =
@@ -424,8 +387,15 @@ export function buildWorld1People2DBillboards(
             hideReadingMenu: true,
           })
         );
-        bindPaperDollBundle(actor, bundle, sharedPlaneGeo, elapsedSec);
-        animatePaperDollActor(actor, camera, elapsedSec, BASE_SVG_TO_3D_SCALE);
+        updateActorBillboard(
+          actor,
+          seatCanonX,
+          seatCanonY,
+          tableElevY,
+          CHAIR_3D_SEAT_Y + 18,
+          bundle
+        );
+        syncActorReadingMenuBook3D(actor, isReadingMenu, seat.facing, overlayShared);
       });
     });
 
@@ -450,6 +420,7 @@ export function buildWorld1People2DBillboards(
     actors.clear();
     spriteCache.dispose();
     sharedPlaneGeo.dispose();
+    overlayShared.dispose();
     shadowGeo.dispose();
     shadowMat.dispose();
   };

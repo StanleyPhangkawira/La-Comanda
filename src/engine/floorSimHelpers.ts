@@ -3,6 +3,8 @@ import {
   FloorRoomSize,
   getFloorRoomLayoutCoords,
 } from '../components/floor/floorCoords';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { FloorTopologyContext } from './floorTopology';
 import { FloatingTipPopup, SmokePuffParticle } from './floatingPopups';
 import {
   ObstacleRect,
@@ -115,8 +117,11 @@ export function createInitialPassSlots(): Array<CookingTicket | null> {
   return [null, null, null, null];
 }
 
-export function createInitialChef(roomSize: FloorRoomSize = 'STANDARD'): ChefWorkerState {
-  const room = getFloorRoomLayoutCoords(roomSize);
+export function createInitialChef(
+  roomSize: FloorRoomSize = 'STANDARD',
+  customLayout?: CustomRoomLayout | null
+): ChefWorkerState {
+  const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
   return {
     state: 'IDLE',
     x: room.chefStoveX,
@@ -131,8 +136,11 @@ export function createInitialChef(roomSize: FloorRoomSize = 'STANDARD'): ChefWor
   };
 }
 
-export function createInitialServer(roomSize: FloorRoomSize = 'STANDARD'): ServerWorkerState {
-  const room = getFloorRoomLayoutCoords(roomSize);
+export function createInitialServer(
+  roomSize: FloorRoomSize = 'STANDARD',
+  customLayout?: CustomRoomLayout | null
+): ServerWorkerState {
+  const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
   return {
     x: room.serverSpawnX,
     y: room.serverSpawnY,
@@ -195,9 +203,10 @@ export function resolveStationWalkDestination(
   passSlotIndex?: number,
   isMobile = false,
   roomSize: FloorRoomSize = 'STANDARD',
-  compactFront = false
+  compactFront = false,
+  topologyOverride?: FloorTopologyContext
 ): { x: number; y: number } {
-  const room = getFloorRoomLayoutCoords(roomSize, isMobile);
+  const room = getFloorRoomLayoutCoords(roomSize, isMobile, topologyOverride?.customLayout);
   switch (stationKind) {
     case 'PASS': {
       const idx =
@@ -240,7 +249,8 @@ export function resolveStationWalkDestination(
         slots,
         extraObstacles,
         roomSize,
-        compactFront
+        compactFront,
+        topologyOverride
       );
     }
   }
@@ -285,9 +295,10 @@ export function computeServerWaypoints(
   slots: TableSlot[],
   extraObstacles: ObstacleRect[] = [],
   roomSize: FloorRoomSize = 'STANDARD',
-  compactFront = false
+  compactFront = false,
+  topologyOverride?: FloorTopologyContext
 ) {
-  const room = getFloorRoomLayoutCoords(roomSize);
+  const room = getFloorRoomLayoutCoords(roomSize, false, topologyOverride?.customLayout);
   const prefix: Array<{ x: number; y: number }> = [];
   let startX = fromX;
   const startY = fromY;
@@ -305,7 +316,8 @@ export function computeServerWaypoints(
       slots,
       extraObstacles,
       roomSize,
-      compactFront
+      compactFront,
+      topologyOverride
     );
     return [...prefix, ...core, { x: destX, y: destY }];
   }
@@ -318,7 +330,8 @@ export function computeServerWaypoints(
     slots,
     extraObstacles,
     roomSize,
-    compactFront
+    compactFront,
+    topologyOverride
   );
   return [...prefix, ...core];
 }

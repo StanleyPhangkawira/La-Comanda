@@ -1,25 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Play, RotateCcw } from 'lucide-react';
 import { WORLDS } from '../data/curriculum';
 import { useIsMobileViewport } from '../utils/mobileViewport';
-import { DioramaCafeFloor } from './DioramaCafeFloor';
-import { IsometricCafeFloor } from './IsometricCafeFloor';
-import { World1Hybrid3DFloor } from './diorama3d/World1Hybrid3DFloor';
-import { ShiftHudConsole } from './ShiftHudConsole';
-import { OrderTicketDrawer } from './OrderTicketDrawer';
-import { ElectricityWiringModal } from './ElectricityWiringModal';
-import { PowerOutageOverlay } from './PowerOutageOverlay';
+import {
+  dispatchCombinedEditorMoveTarget,
+  snapshotPlaytestTables,
+} from './playtest/buildPlaytestFloorProps';
+import { PlaytestStudioStageArea } from './playtest/PlaytestStudioStageArea';
+import { PlaytestStudioHudAndModals } from './playtest/PlaytestStudioHudAndModals';
+import { PlaytestStudioEditorAndDock } from './playtest/PlaytestStudioEditorAndDock';
 import { Diorama2DThemeId, Diorama2DThemeSpec } from './diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from './diorama2d/dioramaPerspective';
-import { soundFX } from '../utils/sound';
-import { exportDioramaSvgToPng } from '../utils/dioramaScreenshotExport';
-import { DioramaTableEditorBar } from './diorama2d/DioramaTableEditorBar';
+import { usePlaytestCaptureAndBg } from '../hooks/usePlaytestCaptureAndBg';
 import { ALL_DIORAMA_THEMES, StudioRenderer } from './diorama2d/viewer/dioramaViewerFixtures';
 import { useDioramaRoomEditor } from './diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from './diorama2d/viewer/useRoomCustomizationState';
-import { PlaytestStudioTopBars } from './diorama2d/viewer/PlaytestStudioTopBars';
-import { PlaytestStudioBottomDock } from './diorama2d/viewer/PlaytestStudioBottomDock';
-import { StudioWorldStageModal } from './diorama2d/viewer/StudioWorldStageModal';
 import { usePlaytestSandbox } from '../hooks/usePlaytestSandbox';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
 import {
@@ -27,7 +21,7 @@ import {
   RoomEditorTarget,
   SerializedCustomLevelTable,
 } from '../utils/customRoomLayout';
-import { PlaceablePropKind } from '../utils/roomCustomizationTypes';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 
 interface PlaytestStudioViewProps {
   onBack: () => void;
@@ -64,65 +58,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   const [simSpeed, setSimSpeed] = useState<1 | 2>(1);
   const [showAllStations, setShowAllStations] = useState<boolean>(true);
 
-  // 2D Diorama background & capture state
-  const [blackoutBg, setBlackoutBg] = useState<boolean>(false);
-  const [customBgUrl, setCustomBgUrl] = useState<string | null>(null);
-  const customBgInputRef = useRef<HTMLInputElement | null>(null);
-  const customBgUrlRef = useRef<string | null>(null);
-  customBgUrlRef.current = customBgUrl;
-  const [aiScreenshotMode, setAiScreenshotMode] = useState<boolean>(false);
-  const [aiShowLabels, setAiShowLabels] = useState<boolean>(true);
-  const [aiExportStatus, setAiExportStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const playtestSvgElRef = useRef<SVGSVGElement | null>(null);
-  const handlePlaytestSvgRef = useCallback((el: SVGSVGElement | null) => {
-    playtestSvgElRef.current = el;
-  }, []);
-
   const effectiveRoomSize: DioramaRoomSize = renderer === 'CLASSIC_2D' ? 'STANDARD' : roomSize;
-
-  useEffect(() => {
-    if (renderer !== 'DIORAMA_2D' && aiScreenshotMode) {
-      setAiScreenshotMode(false);
-    }
-  }, [renderer, aiScreenshotMode]);
-
-  useEffect(() => {
-    if (!aiScreenshotMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        soundFX.playUiClick();
-        setAiScreenshotMode(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [aiScreenshotMode]);
-
-  useEffect(() => {
-    return () => {
-      if (customBgUrlRef.current) URL.revokeObjectURL(customBgUrlRef.current);
-    };
-  }, []);
-
-  const handleCustomBgFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const nextUrl = URL.createObjectURL(file);
-    setCustomBgUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return nextUrl;
-    });
-  }, []);
-
-  const handleClearCustomBg = useCallback(() => {
-    soundFX.playUiClick();
-    setCustomBgUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
-  }, []);
-
   const currentTheme: Diorama2DThemeSpec =
     ALL_DIORAMA_THEMES[themeIdx] || ALL_DIORAMA_THEMES[0];
   const isExperimental = currentTheme.kind === 'EXPERIMENTAL';
@@ -135,6 +71,31 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
       ? (worldNumber - 1) * 10 + stageInWorld
       : 60 + stageInWorld;
 
+  const closeRoomEditorRef = useRef<() => void>(NOOP);
+  const capture = usePlaytestCaptureAndBg({
+    renderer,
+    effectiveRoomSize,
+    themeName: currentTheme.name,
+    closeRoomEditor: () => closeRoomEditorRef.current(),
+    closeShiftHud: () => setShowShiftHud(false),
+  });
+  const {
+    blackoutBg,
+    setBlackoutBg,
+    customBgUrl,
+    customBgInputRef,
+    aiScreenshotMode,
+    setAiScreenshotMode,
+    aiShowLabels,
+    setAiShowLabels,
+    aiExportStatus,
+    handlePlaytestSvgRef,
+    handleCustomBgFileChange,
+    handleClearCustomBg,
+    handleDownloadAiScreenshot,
+    handleEnterAiScreenshot,
+  } = capture;
+
   useEffect(() => {
     if (renderer === 'CLASSIC_2D') return;
     setRoomSize(getCampaignRoomSizeForLevel(levelNumber, isExperimental));
@@ -143,6 +104,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   const isAiCaptureActive = renderer === 'DIORAMA_2D' && aiScreenshotMode;
   const [tableEditorPaused, setTableEditorPaused] = useState<boolean>(false);
   const resetRoomLayoutRef = useRef<(size: DioramaRoomSize) => void>(NOOP);
+  const sandboxCustomLayoutRef = useRef<CustomRoomLayout | null>(null);
+  const sandboxCustomizationRef = useRef<RoomCustomizationExtra | null>(null);
   const handleResetRoomLayoutStable = useCallback((sz: DioramaRoomSize) => {
     resetRoomLayoutRef.current(sz);
   }, []);
@@ -150,6 +113,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   const sandbox = usePlaytestSandbox({
     renderer,
     effectiveRoomSize,
+    customLayoutRef: sandboxCustomLayoutRef,
+    customizationExtraRef: sandboxCustomizationRef,
     worldNumber,
     levelNumber,
     stageInWorld,
@@ -166,7 +131,6 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
 
   const {
     floorController,
-    ticketController,
     ptScore,
     setPtScore,
     ptTips,
@@ -176,23 +140,11 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     ptCombo,
     ptShiftStatus,
     setPtShiftStatus,
-    upgradeEffects,
-    progressSnapshot,
-    playtestLevelConfig,
     selectedDifficulty,
-    coolerCooldownProgress,
-    podiumCooldownProgress,
     expertScore,
     isExpertAchieved,
     expertProgressPct,
     hasIncomingCustomers,
-    hasElectricityPanel,
-    hasPhoneOrders,
-    hasDrinkCooler,
-    hasPodium,
-    hasVinylPlayer,
-    hasDessertStand,
-    hasTapasStand,
     playtestHintText,
     resetPlaytestFloor,
     handleSpawnGuest,
@@ -207,46 +159,9 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     floorState,
     floorStateRef,
     commitFloorState,
-    selectedSlotIndex,
     setSelectedSlotIndex,
     setIsPhoneMenuOpen,
-    selectedTrayId,
-    isDrinkArmed,
-    setIsDrinkArmed,
-    isDessertArmed,
-    setIsDessertArmed,
-    isTapasArmed,
-    setIsTapasArmed,
-    isStylistArmed,
-    setIsStylistArmed,
-    isWiringModalOpen,
-    setIsWiringModalOpen,
-    panelAnchor,
-    setPanelAnchor,
-    activeParty,
-    activeMenuSource,
-    activeTicketQuestion,
     isMenuOpen,
-    handleSeatPartyImmediate,
-    handleGiveDrink,
-    handleUsePodium,
-    handleUseVinyl,
-    handleGiveDessert,
-    handleGiveTapas,
-    handleAssignStylist,
-    handleClickElectricityPanel,
-    handleDragServeTray,
-    handleDragServePackaging,
-    handleClickPhone,
-    handleClickPackagingTable,
-    handleSelectReadyTray,
-    handleClickPassSlot,
-    handleClickCoolerStation,
-    handleClickDessertStation,
-    handleClickTapasStation,
-    handleClickTable,
-    handleClickFloor,
-    handleUseAwning,
   } = floorController;
 
   const deleteCustomPropRef = useRef<((propId: string) => void) | null>(null);
@@ -271,16 +186,12 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     onDeleteElevationZone: (zoneId) => deleteElevationZoneRef.current?.(zoneId),
   });
   resetRoomLayoutRef.current = roomEditor.resetRoomLayoutToDefault;
+  closeRoomEditorRef.current = () => roomEditor.setTableEditorMode(false);
 
-  const getCurrentTablesSnapshot = useCallback((): SerializedCustomLevelTable[] => {
-    return floorStateRef.current.slots.map((s) => ({
-      capacity: s.capacity,
-      x: Math.round(s.x),
-      y: Math.round(s.y),
-      isDecorated: s.isDecorated,
-      seatColors: s.seatColors ? [...s.seatColors] : undefined,
-    }));
-  }, [floorStateRef]);
+  const getCurrentTablesSnapshot = useCallback(
+    (): SerializedCustomLevelTable[] => snapshotPlaytestTables(floorStateRef.current.slots),
+    [floorStateRef]
+  );
 
   const handleApplyPresetRoomAndTables = useCallback(
     (
@@ -301,28 +212,20 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     getCurrentTablesSnapshot,
     onApplyPresetRoomAndTables: handleApplyPresetRoomAndTables,
   });
+  sandboxCustomLayoutRef.current = renderer !== 'CLASSIC_2D' ? roomEditor.customRoomLayout : null;
+  sandboxCustomizationRef.current = renderer !== 'CLASSIC_2D' ? roomCustomization.extra : null;
   deleteCustomPropRef.current = roomCustomization.handleDeleteCustomProp;
   deleteElevationZoneRef.current = roomCustomization.handleDeleteElevationZone;
 
   const handleCombinedEditorMoveTarget = useCallback(
-    (target: RoomEditorTarget, rawCanonX: number, rawCanonY: number) => {
-      const snap = roomEditor.editorSnapGrid ? 16 : 1;
-      if (target.kind === 'PROP') {
-        roomCustomization.handleUpdateCustomProp(target.propId, {
-          x: Math.round(rawCanonX / snap) * snap,
-          y: Math.round(rawCanonY / snap) * snap,
-        });
-        return;
-      }
-      if (target.kind === 'ELEVATION') {
-        roomCustomization.handleUpdateElevationZone(target.zoneId, {
-          x: Math.round(rawCanonX / snap) * snap,
-          y: Math.round(rawCanonY / snap) * snap,
-        });
-        return;
-      }
-      roomEditor.handleEditorMoveTarget(target, rawCanonX, rawCanonY);
-    },
+    (target: RoomEditorTarget, rawCanonX: number, rawCanonY: number) =>
+      dispatchCombinedEditorMoveTarget(
+        target,
+        rawCanonX,
+        rawCanonY,
+        roomEditor,
+        roomCustomization
+      ),
     [roomEditor, roomCustomization]
   );
 
@@ -370,108 +273,12 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     });
   }, [setPtShiftStatus]);
 
-  const handleDownloadAiScreenshot = useCallback(async () => {
-    const svgEl = playtestSvgElRef.current;
-    if (!svgEl || aiExportStatus === 'saving') return;
-    soundFX.playUiClick();
-    setAiExportStatus('saving');
-    try {
-      const slug = currentTheme.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      const filename = `diorama-ai-guide-${slug || 'room'}-${effectiveRoomSize.toLowerCase()}.png`;
-      await exportDioramaSvgToPng(svgEl, effectiveRoomSize, filename, 1920);
-      setAiExportStatus('saved');
-      window.setTimeout(() => setAiExportStatus('idle'), 1800);
-    } catch {
-      setAiExportStatus('idle');
-    }
-  }, [aiExportStatus, currentTheme.name, effectiveRoomSize]);
-
-  const handleEnterAiScreenshot = useCallback(() => {
-    if (renderer !== 'DIORAMA_2D') return;
-    soundFX.playUiClick();
-    roomEditor.setTableEditorMode(false);
-    setShowShiftHud(false);
-    setAiScreenshotMode(true);
-  }, [renderer, roomEditor]);
-
   const handleOpenRoomEditor = useCallback(() => {
     if (renderer === 'CLASSIC_2D') return;
     if (renderer === 'THREE_D') setAllowOrbitInspect(false);
     setShowShiftHud(false);
     roomEditor.handleOpenTableEditor();
   }, [renderer, roomEditor]);
-
-  const commonPlaytestFloorProps = {
-    worldNumber,
-    levelNumber,
-    hasMoreCustomers: hasIncomingCustomers,
-    slots: floorState.slots,
-    waitingQueue: floorState.waitingQueue,
-    selectedSlotIndex,
-    selectedTrayId,
-    isDrinkArmed,
-    server: floorState.server,
-    chef: floorState.chef,
-    passSlots: floorState.passSlots,
-    actionChain: floorState.actionChain,
-    onSelectReadyTray: handleSelectReadyTray,
-    onClickPassSlot: handleClickPassSlot,
-    onToggleDrinkArmed: () => { soundFX.playUiClick(); setIsDrinkArmed((p) => !p); },
-    onClickCoolerStation: handleClickCoolerStation,
-    onSeatPartyImmediate: handleSeatPartyImmediate,
-    onClickTable: handleClickTable,
-    onClickFloor: handleClickFloor,
-    onDragServeTray: handleDragServeTray,
-    hasDrinkCooler,
-    coolerReady: floorState.coolerReady,
-    coolerCooldownProgress,
-    onGiveDrink: handleGiveDrink,
-    hasPodium,
-    podiumReady: floorState.podiumReady,
-    podiumCooldownProgress,
-    podiumActiveSec: floorState.podiumActiveSec,
-    onUsePodium: handleUsePodium,
-    hasDessertStand,
-    isDessertArmed,
-    onToggleDessertArmed: () => { soundFX.playUiClick(); setIsDessertArmed((p) => !p); },
-    onClickDessertStation: handleClickDessertStation,
-    onGiveDessert: handleGiveDessert,
-    hasTapasStand,
-    isTapasArmed,
-    onToggleTapasArmed: () => { soundFX.playUiClick(); setIsTapasArmed((p) => !p); },
-    onClickTapasStation: handleClickTapasStation,
-    onGiveTapas: handleGiveTapas,
-    hasVinylPlayer,
-    vinylUsesRemaining: floorState.vinylUsesRemaining,
-    vinylActiveSec: floorState.vinylActiveSec,
-    vinylCooldownSec: floorState.vinylCooldownSec,
-    onUseVinyl: handleUseVinyl,
-    stylistAvailable: floorState.stylistAvailable || showAllStations,
-    isStylistArmed,
-    onToggleStylistArmed: () => { soundFX.playUiClick(); setIsStylistArmed((p) => !p); },
-    onAssignStylist: handleAssignStylist,
-    hasElectricityPanel,
-    electricityOutage: floorState.electricityOutage,
-    onClickElectricityPanel: handleClickElectricityPanel,
-    onPanelAnchorChange: setPanelAnchor,
-    hasPhoneOrders,
-    activePhoneCall: floorState.activePhoneCall,
-    packagingSlot: floorState.packagingSlot,
-    floatingPopups: floorState.floatingPopups,
-    smokePuffs: floorState.smokePuffs,
-    floorTapRing: floorState.floorTapRing,
-    onClickPhone: handleClickPhone,
-    onClickPackagingTable: handleClickPackagingTable,
-    onDragServePackaging: handleDragServePackaging,
-    hasIndoorPatio: floorState.hasIndoorPatio,
-    patioWeather: floorState.patioWeather,
-    awningExtendedSec: floorState.awningExtendedSec,
-    awningCooldownSec: floorState.awningCooldownSec,
-    onUseAwning: handleUseAwning,
-    startingPeriodSec: 0,
-    floorDiff: null,
-    isMobileLayout: isMobileViewport,
-  };
 
   const stageBgColor =
     renderer === 'CLASSIC_2D'
@@ -495,228 +302,68 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         className="hidden"
       />
 
-      <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none flex items-center justify-center">
-        {renderer === 'THREE_D' ? (
-          <World1Hybrid3DFloor
-            {...commonPlaytestFloorProps}
-            roomSize={effectiveRoomSize}
-            roomLayoutRev={roomEditor.roomLayoutRev}
-            customizationExtra={roomCustomization.extra}
-            customizationRev={roomCustomization.customizationRev}
-            bonusThemeId={bonusThemeId}
-            forceStylizedTables={forceStylizedTables}
-            allowOrbitInspect={allowOrbitInspect || isTableEditorActive}
-            resetCameraSignal={resetCamSignal}
-            showAllStations={showAllStations}
-            peopleMode={peopleMode}
-            tableEditorMode={isTableEditorActive}
-            editorSelection={roomEditor.editorSelection}
-            editorValidationBySlot={roomEditor.editorValidation?.bySlotIndex}
-            editorSnapGrid={roomEditor.editorSnapGrid}
-            onEditorSelectTarget={roomEditor.setEditorSelection}
-            onEditorMoveTarget={handleCombinedEditorMoveTarget}
-            onStepRoomEdge={roomEditor.handleEditorStepEdge}
-          />
-        ) : renderer === 'DIORAMA_2D' ? (
-          <DioramaCafeFloor
-            {...commonPlaytestFloorProps}
-            overrideDioramaTheme={currentTheme}
-            stageInWorldOverride={stageInWorld}
-            roomSize={effectiveRoomSize}
-            roomLayoutRev={roomEditor.roomLayoutRev}
-            customizationExtra={roomCustomization.extra}
-            customizationRev={roomCustomization.customizationRev}
-            blackoutBg={blackoutBg}
-            customBgUrl={customBgUrl}
-            tablePerspective={true}
-            exteriorBorder={true}
-            animateMotion={true}
-            aiScreenshotMode={isAiCaptureActive}
-            aiShowZoneLabels={aiShowLabels}
-            onSvgElementRef={handlePlaytestSvgRef}
-            tableEditorMode={isTableEditorActive}
-            editorSelection={roomEditor.editorSelection}
-            editorValidationBySlot={roomEditor.editorValidation?.bySlotIndex}
-            editorSnapGrid={roomEditor.editorSnapGrid}
-            onEditorSelectTarget={roomEditor.setEditorSelection}
-            onEditorMoveTarget={handleCombinedEditorMoveTarget}
-          />
-        ) : (
-          <IsometricCafeFloor
-            {...commonPlaytestFloorProps}
-            overrideWorldTheme={isExperimental ? currentTheme.worldTheme : undefined}
-          />
-        )}
-
-        {!isAiCaptureActive && !isTableEditorActive && (
-          <PowerOutageOverlay
-            active={floorState.electricityOutage && ptShiftStatus === 'PLAYING'}
-            wiringModalOpen={isWiringModalOpen}
-            panelAnchor={panelAnchor}
-          />
-        )}
-
-        {!isAiCaptureActive &&
-          !isTableEditorActive &&
-          isWiringModalOpen &&
-          floorState.electricityOutage &&
-          ptShiftStatus === 'PLAYING' && (
-            <ElectricityWiringModal
-              levelNumber={playtestLevelConfig.levelNumber}
-              discoveredWordIds={progressSnapshot.discoveredWordIds}
-              onSolved={() => {
-                soundFX.playPowerRestore();
-                const prev = floorStateRef.current;
-                commitFloorState({ ...prev, electricityOutage: false });
-                setPtScore((s) => s + Math.floor(75 / 6));
-                setPtTips((t) => t + Math.floor((12 * upgradeEffects.tipMultiplier) / 6));
-                setIsWiringModalOpen(false);
-              }}
-              onClose={() => setIsWiringModalOpen(false)}
-            />
-          )}
-
-        {!isAiCaptureActive && !isTableEditorActive && (
-          <OrderTicketDrawer
-            isMenuOpen={isMenuOpen}
-            isPenaltyLocked={ticketController.isPenaltyLocked}
-            activeTicketQuestion={activeTicketQuestion}
-            activeMenuSource={activeMenuSource}
-            activeParty={activeParty}
-            selectedSlotIndex={selectedSlotIndex}
-            activePhoneCall={floorState.activePhoneCall}
-            feedbackBanner={ticketController.feedbackBanner}
-            score={ptScore}
-            tipsBalance={ptTips}
-            showCluelessConfirm={ticketController.showCluelessConfirm}
-            setShowCluelessConfirm={ticketController.setShowCluelessConfirm}
-            discoveredWordIds={progressSnapshot.discoveredWordIds}
-            currentShiftNewWordIds={[]}
-            suppressedHintWordIds={[]}
-            disableInlineHints={false}
-            disableEnglishPromptHints={false}
-            isAlmanacDrill={false}
-            hideNounGenderHints={false}
-            shiftHasNewMaterial={false}
-            clozeInput={ticketController.clozeInput}
-            setClozeInput={ticketController.setClozeInput}
-            clozeInputRef={ticketController.clozeInputRef}
-            selectedScrambleIndices={ticketController.selectedScrambleIndices}
-            setSelectedScrambleIndices={ticketController.setSelectedScrambleIndices}
-            activeBlankIdx={ticketController.activeBlankIdx}
-            filledBlanks={ticketController.filledBlanks}
-            pressedChoiceIdx={ticketController.pressedChoiceIdx}
-            onCloseMenu={() => {
-              soundFX.playMenuClose();
-              setSelectedSlotIndex(null);
-              setIsPhoneMenuOpen(false);
-            }}
-            onOpenShiftGuide={NOOP}
-            onRevealWrongAnswer={ticketController.handleRevealWrongAnswer}
-            onConfirmCluelessReveal={ticketController.handleCluelessReveal}
-            onAnswerSubmit={ticketController.handleAnswerSubmit}
-            onInsertAccent={ticketController.handleInsertAccent}
-            onPlayTileTap={() => soundFX.playUiClick()}
-          />
-        )}
-      </main>
-
-      {isShiftHudVisible && (
-        <ShiftHudConsole
-          hasIncomingCustomers={hasIncomingCustomers}
-          customersServed={ptServed}
-          dailyTotalParties={dailyTotalParties}
-          angryDepartures={floorState.angryDepartures}
-          score={ptScore}
-          shiftTipsEarned={ptTips}
-          combo={ptCombo}
-          expertScore={expertScore}
-          isExpertAchieved={isExpertAchieved}
-          expertProgressPct={expertProgressPct}
-          shiftStatus={ptShiftStatus}
-          customSession={null}
-          currentLevelNumber={levelNumber}
-          selectedDifficulty={selectedDifficulty}
-          visualStyle={
-            renderer === 'THREE_D' ? 'THREE_D' : renderer === 'DIORAMA_2D' ? 'DIORAMA' : 'CLASSIC'
-          }
-          onToggleVisualStyle={() => {
-            soundFX.playUiClick();
-            handleCycleRenderer();
-          }}
-          onTogglePause={() => {
-            soundFX.playUiClick();
-            setPtShiftStatus((s) => (s === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
-          }}
-        />
-      )}
-
-      {ptShiftStatus === 'PAUSED' && !isTableEditorActive && !isAiCaptureActive && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55">
-          <div className="cozy-slab-plum rounded-3xl p-6 w-[300px] flex flex-col gap-3 items-center text-center">
-            <h2 className="font-display font-extrabold text-xl text-[#FFFDF7]">
-              Shift {levelNumber} Paused
-            </h2>
-            <button
-              type="button"
-              onClick={() => { soundFX.playUiClick(); setPtShiftStatus('PLAYING'); }}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              <span>Resume</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { soundFX.playUiClick(); resetPlaytestFloor(); }}
-              className="w-full py-2.5 rounded-xl bg-[#4e2642] hover:bg-[#5e2f50] text-[#FFFDF7] font-display font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Restart Floor</span>
-            </button>
-            {showShiftHud && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  setShowShiftHud(false);
-                  setControlsCollapsed(false);
-                  setPtShiftStatus('PLAYING');
-                }}
-                className="w-full py-2 rounded-xl bg-[#3b1c32] hover:bg-[#4e2642] text-[#FDE68A] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Gauge className="w-3.5 h-3.5" />
-                <span>Hide Shift HUD &amp; Show Dock</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => { soundFX.playUiBack(); onBack(); }}
-              className="w-full py-2 rounded-xl bg-[#2a1223] hover:bg-[#3b1c32] text-[#e8d8c0] font-display font-bold text-xs cursor-pointer"
-            >
-              Back to Main Menu
-            </button>
-          </div>
-        </div>
-      )}
-
-      <PlaytestStudioTopBars
+      <PlaytestStudioStageArea
         renderer={renderer}
+        floorBuildArgs={{
+          worldNumber,
+          levelNumber,
+          effectiveRoomSize,
+          bonusThemeId,
+          forceStylizedTables,
+          allowOrbitInspect,
+          resetCamSignal,
+          showAllStations,
+          peopleMode,
+          isTableEditorActive,
+          isMobileViewport,
+          sandbox,
+          roomEditor,
+          roomCustomization,
+          handleCombinedEditorMoveTarget,
+        }}
+        currentTheme={currentTheme}
+        stageInWorld={stageInWorld}
+        isExperimental={isExperimental}
+        blackoutBg={blackoutBg}
+        customBgUrl={customBgUrl}
+        isAiCaptureActive={isAiCaptureActive}
+        isTableEditorActive={isTableEditorActive}
+        aiShowLabels={aiShowLabels}
+        ptShiftStatus={ptShiftStatus}
+        ptScore={ptScore}
+        ptTips={ptTips}
+        setPtScore={setPtScore}
+        setPtTips={setPtTips}
+        sandbox={sandbox}
+        onSvgElementRef={handlePlaytestSvgRef}
+      />
+
+      <PlaytestStudioHudAndModals
+        renderer={renderer}
+        onChangeRenderer={handleChangeRenderer}
+        onCycleRenderer={handleCycleRenderer}
         onBack={onBack}
         currentTheme={currentTheme}
         isExperimental={isExperimental}
         worldNumber={worldNumber}
         levelNumber={levelNumber}
         stageInWorld={stageInWorld}
-        onOpenWorldPicker={() => setWorldPickerOpen(true)}
-        ptServed={ptServed}
-        ptScore={ptScore}
-        ptTips={ptTips}
-        angryDepartures={floorState.angryDepartures}
-        allowOrbitInspect={allowOrbitInspect}
-        onToggleAllowOrbitInspect={() => setAllowOrbitInspect((v) => !v)}
-        onReset3DCamera={() => setResetCamSignal((n) => n + 1)}
+        themeIdx={themeIdx}
+        setThemeIdx={setThemeIdx}
+        setStageInWorld={setStageInWorld}
+        effectiveRoomSize={effectiveRoomSize}
+        onToggleRoomSize={() =>
+          setRoomSize((s) => (s === 'STANDARD' ? 'EXPANDED' : 'STANDARD'))
+        }
+        worldPickerOpen={worldPickerOpen}
+        setWorldPickerOpen={setWorldPickerOpen}
+        isShiftHudVisible={isShiftHudVisible}
         showShiftHud={showShiftHud}
+        setShowShiftHud={setShowShiftHud}
+        controlsCollapsed={controlsCollapsed}
+        setControlsCollapsed={setControlsCollapsed}
         onToggleShiftHud={handleToggleShiftHud}
+        onToggleControlsCollapsed={handleToggleControlsCollapsed}
         isAiCaptureActive={isAiCaptureActive}
         isTableEditorActive={isTableEditorActive}
         isMenuOpen={isMenuOpen}
@@ -726,165 +373,70 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         onDownloadAiScreenshot={handleDownloadAiScreenshot}
         onExitAiScreenshot={() => setAiScreenshotMode(false)}
         onOpenTableEditor={handleOpenRoomEditor}
-        controlsCollapsed={controlsCollapsed}
-        onToggleControlsCollapsed={handleToggleControlsCollapsed}
+        allowOrbitInspect={allowOrbitInspect}
+        onToggleAllowOrbitInspect={() => setAllowOrbitInspect((v) => !v)}
+        onReset3DCamera={() => setResetCamSignal((n) => n + 1)}
         playtestHintText={playtestHintText}
+        ptShiftStatus={ptShiftStatus}
+        setPtShiftStatus={setPtShiftStatus}
+        resetPlaytestFloor={resetPlaytestFloor}
+        hasIncomingCustomers={hasIncomingCustomers}
+        ptServed={ptServed}
+        dailyTotalParties={dailyTotalParties}
+        angryDepartures={floorState.angryDepartures}
+        ptScore={ptScore}
+        ptTips={ptTips}
+        ptCombo={ptCombo}
+        expertScore={expertScore}
+        isExpertAchieved={isExpertAchieved}
+        expertProgressPct={expertProgressPct}
+        selectedDifficulty={selectedDifficulty}
       />
 
-      <StudioWorldStageModal
-        open={worldPickerOpen}
-        onClose={() => setWorldPickerOpen(false)}
+      <PlaytestStudioEditorAndDock
         renderer={renderer}
-        onChangeRenderer={handleChangeRenderer}
-        themeIdx={themeIdx}
-        onSelectThemeIdx={setThemeIdx}
-        stageInWorld={stageInWorld}
-        onSelectStageInWorld={setStageInWorld}
-        roomSize={effectiveRoomSize}
-        onToggleRoomSize={() =>
-          setRoomSize((s) => (s === 'STANDARD' ? 'EXPANDED' : 'STANDARD'))
-        }
+        effectiveRoomSize={effectiveRoomSize}
+        slots={floorState.slots}
+        roomEditor={roomEditor}
+        roomCustomization={roomCustomization}
+        allowOrbitInspect={allowOrbitInspect}
+        setAllowOrbitInspect={setAllowOrbitInspect}
+        setResetCamSignal={setResetCamSignal}
+        controlsCollapsed={controlsCollapsed}
+        isMenuOpen={isMenuOpen}
+        isAiCaptureActive={isAiCaptureActive}
+        isTableEditorActive={isTableEditorActive}
+        isShiftHudVisible={isShiftHudVisible}
+        ptShiftStatus={ptShiftStatus}
+        setPtShiftStatus={setPtShiftStatus}
+        simSpeed={simSpeed}
+        setSimSpeed={setSimSpeed}
+        infPatience={infPatience}
+        setInfPatience={setInfPatience}
+        autoFillOrders={autoFillOrders}
+        setAutoFillOrders={setAutoFillOrders}
+        hasActivePhoneCall={Boolean(floorState.activePhoneCall)}
+        electricityOutage={floorState.electricityOutage}
+        onSpawnGuest={handleSpawnGuest}
+        onPopulateDemoGuests={handlePopulateDemoGuests}
+        onFastCook={handleFastCook}
+        onTriggerPhone={handleTriggerPhone}
+        onToggleOutage={handleToggleOutage}
+        onBusAll={handleBusAll}
+        onResetPlaytest={resetPlaytestFloor}
+        showAllStations={showAllStations}
+        setShowAllStations={setShowAllStations}
+        peopleMode={peopleMode}
+        setPeopleMode={setPeopleMode}
+        forceStylizedTables={forceStylizedTables}
+        setForceStylizedTables={setForceStylizedTables}
+        blackoutBg={blackoutBg}
+        setBlackoutBg={setBlackoutBg}
+        customBgUrl={customBgUrl}
+        onClickUploadBg={() => customBgInputRef.current?.click()}
+        onClearCustomBg={handleClearCustomBg}
+        onEnterAiScreenshot={handleEnterAiScreenshot}
       />
-
-      {isTableEditorActive && roomEditor.editorValidation && (
-        <DioramaTableEditorBar
-          roomSize={effectiveRoomSize}
-          customRoomLayout={roomEditor.customRoomLayout}
-          customizationExtra={roomCustomization.extra}
-          savedPresets={roomCustomization.presets}
-          activePresetId={roomCustomization.activePresetId}
-          slots={floorState.slots}
-          selection={roomEditor.editorSelection}
-          validation={roomEditor.editorValidation}
-          snapGrid={roomEditor.editorSnapGrid}
-          onToggleSnapGrid={() => {
-            soundFX.playUiClick();
-            roomEditor.setEditorSnapGrid((v) => !v);
-          }}
-          allowOrbitInspect={renderer === 'THREE_D' ? allowOrbitInspect : undefined}
-          onToggleAllowOrbitInspect={
-            renderer === 'THREE_D'
-              ? () => {
-                  soundFX.playUiClick();
-                  setAllowOrbitInspect((v) => !v);
-                }
-              : undefined
-          }
-          onReset3DCamera={
-            renderer === 'THREE_D'
-              ? () => {
-                  soundFX.playUiClick();
-                  setResetCamSignal((n) => n + 1);
-                }
-              : undefined
-          }
-          onResizeRoom={roomEditor.handleEditorResizeRoom}
-          onApplyRoomTemplate={(tpl) => {
-            roomEditor.handleEditorApplyRoomTemplate(tpl);
-            if (tpl === 'DEFAULT') roomCustomization.handleResetExtra();
-          }}
-          onFlipKitchenPassSide={roomEditor.handleEditorFlipKitchenPassSide}
-          onSetWaitingSpacing={roomEditor.handleEditorSetWaitingSpacing}
-          onResetTargetPosition={roomEditor.handleEditorResetTargetPosition}
-          onHideWallItem={roomEditor.handleEditorHideWallItem}
-          onExpandCounterBar={roomEditor.handleEditorExpandCounterBar}
-          onUndo={roomEditor.handleEditorUndo}
-          onRedo={roomEditor.handleEditorRedo}
-          onResetRoom={() => {
-            roomEditor.handleEditorApplyRoomTemplate('DEFAULT');
-            roomCustomization.handleResetExtra();
-          }}
-          onAddTable={roomEditor.handleEditorAddTable}
-          onAutoArrange={roomEditor.handleEditorAutoArrange}
-          onApplyPreset={roomEditor.handleEditorApplyPreset}
-          onUpdateCapacity={roomEditor.handleEditorUpdateCapacity}
-          onSetTableSeatingStyle={roomCustomization.handleSetTableSeatingStyle}
-          onToggleDecorated={roomEditor.handleEditorToggleDecorated}
-          onSetSeatColor={roomEditor.handleEditorSetSeatColor}
-          onDuplicateTable={roomEditor.handleEditorDuplicateTable}
-          onDeleteTable={roomEditor.handleEditorDeleteTable}
-          onSetRoomShape={roomCustomization.handleSetRoomShape}
-          onAddElevationZone={(kind) => {
-            const zone = roomCustomization.handleAddElevationZone(kind);
-            roomEditor.setEditorSelection({ kind: 'ELEVATION', zoneId: zone.id });
-          }}
-          onUpdateElevationZone={roomCustomization.handleUpdateElevationZone}
-          onCycleElevationMaterial={roomCustomization.handleCycleElevationMaterial}
-          onDeleteElevationZone={(zoneId) => {
-            roomCustomization.handleDeleteElevationZone(zoneId);
-            if (
-              roomEditor.editorSelection?.kind === 'ELEVATION' &&
-              roomEditor.editorSelection.zoneId === zoneId
-            ) {
-              roomEditor.setEditorSelection(null);
-            }
-          }}
-          onAddCustomProp={(kind: PlaceablePropKind) => {
-            const prop = roomCustomization.handleAddCustomProp(kind);
-            roomEditor.setEditorSelection({ kind: 'PROP', propId: prop.id });
-          }}
-          onUpdateCustomProp={roomCustomization.handleUpdateCustomProp}
-          onDeleteCustomProp={(propId) => {
-            roomCustomization.handleDeleteCustomProp(propId);
-            if (
-              roomEditor.editorSelection?.kind === 'PROP' &&
-              roomEditor.editorSelection.propId === propId
-            ) {
-              roomEditor.setEditorSelection(null);
-            }
-          }}
-          onClearPropsAndZones={roomCustomization.handleClearCustomPropsAndZones}
-          onSetLightingPreset={roomCustomization.handleSetLightingPreset}
-          onUpdateLighting={roomCustomization.handleUpdateLighting}
-          onSaveNamedPreset={roomCustomization.handleSavePreset}
-          onLoadNamedPreset={roomCustomization.handleLoadPreset}
-          onDuplicateNamedPreset={roomCustomization.handleDuplicatePreset}
-          onDeleteNamedPreset={roomCustomization.handleDeletePreset}
-          onImportJson={roomEditor.handleEditorImportJson}
-          onDone={roomEditor.handleCloseTableEditor}
-        />
-      )}
-
-      {!controlsCollapsed &&
-        !isMenuOpen &&
-        !isAiCaptureActive &&
-        !isTableEditorActive &&
-        !isShiftHudVisible && (
-          <PlaytestStudioBottomDock
-            renderer={renderer}
-            isPaused={ptShiftStatus === 'PAUSED'}
-            onTogglePause={() =>
-              setPtShiftStatus((s) => (s === 'PLAYING' ? 'PAUSED' : 'PLAYING'))
-            }
-            simSpeed={simSpeed}
-            onToggleSimSpeed={() => setSimSpeed((s) => (s === 1 ? 2 : 1))}
-            infPatience={infPatience}
-            onToggleInfPatience={() => setInfPatience((v) => !v)}
-            autoFillOrders={autoFillOrders}
-            onToggleAutoFillOrders={() => setAutoFillOrders((v) => !v)}
-            hasActivePhoneCall={Boolean(floorState.activePhoneCall)}
-            electricityOutage={floorState.electricityOutage}
-            onSpawnGuest={handleSpawnGuest}
-            onPopulateDemoGuests={handlePopulateDemoGuests}
-            onFastCook={handleFastCook}
-            onTriggerPhone={handleTriggerPhone}
-            onToggleOutage={handleToggleOutage}
-            onBusAll={handleBusAll}
-            onResetPlaytest={resetPlaytestFloor}
-            showAllStations={showAllStations}
-            onToggleShowAllStations={() => setShowAllStations((v) => !v)}
-            peopleMode={peopleMode}
-            onTogglePeopleMode={() => setPeopleMode((m) => (m === '2D' ? '3D' : '2D'))}
-            forceStylizedTables={forceStylizedTables}
-            onToggleForceStylizedTables={() => setForceStylizedTables((v) => !v)}
-            blackoutBg={blackoutBg}
-            onToggleBlackoutBg={() => setBlackoutBg((v) => !v)}
-            customBgUrl={customBgUrl}
-            onClickUploadBg={() => customBgInputRef.current?.click()}
-            onClearCustomBg={handleClearCustomBg}
-            onEnterAiScreenshot={handleEnterAiScreenshot}
-          />
-        )}
     </div>
   );
 };

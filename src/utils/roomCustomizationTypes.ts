@@ -1,5 +1,6 @@
 import { CustomRoomLayout, SerializedCustomLevelTable } from './customRoomLayout';
 import { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective';
+import type { FloorZoneNode, ZonePortal } from '../engine/topology/floorZoneGraphTypes';
 
 export type CustomRoomShape = 'RECT' | 'OCTAGON' | 'TERRACE' | 'L_LOUNGE' | 'COURTYARD';
 
@@ -51,6 +52,12 @@ export interface RoomCustomProp {
   y: number;
   rotation: number; // radians
   scale: number; // 0.7..1.45
+  /** Optional cross-world variant id from `CROSS_WORLD_PROP_REGISTRY`. */
+  variantId?: string;
+  /** Optional accent tint override hex. */
+  tintHex?: string;
+  /** Optional resting Y elevation when snapped onto an elevated deck/terrace. */
+  surfaceElevationY?: number;
 }
 
 export interface RoomCustomizationExtra {
@@ -59,6 +66,16 @@ export interface RoomCustomizationExtra {
   elevationZones: RoomElevationZone[];
   customProps: RoomCustomProp[];
   tableStylesBySlot: Record<number, TableSeatingStyle>;
+  /** Cross-world material swatch IDs active in Room Editor. */
+  activeMaterials?: {
+    floor?: string;
+    wall?: string;
+    trim?: string;
+  };
+  /** Connected multi-floor / multi-room zone graph nodes authored in Studio v2. */
+  floorZones?: FloorZoneNode[];
+  /** Stair, ramp, and archway portals connecting `floorZones`. */
+  zonePortals?: ZonePortal[];
 }
 
 export interface NamedRoomPreset {

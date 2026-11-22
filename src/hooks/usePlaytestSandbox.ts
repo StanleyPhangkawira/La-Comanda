@@ -1,19 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAMPAIGN_LEVELS, getDifficultyProfile } from '../data/curriculum';
-import {
-  buildInitialTableSlots,
-  createInitialSeatedSlots,
-  createSeededRng,
-} from '../engine/tableProgression';
-import { hasIndoorPatioForLevel } from '../engine/worldMechanics';
+import { createSeededRng } from '../engine/tableProgression';
 import {
   FloorSimState,
-  PendingPartySpec,
   PODIUM_RECHARGE_SEC,
-  VINYL_MAX_USES_PER_SHIFT,
-  createInitialChef,
-  createInitialPassSlots,
-  createInitialServer,
+  PendingPartySpec,
 } from '../engine/floorSimHelpers';
 import {
   PartyFactoryContext,
@@ -22,11 +13,14 @@ import {
 } from '../engine/shiftInitialization';
 import { ShiftSessionTracker, createShiftSessionTracker } from '../engine/shiftSession';
 import { getUpgradeEffects, loadProgressState } from '../utils/progressStorage';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import { useShiftFloorController } from './useShiftFloorController';
 import { useOrderTicketController } from './useOrderTicketController';
+import { usePlaytestDebugActions } from './usePlaytestDebugActions';
+import { buildPlaytestResetState } from './playtestResetBuilder';
 import { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective';
-import { getPlaytestCapacities, StudioRenderer } from '../components/diorama2d/viewer/dioramaViewerFixtures';
-import { soundFX } from '../utils/sound';
+import { StudioRenderer } from '../components/diorama2d/viewer/dioramaViewerFixtures';
 import {
   CustomerParty,
   CustomPracticeSession,
@@ -40,6 +34,8 @@ const NOOP = () => {};
 interface UsePlaytestSandboxParams {
   renderer: StudioRenderer;
   effectiveRoomSize: DioramaRoomSize;
+  customLayoutRef?: React.RefObject<CustomRoomLayout | null>;
+  customizationExtraRef?: React.RefObject<RoomCustomizationExtra | null>;
   worldNumber: number;
   levelNumber: number;
   stageInWorld: number;
@@ -57,6 +53,8 @@ interface UsePlaytestSandboxParams {
 export function usePlaytestSandbox({
   renderer,
   effectiveRoomSize,
+  customLayoutRef,
+  customizationExtraRef,
   worldNumber,
   levelNumber,
   stageInWorld,
@@ -190,6 +188,8 @@ export function usePlaytestSandbox({
 
   const floorController = useShiftFloorController({
     roomSize: effectiveRoomSize,
+    customLayoutRef,
+    customizationExtraRef,
     screen: 'PLAYING',
     shiftStatus: isPausedExternally ? 'PAUSED' : ptShiftStatus,
     isTutorialOpen: ptIsTutorialOpen,
@@ -254,6 +254,7 @@ export function usePlaytestSandbox({
 
   const ticketController = useOrderTicketController({
     roomSize: effectiveRoomSize,
+    customLayoutRef,
     screen: 'PLAYING',
     shiftStatus: ptShiftStatus,
     setShiftStatus: setPtShiftStatus,
@@ -327,111 +328,23 @@ export function usePlaytestSandbox({
       null
     );
 
-    const capacities = getPlaytestCapacities(
+    const freshState = buildPlaytestResetState({
       effectiveRoomSize,
+      customLayout: customLayoutRef?.current ?? null,
       stageInWorld,
       worldNumber,
-      isExperimental
-    );
-    const baseSlots = buildInitialTableSlots(capacities, {
+      isExperimental,
       levelNumber,
-      roomSize: effectiveRoomSize,
-      isCustomSession: isExperimental,
+      playtestLevelConfig,
+      activeHeartIntervalSec,
+      rng,
+      createWaitingParty,
     });
-    const maxCap = Math.max(...capacities, 2);
-
-    const starterCap = baseSlots[0]?.capacity ?? 2;
-    const starterParty = createWaitingParty(
-      { size: Math.min(2, starterCap), weightTier: 3 },
-      playtestLevelConfig,
-      null,
-      activeHeartIntervalSec,
-      rng
-    );
-    starterParty.phase = 'READY_TO_ORDER';
-    starterParty.orderStatus = 'WAITING_ORDER';
-    starterParty.seatedSlots = createInitialSeatedSlots(starterParty.customers, starterCap);
-
-    const seededSlots = baseSlots.map((slot, idx) =>
-      idx === 0 ? { ...slot, state: 'OCCUPIED' as const, party: starterParty } : slot
-    );
-
-    const w1 = createWaitingParty(
-      { size: Math.min(2, maxCap), weightTier: 3 },
-      playtestLevelConfig,
-      null,
-      activeHeartIntervalSec,
-      rng
-    );
-    const w2 = createWaitingParty(
-      { size: Math.min(4, maxCap), weightTier: 3 },
-      playtestLevelConfig,
-      null,
-      activeHeartIntervalSec,
-      rng
-    );
-
-    const sizePool =
-      maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
-    const pendingParties: PendingPartySpec[] = Array.from({ length: 28 }, (_, i) => ({
-      size: sizePool[(i + Math.floor(rng() * sizePool.length)) % sizePool.length],
-      weightTier: i % 5 === 0 ? 5 : 3,
-      isCritic: i % 9 === 4,
-    }));
-
-    const enablePatio =
-      effectiveRoomSize === 'EXPANDED' && hasIndoorPatioForLevel(levelNumber, isExperimental);
-
-    const freshState: FloorSimState = {
-      slots: seededSlots,
-      waitingQueue: [w1, w2],
-      pendingParties,
-      spawnTimerSec: 4.5,
-      startingPeriodSec: 0,
-      angryDepartures: 0,
-      coolerReady: true,
-      coolerCooldownSec: 0,
-      podiumReady: true,
-      podiumCooldownSec: 0,
-      podiumActiveSec: 0,
-      vinylUsesRemaining: VINYL_MAX_USES_PER_SHIFT,
-      vinylActiveSec: 0,
-      vinylCooldownSec: 0,
-      stylistAvailable: true,
-      stylistUsedCount: 0,
-      stylistMaxPerShift: seededSlots.length,
-      stylistRespawnSec: 0,
-      stylistTargetFinishSec: 180,
-      elapsedShiftSec: 0,
-      server: createInitialServer(effectiveRoomSize),
-      chef: createInitialChef(effectiveRoomSize),
-      passSlots: createInitialPassSlots(),
-      actionChain: { type: null, count: 0, visibleSec: 0 },
-      lastSeatColor: null,
-      colorChainCount: 0,
-      floatingPopups: [],
-      smokePuffs: [],
-      floorTapRing: null,
-      electricityOutage: false,
-      electricityTriggered: true,
-      electricityTriggerParty: 99,
-      electricityTriggerDelaySec: 999,
-      totalTableParties: pendingParties.length + 3,
-      activePhoneCall: null,
-      packagingSlot: null,
-      pendingPhoneCalls: 0,
-      phoneTriggerMilestones: [],
-      hasIndoorPatio: enablePatio,
-      patioWeather: 'CLEAR',
-      patioWeatherTimerSec: enablePatio ? 9 : 0,
-      awningExtendedSec: 0,
-      awningCooldownSec: 0,
-    };
 
     resetFloorSelectionForNewShift();
     ticketController.resetTicketInputState();
     commitFloorState(freshState);
-    setDailyTotalParties(pendingParties.length + 3);
+    setDailyTotalParties(freshState.totalTableParties);
     setPtScore(0);
     setPtTips(0);
     setPtServed(0);
@@ -442,6 +355,7 @@ export function usePlaytestSandbox({
     setPtShiftStatus('PLAYING');
   }, [
     effectiveRoomSize,
+    customLayoutRef,
     stageInWorld,
     worldNumber,
     isExperimental,
@@ -459,123 +373,23 @@ export function usePlaytestSandbox({
     resetPlaytestFloor();
   }, [resetPlaytestFloor]);
 
-  const handleSpawnGuest = useCallback(
-    (count = 1) => {
-      const prev = floorStateRef.current;
-      const maxCap = Math.max(...prev.slots.map((s) => s.capacity), 2);
-      const freeSlots = Math.max(0, 6 - prev.waitingQueue.length);
-      const toAdd = Math.min(count, freeSlots);
-      if (toAdd <= 0) return;
-
-      soundFX.playGuestArrive();
-      const sizePool =
-        maxCap >= 6 ? [1, 2, 2, 3, 4, 4, 6] : maxCap >= 4 ? [1, 2, 2, 3, 4] : [1, 2];
-      const added: CustomerParty[] = [];
-      for (let i = 0; i < toAdd; i++) {
-        const size = sizePool[Math.floor(rngRef.current() * sizePool.length)];
-        added.push(
-          createWaitingParty(
-            { size, weightTier: 3 },
-            playtestLevelConfig,
-            null,
-            activeHeartIntervalSec,
-            rngRef.current
-          )
-        );
-      }
-      commitFloorState({
-        ...prev,
-        waitingQueue: [...prev.waitingQueue, ...added],
-      });
-    },
-    [floorStateRef, createWaitingParty, playtestLevelConfig, activeHeartIntervalSec, commitFloorState]
-  );
-
-  const handlePopulateDemoGuests = useCallback(() => {
-    const prev = floorStateRef.current;
-    let filledAny = false;
-    const nextSlots = prev.slots.map((slot, idx) => {
-      if (slot.state !== 'EMPTY') return slot;
-      filledAny = true;
-      const party = createWaitingParty(
-        { size: Math.min(slot.capacity, idx % 2 === 0 ? slot.capacity : 2), weightTier: 3 },
-        playtestLevelConfig,
-        null,
-        activeHeartIntervalSec,
-        rngRef.current
-      );
-      party.phase = idx % 2 === 0 ? 'EATING' : 'READY_TO_ORDER';
-      party.orderStatus = idx % 2 === 0 ? 'SERVED' : 'WAITING_ORDER';
-      party.phaseTimerSec = 5.5;
-      party.phaseTotalSec = 6.75;
-      party.seatedSlots = createInitialSeatedSlots(party.customers, slot.capacity);
-      return { ...slot, state: 'OCCUPIED' as const, party };
-    });
-    if (filledAny) {
-      soundFX.playGuestArrive();
-      commitFloorState({ ...prev, slots: nextSlots });
-    }
-  }, [floorStateRef, createWaitingParty, playtestLevelConfig, activeHeartIntervalSec, commitFloorState]);
-
-  const handleFastCook = useCallback(() => {
-    const prev = floorStateRef.current;
-    soundFX.playKitchenReady();
-    commitFloorState({
-      ...prev,
-      chef: {
-        ...prev.chef,
-        activeOrder: prev.chef.activeOrder
-          ? { ...prev.chef.activeOrder, remainingCookSec: 0.01 }
-          : null,
-        orderQueue: prev.chef.orderQueue.map((t) => ({
-          ...t,
-          remainingCookSec: 0.01,
-        })),
-      },
-    });
-  }, [floorStateRef, commitFloorState]);
-
-  const handleTriggerPhone = useCallback(() => {
-    const prev = floorStateRef.current;
-    if (prev.activePhoneCall) return;
-    soundFX.playPhoneRing();
-    const call = createIncomingPhoneCall(
-      playtestLevelConfig,
-      activeHeartIntervalSec,
-      rngRef.current
-    );
-    commitFloorState({ ...prev, activePhoneCall: call });
-  }, [
+  const {
+    handleSpawnGuest,
+    handlePopulateDemoGuests,
+    handleFastCook,
+    handleTriggerPhone,
+    handleToggleOutage,
+    handleBusAll,
+  } = usePlaytestDebugActions({
     floorStateRef,
-    createIncomingPhoneCall,
+    commitFloorState,
+    rngRef,
     playtestLevelConfig,
     activeHeartIntervalSec,
-    commitFloorState,
-  ]);
-
-  const handleToggleOutage = useCallback(() => {
-    const prev = floorStateRef.current;
-    if (prev.electricityOutage) {
-      soundFX.playPowerRestore();
-      setIsWiringModalOpen(false);
-      commitFloorState({ ...prev, electricityOutage: false });
-    } else {
-      soundFX.playPowerOutage();
-      commitFloorState({ ...prev, electricityOutage: true, electricityTriggered: true });
-    }
-  }, [floorStateRef, commitFloorState, setIsWiringModalOpen]);
-
-  const handleBusAll = useCallback(() => {
-    const prev = floorStateRef.current;
-    if (!prev.slots.some((s) => s.state === 'DIRTY')) return;
-    soundFX.playTableWipe();
-    commitFloorState({
-      ...prev,
-      slots: prev.slots.map((s) =>
-        s.state === 'DIRTY' ? { ...s, state: 'EMPTY' as const, party: null } : s
-      ),
-    });
-  }, [floorStateRef, commitFloorState]);
+    createWaitingParty,
+    createIncomingPhoneCall,
+    setIsWiringModalOpen,
+  });
 
   const coolerCooldownProgress = floorState.coolerReady
     ? 100

@@ -1,14 +1,9 @@
 import React from 'react';
 import {
-  projectEllipsePathD,
-  projectFloor,
-  projectRoundedRectPathD,
-} from '../dioramaPerspective';
-import {
   FloorPatternContext,
   circlePathSubpath,
+  createBoundFloorProjectors,
   linePathSubpath,
-  projectQuadPathSubpath,
 } from './floorTileUtils';
 
 export function renderWorlds7to12DiningFloorPattern(
@@ -23,8 +18,15 @@ export function renderWorlds7to12DiningFloorPattern(
     xEnd,
     yStartFloor,
     yEndFloor,
+    projEnv,
   } = ctx;
   const w = theme.worldTheme.worldNumber;
+  const {
+    projectEllipsePathD,
+    projectFloor,
+    projectRoundedRectPathD,
+    projectQuadPathSubpath,
+  } = createBoundFloorProjectors(projEnv);
 
   // WORLD 7: Botanical Invernadero
   if (w === 7) {

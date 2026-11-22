@@ -1,0 +1,260 @@
+import * as THREE from 'three';
+import { getDioramaThemeById, getDioramaThemeForWorld } from '../../diorama2d/diorama2dThemes';
+import { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
+import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
+import type { CustomRoomLayout } from '../../../utils/customRoomLayout';
+import {
+  createDefaultRoomLighting,
+  CustomRoomShape,
+  RoomCustomizationExtra,
+} from '../../../utils/roomCustomizationTypes';
+import { createWorld1MaterialPool } from '../world1LightingAndMats';
+import { bakeWorld1RoomTextures, buildWorld1RoomShell } from '../world1RoomBuilder';
+import { buildWorld1ArchProps } from '../world1ArchPropsBuilder';
+import { buildWorld1TablesManager } from '../world1TablesBuilder';
+import { buildWorld1Stations } from '../world1StationsBuilder';
+import { buildWorld1People3D } from '../world1People3DSync';
+import { buildWorld1People2DBillboards } from '../world1People2DBillboards';
+import { buildWorld11PatioAndAwning3D } from '../world11PatioAndAwning3D';
+import { PbrLightingRigHandle } from '../pbrLightingRig';
+import { getDefaultLightingMoodForExperimentalWorld } from '../experimental/buildExperimentalWorld3D';
+import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
+
+/**
+ * Rebuilds per-world material pool, tables, stations, patio/awning, and people managers
+ * cleanly without tearing down WebGLRenderer or PMREM lighting.
+ */
+export function rebuildStageWorldManagers(params: {
+  scene: THREE.Scene;
+  renderer: THREE.WebGLRenderer;
+  handles: ActiveStageHandles;
+  worldNumber: number;
+  bonusThemeId: Diorama2DThemeId | null;
+}): () => void {
+  const { scene, renderer, handles: h, worldNumber, bonusThemeId } = params;
+  const theme = bonusThemeId
+    ? getDioramaThemeById(bonusThemeId)
+    : getDioramaThemeForWorld(worldNumber);
+  scene.background = new THREE.Color(theme.exterior.backdropTop);
+
+  if (h.people2DMgr) {
+    scene.remove(h.people2DMgr.group);
+    h.people2DMgr.dispose();
+  }
+  if (h.people3DMgr) {
+    scene.remove(h.people3DMgr.group);
+    h.people3DMgr.dispose();
+  }
+  if (h.patioAwningMgr) {
+    scene.remove(h.patioAwningMgr.group);
+    h.patioAwningMgr.dispose();
+  }
+  if (h.stationsMgr) {
+    scene.remove(h.stationsMgr.group);
+    h.stationsMgr.dispose();
+  }
+  if (h.tablesMgr) {
+    scene.remove(h.tablesMgr.group);
+    h.tablesMgr.dispose();
+  }
+  h.mats?.dispose();
+
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const mats = createWorld1MaterialPool(theme);
+  const tablesMgr = buildWorld1TablesManager(mats, theme, maxAniso);
+  const stationsMgr = buildWorld1Stations(mats, theme);
+  const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
+  const people3DMgr = buildWorld1People3D(mats);
+  const people2DMgr = buildWorld1People2DBillboards(mats, maxAniso);
+
+  scene.add(tablesMgr.group);
+  scene.add(stationsMgr.group);
+  scene.add(patioAwningMgr.group);
+  scene.add(people3DMgr.group);
+  scene.add(people2DMgr.group);
+
+  h.mats = mats;
+  h.tablesMgr = tablesMgr;
+  h.stationsMgr = stationsMgr;
+  h.patioAwningMgr = patioAwningMgr;
+  h.people3DMgr = people3DMgr;
+  h.people2DMgr = people2DMgr;
+
+  return () => {
+    if (h.people2DMgr === people2DMgr) {
+      scene.remove(people2DMgr.group);
+      people2DMgr.dispose();
+      h.people2DMgr = null;
+    }
+    if (h.people3DMgr === people3DMgr) {
+      scene.remove(people3DMgr.group);
+      people3DMgr.dispose();
+      h.people3DMgr = null;
+    }
+    if (h.patioAwningMgr === patioAwningMgr) {
+      scene.remove(patioAwningMgr.group);
+      patioAwningMgr.dispose();
+      h.patioAwningMgr = null;
+    }
+    if (h.stationsMgr === stationsMgr) {
+      scene.remove(stationsMgr.group);
+      stationsMgr.dispose();
+      h.stationsMgr = null;
+    }
+    if (h.tablesMgr === tablesMgr) {
+      scene.remove(tablesMgr.group);
+      tablesMgr.dispose();
+      h.tablesMgr = null;
+    }
+    if (h.mats === mats) {
+      mats.dispose();
+      h.mats = null;
+    }
+  };
+}
+
+/**
+ * Granular room shell & architectural props rebuild when room dimensions or shape change.
+ */
+export function rebuildStageRoomAndArchProps(params: {
+  scene: THREE.Scene;
+  handles: ActiveStageHandles;
+  worldNumber: number;
+  bonusThemeId: Diorama2DThemeId | null;
+  roomSize: DioramaRoomSize;
+  customShape: CustomRoomShape | null;
+  customLayout?: CustomRoomLayout | null;
+  usePbrLighting: boolean;
+  isExperimental: boolean;
+}): () => void {
+  const {
+    scene,
+    handles: h,
+    worldNumber,
+    bonusThemeId,
+    roomSize,
+    customShape,
+    customLayout = null,
+    usePbrLighting,
+    isExperimental,
+  } = params;
+
+  const mats = h.mats;
+  if (!mats) return () => {};
+
+  const theme = bonusThemeId
+    ? getDioramaThemeById(bonusThemeId)
+    : getDioramaThemeForWorld(worldNumber);
+
+  if (h.room) {
+    scene.remove(h.room.group);
+    h.room.dispose();
+  }
+  if (h.archProps) {
+    scene.remove(h.archProps.group);
+    h.archProps.dispose();
+  }
+
+  const room = buildWorld1RoomShell(mats, theme, {
+    roomSize,
+    customShape,
+    customLayout,
+    usePbrLighting,
+  });
+  scene.add(room.group);
+  h.room = room;
+
+  const archProps = buildWorld1ArchProps(mats, theme, {
+    roomSize,
+    customShape,
+    customLayout,
+  });
+  archProps.group.visible = !isExperimental;
+  scene.add(archProps.group);
+  h.archProps = archProps;
+
+  return () => {
+    if (h.room === room) {
+      scene.remove(room.group);
+      room.dispose();
+      h.room = null;
+    }
+    if (h.archProps === archProps) {
+      scene.remove(archProps.group);
+      archProps.dispose();
+      h.archProps = null;
+    }
+  };
+}
+
+export function applyStagePbrLighting(params: {
+  rig: PbrLightingRigHandle;
+  worldNumber: number;
+  bonusThemeId: Diorama2DThemeId | null;
+  isExperimental: boolean;
+  customizationExtra: RoomCustomizationExtra | null;
+  isOutage: boolean;
+}): void {
+  const { rig, worldNumber, bonusThemeId, isExperimental, customizationExtra, isOutage } = params;
+  const theme = bonusThemeId
+    ? getDioramaThemeById(bonusThemeId)
+    : getDioramaThemeForWorld(worldNumber);
+  const baseLighting = customizationExtra?.lighting ?? createDefaultRoomLighting('DEFAULT');
+  const resolvedConfig =
+    isExperimental && baseLighting.preset === 'DEFAULT' && bonusThemeId
+      ? {
+          ...createDefaultRoomLighting(getDefaultLightingMoodForExperimentalWorld(bonusThemeId)),
+          enableShadows: baseLighting.enableShadows,
+        }
+      : baseLighting;
+
+  rig.applyConfig(resolvedConfig, {
+    isExperimental,
+    isSoftwareGl: IS_SOFTWARE_GL,
+    isOutage,
+    fallbackBackdropHex: theme.exterior.backdropTop,
+  });
+}
+
+export function triggerStageTextureBake(params: {
+  handles: ActiveStageHandles;
+  renderer: THREE.WebGLRenderer;
+  worldNumber: number;
+  bonusThemeId: Diorama2DThemeId | null;
+  roomSize: DioramaRoomSize;
+  customLayout?: CustomRoomLayout | null;
+  isFloorUpgraded: boolean;
+  isCarpetUpgraded: boolean;
+  isDecorUpgraded: boolean;
+  waitingSlotY?: readonly number[];
+}): (() => void) | undefined {
+  const {
+    handles,
+    renderer,
+    worldNumber,
+    bonusThemeId,
+    roomSize,
+    customLayout = null,
+    isFloorUpgraded,
+    isCarpetUpgraded,
+    isDecorUpgraded,
+    waitingSlotY,
+  } = params;
+  const room = handles.room;
+  if (!room) return undefined;
+  const theme = bonusThemeId
+    ? getDioramaThemeById(bonusThemeId)
+    : getDioramaThemeForWorld(worldNumber);
+  return bakeWorld1RoomTextures({
+    theme,
+    roomSize,
+    customLayout,
+    materials: room.materials,
+    isFloorUpgraded,
+    isCarpetUpgraded,
+    isDecorUpgraded,
+    waitingSlotY,
+    maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+    onTextureApplied: () => {},
+  });
+}

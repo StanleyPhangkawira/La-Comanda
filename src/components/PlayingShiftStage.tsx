@@ -16,13 +16,14 @@ import {
 } from '../types/game';
 import { DrinkTarget, FloorRoomSize } from './floor/floorCoords';
 import { FloorSimState } from '../engine/floorSimHelpers';
+import type { FloorSimStore } from '../state/floorSimStore';
+import { useOptionalShiftContext } from '../state/shift/useShiftSelectors';
 import { LevelFloorDiffSummary } from '../engine/tableProgression';
 import { LevelIntroBrief } from '../engine/levelIntroBriefs';
 import { OstTrackInfo, soundFX } from '../utils/sound';
 import { ServerBriefingBubble } from './ServerBriefingBubble';
-import { IsometricCafeFloor } from './IsometricCafeFloor';
-import { DioramaCafeFloor } from './DioramaCafeFloor';
-import { World1Hybrid3DFloor } from './diorama3d/World1Hybrid3DFloor';
+import { LegacyAwareFloorRenderer } from './floor/LegacyAwareFloorRenderer';
+import { buildCampaignFloorProps } from './playtest/buildPlaytestFloorProps';
 import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import { TutorialRecipeModal } from './TutorialRecipeModal';
 import { AlmanacCaptureOverlay } from './AlmanacCaptureOverlay';
@@ -40,7 +41,7 @@ export interface PlayingShiftStageProps {
   isPreShiftTutorial: boolean;
   isWiringModalOpen: boolean;
   panelAnchor: PanelScreenAnchor | null;
-  setPanelAnchor: (anchor: PanelScreenAnchor | null) => void;
+  setPanelAnchor?: (anchor: PanelScreenAnchor | null) => void;
   levelIntroBrief: LevelIntroBrief;
   tutorialStep: StepDefinition | null;
   tutorialTopic: TopicDefinition | null;
@@ -55,18 +56,20 @@ export interface PlayingShiftStageProps {
   selectedDifficulty: StarDifficulty;
   progress: PlayerProgressState;
   floorState: FloorSimState;
+  floorSimStore?: FloorSimStore;
+  drinkCooldownSec?: number;
   currentFloorDiff: LevelFloorDiffSummary | null;
   isMobileViewport: boolean;
   roomSize: FloorRoomSize;
   visualStyle: ShiftVisualStyle;
   onToggleVisualStyle: () => void;
-  // Floor selections & armed states
-  selectedSlotIndex: number | null;
-  selectedTrayId: string | null;
-  isDrinkArmed: boolean;
-  isDessertArmed: boolean;
-  isTapasArmed: boolean;
-  isStylistArmed: boolean;
+  // Floor selections & armed states (supplied via ShiftContext or optional props)
+  selectedSlotIndex?: number | null;
+  selectedTrayId?: string | null;
+  isDrinkArmed?: boolean;
+  isDessertArmed?: boolean;
+  isTapasArmed?: boolean;
+  isStylistArmed?: boolean;
   hasDrinkCooler: boolean;
   coolerCooldownProgress: number;
   hasPodium: boolean;
@@ -76,36 +79,36 @@ export interface PlayingShiftStageProps {
   hasVinylPlayer: boolean;
   hasElectricityPanel: boolean;
   hasPhoneOrders: boolean;
-  // Floor handlers
-  onSelectReadyTray: (ticketId: string | null) => void;
-  onClickPassSlot: (passSlotIndex: number) => void;
-  onToggleDrinkArmed: () => void;
-  onClickCoolerStation: () => void;
-  onSeatPartyImmediate: (
+  // Optional floor handlers (default from ShiftContext when wrapped in ShiftProvider)
+  onSelectReadyTray?: (ticketId: string | null) => void;
+  onClickPassSlot?: (passSlotIndex: number) => void;
+  onToggleDrinkArmed?: () => void;
+  onClickCoolerStation?: () => void;
+  onSeatPartyImmediate?: (
     partyId: string,
     slotIndex: number,
     overrideSlots?: Array<SeatedCustomer | null>
   ) => void;
-  onClickTable: (slotIndex: number) => void;
-  onClickFloor: (svgX: number, svgY: number) => void;
-  onDragServeTray: (ticketId: string, slotIndex: number) => void;
-  onGiveDrink: (target: DrinkTarget) => void;
-  onUsePodium: () => void;
-  onToggleDessertArmed: () => void;
-  onClickDessertStation: () => void;
-  onGiveDessert: (slotIndex: number) => void;
-  onToggleTapasArmed: () => void;
-  onClickTapasStation: () => void;
-  onGiveTapas: (slotIndex: number) => void;
-  onUseVinyl: () => void;
-  onToggleStylistArmed: () => void;
-  onAssignStylist: (slotIndex: number) => void;
-  onClickElectricityPanel: () => void;
-  onClickPhone: () => void;
-  onClickPackagingTable: () => void;
-  onDragServePackaging: (ticketId: string) => void;
-  onUseAwning: () => void;
-  onSkipStartingPeriod: () => void;
+  onClickTable?: (slotIndex: number) => void;
+  onClickFloor?: (svgX: number, svgY: number) => void;
+  onDragServeTray?: (ticketId: string, slotIndex: number) => void;
+  onGiveDrink?: (target: DrinkTarget) => void;
+  onUsePodium?: () => void;
+  onToggleDessertArmed?: () => void;
+  onClickDessertStation?: () => void;
+  onGiveDessert?: (slotIndex: number) => void;
+  onToggleTapasArmed?: () => void;
+  onClickTapasStation?: () => void;
+  onGiveTapas?: (slotIndex: number) => void;
+  onUseVinyl?: () => void;
+  onToggleStylistArmed?: () => void;
+  onAssignStylist?: (slotIndex: number) => void;
+  onClickElectricityPanel?: () => void;
+  onClickPhone?: () => void;
+  onClickPackagingTable?: () => void;
+  onDragServePackaging?: (ticketId: string) => void;
+  onUseAwning?: () => void;
+  onSkipStartingPeriod?: () => void;
   // Intro / Tutorial / Outage callbacks
   onAdvanceServerIntro: () => void;
   onCloseTutorial: () => void;
@@ -198,6 +201,7 @@ export interface PlayingShiftStageProps {
 }
 
 export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
+  const shiftCtx = useOptionalShiftContext();
   const {
     shiftStatus,
     showServerIntro,
@@ -205,7 +209,6 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     isPreShiftTutorial,
     isWiringModalOpen,
     panelAnchor,
-    setPanelAnchor,
     levelIntroBrief,
     tutorialStep,
     tutorialTopic,
@@ -226,80 +229,14 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     playtestCustomBgUrl,
   } = props;
 
-  const commonFloorProps = {
-    worldNumber: effectiveLevelConfig.sector,
-    levelNumber: effectiveLevelConfig.levelNumber,
-    hasMoreCustomers:
-      floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0,
-    slots: floorState.slots,
-    waitingQueue: floorState.waitingQueue,
-    selectedSlotIndex: props.selectedSlotIndex,
-    selectedTrayId: props.selectedTrayId,
-    isDrinkArmed: props.isDrinkArmed,
-    server: floorState.server,
-    chef: floorState.chef,
-    passSlots: floorState.passSlots,
-    actionChain: floorState.actionChain,
-    quizComboBurst: props.quizComboBurst,
-    onSelectReadyTray: props.onSelectReadyTray,
-    onClickPassSlot: props.onClickPassSlot,
-    onToggleDrinkArmed: props.onToggleDrinkArmed,
-    onClickCoolerStation: props.onClickCoolerStation,
-    onSeatPartyImmediate: props.onSeatPartyImmediate,
-    onClickTable: props.onClickTable,
-    onClickFloor: props.onClickFloor,
-    onDragServeTray: props.onDragServeTray,
-    hasDrinkCooler: props.hasDrinkCooler,
-    coolerReady: floorState.coolerReady,
-    coolerCooldownProgress: props.coolerCooldownProgress,
-    onGiveDrink: props.onGiveDrink,
-    hasPodium: props.hasPodium,
-    podiumReady: floorState.podiumReady,
-    podiumCooldownProgress: props.podiumCooldownProgress,
-    podiumActiveSec: floorState.podiumActiveSec,
-    onUsePodium: props.onUsePodium,
-    hasDessertStand: props.hasDessertStand,
-    isDessertArmed: props.isDessertArmed,
-    onToggleDessertArmed: props.onToggleDessertArmed,
-    onClickDessertStation: props.onClickDessertStation,
-    onGiveDessert: props.onGiveDessert,
-    hasTapasStand: props.hasTapasStand,
-    isTapasArmed: props.isTapasArmed,
-    onToggleTapasArmed: props.onToggleTapasArmed,
-    onClickTapasStation: props.onClickTapasStation,
-    onGiveTapas: props.onGiveTapas,
-    hasVinylPlayer: props.hasVinylPlayer,
-    vinylUsesRemaining: floorState.vinylUsesRemaining,
-    vinylActiveSec: floorState.vinylActiveSec,
-    vinylCooldownSec: floorState.vinylCooldownSec,
-    onUseVinyl: props.onUseVinyl,
-    stylistAvailable: floorState.stylistAvailable,
-    isStylistArmed: props.isStylistArmed,
-    onToggleStylistArmed: props.onToggleStylistArmed,
-    onAssignStylist: props.onAssignStylist,
-    hasElectricityPanel: props.hasElectricityPanel,
-    electricityOutage: floorState.electricityOutage,
-    onClickElectricityPanel: props.onClickElectricityPanel,
-    onPanelAnchorChange: setPanelAnchor,
-    hasPhoneOrders: props.hasPhoneOrders,
-    activePhoneCall: floorState.activePhoneCall,
-    packagingSlot: floorState.packagingSlot,
-    floatingPopups: floorState.floatingPopups,
-    smokePuffs: floorState.smokePuffs,
-    floorTapRing: floorState.floorTapRing,
-    onClickPhone: props.onClickPhone,
-    onClickPackagingTable: props.onClickPackagingTable,
-    onDragServePackaging: props.onDragServePackaging,
-    hasIndoorPatio: floorState.hasIndoorPatio,
-    patioWeather: floorState.patioWeather,
-    awningExtendedSec: floorState.awningExtendedSec,
-    awningCooldownSec: floorState.awningCooldownSec,
-    onUseAwning: props.onUseAwning,
-    startingPeriodSec: floorState.startingPeriodSec,
-    floorDiff: currentFloorDiff,
-    onSkipStartingPeriod: props.onSkipStartingPeriod,
-    isMobileLayout: isMobileViewport,
-  };
+  const activeSlotIndex = props.selectedSlotIndex ?? shiftCtx?.selection.selectedSlotIndex ?? null;
+  const commonFloorProps = buildCampaignFloorProps(
+    props,
+    effectiveLevelConfig,
+    floorState,
+    currentFloorDiff,
+    shiftCtx
+  );
 
   return (
     <div
@@ -365,18 +302,15 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
           WebkitTouchCallout: 'none',
         }}
       >
-        {visualStyle === 'THREE_D' ? (
-          <World1Hybrid3DFloor {...commonFloorProps} roomSize={props.roomSize} />
-        ) : visualStyle === 'DIORAMA' ? (
-          <DioramaCafeFloor
-            {...commonFloorProps}
-            roomSize={props.roomSize}
-            blackoutBg={playtestMode ? playtestBlackoutBg : false}
-            customBgUrl={playtestMode ? playtestCustomBgUrl : null}
-          />
-        ) : (
-          <IsometricCafeFloor {...commonFloorProps} />
-        )}
+        <LegacyAwareFloorRenderer
+          mode={visualStyle}
+          floorProps={commonFloorProps}
+          legacyExtras={
+            playtestMode
+              ? { blackoutBg: playtestBlackoutBg, customBgUrl: playtestCustomBgUrl }
+              : undefined
+          }
+        />
       </main>
 
       <ShiftHudConsole
@@ -432,7 +366,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         activeTicketQuestion={props.activeTicketQuestion}
         activeMenuSource={props.activeMenuSource}
         activeParty={props.activeParty}
-        selectedSlotIndex={props.selectedSlotIndex}
+        selectedSlotIndex={activeSlotIndex}
         activePhoneCall={floorState.activePhoneCall}
         feedbackBanner={props.feedbackBanner}
         score={props.score}

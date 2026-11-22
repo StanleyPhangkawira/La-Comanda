@@ -1,0 +1,390 @@
+import React, { useCallback } from 'react';
+import { FloorSimState } from '../../../../engine/floorSimHelpers';
+import { DioramaRoomSize } from '../../dioramaPerspective';
+import { soundFX } from '../../../../utils/sound';
+import { clampTablePosition } from '../../../../utils/tableEditorLayout';
+import {
+  CustomRoomLayout,
+  KitchenPassSide,
+  RoomEdge,
+  RoomEditorTarget,
+  clampKitchenZonePosition,
+  clampStationPosition,
+  clampWaitingZonePosition,
+  createDefaultCustomRoomLayout,
+  getCustomRoomCanonicalExtents,
+  resizeCustomRoomEdge,
+  resizeCustomRoomLayout,
+} from '../../../../utils/customRoomLayout';
+
+export function useEditorLayoutActions(params: {
+  roomSize: DioramaRoomSize;
+  editorSnapGrid: boolean;
+  floorStateRef: React.MutableRefObject<FloorSimState>;
+  customRoomLayoutRef: React.MutableRefObject<CustomRoomLayout>;
+  commitFloorState: (next: FloorSimState) => void;
+  applyCustomRoomLayout: (nextLayout: CustomRoomLayout, clampExistingTables?: boolean) => void;
+  pushUndoSnapshot: (coalesceMove?: boolean) => void;
+  setEditorSelection: React.Dispatch<React.SetStateAction<RoomEditorTarget | null>>;
+}) {
+  const {
+    roomSize,
+    editorSnapGrid,
+    floorStateRef,
+    customRoomLayoutRef,
+    commitFloorState,
+    applyCustomRoomLayout,
+    pushUndoSnapshot,
+    setEditorSelection,
+  } = params;
+
+  const handleEditorMoveTarget = useCallback(
+    (target: RoomEditorTarget, rawX: number, rawY: number, overrideSnapStep?: number) => {
+      const snapStep = overrideSnapStep ?? (editorSnapGrid ? 16 : 0);
+
+      if (target.kind === 'TABLE') {
+        const prev = floorStateRef.current;
+        const current = prev.slots[target.slotIndex];
+        if (!current) return;
+        const clamped = clampTablePosition(
+          rawX,
+          rawY,
+          current.capacity,
+          roomSize,
+          snapStep,
+          customRoomLayoutRef.current
+        );
+        const dx = clamped.x - current.x;
+        const dy = clamped.y - current.y;
+        if (dx === 0 && dy === 0) return;
+        pushUndoSnapshot(true);
+        const isBar = current.tableVariant === 'COUNTER_BAR';
+        const nextSlots = prev.slots.map((s) => {
+          if (isBar && s.tableVariant === 'COUNTER_BAR') {
+            return { ...s, x: s.x + dx, y: s.y + dy };
+          }
+          return s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s;
+        });
+        commitFloorState({
+          ...prev,
+          slots: nextSlots,
+        });
+        return;
+      }
+
+      const cur = customRoomLayoutRef.current;
+      if (target.kind === 'WAITING_LINE') {
+        const clamped = clampWaitingZonePosition(cur, rawX, rawY, snapStep);
+        if (clamped.x === cur.waitingZone.x && clamped.topY === cur.waitingZone.topY) return;
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          waitingZone: {
+            ...cur.waitingZone,
+            x: clamped.x,
+            topY: clamped.topY,
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'KITCHEN') {
+        const clamped = clampKitchenZonePosition(
+          cur,
+          rawX,
+          rawY,
+          cur.kitchenZone.passSide,
+          snapStep
+        );
+        if (clamped.x === cur.kitchenZone.x && clamped.y === cur.kitchenZone.y) return;
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          kitchenZone: {
+            ...cur.kitchenZone,
+            x: clamped.x,
+            y: clamped.y,
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'STATION') {
+        const clamped = clampStationPosition(cur, target.stationId, rawX, rawY, snapStep);
+        const existing = cur.stations[target.stationId];
+        if (existing.x === clamped.x && existing.y === clamped.y) return;
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          stations: {
+            ...cur.stations,
+            [target.stationId]: clamped,
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'DECOR_ZONE') {
+        const nx = snapStep > 0 ? Math.round(rawX / snapStep) * snapStep : Math.round(rawX);
+        const ny = snapStep > 0 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY);
+        const clampedX = Math.max(80, Math.min(cur.roomWidth - 80, nx));
+        const clampedY = Math.max(120, Math.min(cur.roomHeight - 60, ny));
+        const existing = cur.decorZones?.[target.decorId];
+        if (existing && existing.x === clampedX && existing.y === clampedY) return;
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          decorZones: {
+            ...(cur.decorZones ?? {}),
+            [target.decorId]: { x: clampedX, y: clampedY },
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'WALL_ITEM') {
+        const alongStep = snapStep > 0 ? snapStep : 1;
+        const heightStep = snapStep > 0 ? 8 : 1;
+        const rawAlong = Math.round(rawX / alongStep) * alongStep;
+        const rawHeight = Math.round(rawY / heightStep) * heightStep;
+        const minAlong = target.wall === 'back' ? 110 : 140;
+        const maxAlong =
+          target.wall === 'back' ? cur.roomWidth - 110 : cur.roomHeight - 100;
+        const clampedAlong = Math.max(minAlong, Math.min(maxAlong, rawAlong));
+        // Strictly constrain wall fixtures to wall height range (never draggable to floor)
+        const clampedHeight = Math.max(155, Math.min(375, rawHeight));
+        const existing = cur.wallItems?.[target.itemId];
+        if (
+          existing &&
+          !existing.hidden &&
+          existing.along === clampedAlong &&
+          existing.height === clampedHeight
+        ) {
+          return;
+        }
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          wallItems: {
+            ...(cur.wallItems ?? {}),
+            [target.itemId]: {
+              wall: target.wall,
+              along: clampedAlong,
+              height: clampedHeight,
+              hidden: false,
+            },
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'ROOM_EDGE') {
+        const rawCoord =
+          target.edge === 'left' || target.edge === 'right' ? rawX : rawY;
+        const nextLayout = resizeCustomRoomEdge(cur, target.edge, rawCoord, snapStep);
+        if (
+          nextLayout.roomWidth === cur.roomWidth &&
+          nextLayout.roomHeight === cur.roomHeight &&
+          (nextLayout.offsetX ?? 0) === (cur.offsetX ?? 0) &&
+          (nextLayout.offsetY ?? 0) === (cur.offsetY ?? 0)
+        ) {
+          return;
+        }
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout(nextLayout, true);
+      }
+    },
+    [editorSnapGrid, floorStateRef, roomSize, commitFloorState, applyCustomRoomLayout]
+  );
+
+  const handleEditorResizeRoom = useCallback(
+    (nextWidth: number, nextHeight: number) => {
+      soundFX.playUiClick();
+      pushUndoSnapshot(false);
+      const resized = resizeCustomRoomLayout(
+        customRoomLayoutRef.current,
+        nextWidth,
+        nextHeight
+      );
+      applyCustomRoomLayout(resized, true);
+    },
+    [applyCustomRoomLayout, pushUndoSnapshot]
+  );
+
+  const handleEditorStepEdge = useCallback(
+    (edge: RoomEdge, delta: number) => {
+      soundFX.playUiClick();
+      pushUndoSnapshot(false);
+      const cur = customRoomLayoutRef.current;
+      const ext = getCustomRoomCanonicalExtents(cur);
+      const targetCoord =
+        edge === 'left'
+          ? ext.canonLeftX - delta
+          : edge === 'right'
+          ? ext.canonRightX + delta
+          : edge === 'back'
+          ? ext.canonTopY - delta
+          : ext.canonBotY + delta;
+      const nextLayout = resizeCustomRoomEdge(cur, edge, targetCoord, 1);
+      applyCustomRoomLayout(nextLayout, true);
+    },
+    [applyCustomRoomLayout, pushUndoSnapshot]
+  );
+
+  const handleEditorFlipKitchenPassSide = useCallback(
+    (passSide: KitchenPassSide) => {
+      soundFX.playUiClick();
+      const cur = customRoomLayoutRef.current;
+      const clamped = clampKitchenZonePosition(
+        cur,
+        cur.kitchenZone.x,
+        cur.kitchenZone.y,
+        passSide,
+        0
+      );
+      applyCustomRoomLayout({
+        ...cur,
+        kitchenZone: {
+          x: clamped.x,
+          y: clamped.y,
+          passSide,
+        },
+      });
+    },
+    [applyCustomRoomLayout]
+  );
+
+  const handleEditorSetWaitingSpacing = useCallback(
+    (spacingY: number) => {
+      soundFX.playUiClick();
+      const cur = customRoomLayoutRef.current;
+      const draft: CustomRoomLayout = {
+        ...cur,
+        waitingZone: {
+          ...cur.waitingZone,
+          spacingY,
+        },
+      };
+      const clamped = clampWaitingZonePosition(
+        draft,
+        draft.waitingZone.x,
+        draft.waitingZone.topY,
+        0
+      );
+      applyCustomRoomLayout({
+        ...draft,
+        waitingZone: {
+          ...draft.waitingZone,
+          x: clamped.x,
+          topY: clamped.topY,
+        },
+      });
+    },
+    [applyCustomRoomLayout]
+  );
+
+  const handleEditorResetTargetPosition = useCallback(
+    (target: RoomEditorTarget) => {
+      soundFX.playUiClick();
+      const cur = customRoomLayoutRef.current;
+      const def = createDefaultCustomRoomLayout(roomSize);
+      if (target.kind === 'WAITING_LINE') {
+        const clamped = clampWaitingZonePosition(
+          { ...cur, waitingZone: { ...cur.waitingZone, spacingY: def.waitingZone.spacingY } },
+          def.waitingZone.x,
+          def.waitingZone.topY,
+          0
+        );
+        applyCustomRoomLayout({
+          ...cur,
+          waitingZone: {
+            x: clamped.x,
+            topY: clamped.topY,
+            spacingY: def.waitingZone.spacingY,
+          },
+        });
+      } else if (target.kind === 'KITCHEN') {
+        const clamped = clampKitchenZonePosition(
+          cur,
+          def.kitchenZone.x,
+          def.kitchenZone.y,
+          def.kitchenZone.passSide,
+          0
+        );
+        applyCustomRoomLayout({
+          ...cur,
+          kitchenZone: {
+            x: clamped.x,
+            y: clamped.y,
+            passSide: def.kitchenZone.passSide,
+          },
+        });
+      } else if (target.kind === 'STATION') {
+        const defPt = def.stations[target.stationId];
+        const clamped = clampStationPosition(cur, target.stationId, defPt.x, defPt.y, 0);
+        applyCustomRoomLayout({
+          ...cur,
+          stations: {
+            ...cur.stations,
+            [target.stationId]: clamped,
+          },
+        });
+      } else if (target.kind === 'DECOR_ZONE') {
+        const nextDecorZones = { ...(cur.decorZones ?? {}) };
+        delete nextDecorZones[target.decorId];
+        applyCustomRoomLayout({
+          ...cur,
+          decorZones: nextDecorZones,
+        });
+      } else if (target.kind === 'WALL_ITEM') {
+        const nextWallItems = { ...(cur.wallItems ?? {}) };
+        delete nextWallItems[target.itemId];
+        applyCustomRoomLayout({
+          ...cur,
+          wallItems: nextWallItems,
+        });
+      } else if (target.kind === 'ROOM_EDGE') {
+        const resized = resizeCustomRoomLayout(
+          { ...cur, offsetX: 0, offsetY: 0 },
+          def.roomWidth,
+          def.roomHeight
+        );
+        applyCustomRoomLayout(resized, true);
+      }
+    },
+    [roomSize, applyCustomRoomLayout]
+  );
+
+  const handleEditorHideWallItem = useCallback(
+    (itemId: string, wall: 'back' | 'left' | 'right') => {
+      pushUndoSnapshot(false);
+      soundFX.playUiBack();
+      const cur = customRoomLayoutRef.current;
+      const existing = cur.wallItems?.[itemId];
+      applyCustomRoomLayout({
+        ...cur,
+        wallItems: {
+          ...(cur.wallItems ?? {}),
+          [itemId]: {
+            wall,
+            along: existing?.along ?? cur.roomWidth * 0.5,
+            height: existing?.height ?? 280,
+            hidden: true,
+          },
+        },
+      });
+      setEditorSelection(null);
+    },
+    [pushUndoSnapshot, applyCustomRoomLayout]
+  );
+
+  return {
+    handleEditorMoveTarget,
+    handleEditorResizeRoom,
+    handleEditorStepEdge,
+    handleEditorFlipKitchenPassSide,
+    handleEditorSetWaitingSpacing,
+    handleEditorResetTargetPosition,
+    handleEditorHideWallItem,
+  };
+}

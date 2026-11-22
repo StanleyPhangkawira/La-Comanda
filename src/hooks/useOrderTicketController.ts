@@ -1,29 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  VOCAB_BY_ID,
-  extractVocabItemsFromText,
-} from '../data/vocabCatalog';
 import { validateSpanishAnswer } from '../engine/questionGenerator';
 import {
   ARCHETYPE_RULES,
   createInitialSeatedSlots,
 } from '../engine/tableProgression';
+import { createBadgeFloatingPopup, createSmokePuff } from '../engine/floatingPopups';
+import { FloorSimState } from '../engine/floorSimHelpers';
 import {
-  createBadgeFloatingPopup,
-  createSmokePuff,
-} from '../engine/floatingPopups';
-import {
-  FloorSimState,
-  SERVICE_BONUS_SECONDS,
-} from '../engine/floorSimHelpers';
-import {
-  REVEAL_ANSWER_COST,
   checkQuestionHasUncollectedWord,
   getTableBadgeCoords,
 } from '../engine/shiftTicketHelpers';
 import {
   ActivePhoneCall,
-  CookingTicket,
   CustomerParty,
   GameScreen,
   ShiftMistakeRecord,
@@ -31,17 +19,19 @@ import {
   TicketQuestion,
   VocabItem,
 } from '../types/game';
-import {
-  FloorRoomSize,
-  getFloorRoomLayoutCoords,
-} from '../components/floor/floorCoords';
+import { FloorRoomSize } from '../components/floor/floorCoords';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
 import { transitionBarGroupState } from '../engine/counterBarLogic';
 import { FeedbackBannerState } from '../components/OrderTicketDrawer';
 import { soundFX } from '../utils/sound';
+import { useOrderTicketFinalize } from './useOrderTicketFinalize';
+import { useOrderTicketReveal } from './useOrderTicketReveal';
+import { useOrderTicketKeyboard } from './useOrderTicketKeyboard';
 
 export interface UseOrderTicketControllerArgs {
   roomSize?: FloorRoomSize;
+  customLayoutRef?: React.RefObject<CustomRoomLayout | null>;
   screen: GameScreen;
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   setShiftStatus: React.Dispatch<
@@ -88,6 +78,7 @@ export interface UseOrderTicketControllerArgs {
 export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
   const {
     roomSize = 'STANDARD',
+    customLayoutRef,
     screen,
     shiftStatus,
     setShiftStatus,
@@ -169,340 +160,45 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     isTutorialOpen,
   ]);
 
-  const captureWordsFromQuestion = useCallback(
-    (question: TicketQuestion) => {
-      const candidateMap = new Map<string, VocabItem>();
-      for (const id of question.featuredWordIds || []) {
-        const item = VOCAB_BY_ID[id];
-        if (item) candidateMap.set(item.id, item);
-      }
-      const textSources = [
-        question.spanishPrompt,
-        question.correctAnswer,
-        ...(question.messageSegments || []),
-      ];
-      for (const src of textSources) {
-        if (!src) continue;
-        for (const item of extractVocabItemsFromText(src)) {
-          candidateMap.set(item.id, item);
-        }
-      }
+  const { finalizePartyOrder, finalizePhoneOrder } = useOrderTicketFinalize({
+    roomSize,
+    customLayoutRef,
+    combo,
+    setCombo,
+    setMaxCombo,
+    setScore,
+    cookDurationSec,
+    floorStateRef,
+    commitFloorState,
+    setSelectedSlotIndex,
+    setIsPhoneMenuOpen,
+    discoveredIdsRef,
+    onAddDiscoveredWords,
+    onRemoveWrongQuestion,
+    onTriggerComboBurst,
+  });
 
-      const currentSet = new Set(discoveredIdsRef.current);
-      const newlyFound = Array.from(candidateMap.values()).filter(
-        (item) => !currentSet.has(item.id)
-      );
-      if (newlyFound.length === 0) return;
-
-      const newIds = newlyFound.map((i) => i.id);
-      soundFX.playWordCapture();
-      onAddDiscoveredWords(newIds, newlyFound);
-    },
-    [discoveredIdsRef, onAddDiscoveredWords]
-  );
-
-  const finalizePartyOrder = useCallback(
-    (question: TicketQuestion, targetSlotIdx: number, party: CustomerParty) => {
-      soundFX.playOrderBell(combo);
-
-      const prev = floorStateRef.current;
-      const nextChainCount =
-        prev.actionChain.type === 'ORDER' ? prev.actionChain.count + 1 : 1;
-      const weightBonus = party.weightTier === 5 ? 1.65 : party.weightTier === 1 ? 0.85 : 1.0;
-      const orderPoints = Math.floor(
-        (110 * combo * weightBonus + (nextChainCount >= 2 ? 25 * nextChainCount : 0)) / 6
-      );
-      const dishPoints = Math.floor((130 * weightBonus) / 6);
-      const baseDishTips = party.weightTier === 5 ? 36 : party.weightTier === 1 ? 18 : 26;
-
-      if (nextChainCount >= 2) {
-        soundFX.playActionChain(nextChainCount);
-      }
-
-      const nextCombo = Math.min(4, combo + 1);
-      setScore((s) => s + orderPoints);
-      setCombo(nextCombo);
-      setMaxCombo((m) => Math.max(m, nextCombo));
-      if (nextCombo >= 2) {
-        onTriggerComboBurst?.(nextCombo);
-      }
-      captureWordsFromQuestion(question);
-
-      if (party.isCritic && party.criticSourceWrongId && !party.hadWrongAnswer) {
-        onRemoveWrongQuestion(party.criticSourceWrongId);
-      }
-
-      const ticket: CookingTicket = {
-        id: `tkt_${party.id}_${Date.now().toString(36)}`,
-        slotIndex: targetSlotIdx,
-        tableNumber: targetSlotIdx + 1,
-        partyId: party.id,
-        partyNumber: party.partyNumber,
-        dishName: question.dishName,
-        colorId: party.colorId,
-        archetype: party.archetype,
-        dishSeed: party.partyNumber,
-        remainingCookSec: cookDurationSec,
-        totalCookSec: cookDurationSec,
-        ready: false,
-        pointsValue: dishPoints,
-        tipsValue: baseDishTips,
-      };
-
-      const nextSlots = prev.slots.map((s) => {
-        if (s.slotIndex !== targetSlotIdx || !s.party) return s;
-        return {
-          ...s,
-          party: {
-            ...s.party,
-            orderStatus: 'COOKING' as const,
-            secondsUntilHeartLoss: s.party.secondsUntilHeartLoss + SERVICE_BONUS_SECONDS,
-          },
-        };
-      });
-
-      const targetSlot = prev.slots.find((s) => s.slotIndex === targetSlotIdx);
-      const badgePt = targetSlot ? getTableBadgeCoords(targetSlot) : { x: 720, y: 360 };
-      const orderPopup = createBadgeFloatingPopup(
-        badgePt.x,
-        badgePt.y,
-        'star',
-        `+${orderPoints}`,
-        'green'
-      );
-
-      commitFloorState({
-        ...prev,
-        slots: nextSlots,
-        floatingPopups: [...prev.floatingPopups, orderPopup],
-        chef: {
-          ...prev.chef,
-          orderQueue: [...prev.chef.orderQueue, ticket],
-        },
-        actionChain: {
-          type: 'ORDER',
-          count: nextChainCount,
-          visibleSec: nextChainCount >= 2 ? 1.85 : 0,
-        },
-      });
-
-      setSelectedSlotIndex(null);
-    },
-    [
-      combo,
-      cookDurationSec,
-      captureWordsFromQuestion,
-      floorStateRef,
-      commitFloorState,
-      setSelectedSlotIndex,
-      setScore,
-      setCombo,
-      setMaxCombo,
-      onRemoveWrongQuestion,
-      onTriggerComboBurst,
-    ]
-  );
-
-  const finalizePhoneOrder = useCallback(
-    (question: TicketQuestion, call: ActivePhoneCall) => {
-      soundFX.playOrderBell(combo);
-
-      const prev = floorStateRef.current;
-      const nextChainCount =
-        prev.actionChain.type === 'ORDER' ? prev.actionChain.count + 1 : 1;
-      const weightBonus = call.weightTier === 5 ? 1.65 : 1.0;
-      const orderPoints = Math.floor(
-        (120 * combo * weightBonus + (nextChainCount >= 2 ? 25 * nextChainCount : 0)) / 6
-      );
-      const dishPoints = Math.floor((150 * weightBonus) / 6);
-      const baseDishTips = call.weightTier === 5 ? 40 : 28;
-
-      if (nextChainCount >= 2) {
-        soundFX.playActionChain(nextChainCount);
-      }
-
-      const nextCombo = Math.min(4, combo + 1);
-      setScore((s) => s + orderPoints);
-      setCombo(nextCombo);
-      setMaxCombo((m) => Math.max(m, nextCombo));
-      if (nextCombo >= 2) {
-        onTriggerComboBurst?.(nextCombo);
-      }
-      captureWordsFromQuestion(question);
-
-      const ticket: CookingTicket = {
-        id: `tkt_phone_${call.id}_${Date.now().toString(36)}`,
-        slotIndex: -1,
-        tableNumber: 0,
-        targetType: 'PACKAGING',
-        phoneOrderId: call.id,
-        partyId: call.id,
-        partyNumber: 0,
-        dishName: question.dishName,
-        colorId: call.colorId,
-        archetype: 'REGULAR',
-        dishSeed: 7,
-        remainingCookSec: cookDurationSec,
-        totalCookSec: cookDurationSec,
-        ready: false,
-        pointsValue: dishPoints,
-        tipsValue: baseDishTips,
-      };
-
-      const roomCoords = getFloorRoomLayoutCoords(roomSize);
-      commitFloorState({
-        ...prev,
-        floatingPopups: [
-          ...prev.floatingPopups,
-          createBadgeFloatingPopup(
-            roomCoords.phoneX,
-            roomCoords.phoneY - 50,
-            'star',
-            `+${orderPoints}`,
-            'green'
-          ),
-        ],
-        activePhoneCall:
-          prev.activePhoneCall && prev.activePhoneCall.id === call.id
-            ? {
-                ...prev.activePhoneCall,
-                stage: 'COOKING',
-                secondsUntilHeartLoss:
-                  prev.activePhoneCall.secondsUntilHeartLoss + SERVICE_BONUS_SECONDS,
-              }
-            : prev.activePhoneCall,
-        chef: {
-          ...prev.chef,
-          orderQueue: [...prev.chef.orderQueue, ticket],
-        },
-        actionChain: {
-          type: 'ORDER',
-          count: nextChainCount,
-          visibleSec: nextChainCount >= 2 ? 1.85 : 0,
-        },
-      });
-
-      setIsPhoneMenuOpen(false);
-    },
-    [
-      roomSize,
-      combo,
-      cookDurationSec,
-      captureWordsFromQuestion,
-      floorStateRef,
-      commitFloorState,
-      setIsPhoneMenuOpen,
-      setScore,
-      setCombo,
-      setMaxCombo,
-      onTriggerComboBurst,
-    ]
-  );
-
-  const handleRevealWrongAnswer = useCallback(() => {
-    if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
-    if (!feedbackBanner.isFreeReveal) {
-      if (scoreRef.current >= REVEAL_ANSWER_COST) {
-        scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-        setScore(scoreRef.current);
-      } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
-        onSpendTips(REVEAL_ANSWER_COST);
-      } else {
-        return;
-      }
-    }
-    soundFX.playRevealAnswer();
-    setShowCluelessConfirm(false);
-    setFeedbackBanner((prev) => (prev ? { ...prev, revealed: true } : prev));
-  }, [feedbackBanner, scoreRef, setScore, tipsBalance, onSpendTips]);
-
-  const handleCluelessReveal = useCallback(() => {
-    if (!activeTicketQuestion || feedbackBanner?.revealed) return;
-    if (scoreRef.current >= REVEAL_ANSWER_COST) {
-      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-      setScore(scoreRef.current);
-    } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
-      onSpendTips(REVEAL_ANSWER_COST);
-    } else {
-      return;
-    }
-
-    let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
-    let ruleExplanation = activeTicketQuestion.explanation;
-    let mistakeCorrectAnswer = activeTicketQuestion.correctAnswer;
-    if (
-      activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
-      activeTicketQuestion.messageBlanks?.[activeBlankIdx]
-    ) {
-      const currentBlank = activeTicketQuestion.messageBlanks[activeBlankIdx];
-      revealAnswerText = `Blank [${activeBlankIdx + 1}]: "${currentBlank.correctAnswer}"`;
-      ruleExplanation = currentBlank.explanation;
-      mistakeCorrectAnswer = currentBlank.correctAnswer;
-    }
-
-    soundFX.playRevealAnswer();
-    setCombo(1);
-    setWrongAnswersCount((c) => c + 1);
-    onRecordShiftMistake?.({
-      id: `mst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-      spanishPrompt: activeTicketQuestion.spanishPrompt,
-      englishPrompt: activeTicketQuestion.englishPrompt,
-      submittedAnswer: 'Revealed',
-      correctAnswer: mistakeCorrectAnswer,
-      explanation: ruleExplanation,
-      stepTitle: activeTicketQuestion.stepTitle,
-      wasRevealed: true,
-    });
-    if (onRecordInspectorPriorityQuestion) {
-      onRecordInspectorPriorityQuestion(activeTicketQuestion);
-    } else {
-      onRecordWrongQuestion(activeTicketQuestion);
-    }
-
-    if (activeMenuSource === 'TABLE' && selectedSlotIndex !== null && activeParty) {
-      const prev = floorStateRef.current;
-      const nextSlots = prev.slots.map((s) =>
-        s.slotIndex === selectedSlotIndex && s.party
-          ? {
-              ...s,
-              party: {
-                ...s.party,
-                hadWrongAnswer: true,
-              },
-            }
-          : s
-      );
-      commitFloorState({ ...prev, slots: nextSlots });
-    }
-
-    setShowCluelessConfirm(false);
-    setFeedbackBanner({
-      type: 'ERROR',
-      message: 'Revealed · Weak + Next Inspector',
-      ruleExplanation,
-      revealAnswerText,
-      revealed: true,
-      isFreeReveal: false,
-    });
-  }, [
+  const { handleRevealWrongAnswer, handleCluelessReveal } = useOrderTicketReveal({
+    feedbackBanner,
+    setFeedbackBanner,
+    setShowCluelessConfirm,
     activeTicketQuestion,
-    feedbackBanner?.revealed,
+    activeBlankIdx,
+    activeMenuSource,
+    selectedSlotIndex,
+    activeParty,
     scoreRef,
     setScore,
     tipsBalance,
     onSpendTips,
-    activeBlankIdx,
     setCombo,
     setWrongAnswersCount,
     onRecordShiftMistake,
     onRecordInspectorPriorityQuestion,
     onRecordWrongQuestion,
-    activeMenuSource,
-    selectedSlotIndex,
-    activeParty,
     floorStateRef,
     commitFloorState,
-  ]);
+  });
 
   const handleAnswerSubmit = useCallback(
     (submittedAnswer: string, choiceIdx?: number) => {
@@ -701,128 +397,28 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     ]
   );
 
-  const handleInsertAccent = useCallback(
-    (char: string) => {
-      if (activeTicketQuestion?.inputMode !== 'CLOZE') {
-        setClozeInput((prev) => prev + char);
-        clozeInputRef.current?.focus();
-        return;
-      }
-      const inputEl = clozeInputRef.current;
-      if (!inputEl) {
-        setClozeInput((prev) => prev + char);
-        return;
-      }
-      const start = inputEl.selectionStart ?? clozeInput.length;
-      const end = inputEl.selectionEnd ?? clozeInput.length;
-      const nextVal = clozeInput.slice(0, start) + char + clozeInput.slice(end);
-      setClozeInput(nextVal);
-      setTimeout(() => {
-        inputEl.focus();
-        inputEl.setSelectionRange(start + char.length, start + char.length);
-      }, 10);
-    },
-    [activeTicketQuestion?.inputMode, clozeInput]
-  );
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (screen !== 'PLAYING') return;
-
-      if (showServerIntro) {
-        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          soundFX.playUiClick();
-          setShowServerIntro(false);
-          if (shiftHasNewMaterial) {
-            setIsPreShiftTutorial(true);
-            setIsTutorialOpen(true);
-          }
-        }
-        return;
-      }
-
-      if (isTutorialOpen) {
-        if (e.key === 'Escape' || (e.key === 'Enter' && isPreShiftTutorial)) {
-          e.preventDefault();
-          setIsTutorialOpen(false);
-        }
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        if (isMenuOpen) {
-          e.preventDefault();
-          soundFX.playMenuClose();
-          setSelectedSlotIndex(null);
-          setIsPhoneMenuOpen(false);
-          return;
-        }
-        if (shiftStatus === 'PLAYING' || shiftStatus === 'PAUSED') {
-          e.preventDefault();
-          setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING'));
-          return;
-        }
-      }
-
-      if (shiftStatus !== 'PLAYING' || !activeTicketQuestion || isPenaltyLocked || !isMenuOpen) {
-        return;
-      }
-
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      if (activeTag === 'input' || activeTag === 'textarea') return;
-
-      const keyUpper = e.key.toUpperCase();
-      const choiceIdx =
-        ['A', 'B', 'C', 'D'].indexOf(keyUpper) !== -1
-          ? ['A', 'B', 'C', 'D'].indexOf(keyUpper)
-          : ['1', '2', '3', '4'].indexOf(e.key);
-
-      if (
-        activeTicketQuestion.inputMode === 'BINARY_TOGGLE' ||
-        activeTicketQuestion.inputMode === 'FOUR_CHOICE'
-      ) {
-        if (
-          choiceIdx !== -1 &&
-          activeTicketQuestion.choices &&
-          activeTicketQuestion.choices[choiceIdx]
-        ) {
-          e.preventDefault();
-          handleAnswerSubmit(activeTicketQuestion.choices[choiceIdx], choiceIdx);
-        }
-      } else if (
-        activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
-        activeTicketQuestion.messageBlanks?.[activeBlankIdx]
-      ) {
-        const blankChoices = activeTicketQuestion.messageBlanks[activeBlankIdx].choices;
-        if (choiceIdx !== -1 && blankChoices[choiceIdx]) {
-          e.preventDefault();
-          handleAnswerSubmit(blankChoices[choiceIdx], choiceIdx);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
+  const { handleInsertAccent } = useOrderTicketKeyboard({
     screen,
     shiftStatus,
     setShiftStatus,
     showServerIntro,
     setShowServerIntro,
-    shiftHasNewMaterial,
     isTutorialOpen,
     setIsTutorialOpen,
     isPreShiftTutorial,
     setIsPreShiftTutorial,
+    shiftHasNewMaterial,
     isMenuOpen,
     activeTicketQuestion,
     activeBlankIdx,
     isPenaltyLocked,
-    handleAnswerSubmit,
+    clozeInput,
+    setClozeInput,
+    clozeInputRef,
     setSelectedSlotIndex,
     setIsPhoneMenuOpen,
-  ]);
+    handleAnswerSubmit,
+  });
 
   return {
     clozeInput,

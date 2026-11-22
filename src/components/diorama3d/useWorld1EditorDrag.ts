@@ -1,7 +1,8 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { RoomEditorTarget } from '../../utils/customRoomLayout';
+import { CustomRoomLayout, RoomEditorTarget } from '../../utils/customRoomLayout';
 import {
   DioramaRoomSize,
+  FloorProjectorDelegate,
   getRoomBounds,
   projectFloorAtHeight,
 } from '../diorama2d/dioramaPerspective';
@@ -11,6 +12,8 @@ export interface UseWorld1EditorDragOptions {
   tableEditorMode: boolean;
   allowOrbitInspect: boolean;
   roomSize?: DioramaRoomSize;
+  customLayout?: CustomRoomLayout | null;
+  projectorRef?: React.RefObject<FloorProjectorDelegate | null>;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   clientToSvgCoords?: (clientX: number, clientY: number) => { x: number; y: number };
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
@@ -39,6 +42,8 @@ interface EditorDragSession {
 export function useWorld1EditorDrag({
   tableEditorMode,
   roomSize = 'STANDARD',
+  customLayout = null,
+  projectorRef,
   clientToCanonCoords,
   clientToSvgCoords,
   onEditorSelectTarget,
@@ -66,15 +71,20 @@ export function useWorld1EditorDrag({
       let originWallSvgX = svgPt.x;
       let originWallSvgY = svgPt.y;
       if (target.kind === 'WALL_ITEM') {
-        const b = getRoomBounds(roomSize);
+        const b = getRoomBounds(roomSize, customLayout);
+        const env = {
+          projector: projectorRef?.current ?? undefined,
+          customLayout,
+        };
         const wallProj =
           target.wall === 'back'
-            ? projectFloorAtHeight(originX, b.canonTopY, originY, roomSize)
+            ? projectFloorAtHeight(originX, b.canonTopY, originY, roomSize, env)
             : projectFloorAtHeight(
                 target.wall === 'left' ? b.canonLeftX : b.canonRightX,
                 originX,
                 originY,
-                roomSize
+                roomSize,
+                env
               );
         originWallSvgX = wallProj.x;
         originWallSvgY = wallProj.y;
@@ -99,7 +109,15 @@ export function useWorld1EditorDrag({
         // Ignore capture errors on SVG nodes
       }
     },
-    [tableEditorMode, roomSize, clientToCanonCoords, clientToSvgCoords, onEditorSelectTarget]
+    [
+      tableEditorMode,
+      roomSize,
+      customLayout,
+      projectorRef,
+      clientToCanonCoords,
+      clientToSvgCoords,
+      onEditorSelectTarget,
+    ]
   );
 
   const handleSvgPointerMove = useCallback(
@@ -118,7 +136,8 @@ export function useWorld1EditorDrag({
           targetSvgY,
           session.lastAlong,
           session.lastHeight,
-          roomSize
+          roomSize,
+          { projector: projectorRef?.current ?? undefined, customLayout }
         );
         session.lastAlong = along;
         session.lastHeight = height;
@@ -133,7 +152,14 @@ export function useWorld1EditorDrag({
       );
       return true;
     },
-    [roomSize, clientToCanonCoords, clientToSvgCoords, onEditorMoveTarget]
+    [
+      roomSize,
+      customLayout,
+      projectorRef,
+      clientToCanonCoords,
+      clientToSvgCoords,
+      onEditorMoveTarget,
+    ]
   );
 
   const handleSvgPointerEnd = useCallback((e: React.PointerEvent): boolean => {

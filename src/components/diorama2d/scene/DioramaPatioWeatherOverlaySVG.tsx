@@ -5,10 +5,8 @@ import {
   WORLD11_AWNING_CRANK_COORDS,
   WORLD11_AWNING_DURATION_SEC,
 } from '../../../engine/worldMechanics';
-import {
-  DioramaRoomSize,
-  projectFloorAtHeight,
-} from '../dioramaPerspective';
+import { DioramaRoomSize } from '../dioramaPerspective';
+import { useRoomProjection } from '../perspective/RoomProjectionContext';
 
 export interface DioramaPatioWeatherOverlaySVGProps {
   roomSize: DioramaRoomSize;
@@ -37,15 +35,16 @@ export const DioramaPatioWeatherOverlaySVG: React.FC<DioramaPatioWeatherOverlayS
   tableEditorMode,
   onClickAwning,
 }) => {
+  const proj = useRoomProjection();
   if (!hasIndoorPatio || aiScreenshotMode || tableEditorMode) return null;
 
-  const crankPt = projectFloorAtHeight(
+  const crankPt = proj.projectFloorAtHeight(
     WORLD11_AWNING_CRANK_COORDS.x,
     WORLD11_AWNING_CRANK_COORDS.y,
     78,
     roomSize
   );
-  const weatherPt = projectFloorAtHeight(1196, 66, 56, roomSize);
+  const weatherPt = proj.projectFloorAtHeight(1196, 66, 56, roomSize);
 
   const isExtended = awningExtendedSec > 0;
   const isCooling = !isExtended && awningCooldownSec > 0;

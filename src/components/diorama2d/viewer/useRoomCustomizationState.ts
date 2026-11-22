@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   cloneRoomCustomizationExtra,
   createDefaultRoomCustomizationExtra,
@@ -21,7 +21,6 @@ import {
   loadNamedRoomPresets,
   renameNamedRoomPreset,
   saveNamedRoomPreset,
-  setActiveRoomCustomizationExtra,
 } from '../../../utils/roomPresetsStorage';
 import {
   CustomRoomLayout,
@@ -31,9 +30,16 @@ import {
 } from '../../../utils/customRoomLayout';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import { soundFX } from '../../../utils/sound';
+import type { CrossWorldMaterialCategory } from '../../../utils/editor/crossWorldMaterials';
+import type { CrossWorldPropEntry } from '../../../utils/editor/crossWorldPropRegistry';
+import type { ZonePortalKind } from '../../../engine/topology/floorZoneGraphTypes';
+import {
+  autoJoinZonePortal,
+  buildPaintedZoneFromDrag,
+} from '../../diorama3d/editor/roomPaintDrag3D';
 
 export interface UseRoomCustomizationStateOptions {
-  isPlaytestMode: boolean;
+  isPlaytestMode?: boolean;
   roomSize: DioramaRoomSize;
   customRoomLayout: CustomRoomLayout;
   getCurrentTablesSnapshot: () => SerializedCustomLevelTable[];
@@ -45,7 +51,6 @@ export interface UseRoomCustomizationStateOptions {
 }
 
 export function useRoomCustomizationState({
-  isPlaytestMode,
   roomSize,
   customRoomLayout,
   getCurrentTablesSnapshot,
@@ -58,26 +63,12 @@ export function useRoomCustomizationState({
   const [presets, setPresets] = useState<NamedRoomPreset[]>(() => loadNamedRoomPresets());
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
 
-  // Sync active global override strictly during Playtest sessions
-  useEffect(() => {
-    setActiveRoomCustomizationExtra(isPlaytestMode ? extra : null);
-    return () => {
-      setActiveRoomCustomizationExtra(null);
-    };
-  }, [isPlaytestMode, extra]);
-
   const commitExtra = useCallback(
     (updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra) => {
-      setExtra((prev) => {
-        const next = updater(prev);
-        if (isPlaytestMode) {
-          setActiveRoomCustomizationExtra(next);
-        }
-        return next;
-      });
+      setExtra((prev) => updater(prev));
       setCustomizationRev((v) => v + 1);
     },
-    [isPlaytestMode]
+    []
   );
 
   const handleSetRoomShape = useCallback(
@@ -160,6 +151,10 @@ export function useRoomCustomizationState({
       commitExtra((prev) => ({
         ...prev,
         elevationZones: prev.elevationZones.filter((z) => z.id !== zoneId),
+        floorZones: (prev.floorZones ?? []).filter((z) => z.id !== zoneId),
+        zonePortals: (prev.zonePortals ?? []).filter(
+          (p) => p.fromZoneId !== zoneId && p.toZoneId !== zoneId
+        ),
       }));
     },
     [commitExtra]
@@ -214,8 +209,159 @@ export function useRoomCustomizationState({
       ...prev,
       elevationZones: [],
       customProps: [],
+      floorZones: [],
+      zonePortals: [],
     }));
   }, [commitExtra]);
+
+  const handleSetCrossWorldMaterial = useCallback(
+    (category: CrossWorldMaterialCategory, swatchId: string) => {
+      soundFX.playUiClick();
+      const field =
+        category === 'FLOOR'
+          ? 'floor'
+          : category === 'WALL'
+          ? 'wall'
+          : 'trim';
+      commitExtra((prev) => ({
+        ...prev,
+        activeMaterials: { ...(prev.activeMaterials ?? {}), [field]: swatchId },
+      }));
+    },
+    [commitExtra]
+  );
+
+  const handleAddCrossWorldProp = useCallback(
+    (entry: CrossWorldPropEntry, surfaceElevationY = 0): RoomCustomProp => {
+      soundFX.playUiNode();
+      const id = `prop_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const jitter = (extra.customProps.length % 5) * 28 - 56;
+      const prop: RoomCustomProp = {
+        id,
+        kind: entry.baseKind,
+        x: ROOM_CENTER_X + jitter,
+        y: ROOM_CENTER_Y + ((extra.customProps.length % 3) - 1) * 44,
+        rotation: 0,
+        scale: entry.defaultScale,
+        variantId: entry.id,
+        tintHex: entry.accentHex,
+        surfaceElevationY,
+      };
+      commitExtra((prev) => ({ ...prev, customProps: [...prev.customProps, prop] }));
+      return prop;
+    },
+    [commitExtra, extra.customProps.length]
+  );
+
+  const handlePaintMultiFloorZone = useCallback(
+    (portalKind: ZonePortalKind) => {
+      soundFX.playUiNode();
+      const idx = (extra.floorZones ?? []).length;
+      const cx = ROOM_CENTER_X + ((idx % 3) - 1) * 180;
+      const cy = ROOM_CENTER_Y - 90 + (idx % 2) * 140;
+      const zone = buildPaintedZoneFromDrag(
+        { x: cx - 120, y: cy - 80 },
+        { x: cx + 120, y: cy + 80 },
+        {
+          floorLevel: portalKind === 'archway' ? 0 : 1,
+          elevationY: portalKind === 'archway' ? 0 : 38,
+          portalKind,
+          floorMaterialId: extra.activeMaterials?.floor,
+          wallMaterialId: extra.activeMaterials?.wall,
+        }
+      );
+      const portal = autoJoinZonePortal({
+        zone,
+        neighborZoneId: 'ground',
+        anchorTarget: { x: ROOM_CENTER_X, y: ROOM_CENTER_Y },
+        portalKind,
+      });
+      commitExtra((prev) => ({
+        ...prev,
+        floorZones: [...(prev.floorZones ?? []), zone],
+        zonePortals: [...(prev.zonePortals ?? []), portal],
+      }));
+      return zone;
+    },
+    [commitExtra, extra.floorZones, extra.activeMaterials]
+  );
+
+  const handleNudgeFloorElevation = useCallback(
+    (zoneId: string | null, deltaY: number) => {
+      commitExtra((prev) => {
+        if (!zoneId) {
+          const zones = prev.floorZones ?? [];
+          if (zones.length === 0) return prev;
+          const targetId = zones[zones.length - 1].id;
+          return {
+            ...prev,
+            floorZones: zones.map((z) =>
+              z.id === targetId
+                ? { ...z, elevationY: Math.max(-24, Math.min(96, z.elevationY + deltaY)) }
+                : z
+            ),
+          };
+        }
+        return {
+          ...prev,
+          elevationZones: prev.elevationZones.map((z) =>
+            z.id === zoneId
+              ? { ...z, elevation: Math.max(-26, Math.min(72, z.elevation + deltaY)) }
+              : z
+          ),
+        };
+      });
+    },
+    [commitExtra]
+  );
+
+  const handleMoveFloorZone = useCallback(
+    (zoneId: string, nextCx: number, nextCy: number) => {
+      commitExtra((prev) => {
+        const zones = prev.floorZones ?? [];
+        const target = zones.find((z) => z.id === zoneId);
+        if (!target) return prev;
+        const hw = (target.bounds.right - target.bounds.left) * 0.5;
+        const hd = (target.bounds.bottom - target.bounds.top) * 0.5;
+        const updatedZone = {
+          ...target,
+          bounds: {
+            left: nextCx - hw,
+            right: nextCx + hw,
+            top: nextCy - hd,
+            bottom: nextCy + hd,
+          },
+          contour: [
+            [nextCx - hw, nextCy - hd],
+            [nextCx + hw, nextCy - hd],
+            [nextCx + hw, nextCy + hd],
+            [nextCx - hw, nextCy + hd],
+          ] as Array<[number, number]>,
+        };
+        const updatedPortals = (prev.zonePortals ?? []).map((p) => {
+          if (p.toZoneId !== zoneId && p.fromZoneId !== zoneId) return p;
+          return autoJoinZonePortal({
+            zone: updatedZone,
+            neighborZoneId: p.fromZoneId === zoneId ? p.toZoneId : p.fromZoneId,
+            anchorTarget: { x: ROOM_CENTER_X, y: ROOM_CENTER_Y },
+            portalKind: p.kind,
+            width: p.width,
+          });
+        });
+        return {
+          ...prev,
+          floorZones: zones.map((z) => (z.id === zoneId ? updatedZone : z)),
+          zonePortals: updatedPortals,
+        };
+      });
+    },
+    [commitExtra]
+  );
+
+  const handleRestoreExtraSnapshot = useCallback((snapshot: RoomCustomizationExtra) => {
+    setExtra(cloneRoomCustomizationExtra(snapshot));
+    setCustomizationRev((v) => v + 1);
+  }, []);
 
   const handleSetTableSeatingStyle = useCallback(
     (slotIndex: number, style: TableSeatingStyle) => {
@@ -321,6 +467,12 @@ export function useRoomCustomizationState({
     handleCycleElevationMaterial,
     handleDeleteElevationZone,
     handleAddCustomProp,
+    handleAddCrossWorldProp,
+    handleSetCrossWorldMaterial,
+    handlePaintMultiFloorZone,
+    handleMoveFloorZone,
+    handleNudgeFloorElevation,
+    handleRestoreExtraSnapshot,
     handleUpdateCustomProp,
     handleDeleteCustomProp,
     handleClearCustomPropsAndZones,

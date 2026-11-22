@@ -2,8 +2,10 @@ import {
   FloorRoomSize,
   getFloorRoomLayoutCoords,
   getRoomExtraObstacles,
-  getWaitingClusterOffsets,
 } from '../components/floor/floorCoords';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { FloorTopologyContext } from './floorTopology';
+import { buildFloorTopologyContext } from './floorTopology';
 import {
   ActivePhoneCall,
   ChainActionType,
@@ -17,14 +19,9 @@ import { ResolvedUpgradeEffects } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
 import {
   FloorSimState,
-  MAX_WAITING_QUEUE,
   PendingPartySpec,
-  STYLIST_FINISH_SEC,
-  STYLIST_SETUP_SEC,
-  VINYL_COOLDOWN_SEC,
 } from './floorSimHelpers';
 import {
-  createSmokePuff,
   tickFloatingPopups,
   tickSmokePuffs,
 } from './floatingPopups';
@@ -37,12 +34,17 @@ import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext } from './floor/tickContext';
 import {
+  tickStylistAndUpgrades,
+  tickWaitingQueueAndSpawn,
+} from './floor/stylistAndUpgradesTick';
+import {
   getWorldPatioDividerObstacles,
-  stepPatioWeatherAndAwning,
 } from './worldMechanics';
 
 export interface FloorTickInput {
   roomSize?: FloorRoomSize;
+  customLayout?: CustomRoomLayout | null;
+  topologyOverride?: FloorTopologyContext;
   prev: FloorSimState;
   dt: number;
   menuOpenNow: boolean;
@@ -96,6 +98,8 @@ export interface FloorTickOutput {
 export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   const {
     roomSize = 'STANDARD',
+    customLayout = null,
+    topologyOverride,
     prev,
     dt,
     menuOpenNow,
@@ -237,88 +241,55 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     visibleSec: Math.max(0, prev.actionChain.visibleSec - dt),
   };
 
-  const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow);
+  const effectiveTopology =
+    topologyOverride ??
+    (customLayout ? buildFloorTopologyContext(roomSize, null, null, null, customLayout) : undefined);
+  const roomCoords = getFloorRoomLayoutCoords(
+    roomSize,
+    isMobileViewportNow,
+    effectiveTopology?.customLayout ?? customLayout
+  );
   const extraObstacles: ObstacleRect[] = [
     ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
     ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
   ];
 
-  // 1. Waiting Queue Patience (10s chilled drink freeze pauses drain)
-  const survivingWaiting: CustomerParty[] = [];
-  for (let wIdx = 0; wIdx < nextWaiting.length; wIdx++) {
-    const party = nextWaiting[wIdx];
-    const isFrozen = infinitePatience || (party.calmFreezeSec ?? 0) > 0;
-    const nextCalmFreeze =
-      (party.calmFreezeSec ?? 0) > 0 ? Math.max(0, (party.calmFreezeSec ?? 0) - dt) : 0;
-    let timeLeft = isFrozen
-      ? party.secondsUntilHeartLoss
-      : party.secondsUntilHeartLoss - slowPatienceDt;
-    let hearts = infinitePatience ? Math.max(party.hearts, party.maxHearts) : party.hearts;
-    if (!infinitePatience && timeLeft <= 0) {
-      hearts -= 1;
-      timeLeft += activeHeartIntervalSec;
-    }
-    const nextHappyTimer =
-      party.happyTimerSec && party.happyTimerSec > 0
-        ? Math.max(0, party.happyTimerSec - dt)
-        : undefined;
-    if (hearts <= 0) {
-      nextAngry += 1;
-      const wy =
-        roomCoords.waitingSlotY[wIdx] ??
-        roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
-      const clusterOffsets = getWaitingClusterOffsets(party.customers.length);
-      clusterOffsets.forEach((off) => {
-        nextSmokePuffs.push(
-          createSmokePuff(roomCoords.waitingX + off.dx, wy + off.dy - 14, 0.92)
-        );
-      });
-    } else {
-      survivingWaiting.push({
-        ...party,
-        hearts,
-        calmFreezeSec: nextCalmFreeze,
-        secondsUntilHeartLoss: timeLeft,
-        happyTimerSec: nextHappyTimer,
-      });
-    }
-  }
-  nextWaiting = survivingWaiting;
-
-  // 2. Spawn Next Party from Deck
-  if (nextPending.length > 0 && nextWaiting.length < MAX_WAITING_QUEUE) {
-    nextSpawnTimer -= spawnDt;
-    if (nextSpawnTimer <= 0) {
-      const nextSpec = nextPending[0];
-      nextPending = nextPending.slice(1);
-      const spawned = createWaitingParty(
-        nextSpec,
-        effectiveLevelConfig,
-        customSession,
-        activeHeartIntervalSec,
-        rng
-      );
-      nextWaiting.push(spawned);
-      soundEvents.push(() => soundFX.playGuestArrive());
-
-      if (nextPending.length > 0) {
-        const caps = nextSlots.map((s) => s.capacity);
-        nextSpawnTimer =
-          getBalancedPartyIntervalMs(spawnIntervalMs, caps, nextPending[0].weightTier, {
-            levelNumber: effectiveLevelConfig.levelNumber,
-            difficulty: selectedDifficulty,
-            levelType: effectiveLevelConfig.type,
-            hasPhoneOrders,
-            hasDessertStand,
-            hasTapasStand,
-          }) / 1000;
-      }
-    }
-  }
+  // 1-2. Waiting Queue Patience & Next Party Spawn
+  const waitingStep = tickWaitingQueueAndSpawn({
+    waitingQueue: nextWaiting,
+    pendingParties: nextPending,
+    spawnTimerSec: nextSpawnTimer,
+    angryDepartures: nextAngry,
+    slots: nextSlots,
+    smokePuffs: nextSmokePuffs,
+    soundEvents,
+    roomCoords,
+    dt,
+    slowPatienceDt,
+    spawnDt,
+    infinitePatience,
+    activeHeartIntervalSec,
+    effectiveLevelConfig,
+    customSession,
+    selectedDifficulty,
+    spawnIntervalMs,
+    hasDrinkCooler,
+    hasPodium,
+    hasPhoneOrders,
+    hasDessertStand,
+    hasTapasStand,
+    rng,
+    createWaitingParty,
+  });
+  nextWaiting = waitingStep.waitingQueue;
+  nextPending = waitingStep.pendingParties;
+  nextSpawnTimer = waitingStep.spawnTimerSec;
+  nextAngry = waitingStep.angryDepartures;
 
   const ctx: FloorTickContext = {
     roomSize,
     roomCoords,
+    topology: effectiveTopology,
     dt,
     slowPatienceDt,
     spawnDt,
@@ -420,140 +391,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   tickSeatedTables(ctx, triggerRingAnnoyance);
 
   // 5. Drink Cooler, Host Podium, Acoustic Vinyl & Bistro Stylist Timers
-  if (hasDrinkCooler && !ctx.coolerReady) {
-    ctx.coolerCooldownSec -= activeDeviceDt;
-    if (ctx.coolerCooldownSec <= 0) {
-      ctx.coolerReady = true;
-      ctx.coolerCooldownSec = 0;
-    }
-  }
-  if (hasPodium && !ctx.podiumReady && ctx.podiumActiveSec <= 0) {
-    ctx.podiumCooldownSec -= activeDeviceDt;
-    if (ctx.podiumCooldownSec <= 0) {
-      ctx.podiumReady = true;
-      ctx.podiumCooldownSec = 0;
-    }
-  }
-  if (hasVinylPlayer) {
-    if (ctx.vinylActiveSec > 0) {
-      ctx.vinylActiveSec = Math.max(0, ctx.vinylActiveSec - dt);
-      if (ctx.vinylActiveSec <= 0 && ctx.vinylUsesRemaining > 0) {
-        ctx.vinylCooldownSec = VINYL_COOLDOWN_SEC;
-      }
-    } else if (ctx.vinylCooldownSec > 0) {
-      ctx.vinylCooldownSec = Math.max(0, ctx.vinylCooldownSec - activeDeviceDt);
-    }
-  }
-
-  if (ctx.hasIndoorPatio) {
-    const weatherStep = stepPatioWeatherAndAwning(
-      {
-        hasIndoorPatio: ctx.hasIndoorPatio,
-        patioWeather: ctx.patioWeather,
-        patioWeatherTimerSec: ctx.patioWeatherTimerSec,
-        awningExtendedSec: ctx.awningExtendedSec,
-        awningCooldownSec: ctx.awningCooldownSec,
-      },
-      activeDeviceDt,
-      ctx.rng
-    );
-    ctx.patioWeather = weatherStep.patioWeather;
-    ctx.patioWeatherTimerSec = weatherStep.patioWeatherTimerSec;
-    ctx.awningExtendedSec = weatherStep.awningExtendedSec;
-    ctx.awningCooldownSec = weatherStep.awningCooldownSec;
-  }
-
-  // Bistro Stylist 12s Table Decorating -> Faster Full-Table Cartoon Smoke + Proud Jump Finish + Customer-Like Poof Out
-  ctx.slots = ctx.slots.map((slot) => {
-    // Active proud celebration jump before poofing out
-    if (slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0) {
-      const nextFinish = slot.decorFinishTimerSec - dt;
-      if (nextFinish <= 0) {
-        const frontY = slot.capacity === 6 ? 88 : slot.capacity === 4 ? 78 : 58;
-        ctx.smokePuffs.push(
-          createSmokePuff(slot.x, slot.y + frontY - 8, 1.32, 0.56),
-          createSmokePuff(slot.x - 16, slot.y + frontY, 1.05, 0.52),
-          createSmokePuff(slot.x + 16, slot.y + frontY, 1.05, 0.52)
-        );
-        ctx.soundEvents.push(() => soundFX.playCustomerPoof());
-        const remainingAppearances = ctx.stylistMaxPerShift - ctx.stylistUsedCount;
-        if (remainingAppearances > 0 && ctx.stylistRespawnSec <= 0) {
-          const remainingWindow =
-            ctx.stylistTargetFinishSec -
-            ctx.elapsedShiftSec -
-            remainingAppearances * STYLIST_SETUP_SEC;
-          ctx.stylistRespawnSec = Math.max(3.5, remainingWindow / remainingAppearances);
-        }
-        return {
-          ...slot,
-          decorFinishTimerSec: 0,
-        };
-      }
-      return {
-        ...slot,
-        decorFinishTimerSec: nextFinish,
-      };
-    }
-
-    if (!slot.decorSetupTimerSec || slot.decorSetupTimerSec <= 0) return slot;
-    const prevSetup = slot.decorSetupTimerSec;
-    const nextSetup = prevSetup - dt;
-    const spanX = slot.capacity === 6 ? 132 : slot.capacity === 4 ? 126 : 110;
-    const spanY = slot.capacity === 6 ? 112 : slot.capacity === 4 ? 96 : 66;
-
-    if (nextSetup <= 0) {
-      ctx.smokePuffs.push(
-        createSmokePuff(slot.x, slot.y - 10, 1.85, 0.56),
-        createSmokePuff(slot.x - spanX * 0.34, slot.y - spanY * 0.18, 1.5, 0.52),
-        createSmokePuff(slot.x + spanX * 0.34, slot.y - spanY * 0.18, 1.5, 0.52),
-        createSmokePuff(slot.x - spanX * 0.28, slot.y + spanY * 0.2, 1.42, 0.52),
-        createSmokePuff(slot.x + spanX * 0.28, slot.y + spanY * 0.2, 1.42, 0.52)
-      );
-      ctx.soundEvents.push(() => soundFX.playStylistDecorateComplete());
-      return {
-        ...slot,
-        decorSetupTimerSec: 0,
-        decorFinishTimerSec: STYLIST_FINISH_SEC,
-        isDecorated: true,
-      };
-    }
-
-    if (
-      prevSetup >= STYLIST_SETUP_SEC - dt * 1.5 ||
-      Math.floor(prevSetup / 0.18) !== Math.floor(nextSetup / 0.18)
-    ) {
-      const rx1 = (ctx.rng() - 0.5) * spanX;
-      const ry1 = (ctx.rng() - 0.5) * spanY - 4;
-      const rx2 = (ctx.rng() - 0.5) * spanX;
-      const ry2 = (ctx.rng() - 0.5) * spanY - 4;
-      const rx3 = (ctx.rng() - 0.5) * (spanX * 0.72);
-      const ry3 = (ctx.rng() - 0.5) * (spanY * 0.72) - 6;
-      ctx.smokePuffs.push(
-        createSmokePuff(slot.x + rx1, slot.y + ry1, 1.38 + ctx.rng() * 0.44, 0.44),
-        createSmokePuff(slot.x + rx2, slot.y + ry2, 1.34 + ctx.rng() * 0.44, 0.46),
-        createSmokePuff(slot.x + rx3, slot.y + ry3, 1.46 + ctx.rng() * 0.42, 0.48)
-      );
-    }
-    return {
-      ...slot,
-      decorSetupTimerSec: nextSetup,
-    };
-  });
-
-  // Pause respawn countdown whenever Stylist is waiting, decorating, or doing her finish jump
-  if (
-    !ctx.stylistAvailable &&
-    ctx.stylistUsedCount < ctx.stylistMaxPerShift &&
-    ctx.stylistRespawnSec > 0 &&
-    !ctx.slots.some(
-      (s) => (s.decorSetupTimerSec ?? 0) > 0 || (s.decorFinishTimerSec ?? 0) > 0
-    )
-  ) {
-    ctx.stylistRespawnSec = Math.max(0, ctx.stylistRespawnSec - dt);
-    if (ctx.stylistRespawnSec <= 0) {
-      ctx.stylistAvailable = true;
-    }
-  }
+  tickStylistAndUpgrades(ctx, dt, activeDeviceDt);
 
   // 6. Server Worker Orthogonal Waypoint Pathing & Task Execution
   tickServerWorker(ctx);

@@ -1,6 +1,7 @@
 import React from 'react';
 import { CustomerParty, ServerDirection } from '../../../types/game';
-import { DioramaRoomSize, projectFloor } from '../dioramaPerspective';
+import { DioramaRoomSize } from '../dioramaPerspective';
+import { useRoomProjection } from '../perspective/RoomProjectionContext';
 import { ExtrudedCharacterWrapperSVG } from '../DioramaExtrudedEntitiesSVG';
 import {
   DragState,
@@ -81,6 +82,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
   onEditorTargetPointerDown,
 }) => {
   const { coords, shiftWalkCoords, stylistPt } = staticGeo;
+  const proj = useRoomProjection();
 
   return (
     <>
@@ -88,7 +90,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
       {!hideActors &&
         waitingQueue.map((party, wIdx) => {
           const wy = waitingSlotY[wIdx] ?? waitingSlotY[waitingSlotY.length - 1] ?? 656;
-          const wp = projectFloor(coords.waitingX, wy, roomSize);
+          const wp = proj.projectFloor(coords.waitingX, wy, roomSize);
           const isBeingDragged =
             dragState?.type === 'PARTY' && dragState.party.id === party.id;
           const isHoveredDrinkTarget =

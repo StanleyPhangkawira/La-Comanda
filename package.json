@@ -9,7 +9,11 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "verify:curriculum": "tsx scripts/verifyCurriculum.ts"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "verify:curriculum": "tsx scripts/verifyCurriculum.ts",
+    "verify:topology": "tsx scripts/verifyTopologyPathfinding.ts",
+    "verify:all": "npm run lint && npm run test && npm run verify:curriculum && npm run verify:topology"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -28,6 +32,7 @@
     "vite": "^8.3.0"
   },
   "devDependencies": {
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -36,6 +41,6 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "vitest": "^5.1.1"
   }
 }

@@ -10,6 +10,8 @@ import {
 } from './people2dSvgLayerSplitter';
 
 const LAYER_Z_STEP = 0.16;
+const UPRIGHT_BILLBOARD_Y_SCALE = 1.12;
+const _camWorldPos = new THREE.Vector3();
 const _sample: KeyframeSample = {
   tx: 0,
   ty: 0,
@@ -35,6 +37,10 @@ export interface PaperDollActor {
   billboardGroup: THREE.Group;
   bodyGroup: THREE.Group;
   shadowMesh: THREE.Mesh | null;
+  menuBookGroup?: THREE.Group | null;
+  overhangPeekMesh?: THREE.Mesh | null;
+  smoothedElevY?: number;
+  lastSyncSec?: number;
   requestedKey: string;
   requestedBundle: CachedSpriteBundle | null;
   appliedKey: string;
@@ -145,7 +151,7 @@ function applyReadyBundle(
         mat = new THREE.MeshBasicMaterial({
           map: texture,
           transparent: false,
-          alphaTest: 0.36,
+          alphaTest: 0.45,
           depthTest: true,
           depthWrite: true,
           side: THREE.DoubleSide,
@@ -196,11 +202,25 @@ export function animatePaperDollActor(
   actor: PaperDollActor,
   camera: THREE.Camera,
   elapsedSec: number,
-  scaleMult: number
+  scaleMult: number,
+  cylindrical = false
 ): void {
-  // Orient parallel to camera plane (zero foreshortening at any pitch/orbit angle)
-  actor.billboardGroup.quaternion.copy(camera.quaternion);
-  actor.billboardGroup.scale.setScalar(scaleMult);
+  if (cylindrical) {
+    camera.getWorldPosition(_camWorldPos);
+    const yaw = Math.atan2(
+      _camWorldPos.x - actor.root.position.x,
+      _camWorldPos.z - actor.root.position.z
+    );
+    actor.billboardGroup.rotation.set(0, yaw, 0);
+    actor.billboardGroup.scale.set(
+      scaleMult,
+      scaleMult * UPRIGHT_BILLBOARD_Y_SCALE,
+      scaleMult
+    );
+  } else {
+    actor.billboardGroup.quaternion.copy(camera.quaternion);
+    actor.billboardGroup.scale.setScalar(scaleMult);
+  }
 
   const bundle = actor.appliedBundle;
   if (!bundle) {
@@ -252,6 +272,14 @@ export function animatePaperDollActor(
 
 export function disposePaperDollActor(actor: PaperDollActor): void {
   clearActorLayers(actor);
+  if (actor.menuBookGroup) {
+    actor.root.remove(actor.menuBookGroup);
+    actor.menuBookGroup = null;
+  }
+  if (actor.overhangPeekMesh) {
+    actor.billboardGroup.remove(actor.overhangPeekMesh);
+    actor.overhangPeekMesh = null;
+  }
   actor.requestedBundle = null;
   actor.appliedBundle = null;
 }

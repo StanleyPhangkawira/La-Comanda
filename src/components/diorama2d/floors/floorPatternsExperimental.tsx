@@ -1,11 +1,6 @@
 import React from 'react';
-import {
-  lerp,
-  projectFloor,
-  projectRoundedRectPathD,
-  projectSvgPathD,
-} from '../dioramaPerspective';
-import { FloorPatternContext, projectQuadPathSubpath } from './floorTileUtils';
+import { lerp } from '../dioramaPerspective';
+import { FloorPatternContext, createBoundFloorProjectors } from './floorTileUtils';
 
 export function renderExperimentalDiningFloorPattern(
   ctx: FloorPatternContext
@@ -20,8 +15,15 @@ export function renderExperimentalDiningFloorPattern(
     xEnd,
     yStartFloor,
     yEndFloor,
+    projEnv,
   } = ctx;
   const { id, worldTheme } = theme;
+  const {
+    projectFloor,
+    projectRoundedRectPathD,
+    projectSvgPathD,
+    projectQuadPathSubpath,
+  } = createBoundFloorProjectors(projEnv);
 
   if (id === 'streetside') {
     const pw = 68;

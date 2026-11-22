@@ -36,7 +36,7 @@ function isPointBlocked(
   roomSize: FloorRoomSize = 'STANDARD',
   topology?: FloorTopologyContext
 ): boolean {
-  const room = getFloorRoomLayoutCoords(roomSize);
+  const room = getFloorRoomLayoutCoords(roomSize, false, topology?.customLayout);
   if (x < room.walkMinX || x > room.walkMaxX || y < room.walkMinY || y > room.walkMaxY) {
     return true;
   }
@@ -152,8 +152,8 @@ export function resolveWalkableFloorPoint(
   compactFront = false,
   topologyOverride?: FloorTopologyContext
 ): { x: number; y: number } | null {
-  const room = getFloorRoomLayoutCoords(roomSize);
   const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
+  const room = getFloorRoomLayoutCoords(roomSize, false, topology.customLayout);
   if (
     x < room.floorClickMinX ||
     x > room.floorClickMaxX ||
@@ -248,8 +248,8 @@ export function computeOrthogonalPath(
   const EPS = 2;
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
-  const room = getFloorRoomLayoutCoords(roomSize);
   const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
+  const room = getFloorRoomLayoutCoords(roomSize, false, topology.customLayout);
   const obstacles = [
     ...slots.map((sl) => getTableObstacleRect(sl, compactFront)),
     ...extraObstacles,

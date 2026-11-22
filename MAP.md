@@ -32,17 +32,22 @@ Compact codebase index for rapid pre-scan before editing.
 
 - `/src/main.tsx` — React entry mount.
 - `/src/index.css` — Tailwind v4, `@custom-variant mobile`, `100dvh` viewport lock, tactile `.cozy-*` styles, bistro & floor FX animations.
-- `/src/App.tsx` — Lean top-level shell wiring progress, shift state, floor/ticket/lifecycle/audio hooks, `AppNonShiftScreens`, `PlayingShiftStage`, and `ScreenTransitionOverlay`.
+- `/src/App.tsx` — Minimal top-level router (~91L) delegating Campaign/Practice state to `useCampaignShiftController`, `AppNonShiftScreens`, `<ShiftProvider><PlayingShiftStage /></ShiftProvider>`, and `ScreenTransitionOverlay`.
+- `/src/state/floorSimStore.ts` — External ref-backed `FloorSimStore` decoupling 60fps simulation ticks (`useFloorSimFrame`) from discrete UI re-renders (`useFloorSimDiscrete`), plus shared `computeStationCooldownProgress`.
+- `/src/state/shift/{ShiftContextTypes,ShiftProvider,useShiftSelectors}.ts` — Shift React Context, selection/action selectors, `buildShiftContextValueFromController`, and `resolveFloorPropsWithShiftContext`.
+- `/src/state/__tests__/floorSimStore.test.ts` — Vitest unit tests verifying 0 discrete renders on 60fps motion/particles and immediate discrete notifications on state transitions.
+- `/src/hooks/useCampaignShiftController.ts` + `useCampaignMetrics.ts` + `campaignStagePropsBuilder.ts` — Campaign/Freeplay shift state orchestration, metrics/vocab capture tracking, and stage prop assembly.
 - `/src/hooks/useShiftCurriculumMeta.ts` — Derived shift curriculum, station unlock flags, tutorial guide metadata, live cooldown percentages, and inline vocab hint suppression (`useShiftCurriculumMeta`, `useShiftLiveMeta`).
-- `/src/hooks/useShiftFloorController.ts` — 60fps `requestAnimationFrame` floor simulation loop, station arming, and active ticket derivation.
+- `/src/hooks/useShiftFloorController.ts` — 60fps `requestAnimationFrame` floor simulation loop backed by `FloorSimStore`, station arming, and active ticket derivation.
 - `/src/hooks/useFloorStationHandlers.ts` — Station interaction callbacks (pass, cooler, podium, dessert, tapas, vinyl, stylist, breaker, phone, packaging).
 - `/src/hooks/useFloorTableAndNavHandlers.ts` — Immediate seating, table click, floor walk, and drag-serve tray handlers.
 - `/src/hooks/useFloorDragController.ts` — Unified pointer drag-and-drop, hit-testing, scroll-wheel/hover seat rotation SFX, seat-match hover sparkles, and wrong-table hints.
 - `/src/hooks/dragFeedbackHelpers.ts` — Pure helpers/types for hover seat sparkles & wrong-table drop hints.
-- `/src/hooks/useOrderTicketController.ts` — Ticket input state (MC/Scramble/Cloze/Message Cloze), Almanac word capture, mistake logging, combo burst trigger, penalties, keyboard shortcuts.
+- `/src/hooks/useOrderTicketController.ts` + `useOrderTicket{Finalize,Keyboard,Reveal}.ts` — Ticket input state (MC/Scramble/Cloze/Message Cloze), order finalization, reveal purchases, Almanac word capture, mistake logging, combo burst trigger, keyboard shortcuts.
 - `/src/hooks/useShiftLifecycle.ts` — Shift startup/restart (`buildShiftSetup`), victory/loss/strike monitoring, progress saving, Playtest quick actions.
 - `/src/hooks/useShiftAudioLoops.ts` — Audio prefs, menu/shift OST, and cooking/outage/stylist ambient loops.
 - `/src/hooks/usePlaytestShiftSettings.ts` — Playtest sandbox toggles & persisted `ShiftVisualStyle` (default `'THREE_D'`).
+- `/src/hooks/usePlaytestSandbox.ts` + `playtestResetBuilder.ts` + `usePlaytestDebugActions.ts` + `usePlaytestCaptureAndBg.ts` — Playtest sandbox simulation state, reset state builder, quick debug actions, custom backdrop & PNG capture hooks.
 - `/src/hooks/useScreenTransition.ts` — Black curtain screen transitions (`runBlackTransition`, `navigateWithTransition`).
 
 ---
@@ -51,7 +56,7 @@ Compact codebase index for rapid pre-scan before editing.
 
 - **Screen & Shift Stage**:
   - `AppNonShiftScreens.tsx` — Router for `MAIN_MENU`, `PLAYTEST_STUDIO`, `SERVICE_MAP`, `STUDY_HUB`.
-  - `PlayingShiftStage.tsx` — Active shift layout mounting 3D floor (or legacy fallback), HUD, ticket drawer, overlays, briefing, tutorial, outage, wiring modal, and Playtest bar.
+  - `PlayingShiftStage.tsx` — Active shift layout mounting 3D floor (or legacy adapter bridge), HUD, ticket drawer, overlays, briefing, tutorial, outage, wiring modal, and Playtest bar.
   - `ShiftHudConsole.tsx` — Floating top HUD (`z-[28]`, stays bright over power outages): guest gauge, hearts, score/tips, combo, Expert bar, renderer toggle, pause.
   - `ShiftOverlays.tsx` — Mid-shift Pause, Game Over, Victory Bill, and `MistakeReviewModal` trigger.
   - `VictoryBillModal.tsx` — Animated guest-check receipt with rolling totals, PAID stamp, and Review Mistakes button.
@@ -61,7 +66,8 @@ Compact codebase index for rapid pre-scan before editing.
   - `ServerBriefingBubble.tsx` — Tap-to-advance shift intro bubble from server.
   - `AlmanacCaptureOverlay.tsx` — Flying newly discovered word chips HUD.
   - `ElectricityWiringModal.tsx` & `PowerOutageOverlay.tsx` — Breaker panel wire-matching modal & cursor-flashlight blackout mask (`z-[25]`).
-  - `PlaytestShiftToolbar.tsx`, `PlaytestStudioView.tsx`, `ScreenTransitionOverlay.tsx`, `AudioVolumeControl.tsx`.
+  - `PlaytestShiftToolbar.tsx`, `PlaytestStudioView.tsx` + `/src/components/playtest/{buildPlaytestFloorProps,PlaytestStudioStageArea,PlaytestStudioEditorAndDock,PlaytestStudioHudAndModals}.tsx`, `ScreenTransitionOverlay.tsx`, `AudioVolumeControl.tsx`.
+  - `/src/components/floor/{floorCoords,floorSeatsAndTiles,FloorSharedSvgDefs,floorUpgradeVisualFlags,FloorSharedWidgetsSVGs,LegacyAwareFloorRenderer,legacyFloorAdapter}.*` — Shared floor coordinates, seats/tiles helpers, SVG defs, upgrade flags, widgets, and legacy renderer adapter isolating `BistroFloorProps` (`LegacyFloorAdapterBridge` hydrates 60fps legacy frames).
 - **Menus & Study Hub**:
   - `MainMenuView.tsx` + `/src/components/menu/{BistroCounterDioramaSVG,MainMenuMobileView,MainMenuSettingsModal,MainMenuPlaytestModal}.tsx`.
   - `ServiceMapView.tsx` — 12 Worlds / 120 Shifts campaign map.
@@ -71,15 +77,15 @@ Compact codebase index for rapid pre-scan before editing.
   - `FloorVisualEffectsSVG.tsx` — `ChefCookingSmokeSVG`, `PhoneRingPulseSVG`, `ServerHeadComboSVG`, `HoverSeatSparklesLayerSVG`, `WrongTableHintsLayerSVG`.
   - `FloatingTipPopupSVG.tsx` — 60fps floating tip/match/clean-sparkle popups & angry smoke puffs.
   - `WorldDecorSVGs.tsx` + `/src/components/decor/{CounterPropsSVGs,DiningFloorArtSVG,HostCarpetArtSVG,NewFloorPropsSVGs,TakeoutAndHostStationsSVGs,WallBotanicalDecorSVGs}.tsx` + `/src/components/decor/props/{AcousticVinylStationSVG,TableCandleCenterpieces,TableCandleDecorSVG,TapasStationSVGs}.tsx`.
-  - `/src/components/floor/{floorCoords.ts,FloorSharedSvgDefs.tsx,floorUpgradeVisualFlags.ts,FloorSharedWidgetsSVGs.tsx}` — Shared floor coordinates, SVG defs, upgrade flags, hearts/widgets (used by 3D & legacy).
+  - `/src/components/floor/{floorCoords.ts,floorSeatsAndTiles.ts,FloorSharedSvgDefs.tsx,floorUpgradeVisualFlags.ts,FloorSharedWidgetsSVGs.tsx}` — Shared floor coordinates, seat/tile helpers, SVG defs, upgrade flags, hearts/widgets (used by 3D & legacy).
 
 ---
 
 ## 3D Hybrid Bistro Engine — PRIMARY TARGET (`/src/components/diorama3d`)
 
 - **Stage, Camera & Lighting**:
-  - `World1Hybrid3DFloor.tsx` — Main 3D gameplay stage pairing persistent Three.js canvas with projected SVG actor/HUD overlay.
-  - `useWorld1ThreeStage.ts` — Persistent WebGLRenderer coordinating Worlds 1–12, experimental PBR worlds, room sizes, custom props/elevations, PBR rig, and Orbit controls.
+  - `World1Hybrid3DFloor.tsx` + `Hybrid3DFloorProps.ts` + `World1HybridSvgOverlay.tsx` + `DioramaHighFreqOverlaySVG.tsx` + `world1SnapshotBuilder.ts` + `useWorld1StageProjection.ts` — Main 3D gameplay stage, standalone props contract, `ShiftContext` integration, SVG overlay wrapper with `RoomProjectionProvider`, dedicated 60fps `useFloorSimFrame` leaf overlay (`DioramaHighFreqOverlaySVG`), camera projection/panel anchor, and scene snapshot builder.
+  - `useWorld1ThreeStage.ts` + `stage/{stageTypes,stageRendererSetup,stageSceneRebuilder,stageTickLoop}.ts` — Persistent WebGLRenderer coordinating Worlds 1–12, experimental PBR worlds, room sizes, custom props/elevations, PBR rig, and Orbit controls.
   - `useWorld1LockedPanLoop.ts` — Room-clamped cursor-follow spring pan syncing Three.js `setViewOffset` and SVG `viewBox`.
   - `useWorld1EditorDrag.ts` — 3D Room Editor pointer drag unprojection.
   - `world1CameraMath.ts` — Calibrated `PerspectiveCamera`, `DIORAMA_3D_ELEVATIONS`, and `createThreeFloorProjector`.
@@ -90,29 +96,30 @@ Compact codebase index for rapid pre-scan before editing.
   - `world1TableMeshes3D.ts` — Table legs/apron/tabletop/tablecloth/trim/centerpiece, dirty clutter, and drop-highlight resolver.
   - `world1TableDishes3D.ts` — GLSL eating progress ring shader, Main/Coffee/Dessert/Tapas 3D dishes, rising steam wisps, and stage sync.
   - `world1FloorOutline.ts` — Thick animated GLSL floor highlight outline for tables & stations.
-  - `world1FurnitureStyles.ts`, `world1ChairDecals.ts`, `world1SeatingStyleBuilder.ts`, `world9CounterBar3D.ts`, `worldSpecialSeating3D.ts` — Per-world table/chair/Stylist styles, seat streak/suit decals, Barista/Booth overlays, unified 6-stool World 9 Counter Bar + per-stool dirty clutter, World 11 Scenic Rim, and World 12 Plush Lounge Booth 3D composites.
-  - `world1StationsBuilder.ts`, `world1FrontStationsBuilder.ts`, `world11PatioAndAwning3D.ts` — 3D Pass, Stove, Cooler, Dessert, Tapas, Breaker, Podium, Vinyl, Packaging, Phone stations, plus World 11 Indoor/Patio glass conservatory divider, retractable striped 3D awning crank, and 3D rain/sunburst FX.
-  - `world1RoomBuilder.ts`, `world1ArchPropsBuilder.ts`, `world1DecorZoneSync.ts`, `world1OpenAirBuilder.ts`, `world1AquaticBuilder.ts`, `world1CustomPropsAndElevations.ts`, `World1FloorAssetSvg.tsx`, `World1WallAssetSvgs.tsx`.
-  - `world1People3DSync.ts`, `world1People2DBillboards.ts`, `people2dPaperDollRig.ts`, `people2dSvgLayerSplitter.ts`, `people2dKeyframeEval.ts` — 3D chibi people & multi-layer GPU depth-tested animated 2D paper-doll character billboards (SVG layer splitter, 60fps CSS keyframe evaluator, hierarchical Three.js billboard rigs).
+  - `world1FurnitureStyles.ts` + `furniture/{worldTableShapeSpecs,worldChairStylesPart1,worldChairStylesPart2,worldStylistMakeovers,worldStylistCenterpieces}.ts`, `world1ChairDecals.ts`, `world1SeatingStyleBuilder.ts`, `world9CounterBar3D.ts`, `worldSpecialSeating3D.ts` — Per-world table/chair/Stylist styles, seat streak/suit decals, Barista/Booth overlays, unified 6-stool World 9 Counter Bar + per-stool dirty clutter, World 11 Scenic Rim, and World 12 Plush Lounge Booth 3D composites.
+  - `world1StationsBuilder.ts` + `world1StationsExtrasBuilder.ts`, `world1FrontStationsBuilder.ts` + `world1TakeoutStationsBuilder.ts`, `world11PatioAndAwning3D.ts` — 3D Pass, Stove, Cooler, Dessert, Tapas, Breaker, Podium, Vinyl, Packaging, Phone stations, plus World 11 Indoor/Patio glass conservatory divider, retractable striped 3D awning crank, and 3D rain/sunburst FX.
+  - `world1RoomBuilder.ts` + `world1RoomShellWalls.ts`, `world1ArchPropsBuilder.ts` + `world1ArchWindowsAndSconces.ts` + `world1ArchPlantersAndDoor.ts`, `world1DecorZoneSync.ts`, `world1OpenAirBuilder.ts` + `openAir/{openAirPanoramaTex,openAirBasePerimeter,openAirCoastalBuilder,openAirCourtyardStreetside,openAirRooftopPlaza}.ts`, `world1AquaticBuilder.ts` + `aquatic/{aquaticHelpers,aquaticBackdropAndHull,aquaticLeftWingTanks,aquaticRightWingBalconies}.ts`, `world1CustomPropsAndElevations.ts`, `zoneStairsAndRailings3D.ts`, `World1FloorAssetSvg.tsx`, `World1WallAssetSvgs.tsx`.
+  - `world1People3DSync.ts` + `world1People3DRigs.ts`, `world1People2DBillboards.ts` + `people2dBillboardMeshHelpers.ts`, `people2dPaperDollRig.ts`, `people2dSvgLayerSplitter.ts`, `people2dKeyframeEval.ts` — 3D chibi people & upright cylindrical depth-tested 2D paper-doll billboards (`alphaTest: 0.45`, smooth stair `elevationY`, 3D open menu books, overhang peek halos).
+  - `/src/components/diorama3d/editor/{surfaceRaycastSnap.ts,ghostPreview3D.ts,roomPaintDrag3D.ts,EditorFloatingRadialGizmo.tsx}` — Tiny Glade-inspired 3D raycast surface snapping, live emerald/coral ghost previews, connected zone & stair painting, and visual-first floating radial gizmo.
 - **Experimental PBR 3D Worlds (`/src/components/diorama3d/experimental`)**:
-  - `buildExperimentalWorld3D.ts`, `experimentalPbrMaterials.ts`, `expAquaticWorld3D.ts`, `expStreetsideWorld3D.ts`, `expRooftopWorld3D.ts`, `expNeonAlleyWorld3D.ts`, `expFuturisticWorld3D.ts`.
+  - `buildExperimentalWorld3D.ts`, `experimentalPbrMaterials.ts`, `expTierBuilder.ts`, `expAquaticWorld3D.ts`, `expStreetsideWorld3D.ts`, `expRooftopWorld3D.ts`, `expNeonAlleyWorld3D.ts`, `expFuturisticWorld3D.ts`.
 
 ---
 
 ## Shared 3D SVG Overlay & Room Editor (`/src/components/diorama2d`)
 
 - **Active in 3D Mode (`hide3DProps=true`)**:
-  - `dioramaPerspective.ts`, `diorama2dThemes.ts` — 1-point perspective / 3D projection bridge & Worlds 1–12 + experimental theme specs.
-  - `DioramaPerspectiveSceneSVG.tsx` — Depth-sorted SVG overlay compositor (actors, bubbles, drag ghosts, popups, station HUDs).
-  - `scene/dioramaStationCoords.ts` — Canonical & custom-room station anchors and 3D height projections.
-  - `scene/DioramaTableEntitySVG.tsx` — Memoized table overlay (seated characters, drag preview ghosts, Stylist orbit, reading menus, hearts).
+  - `dioramaPerspective.ts` + `perspective/{perspectiveTypes,perspectiveMath,perspectiveSvgPathProjector,perspectiveRoomGeometry,perspectiveExtrusion,RoomProjectionContext}.*`, `diorama2dThemes.ts` — 1-point perspective / 3D projection context bridge & Worlds 1–12 + experimental theme specs.
+  - `DioramaPerspectiveSceneSVG.tsx` + `scene/buildDioramaDepthItems.tsx` — Depth-sorted SVG overlay compositor (actors, bubbles, drag ghosts, popups, station HUDs).
+  - `scene/dioramaStationCoords.ts` + `scene/{DioramaServerOverlaySVG,DioramaStationHitboxesSVG}.tsx` — Canonical & custom-room station anchors and 3D height projections.
+  - `scene/DioramaTableEntitySVG.tsx` + `scene/DioramaTableSeatsAndMenusSVG.tsx` — Memoized table overlay (seated characters, drag preview ghosts, Stylist orbit, reading menus, hearts).
   - `scene/dioramaTableLogic.ts` — Pure table state, drop-target, seat-match, and preview computation.
   - `scene/DioramaTableBubblesSVG.tsx` — Elevated tabletop status bubbles, cravings, critic seal, held tray indicator, angry particles.
-  - `scene/DioramaKitchenZoneSVG.tsx`, `scene/DioramaFrontStationsSVG.tsx`, `scene/DioramaWaitingQueueSVG.tsx` — 3D hitboxes, chef smoke, phone pulses, waiting queue.
+  - `scene/DioramaKitchenZoneSVG.tsx` + `scene/{DioramaKitchenStandsSVG,DioramaKitchenAlcoveAndStoveSVG}.tsx`, `scene/DioramaFrontStationsSVG.tsx`, `scene/DioramaWaitingQueueSVG.tsx` — 3D hitboxes, chef smoke, phone pulses, waiting queue.
   - `scene/Diorama3DStationStatusSVG.tsx`, `scene/DioramaPatioWeatherOverlaySVG.tsx` — 3D projected workstation progress bars, ready glows, active countdown badges, uses pips, ringing phone sound waves, plus World 11 clickable awning crank medallion & harbor weather badge.
-  - `scene/DioramaSceneOverlaysSVG.tsx` — Drag ghosts, tap rings, queued checkmarks, server-head combos, hover sparkles, wrong-table hints, popups, smoke puffs.
-  - `DioramaAiGuidesSVG.tsx`, `DioramaTableEditorOverlaySVG.tsx`, `DioramaDecorZonesOverlaySVG.tsx`, `DioramaTableEditorBar.tsx` + `viewer/{dioramaViewerFixtures,useDioramaRoomEditor,useRoomCustomizationState,PlaytestStudioTopBars,PlaytestStudioBottomDock,PlaytestWorldPickerRow,RoomEditorCustomizationDrawers,DioramaEditorInspectorBar,DioramaRoomJsonModal,StudioWorldStageModal}.*` — Playtest Studio & Whole Room Editor.
-- **Shared Floor Texture Patterns (`floors/`)**: `floorTileUtils.ts`, `floorPatternsWorlds1to6.tsx`, `floorPatternsWorlds7to12.tsx`, `floorPatternsExperimental.tsx`, `waitingCarpetsByWorld.tsx`, `centerRugsByWorld.tsx` (also baked onto 3D floors via `World1FloorAssetSvg`).
+  - `scene/DioramaSceneOverlaysSVG.tsx` + `scene/DioramaFloorRingsAndDragSVG.tsx` — Drag ghosts, tap rings, queued checkmarks, stylist timer ring badges (`DioramaStylistTimerBadgesSVG`), server-head combos, hover sparkles, wrong-table hints, popups, smoke puffs (`hideHighFreqInScene` delegates high-freq items in 3D mode).
+  - `DioramaAiGuidesSVG.tsx`, `DioramaTableEditorOverlaySVG.tsx`, `DioramaDecorZonesOverlaySVG.tsx`, `editorOverlay/{buildEditorOverlayGeom,DioramaEditorExtrasOverlaySVG,DioramaWallFixturesOverlaySVG}.*`, `DioramaTableEditorBar.tsx` + `viewer/{dioramaViewerFixtures,useDioramaRoomEditor,useRoomCustomizationState,PlaytestStudioTopBars,PlaytestStudioBottomDock,PlaytestWorldPickerRow,RoomEditorCustomizationDrawers,DioramaEditorInspectorBar,DioramaRoomJsonModal,StudioWorldStageModal}.*` + `viewer/editor/{useEditorLayoutActions,useEditorPresetJsonActions,useEditorTableActions,useEditorUndoHistory}.ts` — Playtest Studio & Whole Room Editor.
+- **Shared Floor Texture Patterns (`floors/`)**: `floorTileUtils.ts`, `floorPatternsWorlds1to6.tsx`, `floorPatternsWorlds4to6.tsx`, `floorPatternsWorlds7to12.tsx`, `floorPatternsExperimental.tsx`, `waitingCarpetsByWorld.tsx`, `waitingCarpetsWorlds7to12.tsx`, `centerRugsByWorld.tsx` (also baked onto 3D floors via `World1FloorAssetSvg`).
 
 ---
 
@@ -126,18 +133,19 @@ Compact codebase index for rapid pre-scan before editing.
 ## Data, Simulation & Language Engine (`/src/data`, `/src/engine`)
 
 - **Curriculum & Lexicon (`/src/data`)**:
-  - `curriculum.ts` (12 Worlds, 52 Steps, 120 Shifts, difficulty profiles), `topics.ts` (55 Topics), `worldThemes.ts` (Worlds 1–12 palettes).
+  - `curriculum.ts` + `curriculum/{worlds,stepsPart1,stepsPart2,stepsPart3,campaignLevels,difficultyProfiles}.ts` (12 Worlds, 52 Steps, 120 Shifts, difficulty profiles), `topics.ts` + `topics/{topics01To14,topics15To28,topics29To42,topics43To55}.ts` (55 Topics), `worldThemes.ts` + `themes/{types,themesWorlds1to4,themesWorlds5to8,themesWorlds9to12}.ts` (Worlds 1–12 palettes).
   - `lexicon.ts`, `vocabExpansion.ts`, `vocabExtrasA2.ts`, `vocabCatalog.ts`, `spanishSynonyms.ts` — Full Spanish A2 vocabulary & Almanac catalog.
   - `almanacDetails.ts`, `almanacVerbData.ts` — Word Inspector payloads, 5-tense verb tables, dialect notes.
   - `shiftGuides.ts` + `guides/{types.ts, world01.ts..world12.ts}` — Visual grammar shift guides.
 - **Floor Simulation (`/src/engine`)**:
-  - `floorTickEngine.ts` + `floor/{tickContext,chefAndPhoneTick,seatedTablesTick,serverWorkerTick}.ts` — 60fps floor simulation.
-  - `floorSimHelpers.ts`, `floorPathfinding.ts`, `floorTopology.ts`, `tableProgression.ts`, `worldMechanics.ts`, `counterBarLogic.ts`, `seatPartyLogic.ts`, `floatingPopups.ts`, `spawnPacing.ts`, `shiftInitialization.ts`.
+  - `floorTickEngine.ts` + `floor/{tickContext,chefAndPhoneTick,seatedTablesTick,stylistAndUpgradesTick,serverWorkerTick}.ts` + `floor/server/{serverMovement,serverStationActions,serverTableActions,serverTaskDispatch}.ts` — 60fps floor simulation.
+  - `floorSimHelpers.ts`, `floorPathfinding.ts`, `floorTopology.ts` + `topology/{topologyTypesAndMeta,experimentalWorldTopologies,topologyElevationAndBuild,floorZoneGraphTypes,floorZoneGraphBuilder,multiLevelPathfinder}.ts`, `tableProgression.ts` + `progression/{colorAndArchetypeRules,levelFloorDiff,partyQueuePacing,seatingRotation,shiftTableLayouts}.ts`, `worldMechanics.ts`, `counterBarLogic.ts`, `seatPartyLogic.ts`, `floatingPopups.ts`, `spawnPacing.ts`, `shiftInitialization.ts`.
+  - `/src/engine/__tests__/{floorTickEngine,floorTopology,floorZoneGraph,questionGenerator,tableProgression,worldMechanics}.test.ts` — Vitest unit suites.
 - **Spanish Question Engine (`/src/engine`)**:
   - `questionGenerator.ts`, `shiftSession.ts`, `shiftTicketHelpers.ts`, `shiftGuideHelpers.ts`, `levelIntroBriefs.ts`, `verbShiftCards.ts`, `spiralSelector.ts`, `practiceModeTransforms.ts`.
-  - `spanishHelpers.ts`, `spanishCommands.ts`, `numbersTimeEngine.ts`, `narrativeEngine.ts`, `messageScenarios.ts` + `scenarios/{types,world2Scenarios,worlds3To12Scenarios}.ts`.
-  - `contextualVocab.ts` + `vocab/{specialNounFrames,vocabFrameBuilders,topicAndAlmanacDrills}.ts`.
-  - `grammar/{types,articlesNounsSteps,articlesCoreSteps,determinersPrepositionsSteps,clausesNumbersSteps,clausesCohesionSteps,numbersTimeQuestionsSteps,pronounsCommandsSteps,verbsTenseSteps,verbsPresentSteps,verbsPastFutureSteps}.ts`.
+  - `spanishHelpers.ts`, `spanishCommands.ts`, `numbersTimeEngine.ts`, `narrativeEngine.ts`, `messageScenarios.ts` + `scenarios/{types,world2Scenarios,worlds3To12Scenarios}.ts` + `scenarios/world2/{world2ScenariosA,world2ScenariosB,world2ScenariosC}.ts`.
+  - `contextualVocab.ts` + `vocab/{specialNounFrames,vocabFrameBuilders,topicAndAlmanacDrills}.ts` + `vocab/frames/{nounFramesDiningFood,nounFramesObjectsAbstract,nounFramesPeoplePlaces}.ts`.
+  - `grammar/{types,articlesNounsSteps,articlesCoreSteps,determinersPrepositionsSteps,clausesNumbersSteps,clausesCohesionSteps,numbersTimeQuestionsSteps,pronounsCommandsSteps,verbsTenseSteps,verbsPresentSteps,verbsPastFutureSteps}.ts` + `grammar/{clauses,determinersPrepositions,pronounsCommands,verbsPastFuture,verbsPresent}/*`.
 
 ---
 
@@ -154,4 +162,4 @@ Compact codebase index for rapid pre-scan before editing.
   - `spanishTts.ts` — Almanac-only Web Speech API Spanish TTS.
 - **Storage, Viewport & Room Editor (`/src/utils`)**:
   - `progressStorage.ts`, `mobileViewport.ts`, `dioramaScreenshotExport.ts`.
-  - `customRoomCore.ts`, `customRoomLayout.ts`, `tableEditorLayout.ts`, `roomCustomizationTypes.ts`, `roomPresetsStorage.ts`.
+  - `customRoomCore.ts`, `customRoomLayout.ts` + `roomLayout/{kitchenDerivedGeometry,roomBoundsAndCoords,roomResizeAndClamps,roomTemplatesAndSerialization,stationMeta}.ts`, `tableEditorLayout.ts` + `{tableEditorBounds,tableEditorPresetsAndArrange,tableEditorValidation}.ts`, `roomCustomizationTypes.ts`, `roomPresetsStorage.ts`, `/src/utils/editor/{crossWorldMaterials,crossWorldPropRegistry,editorCommandStack,roomPresetV2}.ts`, `/src/utils/__tests__/editorCommandStack.test.ts`.

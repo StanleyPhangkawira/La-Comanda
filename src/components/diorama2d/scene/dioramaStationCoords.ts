@@ -10,9 +10,11 @@ import {
   projectFloor,
   projectFloorAtHeight,
   projectQuadPoints,
+  ProjectionOverrides,
 } from '../dioramaPerspective';
 import {
   buildDioramaStationCoordsFromCustomLayout,
+  CustomRoomLayout,
   getActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 import { getFloorRoomLayoutCoords } from '../../floor/floorCoords';
@@ -54,8 +56,12 @@ export interface DioramaSmokePuff {
   durationSec: number;
 }
 
-export function getDioramaStationCoords(roomSize: DioramaRoomSize) {
-  const custom = getActiveCustomRoomLayout();
+export function getDioramaStationCoords(
+  roomSize: DioramaRoomSize,
+  customLayoutOverride?: CustomRoomLayout | null
+) {
+  const custom =
+    customLayoutOverride !== undefined ? customLayoutOverride : getActiveCustomRoomLayout();
   if (custom) {
     return buildDioramaStationCoordsFromCustomLayout(custom);
   }
@@ -152,10 +158,14 @@ export function getDioramaStationCoords(roomSize: DioramaRoomSize) {
   };
 }
 
-export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = false) {
-  const coords = getDioramaStationCoords(roomSize);
-  const bounds = getRoomBounds(roomSize);
-  const shiftWalkCoords = getFloorRoomLayoutCoords(roomSize);
+export function buildDioramaStaticGeo(
+  roomSize: DioramaRoomSize,
+  isOpenAir = false,
+  env?: ProjectionOverrides
+) {
+  const coords = getDioramaStationCoords(roomSize, env?.customLayout);
+  const bounds = getRoomBounds(roomSize, env?.customLayout);
+  const shiftWalkCoords = getFloorRoomLayoutCoords(roomSize, false, env?.customLayout);
   const panelAnchorElevY = isOpenAir
     ? DIORAMA_3D_ELEVATIONS.BREAKER_OPEN_AIR_Y - 18
     : DIORAMA_3D_ELEVATIONS.BREAKER_INDOOR_Y - 18;
@@ -163,82 +173,93 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
     coords,
     bounds,
     shiftWalkCoords,
-    doorPt: projectFloor(coords.doorX, coords.doorY, roomSize),
+    doorPt: projectFloor(coords.doorX, coords.doorY, roomSize, env),
     podiumPt: projectFloorAtHeight(
       coords.podiumX,
       coords.podiumY,
       DIORAMA_3D_ELEVATIONS.PODIUM_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
-    alcovePt: projectFloor(coords.alcoveX, coords.alcoveY, roomSize),
+    alcovePt: projectFloor(coords.alcoveX, coords.alcoveY, roomSize, env),
     stovePt: projectFloorAtHeight(
       coords.stoveX,
       coords.stoveY,
       DIORAMA_3D_ELEVATIONS.STOVE_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     bellPt: projectFloorAtHeight(
       coords.bellX,
       coords.bellY,
       DIORAMA_3D_ELEVATIONS.PASS_DECK_Y + 2,
-      roomSize
+      roomSize,
+      env
     ),
     coolerPt: projectFloorAtHeight(
       coords.coolerX,
       coords.coolerY,
       DIORAMA_3D_ELEVATIONS.COOLER_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     dessertPt: projectFloorAtHeight(
       coords.dessertX,
       coords.dessertY,
       DIORAMA_3D_ELEVATIONS.DESSERT_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     tapasPt: projectFloorAtHeight(
       coords.tapasX,
       coords.tapasY,
       DIORAMA_3D_ELEVATIONS.TAPAS_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     vinylPt: projectFloorAtHeight(
       coords.vinylX,
       coords.vinylY,
       DIORAMA_3D_ELEVATIONS.VINYL_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     packagingPt: projectFloorAtHeight(
       coords.packagingX,
       coords.packagingY,
       DIORAMA_3D_ELEVATIONS.PACKAGING_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
     phonePt: projectFloorAtHeight(
       coords.phoneX,
       coords.phoneY,
       DIORAMA_3D_ELEVATIONS.PHONE_TOP_Y,
-      roomSize
+      roomSize,
+      env
     ),
-    stylistPt: projectFloor(coords.stylistX, coords.stylistY, roomSize),
-    panelPt: projectFloorAtHeight(coords.panelX, coords.panelY, panelAnchorElevY, roomSize),
+    stylistPt: projectFloor(coords.stylistX, coords.stylistY, roomSize, env),
+    panelPt: projectFloorAtHeight(coords.panelX, coords.panelY, panelAnchorElevY, roomSize, env),
     phoneHeartsPt: projectFloorAtHeight(
       coords.phoneX,
       coords.phoneY + 36,
       DIORAMA_3D_ELEVATIONS.STATION_TABLE_SKIRT_BOTTOM_Y - 10,
-      roomSize
+      roomSize,
+      env
     ),
-    chainBadgePt: projectFloor(260, 108, roomSize),
+    chainBadgePt: projectFloor(260, 108, roomSize, env),
     passSlotPts: coords.passSlotYs.map((slotY) =>
       projectFloorAtHeight(
         coords.passSlotCenterX,
         slotY,
         DIORAMA_3D_ELEVATIONS.PASS_TRAY_Y,
-        roomSize
+        roomSize,
+        env
       )
     ),
     planterPts: coords.planters.map((pt) => ({
       pid: pt.pid,
-      proj: projectFloor(pt.x, pt.y, roomSize),
+      proj: projectFloor(pt.x, pt.y, roomSize, env),
     })),
     passShadowCastPts: projectQuadPoints(
       [
@@ -247,7 +268,8 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
         [coords.passRightX + 14, coords.passBotY + 24],
         [coords.passLeftX + 10, coords.passBotY + 24],
       ],
-      roomSize
+      roomSize,
+      env
     ),
     passShadowPts: projectQuadPoints(
       [
@@ -256,7 +278,8 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
         [coords.passRightX, coords.passBotY + 18],
         [coords.passLeftX - 6, coords.passBotY + 18],
       ],
-      roomSize
+      roomSize,
+      env
     ),
     passOuterPts: projectQuadPoints(
       [
@@ -265,7 +288,8 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
         [coords.passRightX, coords.passBotY],
         [coords.passLeftX, coords.passBotY],
       ],
-      roomSize
+      roomSize,
+      env
     ),
     passInnerPts: projectQuadPoints(
       [
@@ -274,7 +298,8 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
         [coords.passRightX - 6, coords.passBotY - 8],
         [coords.passLeftX + 6, coords.passBotY - 8],
       ],
-      roomSize
+      roomSize,
+      env
     ),
     passAccentPts: projectQuadPoints(
       [
@@ -283,7 +308,8 @@ export function buildDioramaStaticGeo(roomSize: DioramaRoomSize, isOpenAir = fal
         [coords.passRightX - 14, coords.passTopY + 22],
         [coords.passLeftX + 14, coords.passTopY + 22],
       ],
-      roomSize
+      roomSize,
+      env
     ),
   };
 }

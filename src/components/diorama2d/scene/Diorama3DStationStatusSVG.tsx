@@ -1,14 +1,8 @@
 import React from 'react';
 import { ActivePhoneCall, PackagingOrderState } from '../../../types/game';
-import {
-  DioramaRoomSize,
-  projectFloorAtHeight,
-} from '../dioramaPerspective';
-import { getDioramaStationCoords } from './dioramaStationCoords';
-import {
-  buildFloorTopologyContext,
-  getFloorElevationAt,
-} from '../../../engine/floorTopology';
+import { DioramaRoomSize } from '../dioramaPerspective';
+import { useRoomProjection } from '../perspective/RoomProjectionContext';
+import { getFloorElevationAt } from '../../../engine/floorTopology';
 import {
   PODIUM_USE_SEC,
   VINYL_ACTIVE_SEC,
@@ -62,12 +56,13 @@ export const Diorama3DStationStatusSVG: React.FC<Diorama3DStationStatusSVGProps>
   isValidPackagingTarget,
   isDraggingDrink,
 }) => {
-  const coords = getDioramaStationCoords(roomSize);
-  const topo = buildFloorTopologyContext(roomSize);
+  const proj = useRoomProjection();
+  const coords = proj.getDioramaStationCoords(roomSize);
+  const topo = proj.buildTopologyContext(roomSize);
 
   const projTop = (cx: number, cy: number, liftY: number) => {
     const elev = getFloorElevationAt(cx, cy, topo);
-    return projectFloorAtHeight(cx, cy, elev + liftY, roomSize);
+    return proj.projectFloorAtHeight(cx, cy, elev + liftY, roomSize);
   };
 
   // 1. Drink Cooler progress & ready bar

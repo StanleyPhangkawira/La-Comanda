@@ -6,6 +6,19 @@ import {
   VerbEntry,
 } from '../../types/game';
 import { ShiftSessionTracker } from '../shiftSession';
+import { shuffleArray } from '../spanishHelpers';
+
+export function uniqueFourChoices(correct: string, candidates: string[]): string[] {
+  const seen = new Set<string>([correct]);
+  const list = [correct];
+  for (const cand of candidates) {
+    if (!cand || seen.has(cand)) continue;
+    seen.add(cand);
+    list.push(cand);
+    if (list.length === 4) break;
+  }
+  return shuffleArray(list);
+}
 
 export interface StepBuildOutput {
   question: TicketQuestion;

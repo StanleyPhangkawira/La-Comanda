@@ -10,6 +10,7 @@ import {
   ProjectedPoint,
   STANDARD_ROOM_BOUNDS,
 } from '../diorama2d/dioramaPerspective';
+import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 
 export const WORLD1_CANON_LEFT = STANDARD_ROOM_BOUNDS.canonLeftX; // 12
 export const WORLD1_CANON_RIGHT = STANDARD_ROOM_BOUNDS.canonRightX; // 1428
@@ -105,8 +106,11 @@ export interface Active3DRoomDims {
   halfD: number;
 }
 
-export function getActive3DRoomDims(roomSize: DioramaRoomSize = 'STANDARD'): Active3DRoomDims {
-  const b = getRoomBounds(roomSize);
+export function getActive3DRoomDims(
+  roomSize: DioramaRoomSize = 'STANDARD',
+  customLayout?: CustomRoomLayout | null
+): Active3DRoomDims {
+  const b = getRoomBounds(roomSize, customLayout);
   const width = b.canonRightX - b.canonLeftX;
   const depth = b.canonBotY - b.canonTopY;
   return {
@@ -185,10 +189,15 @@ export function applyOrbitPoseToCamera(
 export function computeWorld1LockedCameraMetrics(
   stageSize: { width: number; height: number },
   followServerMode: boolean,
-  roomSize: DioramaRoomSize = 'STANDARD'
+  roomSize: DioramaRoomSize = 'STANDARD',
+  customLayout?: CustomRoomLayout | null
 ): LockedCameraMetrics {
-  const outer = getDioramaRoomOuterBounds(roomSize, true);
-  const dims = getActive3DRoomDims(roomSize);
+  const outer = getDioramaRoomOuterBounds(
+    roomSize,
+    true,
+    customLayout !== undefined ? { customLayout } : undefined
+  );
+  const dims = getActive3DRoomDims(roomSize, customLayout);
   const isLargeRoom = roomSize === 'EXPANDED' || dims.width > WORLD1_ROOM_W + 60 || dims.depth > WORLD1_ROOM_D + 40;
   const aspect = Math.max(0.2, stageSize.width / Math.max(1, stageSize.height));
   const isPortrait = aspect < 0.92;
@@ -234,7 +243,8 @@ export function createThreeFloorProjector(
   lockedFullCamera: THREE.PerspectiveCamera,
   orbitCamera: THREE.PerspectiveCamera,
   getOrbitActive: () => boolean,
-  getStageSize: () => { width: number; height: number }
+  getStageSize: () => { width: number; height: number },
+  getCustomLayout?: () => CustomRoomLayout | null
 ): FloorProjectorDelegate {
   const projectPoint3D = (
     x: number,
@@ -303,7 +313,7 @@ export function createThreeFloorProjector(
     }
     _raycaster.setFromCamera(_ndcVec, cam);
     const hit = _raycaster.ray.intersectPlane(_floorPlane, _hitVec);
-    const dims = getActive3DRoomDims(roomSize);
+    const dims = getActive3DRoomDims(roomSize, getCustomLayout?.());
     if (!hit) {
       return { x: dims.centerX, y: dims.centerY };
     }

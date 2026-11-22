@@ -1,6 +1,7 @@
 import React from 'react';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import { DioramaRoomSize, getRoomBounds } from '../diorama2d/dioramaPerspective';
+import { useRoomProjection } from '../diorama2d/perspective/RoomProjectionContext';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
 import { DioramaProjectedFloorAndCarpetsSVG } from '../diorama2d/DioramaProjectedFloorAndCarpetsSVG';
 
@@ -28,7 +29,8 @@ export const World1FlatFloorSvg: React.FC<World1FloorSvgProps> = ({
   waitingSlotY = DEFAULT_WAITING_SLOT_Y,
 }) => {
   const { worldTheme, exterior } = theme;
-  const b = getRoomBounds(roomSize);
+  const proj = useRoomProjection();
+  const b = proj.hasProvider ? proj.getRoomBounds(roomSize) : getRoomBounds(roomSize);
   const spanW = b.canonRightX - b.canonLeftX;
   const spanH = b.canonBotY - b.canonTopY;
 

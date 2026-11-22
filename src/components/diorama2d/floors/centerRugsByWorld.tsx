@@ -1,23 +1,25 @@
 import React from 'react';
 import { Diorama2DThemeSpec } from '../diorama2dThemes';
-import {
-  DioramaRoomSize,
-  projectEllipsePathD,
-  projectPolygonPathD,
-  projectQuadPoints,
-  projectRoundedRectPathD,
-  projectSvgPathD,
-} from '../dioramaPerspective';
-import { makeDiamondQuad } from './floorTileUtils';
+import { DioramaRoomSize, ProjectionOverrides } from '../dioramaPerspective';
+import { createBoundFloorProjectors } from './floorTileUtils';
 
 export function renderCenterRugByWorld(
   theme: Diorama2DThemeSpec,
   roomSize: DioramaRoomSize,
   rugCX: number,
-  rugCY: number
+  rugCY: number,
+  projEnv?: ProjectionOverrides
 ): React.ReactNode {
   const { id, worldTheme } = theme;
   const w = worldTheme.worldNumber;
+  const {
+    projectEllipsePathD,
+    projectPolygonPathD,
+    projectQuadPoints,
+    projectRoundedRectPathD,
+    projectSvgPathD,
+    makeDiamondQuad,
+  } = createBoundFloorProjectors(projEnv);
 
   // Experimental (w === 0): Tailored center accents
   if (w === 0) {

@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FloorRoomSize } from '../components/floor/floorCoords';
 import { PanelScreenAnchor } from '../components/PowerOutageOverlay';
 import { FloorSimState, PendingPartySpec } from '../engine/floorSimHelpers';
+import {
+  FloorSimStore,
+  createFloorSimStore,
+  useFloorSimDiscrete,
+} from '../state/floorSimStore';
 import { stepFloorTick } from '../engine/floorTickEngine';
 import { createInitialEmptyFloorState } from '../engine/shiftTicketHelpers';
 import {
@@ -13,11 +18,16 @@ import {
   StarDifficulty,
 } from '../types/game';
 import { ResolvedUpgradeEffects } from '../utils/progressStorage';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
+import { buildFloorTopologyContext, FloorTopologyContext } from '../engine/floorTopology';
 import { useFloorStationHandlers } from './useFloorStationHandlers';
 import { useFloorTableAndNavHandlers } from './useFloorTableAndNavHandlers';
 
 interface UseShiftFloorControllerParams {
   roomSize?: FloorRoomSize;
+  customLayoutRef?: React.RefObject<CustomRoomLayout | null>;
+  customizationExtraRef?: React.RefObject<RoomCustomizationExtra | null>;
   screen: GameScreen;
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
   isTutorialOpen: boolean;
@@ -65,6 +75,8 @@ interface UseShiftFloorControllerParams {
 export function useShiftFloorController(params: UseShiftFloorControllerParams) {
   const {
     roomSize = 'STANDARD',
+    customLayoutRef,
+    customizationExtraRef,
     screen,
     shiftStatus,
     isTutorialOpen,
@@ -99,15 +111,22 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAutoResolveOutage,
   } = params;
 
-  const [floorState, setFloorState] = useState<FloorSimState>(() =>
-    createInitialEmptyFloorState()
-  );
-  const floorStateRef = useRef<FloorSimState>(floorState);
+  const floorSimStoreRef = useRef<FloorSimStore | null>(null);
+  if (!floorSimStoreRef.current) {
+    floorSimStoreRef.current = createFloorSimStore(createInitialEmptyFloorState());
+  }
+  const floorSimStore = floorSimStoreRef.current;
+  const floorState = useFloorSimDiscrete(floorSimStore);
+  const floorStateRef = useRef<FloorSimState>(floorSimStore.getState());
+  floorStateRef.current = floorSimStore.getState();
 
-  const commitFloorState = useCallback((next: FloorSimState) => {
-    floorStateRef.current = next;
-    setFloorState(next);
-  }, []);
+  const commitFloorState = useCallback(
+    (next: FloorSimState, forceDiscrete = false) => {
+      floorStateRef.current = next;
+      floorSimStore.setState(next, forceDiscrete);
+    },
+    [floorSimStore]
+  );
 
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [isPhoneMenuOpen, setIsPhoneMenuOpen] = useState<boolean>(false);
@@ -224,6 +243,8 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     handleClickFloor,
   } = useFloorTableAndNavHandlers({
     roomSize,
+    customLayoutRef,
+    customizationExtraRef,
     floorStateRef,
     commitFloorState,
     isMobileViewportRef,
@@ -302,9 +323,24 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
       let openWiringModal = false;
       const allSoundEvents: Array<() => void> = [];
 
+      const customLayout = customLayoutRef?.current ?? null;
+      const customizationExtra = customizationExtraRef?.current ?? null;
+      const topologyOverride: FloorTopologyContext | undefined =
+        customLayout || customizationExtra
+          ? buildFloorTopologyContext(
+              roomSize,
+              customizationExtra,
+              null,
+              customizationExtra?.roomShape ?? null,
+              customLayout
+            )
+          : undefined;
+
       for (let s = 0; s < sliceCount; s++) {
         const out = stepFloorTick({
           roomSize,
+          customLayout,
+          topologyOverride,
           prev: currentFloor,
           dt: sliceDt,
           menuOpenNow: isMenuOpenRef.current,
@@ -420,6 +456,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
   ]);
 
   return {
+    floorSimStore,
     floorState,
     floorStateRef,
     commitFloorState,

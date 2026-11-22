@@ -1,0 +1,310 @@
+import type { LevelConfig, FloorTapRing, TableSlot } from '../../types/game';
+import type { FloorSimState } from '../../engine/floorSimHelpers';
+import type { LevelFloorDiffSummary } from '../../engine/tableProgression';
+import type { ShiftContextValue } from '../../state/shift/ShiftContextTypes';
+import type { World1Hybrid3DFloorProps } from '../diorama3d/Hybrid3DFloorProps';
+import type { PlayingShiftStageProps } from '../PlayingShiftStage';
+import type { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
+import type { LegacyFloorExtraProps } from '../floor/LegacyAwareFloorRenderer';
+import { soundFX } from '../../utils/sound';
+import { usePlaytestSandbox } from '../../hooks/usePlaytestSandbox';
+import { useDioramaRoomEditor } from '../diorama2d/viewer/useDioramaRoomEditor';
+import { useRoomCustomizationState } from '../diorama2d/viewer/useRoomCustomizationState';
+import type { Diorama2DThemeId, Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
+import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
+import type { RoomEditorTarget, SerializedCustomLevelTable } from '../../utils/customRoomLayout';
+import { buildFloorTopologyContext } from '../../engine/floorTopology';
+import { snapCanonPointToEditorSurface } from '../diorama3d/editor/surfaceRaycastSnap';
+
+/** Serializes live floor table slots into compact JSON-ready preset descriptors. */
+export function snapshotPlaytestTables(slots: TableSlot[]): SerializedCustomLevelTable[] {
+  return slots.map((s) => ({
+    capacity: s.capacity,
+    x: Math.round(s.x),
+    y: Math.round(s.y),
+    isDecorated: s.isDecorated,
+    seatColors: s.seatColors ? [...s.seatColors] : undefined,
+  }));
+}
+
+/** Routes editor drag updates across custom props, elevation zones, and base room targets. */
+export function dispatchCombinedEditorMoveTarget(
+  target: RoomEditorTarget,
+  rawCanonX: number,
+  rawCanonY: number,
+  roomEditor: ReturnType<typeof useDioramaRoomEditor>,
+  roomCustomization: ReturnType<typeof useRoomCustomizationState>
+): void {
+  const snap = roomEditor.editorSnapGrid ? 16 : 1;
+  if (target.kind === 'PROP') {
+    const topo = buildFloorTopologyContext(
+      roomEditor.roomSize ?? 'STANDARD',
+      roomCustomization.extra,
+      null,
+      null,
+      roomEditor.customRoomLayout
+    );
+    const snapped = snapCanonPointToEditorSurface({
+      rawCanonX,
+      rawCanonY,
+      topology: topo,
+      snapGrid: roomEditor.editorSnapGrid,
+    });
+    roomCustomization.handleUpdateCustomProp(target.propId, {
+      x: snapped.canonX,
+      y: snapped.canonY,
+      surfaceElevationY: snapped.elevationY,
+    });
+    return;
+  }
+  if (target.kind === 'ELEVATION') {
+    const nx = Math.round(rawCanonX / snap) * snap;
+    const ny = Math.round(rawCanonY / snap) * snap;
+    if (roomCustomization.extra.floorZones?.some((z) => z.id === target.zoneId)) {
+      roomCustomization.handleMoveFloorZone(target.zoneId, nx, ny);
+    } else {
+      roomCustomization.handleUpdateElevationZone(target.zoneId, { x: nx, y: ny });
+    }
+    return;
+  }
+  roomEditor.handleEditorMoveTarget(target, rawCanonX, rawCanonY);
+}
+
+const NOOP = () => {};
+
+/**
+ * Extracts `commonFloorProps` assembly out of `PlayingShiftStage.tsx` so the component
+ * stays concise and cleanly typed against `World1Hybrid3DFloorProps`.
+ */
+export function buildCampaignFloorProps(
+  props: PlayingShiftStageProps,
+  effectiveLevelConfig: LevelConfig,
+  floorState: FloorSimState,
+  currentFloorDiff: LevelFloorDiffSummary | null,
+  shiftCtx: ShiftContextValue | null = null
+): World1Hybrid3DFloorProps {
+  const sel = shiftCtx?.selection;
+  const act = shiftCtx?.actions;
+  return {
+    worldNumber: effectiveLevelConfig.sector,
+    levelNumber: effectiveLevelConfig.levelNumber,
+    hasMoreCustomers:
+      floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0,
+    slots: floorState.slots,
+    waitingQueue: floorState.waitingQueue,
+    selectedSlotIndex: props.selectedSlotIndex ?? sel?.selectedSlotIndex ?? null,
+    selectedTrayId: props.selectedTrayId ?? sel?.selectedTrayId ?? null,
+    isDrinkArmed: props.isDrinkArmed ?? sel?.isDrinkArmed ?? false,
+    server: floorState.server,
+    chef: floorState.chef,
+    passSlots: floorState.passSlots,
+    actionChain: floorState.actionChain,
+    quizComboBurst: props.quizComboBurst,
+    onSelectReadyTray: props.onSelectReadyTray ?? act?.onSelectReadyTray ?? NOOP,
+    onClickPassSlot: props.onClickPassSlot ?? act?.onClickPassSlot,
+    onToggleDrinkArmed: props.onToggleDrinkArmed ?? act?.onToggleDrinkArmed ?? NOOP,
+    onClickCoolerStation: props.onClickCoolerStation ?? act?.onClickCoolerStation,
+    onSeatPartyImmediate: props.onSeatPartyImmediate ?? act?.onSeatPartyImmediate ?? NOOP,
+    onClickTable: props.onClickTable ?? act?.onClickTable ?? NOOP,
+    onClickFloor: props.onClickFloor ?? act?.onClickFloor,
+    onDragServeTray: props.onDragServeTray ?? act?.onDragServeTray ?? NOOP,
+    hasDrinkCooler: props.hasDrinkCooler,
+    coolerReady: floorState.coolerReady,
+    coolerCooldownProgress: props.coolerCooldownProgress,
+    onGiveDrink: props.onGiveDrink ?? act?.onGiveDrink ?? NOOP,
+    hasPodium: props.hasPodium,
+    podiumReady: floorState.podiumReady,
+    podiumCooldownProgress: props.podiumCooldownProgress,
+    podiumActiveSec: floorState.podiumActiveSec,
+    onUsePodium: props.onUsePodium ?? act?.onUsePodium,
+    hasDessertStand: props.hasDessertStand,
+    isDessertArmed: props.isDessertArmed ?? sel?.isDessertArmed ?? false,
+    onToggleDessertArmed: props.onToggleDessertArmed ?? act?.onToggleDessertArmed,
+    onClickDessertStation: props.onClickDessertStation ?? act?.onClickDessertStation,
+    onGiveDessert: props.onGiveDessert ?? act?.onGiveDessert,
+    hasTapasStand: props.hasTapasStand,
+    isTapasArmed: props.isTapasArmed ?? sel?.isTapasArmed ?? false,
+    onToggleTapasArmed: props.onToggleTapasArmed ?? act?.onToggleTapasArmed,
+    onClickTapasStation: props.onClickTapasStation ?? act?.onClickTapasStation,
+    onGiveTapas: props.onGiveTapas ?? act?.onGiveTapas,
+    hasVinylPlayer: props.hasVinylPlayer,
+    vinylUsesRemaining: floorState.vinylUsesRemaining,
+    vinylActiveSec: floorState.vinylActiveSec,
+    vinylCooldownSec: floorState.vinylCooldownSec,
+    onUseVinyl: props.onUseVinyl ?? act?.onUseVinyl,
+    stylistAvailable: floorState.stylistAvailable,
+    isStylistArmed: props.isStylistArmed ?? sel?.isStylistArmed ?? false,
+    onToggleStylistArmed: props.onToggleStylistArmed ?? act?.onToggleStylistArmed,
+    onAssignStylist: props.onAssignStylist ?? act?.onAssignStylist,
+    hasElectricityPanel: props.hasElectricityPanel,
+    electricityOutage: floorState.electricityOutage,
+    onClickElectricityPanel: props.onClickElectricityPanel ?? act?.onClickElectricityPanel,
+    onPanelAnchorChange: props.setPanelAnchor ?? act?.onPanelAnchorChange,
+    hasPhoneOrders: props.hasPhoneOrders,
+    activePhoneCall: floorState.activePhoneCall,
+    packagingSlot: floorState.packagingSlot,
+    floatingPopups: floorState.floatingPopups,
+    smokePuffs: floorState.smokePuffs,
+    floorTapRing: floorState.floorTapRing as FloorTapRing | null,
+    onClickPhone: props.onClickPhone ?? act?.onClickPhone,
+    onClickPackagingTable: props.onClickPackagingTable ?? act?.onClickPackagingTable,
+    onDragServePackaging: props.onDragServePackaging ?? act?.onDragServePackaging,
+    hasIndoorPatio: floorState.hasIndoorPatio,
+    patioWeather: floorState.patioWeather,
+    awningExtendedSec: floorState.awningExtendedSec,
+    awningCooldownSec: floorState.awningCooldownSec,
+    onUseAwning: props.onUseAwning ?? act?.onUseAwning,
+    startingPeriodSec: floorState.startingPeriodSec,
+    floorDiff: currentFloorDiff,
+    onSkipStartingPeriod: props.onSkipStartingPeriod ?? act?.onSkipStartingPeriod,
+    isMobileLayout: props.isMobileViewport,
+    roomSize: props.roomSize,
+    floorSimStore: props.floorSimStore ?? shiftCtx?.floorSimStore,
+    drinkCooldownSec: props.drinkCooldownSec ?? sel?.drinkCooldownSec,
+  };
+}
+
+export interface PlaytestFloorBuildArgs {
+  worldNumber: number;
+  levelNumber: number;
+  effectiveRoomSize: DioramaRoomSize;
+  bonusThemeId: Diorama2DThemeId | null;
+  forceStylizedTables: boolean;
+  allowOrbitInspect: boolean;
+  resetCamSignal: number;
+  showAllStations: boolean;
+  peopleMode: '2D' | '3D';
+  isTableEditorActive: boolean;
+  isMobileViewport: boolean;
+  sandbox: ReturnType<typeof usePlaytestSandbox>;
+  roomEditor: ReturnType<typeof useDioramaRoomEditor>;
+  roomCustomization: ReturnType<typeof useRoomCustomizationState>;
+  handleCombinedEditorMoveTarget: (target: RoomEditorTarget, x: number, y: number) => void;
+}
+
+export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hybrid3DFloorProps {
+  const { sandbox, roomEditor, roomCustomization } = args;
+  const fc = sandbox.floorController;
+  const fs = fc.floorState;
+  return {
+    worldNumber: args.worldNumber,
+    levelNumber: args.levelNumber,
+    hasMoreCustomers: sandbox.hasIncomingCustomers,
+    slots: fs.slots,
+    waitingQueue: fs.waitingQueue,
+    selectedSlotIndex: fc.selectedSlotIndex,
+    selectedTrayId: fc.selectedTrayId,
+    isDrinkArmed: fc.isDrinkArmed,
+    server: fs.server,
+    chef: fs.chef,
+    passSlots: fs.passSlots,
+    actionChain: fs.actionChain,
+    onSelectReadyTray: fc.handleSelectReadyTray,
+    onClickPassSlot: fc.handleClickPassSlot,
+    onToggleDrinkArmed: () => { soundFX.playUiClick(); fc.setIsDrinkArmed((p) => !p); },
+    onClickCoolerStation: fc.handleClickCoolerStation,
+    onSeatPartyImmediate: fc.handleSeatPartyImmediate,
+    onClickTable: fc.handleClickTable,
+    onClickFloor: fc.handleClickFloor,
+    onDragServeTray: fc.handleDragServeTray,
+    hasDrinkCooler: sandbox.hasDrinkCooler,
+    coolerReady: fs.coolerReady,
+    coolerCooldownProgress: sandbox.coolerCooldownProgress,
+    onGiveDrink: fc.handleGiveDrink,
+    hasPodium: sandbox.hasPodium,
+    podiumReady: fs.podiumReady,
+    podiumCooldownProgress: sandbox.podiumCooldownProgress,
+    podiumActiveSec: fs.podiumActiveSec,
+    onUsePodium: fc.handleUsePodium,
+    hasDessertStand: sandbox.hasDessertStand,
+    isDessertArmed: fc.isDessertArmed,
+    onToggleDessertArmed: () => { soundFX.playUiClick(); fc.setIsDessertArmed((p) => !p); },
+    onClickDessertStation: fc.handleClickDessertStation,
+    onGiveDessert: fc.handleGiveDessert,
+    hasTapasStand: sandbox.hasTapasStand,
+    isTapasArmed: fc.isTapasArmed,
+    onToggleTapasArmed: () => { soundFX.playUiClick(); fc.setIsTapasArmed((p) => !p); },
+    onClickTapasStation: fc.handleClickTapasStation,
+    onGiveTapas: fc.handleGiveTapas,
+    hasVinylPlayer: sandbox.hasVinylPlayer,
+    vinylUsesRemaining: fs.vinylUsesRemaining,
+    vinylActiveSec: fs.vinylActiveSec,
+    vinylCooldownSec: fs.vinylCooldownSec,
+    onUseVinyl: fc.handleUseVinyl,
+    stylistAvailable: fs.stylistAvailable || args.showAllStations,
+    isStylistArmed: fc.isStylistArmed,
+    onToggleStylistArmed: () => { soundFX.playUiClick(); fc.setIsStylistArmed((p) => !p); },
+    onAssignStylist: fc.handleAssignStylist,
+    hasElectricityPanel: sandbox.hasElectricityPanel,
+    electricityOutage: fs.electricityOutage,
+    onClickElectricityPanel: fc.handleClickElectricityPanel,
+    onPanelAnchorChange: fc.setPanelAnchor,
+    hasPhoneOrders: sandbox.hasPhoneOrders,
+    activePhoneCall: fs.activePhoneCall,
+    packagingSlot: fs.packagingSlot,
+    floatingPopups: fs.floatingPopups,
+    smokePuffs: fs.smokePuffs,
+    floorTapRing: fs.floorTapRing,
+    onClickPhone: fc.handleClickPhone,
+    onClickPackagingTable: fc.handleClickPackagingTable,
+    onDragServePackaging: fc.handleDragServePackaging,
+    hasIndoorPatio: fs.hasIndoorPatio,
+    patioWeather: fs.patioWeather,
+    awningExtendedSec: fs.awningExtendedSec,
+    awningCooldownSec: fs.awningCooldownSec,
+    onUseAwning: fc.handleUseAwning,
+    startingPeriodSec: 0,
+    floorDiff: null,
+    isMobileLayout: args.isMobileViewport,
+    roomSize: args.effectiveRoomSize,
+    floorSimStore: fc.floorSimStore,
+    drinkCooldownSec: sandbox.upgradeEffects.drinkCooldownSec,
+    customRoomLayout: roomEditor.customRoomLayout,
+    roomLayoutRev: roomEditor.roomLayoutRev,
+    customizationExtra: roomCustomization.extra,
+    customizationRev: roomCustomization.customizationRev,
+    bonusThemeId: args.bonusThemeId,
+    forceStylizedTables: args.forceStylizedTables,
+    allowOrbitInspect: args.allowOrbitInspect,
+    resetCameraSignal: args.resetCamSignal,
+    showAllStations: args.showAllStations,
+    peopleMode: args.peopleMode,
+    tableEditorMode: args.isTableEditorActive,
+    editorSelection: roomEditor.editorSelection,
+    editorValidationBySlot: roomEditor.editorValidation?.bySlotIndex,
+    editorSnapGrid: roomEditor.editorSnapGrid,
+    onEditorSelectTarget: roomEditor.setEditorSelection,
+    onEditorMoveTarget: args.handleCombinedEditorMoveTarget,
+    onStepRoomEdge: roomEditor.handleEditorStepEdge,
+  };
+}
+
+export function toLegacyRendererMode(renderer: StudioRenderer): 'THREE_D' | 'DIORAMA' | 'CLASSIC' {
+  if (renderer === 'THREE_D') return 'THREE_D';
+  return renderer === 'DIORAMA_2D' ? 'DIORAMA' : 'CLASSIC';
+}
+
+export function buildPlaytestLegacyExtras(args: {
+  currentTheme: Diorama2DThemeSpec;
+  stageInWorld: number;
+  isExperimental: boolean;
+  blackoutBg: boolean;
+  customBgUrl: string | null;
+  isAiCaptureActive: boolean;
+  aiShowLabels: boolean;
+  onSvgElementRef: (el: SVGSVGElement | null) => void;
+}): LegacyFloorExtraProps {
+  return {
+    overrideDioramaTheme: args.currentTheme,
+    stageInWorldOverride: args.stageInWorld,
+    overrideWorldTheme: args.isExperimental ? args.currentTheme.worldTheme : undefined,
+    blackoutBg: args.blackoutBg,
+    customBgUrl: args.customBgUrl,
+    tablePerspective: true,
+    exteriorBorder: true,
+    animateMotion: true,
+    aiScreenshotMode: args.isAiCaptureActive,
+    aiShowZoneLabels: args.aiShowLabels,
+    onSvgElementRef: args.onSvgElementRef,
+  };
+}

@@ -7,6 +7,7 @@ import {
   lerp,
   projectQuadPoints,
 } from './dioramaPerspective';
+import { useRoomProjection } from './perspective/RoomProjectionContext';
 import {
   FloorPatternContext,
   projectQuadPathSubpath,
@@ -45,10 +46,18 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
 }) => {
   const { id, kind, worldTheme } = theme;
   const w = worldTheme.worldNumber;
-  const bounds = useMemo(() => getRoomBounds(roomSize), [roomSize, roomLayoutRev]);
+  const proj = useRoomProjection();
+  const projEnv = proj.hasProvider ? proj.overrides : undefined;
+  const bounds = useMemo(
+    () => (proj.hasProvider ? proj.getRoomBounds(roomSize) : getRoomBounds(roomSize)),
+    [proj, roomSize, roomLayoutRev]
+  );
   const floorPaths = useMemo(
-    () => buildUnifiedFloorPaths(theme.roomShape, roomSize),
-    [theme.roomShape, roomSize, roomLayoutRev]
+    () =>
+      proj.hasProvider
+        ? proj.buildUnifiedFloorPaths(theme.roomShape, roomSize)
+        : buildUnifiedFloorPaths(theme.roomShape, roomSize),
+    [proj, theme.roomShape, roomSize, roomLayoutRev]
   );
 
   // Base checker tiles batched into 2 compound paths on a fixed 54x48 world-space grid (never stretches on resize)
@@ -74,7 +83,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
             [x1, y1],
             [x0, y1],
           ],
-          roomSize
+          roomSize,
+          projEnv
         );
         if (Math.abs(r + c) % 2 === 1) {
           altParts.push(sub);
@@ -84,9 +94,9 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       }
     }
     return { mainD: mainParts.join(''), altD: altParts.join('') };
-  }, [bounds, roomSize, roomLayoutRev]);
+  }, [bounds, roomSize, roomLayoutRev, projEnv]);
 
-  const customLayout = getActiveCustomRoomLayout();
+  const customLayout = proj.hasProvider ? proj.env.customLayout : getActiveCustomRoomLayout();
   const kitchenFloorOverride = customLayout?.decorZones?.kitchenFloor;
   const kLeft = bounds.kitchenLeftX;
   const kRight = bounds.kitchenRightX;
@@ -113,7 +123,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
             [x1, y1],
             [x0, y1],
           ],
-          roomSize
+          roomSize,
+          projEnv
         );
         if ((r + c) % 2 === 1) {
           altParts.push(sub);
@@ -123,7 +134,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       }
     }
     return { mainD: mainParts.join(''), altD: altParts.join('') };
-  }, [kLeft, kRight, kTop, kBot, roomSize, roomLayoutRev]);
+  }, [kLeft, kRight, kTop, kBot, roomSize, roomLayoutRev, projEnv]);
 
   const diningPatternNode = useMemo(() => {
     const patternCtx: FloorPatternContext = {
@@ -137,26 +148,35 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       xEnd: bounds.diningRightX + 80,
       yStartFloor: Math.floor(bounds.canonTopY / 40) * 40 - 40,
       yEndFloor: bounds.canonBotY + 60,
+      projEnv,
     };
     return w === 0
       ? renderExperimentalDiningFloorPattern(patternCtx)
       : w >= 1 && w <= 6
       ? renderWorlds1to6DiningFloorPattern(patternCtx)
       : renderWorlds7to12DiningFloorPattern(patternCtx);
-  }, [theme, roomSize, bounds, floorPaths.diningClipD, baseTilePaths, isFloorUpgraded, w]);
+  }, [theme, roomSize, bounds, floorPaths.diningClipD, baseTilePaths, isFloorUpgraded, w, projEnv]);
 
   const middleCarpetOverride = customLayout?.decorZones?.middleCarpet;
   const rugCX = middleCarpetOverride?.x ?? (roomSize === 'EXPANDED' ? 660 : 670);
   const rugCY = middleCarpetOverride?.y ?? (roomSize === 'EXPANDED' ? 425 : 405);
 
   const centerRugNode = useMemo(
-    () => (isFloorUpgraded ? renderCenterRugByWorld(theme, roomSize, rugCX, rugCY) : null),
-    [isFloorUpgraded, theme, roomSize, rugCX, rugCY, roomLayoutRev]
+    () => (isFloorUpgraded ? renderCenterRugByWorld(theme, roomSize, rugCX, rugCY, projEnv) : null),
+    [isFloorUpgraded, theme, roomSize, rugCX, rugCY, roomLayoutRev, projEnv]
   );
 
   const waitingCarpetNode = useMemo(
-    () => renderProjectedWaitingCarpetByWorld(theme, roomSize, waitingSlotY, isCarpetUpgraded),
-    [theme, roomSize, waitingSlotY, isCarpetUpgraded, roomLayoutRev]
+    () =>
+      renderProjectedWaitingCarpetByWorld(
+        theme,
+        roomSize,
+        waitingSlotY,
+        isCarpetUpgraded,
+        projEnv,
+        proj.hasProvider ? proj.env.customLayout : undefined
+      ),
+    [theme, roomSize, waitingSlotY, isCarpetUpgraded, roomLayoutRev, projEnv, proj]
   );
 
   if (customBgUrl) {
@@ -209,7 +229,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
                     [bounds.diningRightX, bounds.canonTopY + 34],
                     [bounds.diningLeftX, bounds.canonTopY + 34],
                   ],
-                  roomSize
+                  roomSize,
+                  projEnv
                 )}
                 fill="url(#wallTopShadowGrad)"
               />
@@ -221,7 +242,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
                     [bounds.diningLeftX + 32, bounds.canonBotY],
                     [bounds.diningLeftX, bounds.canonBotY],
                   ],
-                  roomSize
+                  roomSize,
+                  projEnv
                 )}
                 fill="url(#wallLeftShadowGrad)"
               />
@@ -236,7 +258,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
                         [wx + 420, 410],
                         [wx + 200, 410],
                       ],
-                      roomSize
+                      roomSize,
+                      projEnv
                     )}
                     fill="url(#windowSunbeamGrad)"
                     pointerEvents="none"
@@ -272,7 +295,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
                 [bounds.kitchenLeftX + 3, bounds.canonBotY],
                 [bounds.kitchenLeftX - 6, bounds.canonBotY],
               ],
-              roomSize
+              roomSize,
+              projEnv
             )}
             fill={worldTheme.kitchenBorder}
           />

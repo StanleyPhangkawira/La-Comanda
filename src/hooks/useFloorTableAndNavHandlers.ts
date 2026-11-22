@@ -7,13 +7,18 @@ import {
 } from '../components/floor/floorCoords';
 import { FloorSimState, computeServerWaypoints } from '../engine/floorSimHelpers';
 import { ObstacleRect, resolveWalkableFloorPoint } from '../engine/tableProgression';
+import { buildFloorTopologyContext } from '../engine/floorTopology';
 import { getWorldPatioDividerObstacles } from '../engine/worldMechanics';
 import { isCounterBarSlot, resolveBarLeadSlotIndex } from '../engine/counterBarLogic';
 import { ServerTask } from '../types/game';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import { soundFX } from '../utils/sound';
 
 export interface UseFloorTableAndNavHandlersParams {
   roomSize: FloorRoomSize;
+  customLayoutRef?: React.RefObject<CustomRoomLayout | null>;
+  customizationExtraRef?: React.RefObject<RoomCustomizationExtra | null>;
   floorStateRef: React.RefObject<FloorSimState>;
   commitFloorState: (next: FloorSimState) => void;
   isMobileViewportRef: React.RefObject<boolean>;
@@ -40,6 +45,8 @@ export interface UseFloorTableAndNavHandlersParams {
 export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersParams) {
   const {
     roomSize,
+    customLayoutRef,
+    customizationExtraRef,
     floorStateRef,
     commitFloorState,
     isMobileViewportRef,
@@ -292,7 +299,23 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
 
       const compactFront = Boolean(compactTableFrontRef?.current);
-      const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportRef.current);
+      const customLayout = customLayoutRef?.current ?? null;
+      const customizationExtra = customizationExtraRef?.current ?? null;
+      const topology =
+        customLayout || customizationExtra
+          ? buildFloorTopologyContext(
+              roomSize,
+              customizationExtra,
+              null,
+              customizationExtra?.roomShape ?? null,
+              customLayout
+            )
+          : undefined;
+      const roomCoords = getFloorRoomLayoutCoords(
+        roomSize,
+        isMobileViewportRef.current,
+        customLayout
+      );
       const extraObstacles: ObstacleRect[] = [
         ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
         ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
@@ -303,7 +326,8 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         prev.slots,
         extraObstacles,
         roomSize,
-        compactFront
+        compactFront,
+        topology
       );
       if (!dest) return;
 
@@ -326,7 +350,8 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
           prev.slots,
           extraObstacles,
           roomSize,
-          compactFront
+          compactFront,
+          topology
         );
         commitFloorState({
           ...prev,
@@ -363,6 +388,8 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       hasVinylPlayer,
       hasPhoneOrders,
       roomSize,
+      customLayoutRef,
+      customizationExtraRef,
       isMobileViewportRef,
       compactTableFrontRef,
       commitFloorState,

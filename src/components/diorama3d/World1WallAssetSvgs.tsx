@@ -1,6 +1,7 @@
 import React from 'react';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import { DioramaRoomSize, getRoomBounds, STANDARD_ROOM_BOUNDS } from '../diorama2d/dioramaPerspective';
+import { useRoomProjection } from '../diorama2d/perspective/RoomProjectionContext';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
 import { WorldWindowArtSVG } from '../decor/WallBotanicalDecorSVGs';
 
@@ -20,7 +21,8 @@ export const World1FlatBackWallSvg: React.FC<{
   hide3DReplacedFixtures = false,
 }) => {
   const { id, worldTheme, exterior } = theme;
-  const b = getRoomBounds(roomSize);
+  const proj = useRoomProjection();
+  const b = proj.hasProvider ? proj.getRoomBounds(roomSize) : getRoomBounds(roomSize);
   const wallW = b.canonRightX - b.canonLeftX;
   const isNeon = id === 'neon';
   const isFuturistic = id === 'futuristic';
@@ -276,7 +278,8 @@ export const World1FlatSideWallSvg: React.FC<{
   hide3DReplacedFixtures = false,
 }) => {
   const { worldTheme, exterior } = theme;
-  const b = getRoomBounds(roomSize);
+  const proj = useRoomProjection();
+  const b = proj.hasProvider ? proj.getRoomBounds(roomSize) : getRoomBounds(roomSize);
   const w = Math.max(400, b.canonBotY - b.canonTopY);
   const h = 560;
   const uToX = (u: number) => (side === 'left' ? u * w : (1 - u) * w);

@@ -1,9 +1,15 @@
 import { Diorama2DThemeSpec } from '../diorama2dThemes';
 import {
+  CanonicalTransform,
   DioramaRoomSize,
+  ProjectionOverrides,
   RoomBoundsSpec,
-  projectFloor,
-  projectQuadPoints,
+  projectEllipsePathD as baseProjectEllipsePathD,
+  projectFloor as baseProjectFloor,
+  projectPolygonPathD as baseProjectPolygonPathD,
+  projectQuadPoints as baseProjectQuadPoints,
+  projectRoundedRectPathD as baseProjectRoundedRectPathD,
+  projectSvgPathD as baseProjectSvgPathD,
 } from '../dioramaPerspective';
 
 export interface FloorPatternContext {
@@ -17,6 +23,7 @@ export interface FloorPatternContext {
   xEnd: number;
   yStartFloor: number;
   yEndFloor: number;
+  projEnv?: ProjectionOverrides;
 }
 
 export interface FloorCullBounds {
@@ -28,12 +35,13 @@ export interface FloorCullBounds {
 
 export function projectQuadPathSubpath(
   corners: Array<[number, number]>,
-  roomSize: DioramaRoomSize
+  roomSize: DioramaRoomSize,
+  env?: ProjectionOverrides
 ): string {
   if (corners.length === 0) return '';
   let d = '';
   for (let i = 0; i < corners.length; i++) {
-    const pt = projectFloor(corners[i][0], corners[i][1], roomSize);
+    const pt = baseProjectFloor(corners[i][0], corners[i][1], roomSize, env);
     d += `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
   }
   return `${d}Z`;
@@ -44,7 +52,8 @@ export function makeTransformedQuad(
   cx: number,
   cy: number,
   rotDeg: number,
-  roomSize: DioramaRoomSize
+  roomSize: DioramaRoomSize,
+  env?: ProjectionOverrides
 ): string {
   const rad = (rotDeg * Math.PI) / 180;
   const cos = Math.cos(rad);
@@ -53,7 +62,7 @@ export function makeTransformedQuad(
     cx + x * cos - y * sin,
     cy + x * sin + y * cos,
   ]);
-  return projectQuadPoints(worldPts, roomSize);
+  return baseProjectQuadPoints(worldPts, roomSize, env);
 }
 
 export function makeTransformedQuadPathSubpath(
@@ -62,7 +71,8 @@ export function makeTransformedQuadPathSubpath(
   cy: number,
   rotDeg: number,
   roomSize: DioramaRoomSize,
-  cullBounds?: FloorCullBounds
+  cullBounds?: FloorCullBounds,
+  env?: ProjectionOverrides
 ): string | null {
   const rad = (rotDeg * Math.PI) / 180;
   const cos = Math.cos(rad);
@@ -90,7 +100,7 @@ export function makeTransformedQuadPathSubpath(
   ) {
     return null;
   }
-  return projectQuadPathSubpath(worldPts, roomSize);
+  return projectQuadPathSubpath(worldPts, roomSize, env);
 }
 
 export function makeDiamondQuad(
@@ -98,16 +108,18 @@ export function makeDiamondQuad(
   cy: number,
   hw: number,
   hh: number,
-  roomSize: DioramaRoomSize
+  roomSize: DioramaRoomSize,
+  env?: ProjectionOverrides
 ): string {
-  return projectQuadPoints(
+  return baseProjectQuadPoints(
     [
       [cx, cy - hh],
       [cx + hw, cy],
       [cx, cy + hh],
       [cx - hw, cy],
     ],
-    roomSize
+    roomSize,
+    env
   );
 }
 
@@ -116,7 +128,8 @@ export function makeDiamondPathSubpath(
   cy: number,
   hw: number,
   hh: number,
-  roomSize: DioramaRoomSize
+  roomSize: DioramaRoomSize,
+  env?: ProjectionOverrides
 ): string {
   return projectQuadPathSubpath(
     [
@@ -125,8 +138,73 @@ export function makeDiamondPathSubpath(
       [cx, cy + hh],
       [cx - hw, cy],
     ],
-    roomSize
+    roomSize,
+    env
   );
+}
+
+export function createBoundFloorProjectors(env?: ProjectionOverrides) {
+  return {
+    projectFloor: (x: number, y: number, roomSize: DioramaRoomSize = 'STANDARD') =>
+      baseProjectFloor(x, y, roomSize, env),
+    projectQuadPoints: (
+      corners: Array<[number, number]>,
+      roomSize: DioramaRoomSize = 'STANDARD'
+    ) => baseProjectQuadPoints(corners, roomSize, env),
+    projectPolygonPathD: (
+      pts: Array<[number, number]>,
+      roomSize: DioramaRoomSize = 'STANDARD',
+      closed = true
+    ) => baseProjectPolygonPathD(pts, roomSize, closed, env),
+    projectEllipsePathD: (
+      cx: number,
+      cy: number,
+      rx: number,
+      ry: number,
+      roomSize: DioramaRoomSize = 'STANDARD',
+      segs = 32
+    ) => baseProjectEllipsePathD(cx, cy, rx, ry, roomSize, segs, env),
+    projectRoundedRectPathD: (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      r: number,
+      roomSize: DioramaRoomSize = 'STANDARD'
+    ) => baseProjectRoundedRectPathD(x, y, w, h, r, roomSize, env),
+    projectSvgPathD: (
+      d: string,
+      roomSize: DioramaRoomSize = 'STANDARD',
+      t?: CanonicalTransform,
+      steps = 7
+    ) => baseProjectSvgPathD(d, roomSize, t, steps, env),
+    projectQuadPathSubpath: (
+      corners: Array<[number, number]>,
+      roomSize: DioramaRoomSize
+    ) => projectQuadPathSubpath(corners, roomSize, env),
+    makeTransformedQuadPathSubpath: (
+      pts: Array<[number, number]>,
+      cx: number,
+      cy: number,
+      rotDeg: number,
+      roomSize: DioramaRoomSize,
+      cullBounds?: FloorCullBounds
+    ) => makeTransformedQuadPathSubpath(pts, cx, cy, rotDeg, roomSize, cullBounds, env),
+    makeDiamondQuad: (
+      cx: number,
+      cy: number,
+      hw: number,
+      hh: number,
+      roomSize: DioramaRoomSize
+    ) => makeDiamondQuad(cx, cy, hw, hh, roomSize, env),
+    makeDiamondPathSubpath: (
+      cx: number,
+      cy: number,
+      hw: number,
+      hh: number,
+      roomSize: DioramaRoomSize
+    ) => makeDiamondPathSubpath(cx, cy, hw, hh, roomSize, env),
+  };
 }
 
 export function circlePathSubpath(cx: number, cy: number, r: number): string {

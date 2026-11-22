@@ -1,29 +1,16 @@
 import React, { useMemo } from 'react';
 import { TableSlot } from '../../types/game';
-import { getFloorRoomLayoutCoords } from '../floor/floorCoords';
 import { getTableObstacleRect } from '../../engine/floorPathfinding';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
-import {
-  ALL_EDITABLE_STATIONS,
-  EditableStationId,
-  RoomEditorTarget,
-  STATION_META,
-  deriveKitchenGeometry,
-  deriveWaitingSlotYs,
-  deriveWaitingZoneRect,
-  getActiveCustomRoomLayout,
-} from '../../utils/customRoomLayout';
-import {
-  DioramaRoomSize,
-  projectFloor,
-  projectQuadPoints,
-} from './dioramaPerspective';
-import { PLACEABLE_PROP_CATALOG } from '../../utils/roomCustomizationTypes';
+import { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
+import { DioramaRoomSize } from './dioramaPerspective';
+import { useRoomProjection } from './perspective/RoomProjectionContext';
 import { getActiveRoomCustomizationExtra } from '../../utils/roomPresetsStorage';
 import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import { Diorama2DThemeSpec } from './diorama2dThemes';
 import { DioramaDecorZonesOverlaySVG } from './DioramaDecorZonesOverlaySVG';
-import { RoomEdge } from '../../utils/customRoomLayout';
+import { buildEditorOverlayGeom } from './editorOverlay/buildEditorOverlayGeom';
+import { DioramaEditorExtrasOverlaySVG } from './editorOverlay/DioramaEditorExtrasOverlaySVG';
 
 interface DioramaTableEditorOverlaySVGProps {
   theme?: Diorama2DThemeSpec;
@@ -73,163 +60,22 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
     onStepRoomEdge,
     onEditorTargetPointerDown,
   }) => {
-    const geom = useMemo(() => {
-      const room = getFloorRoomLayoutCoords(roomSize);
-      const custom = getActiveCustomRoomLayout();
+    const proj = useRoomProjection();
+    const geom = useMemo(
+      () => buildEditorOverlayGeom(proj, roomSize),
+      [proj, roomSize, roomLayoutRev]
+    );
 
-      const diningBoundsPts = projectQuadPoints(
-        [
-          [room.walkMinX, room.walkMinY],
-          [room.walkMaxX, room.walkMinY],
-          [room.walkMaxX, room.walkMaxY],
-          [room.walkMinX, room.walkMaxY],
-        ],
-        roomSize
-      );
-
-      // Subtle 64px canonical alignment grid lines
-      const gridLines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string }> = [];
-      const STEP = 64;
-      const startX = Math.ceil(room.walkMinX / STEP) * STEP;
-      for (let gx = startX; gx < room.walkMaxX; gx += STEP) {
-        const top = projectFloor(gx, room.walkMinY, roomSize);
-        const bot = projectFloor(gx, room.walkMaxY, roomSize);
-        gridLines.push({
-          key: `vx-${gx}`,
-          x1: top.x,
-          y1: top.y,
-          x2: bot.x,
-          y2: bot.y,
-        });
-      }
-      const startY = Math.ceil(room.walkMinY / STEP) * STEP;
-      for (let gy = startY; gy < room.walkMaxY; gy += STEP) {
-        const left = projectFloor(room.walkMinX, gy, roomSize);
-        const right = projectFloor(room.walkMaxX, gy, roomSize);
-        gridLines.push({
-          key: `hy-${gy}`,
-          x1: left.x,
-          y1: left.y,
-          x2: right.x,
-          y2: right.y,
-        });
-      }
-
-      if (!custom) {
-        return {
-          diningBoundsPts,
-          gridLines,
-          waitingZone: null,
-          kitchenZone: null,
-          stations: [] as Array<{
-            id: EditableStationId;
-            label: string;
-            x: number;
-            y: number;
-            quadPts: string;
-            labelPt: { x: number; y: number; scale: number };
-          }>,
-        };
-      }
-
-      // Customer Waiting Line zone
-      const waitRect = deriveWaitingZoneRect(custom);
-      const waitSlotYs = deriveWaitingSlotYs(custom);
-      const waitingQuadPts = projectQuadPoints(
-        [
-          [waitRect.left, waitRect.top],
-          [waitRect.right, waitRect.top],
-          [waitRect.right, waitRect.bottom],
-          [waitRect.left, waitRect.bottom],
-        ],
-        roomSize
-      );
-      const waitingLabelPt = projectFloor(
-        custom.waitingZone.x,
-        (waitSlotYs[0] + waitSlotYs[waitSlotYs.length - 1]) * 0.5,
-        roomSize
-      );
-      const waitingDots = waitSlotYs.map((wy, idx) => ({
-        idx: idx + 1,
-        pt: projectFloor(custom.waitingZone.x, wy, roomSize),
-      }));
-
-      // Kitchen / Chef workspace zone
-      const k = deriveKitchenGeometry(custom);
-      const kObs = k.kitchenObstacle;
-      const kitchenQuadPts = projectQuadPoints(
-        [
-          [kObs.left, kObs.top],
-          [kObs.right, kObs.top],
-          [kObs.right, kObs.bottom],
-          [kObs.left, kObs.bottom],
-        ],
-        roomSize
-      );
-      const kitchenLabelPt = projectFloor(
-        (kObs.left + kObs.right) * 0.5,
-        custom.kitchenZone.y,
-        roomSize
-      );
-      const passWalkPt = projectFloor(k.passWalkX, k.passWalkY, roomSize);
-
-      // Individual draggable stations
-      const stations = ALL_EDITABLE_STATIONS.map((id) => {
-        const pt = custom.stations[id];
-        const meta = STATION_META[id];
-        const quadPts = projectQuadPoints(
-          [
-            [pt.x - meta.halfW, pt.y - meta.halfH],
-            [pt.x + meta.halfW, pt.y - meta.halfH],
-            [pt.x + meta.halfW, pt.y + meta.halfH],
-            [pt.x - meta.halfW, pt.y + meta.halfH],
-          ],
-          roomSize
-        );
-        const labelPt = projectFloor(pt.x, pt.y + meta.halfH + 14, roomSize);
-        return {
-          id,
-          label: meta.shortLabel,
-          x: pt.x,
-          y: pt.y,
-          quadPts,
-          labelPt,
-        };
-      });
-
-      return {
-        diningBoundsPts,
-        gridLines,
-        waitingZone: {
-          originX: custom.waitingZone.x,
-          originY: custom.waitingZone.topY,
-          quadPts: waitingQuadPts,
-          labelPt: waitingLabelPt,
-          dots: waitingDots,
-        },
-        kitchenZone: {
-          originX: custom.kitchenZone.x,
-          originY: custom.kitchenZone.y,
-          passSide: custom.kitchenZone.passSide,
-          quadPts: kitchenQuadPts,
-          labelPt: kitchenLabelPt,
-          passWalkPt,
-        },
-        stations,
-      };
-    }, [roomSize, roomLayoutRev]);
-
-    const extra = useMemo(() => getActiveRoomCustomizationExtra(), [customizationRev, roomLayoutRev]);
+    const extra = useMemo(
+      () => (proj.hasProvider ? proj.env.customizationExtra : getActiveRoomCustomizationExtra()),
+      [proj.hasProvider, proj.env.customizationExtra, customizationRev, roomLayoutRev]
+    );
     const isWaitingSelected = editorSelection?.kind === 'WAITING_LINE';
     const isKitchenSelected = editorSelection?.kind === 'KITCHEN';
     const selectedTableIdx =
       editorSelection?.kind === 'TABLE' ? editorSelection.slotIndex : null;
     const selectedStationId =
       editorSelection?.kind === 'STATION' ? editorSelection.stationId : null;
-    const selectedPropId =
-      editorSelection?.kind === 'PROP' ? editorSelection.propId : null;
-    const selectedZoneId =
-      editorSelection?.kind === 'ELEVATION' ? editorSelection.zoneId : null;
 
     return (
       <g data-table-editor-overlay="true">
@@ -465,100 +311,13 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           );
         })}
 
-        {/* Draggable Elevation Zones */}
-        {extra?.elevationZones.map((zone) => {
-          const isSel = selectedZoneId === zone.id;
-          const pts = projectQuadPoints(
-            [
-              [zone.x - zone.w * 0.5, zone.y - zone.d * 0.5],
-              [zone.x + zone.w * 0.5, zone.y - zone.d * 0.5],
-              [zone.x + zone.w * 0.5, zone.y + zone.d * 0.5],
-              [zone.x - zone.w * 0.5, zone.y + zone.d * 0.5],
-            ],
-            roomSize
-          );
-          const centerPt = projectFloor(zone.x, zone.y, roomSize);
-          return (
-            <g
-              key={`ez-ed-${zone.id}`}
-              data-diorama-interactive="true"
-              className="cursor-grab active:cursor-grabbing"
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(
-                  e,
-                  { kind: 'ELEVATION', zoneId: zone.id },
-                  zone.x,
-                  zone.y
-                )
-              }
-              onClick={(e) => e.stopPropagation()}
-            >
-              <polygon
-                points={pts}
-                fill="#A855F7"
-                fillOpacity={isSel ? 0.24 : 0.1}
-                stroke={isSel ? '#E9D5FF' : '#C084FC'}
-                strokeWidth={isSel ? 3.2 : 2}
-                strokeDasharray={isSel ? 'none' : '7 4'}
-              />
-              <g transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)})`} pointerEvents="none">
-                <rect x="-46" y="-10" width="92" height="19" rx="5" fill="#120D14" fillOpacity="0.88" stroke="#C084FC" strokeWidth="1.3" />
-                <text x="0" y="3" textAnchor="middle" fill="#E9D5FF" fontSize="9.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
-                  {zone.elevation >= 0 ? `DECK +${zone.elevation}` : `PIT ${zone.elevation}`}
-                </text>
-              </g>
-            </g>
-          );
-        })}
-
-        {/* Draggable Custom Decorative Props */}
-        {extra?.customProps.map((prop) => {
-          const isSel = selectedPropId === prop.id;
-          const meta = PLACEABLE_PROP_CATALOG.find((c) => c.kind === prop.kind);
-          const hw = (meta?.halfW ?? 38) * prop.scale;
-          const hh = (meta?.halfH ?? 30) * prop.scale;
-          const pts = projectQuadPoints(
-            [
-              [prop.x - hw, prop.y - hh],
-              [prop.x + hw, prop.y - hh],
-              [prop.x + hw, prop.y + hh],
-              [prop.x - hw, prop.y + hh],
-            ],
-            roomSize
-          );
-          const labelPt = projectFloor(prop.x, prop.y, roomSize);
-          return (
-            <g
-              key={`prop-ed-${prop.id}`}
-              data-diorama-interactive="true"
-              className="cursor-grab active:cursor-grabbing"
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(
-                  e,
-                  { kind: 'PROP', propId: prop.id },
-                  prop.x,
-                  prop.y
-                )
-              }
-              onClick={(e) => e.stopPropagation()}
-            >
-              <polygon
-                points={pts}
-                fill="#22D3EE"
-                fillOpacity={isSel ? 0.28 : 0.14}
-                stroke={isSel ? '#A5F3FC' : '#22D3EE'}
-                strokeWidth={isSel ? 3.2 : 1.8}
-                strokeDasharray={isSel ? 'none' : '5 3'}
-              />
-              <g transform={`translate(${labelPt.x.toFixed(1)}, ${labelPt.y.toFixed(1)})`} pointerEvents="none">
-                <rect x="-34" y="-9" width="68" height="17" rx="5" fill="#120D14" fillOpacity="0.88" stroke="#22D3EE" strokeWidth="1.2" />
-                <text x="0" y="3" textAnchor="middle" fill="#A5F3FC" fontSize="9.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
-                  {(meta?.label ?? prop.kind).toUpperCase()}
-                </text>
-              </g>
-            </g>
-          );
-        })}
+        {/* Draggable Elevation Zones & Custom Decorative Props */}
+        <DioramaEditorExtrasOverlaySVG
+          roomSize={roomSize}
+          extra={extra}
+          editorSelection={editorSelection}
+          onEditorTargetPointerDown={onEditorTargetPointerDown}
+        />
 
         {/* Per-Table Real Pathfinding Obstacle Footprints (Interactive Drag Handles) */}
         {slots.map((slot) => {
@@ -566,7 +325,7 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           const v = validationBySlot?.[slot.slotIndex];
           const isValid = v ? v.isValid : true;
           const isSelected = selectedTableIdx === slot.slotIndex;
-          const points = projectQuadPoints(
+          const points = proj.projectQuadPoints(
             [
               [rect.left, rect.top],
               [rect.right, rect.top],

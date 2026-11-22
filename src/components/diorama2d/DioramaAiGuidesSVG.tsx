@@ -1,12 +1,6 @@
 import React, { useMemo } from 'react';
-import {
-  DioramaRoomSize,
-  getRoomBounds,
-  lerp,
-  projectFloor,
-  projectQuadPoints,
-} from './dioramaPerspective';
-import { getDioramaStationCoords } from './DioramaPerspectiveSceneSVG';
+import { DioramaRoomSize, lerp } from './dioramaPerspective';
+import { useRoomProjection } from './perspective/RoomProjectionContext';
 
 interface DioramaAiGuidesSVGProps {
   roomSize: DioramaRoomSize;
@@ -24,9 +18,11 @@ const CHEF_COLOR = '#F472B6'; // Magenta-Coral — Chef & Kitchen Workspace
  */
 export const DioramaAiGuidesSVG: React.FC<DioramaAiGuidesSVGProps> = React.memo(
   ({ roomSize, showLabels, roomLayoutRev = 0 }) => {
+    const proj = useRoomProjection();
     const geom = useMemo(() => {
-      const bounds = getRoomBounds(roomSize);
-      const coords = getDioramaStationCoords(roomSize);
+      const bounds = proj.getRoomBounds(roomSize);
+      const coords = proj.getDioramaStationCoords(roomSize);
+      const { projectQuadPoints, projectFloor } = proj;
 
       // 1. Floor / Dining Room Perimeter (full interior walkable floor + dining sub-bounds)
       const fullFloorQuad = projectQuadPoints(
@@ -154,7 +150,7 @@ export const DioramaAiGuidesSVG: React.FC<DioramaAiGuidesSVGProps> = React.memo(
         lineLabelPt,
         chefLabelPt,
       };
-    }, [roomSize, roomLayoutRev]);
+    }, [proj, roomSize, roomLayoutRev]);
 
     const renderZoneTag = (
       x: number,
