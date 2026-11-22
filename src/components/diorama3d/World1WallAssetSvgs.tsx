@@ -1,6 +1,6 @@
 import React from 'react';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
-import { STANDARD_ROOM_BOUNDS } from '../diorama2d/dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds, STANDARD_ROOM_BOUNDS } from '../diorama2d/dioramaPerspective';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
 import { WorldWindowArtSVG } from '../decor/WallBotanicalDecorSVGs';
 
@@ -10,15 +10,26 @@ import { WorldWindowArtSVG } from '../decor/WallBotanicalDecorSVGs';
  */
 export const World1FlatBackWallSvg: React.FC<{
   theme?: Diorama2DThemeSpec;
+  roomSize?: DioramaRoomSize;
   isDecorUpgraded: boolean;
   hide3DReplacedFixtures?: boolean;
-}> = ({ theme = getDioramaThemeForWorld(1), isDecorUpgraded, hide3DReplacedFixtures = false }) => {
+}> = ({
+  theme = getDioramaThemeForWorld(1),
+  roomSize = 'STANDARD',
+  isDecorUpgraded,
+  hide3DReplacedFixtures = false,
+}) => {
   const { id, worldTheme, exterior } = theme;
-  const b = STANDARD_ROOM_BOUNDS;
+  const b = getRoomBounds(roomSize);
   const wallW = b.canonRightX - b.canonLeftX;
   const isNeon = id === 'neon';
   const isFuturistic = id === 'futuristic';
   const isUnderwater = id === 'underwater';
+
+  const pilasterXs: number[] = [];
+  for (let px = Math.ceil((b.canonLeftX + 80) / 280) * 280; px <= b.canonRightX - 80; px += 280) {
+    pilasterXs.push(px);
+  }
 
   return (
     <svg
@@ -43,14 +54,14 @@ export const World1FlatBackWallSvg: React.FC<{
         <g>
           <rect x={b.canonLeftX} y="-208" width={wallW} height="6" fill="#EC4899" fillOpacity="0.9" />
           <rect x={b.canonLeftX} y="10" width={wallW} height="4" fill="#22D3EE" fillOpacity="0.85" />
-          {[145, 438, 728, 1020, 1142].map((px) => (
+          {pilasterXs.map((px) => (
             <rect
               key={`neon-strip-${px}`}
               x={px - 2}
               y="-196"
               width="4"
               height="204"
-              fill={px % 2 === 0 ? '#22D3EE' : '#EC4899'}
+              fill={px % 560 === 0 ? '#22D3EE' : '#EC4899'}
               fillOpacity="0.55"
             />
           ))}
@@ -91,18 +102,18 @@ export const World1FlatBackWallSvg: React.FC<{
         strokeOpacity="0.65"
       />
 
-      {/* Upper Cornice Frieze & Pilasters */}
-      <rect x="-160" y="-212" width="1760" height="18" rx="4" fill={worldTheme.wallOuterRim} />
+      {/* Upper Cornice Frieze & Repeating Pilasters */}
+      <rect x={b.canonLeftX - 40} y="-212" width={wallW + 80} height="18" rx="4" fill={worldTheme.wallOuterRim} />
       <rect
-        x="-160"
+        x={b.canonLeftX - 40}
         y="-194"
-        width="1760"
+        width={wallW + 80}
         height="7"
         rx="2"
         fill="#FFFDF7"
         fillOpacity="0.22"
       />
-      {[145, 438, 728, 1020, 1142].map((px) => (
+      {pilasterXs.map((px) => (
         <rect
           key={`pilaster-${px}`}
           x={px - 10}
@@ -255,13 +266,24 @@ export const World1FlatBackWallSvg: React.FC<{
  */
 export const World1FlatSideWallSvg: React.FC<{
   theme?: Diorama2DThemeSpec;
+  roomSize?: DioramaRoomSize;
   side: 'left' | 'right';
   hide3DReplacedFixtures?: boolean;
-}> = ({ theme = getDioramaThemeForWorld(1), side, hide3DReplacedFixtures = false }) => {
+}> = ({
+  theme = getDioramaThemeForWorld(1),
+  roomSize = 'STANDARD',
+  side,
+  hide3DReplacedFixtures = false,
+}) => {
   const { worldTheme, exterior } = theme;
-  const w = 724;
+  const b = getRoomBounds(roomSize);
+  const w = Math.max(400, b.canonBotY - b.canonTopY);
   const h = 560;
   const uToX = (u: number) => (side === 'left' ? u * w : (1 - u) * w);
+  const grooveXs: number[] = [];
+  for (let gx = 180; gx < w - 60; gx += 180) {
+    grooveXs.push(side === 'left' ? gx : w - gx);
+  }
 
   return (
     <svg
@@ -304,12 +326,10 @@ export const World1FlatSideWallSvg: React.FC<{
         strokeOpacity="0.75"
       />
 
-      {/* Vertical Wainscot Panel Grooves */}
-      {[0.25, 0.5, 0.75].map((u) => {
-        const x = uToX(u);
-        return (
+      {/* Vertical Wainscot Panel Grooves (fixed 180px spacing) */}
+      {grooveXs.map((x, idx) => (
           <line
-            key={`grv-${u}`}
+            key={`grv-${idx}`}
             x1={x}
             y1="507"
             x2={x}
@@ -318,8 +338,7 @@ export const World1FlatSideWallSvg: React.FC<{
             strokeOpacity="0.16"
             strokeWidth="2.5"
           />
-        );
-      })}
+      ))}
 
       {/* Two Framed Art Plaques & Warm Brass Sconces (omitted when 3D plaques & sconces are mounted) */}
       {!hide3DReplacedFixtures &&

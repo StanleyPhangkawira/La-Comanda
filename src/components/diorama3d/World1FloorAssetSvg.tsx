@@ -38,6 +38,7 @@ export const World1FlatFloorSvg: React.FC<World1FloorSvgProps> = ({
       viewBox={`${b.canonLeftX} ${b.canonTopY} ${spanW} ${spanH}`}
       width="2048"
       height="1048"
+      preserveAspectRatio="none"
     >
       <FloorSharedSvgDefs
         variant="DIORAMA"

@@ -249,6 +249,9 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     handleUseAwning,
   } = floorController;
 
+  const deleteCustomPropRef = useRef<((propId: string) => void) | null>(null);
+  const deleteElevationZoneRef = useRef<((zoneId: string) => void) | null>(null);
+
   const roomEditor = useDioramaRoomEditor({
     enabled: renderer !== 'CLASSIC_2D',
     roomSize: effectiveRoomSize,
@@ -264,6 +267,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     commitFloorState,
     setSelectedSlotIndex,
     setIsPhoneMenuOpen,
+    onDeleteCustomProp: (propId) => deleteCustomPropRef.current?.(propId),
+    onDeleteElevationZone: (zoneId) => deleteElevationZoneRef.current?.(zoneId),
   });
   resetRoomLayoutRef.current = roomEditor.resetRoomLayoutToDefault;
 
@@ -296,6 +301,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     getCurrentTablesSnapshot,
     onApplyPresetRoomAndTables: handleApplyPresetRoomAndTables,
   });
+  deleteCustomPropRef.current = roomCustomization.handleDeleteCustomProp;
+  deleteElevationZoneRef.current = roomCustomization.handleDeleteElevationZone;
 
   const handleCombinedEditorMoveTarget = useCallback(
     (target: RoomEditorTarget, rawCanonX: number, rawCanonY: number) => {
@@ -498,7 +505,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
             customizationRev={roomCustomization.customizationRev}
             bonusThemeId={bonusThemeId}
             forceStylizedTables={forceStylizedTables}
-            allowOrbitInspect={allowOrbitInspect && !isTableEditorActive}
+            allowOrbitInspect={allowOrbitInspect || isTableEditorActive}
             resetCameraSignal={resetCamSignal}
             showAllStations={showAllStations}
             peopleMode={peopleMode}
@@ -508,6 +515,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
             editorSnapGrid={roomEditor.editorSnapGrid}
             onEditorSelectTarget={roomEditor.setEditorSelection}
             onEditorMoveTarget={handleCombinedEditorMoveTarget}
+            onStepRoomEdge={roomEditor.handleEditorStepEdge}
           />
         ) : renderer === 'DIORAMA_2D' ? (
           <DioramaCafeFloor
@@ -753,6 +761,23 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
             soundFX.playUiClick();
             roomEditor.setEditorSnapGrid((v) => !v);
           }}
+          allowOrbitInspect={renderer === 'THREE_D' ? allowOrbitInspect : undefined}
+          onToggleAllowOrbitInspect={
+            renderer === 'THREE_D'
+              ? () => {
+                  soundFX.playUiClick();
+                  setAllowOrbitInspect((v) => !v);
+                }
+              : undefined
+          }
+          onReset3DCamera={
+            renderer === 'THREE_D'
+              ? () => {
+                  soundFX.playUiClick();
+                  setResetCamSignal((n) => n + 1);
+                }
+              : undefined
+          }
           onResizeRoom={roomEditor.handleEditorResizeRoom}
           onApplyRoomTemplate={(tpl) => {
             roomEditor.handleEditorApplyRoomTemplate(tpl);
@@ -761,6 +786,14 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
           onFlipKitchenPassSide={roomEditor.handleEditorFlipKitchenPassSide}
           onSetWaitingSpacing={roomEditor.handleEditorSetWaitingSpacing}
           onResetTargetPosition={roomEditor.handleEditorResetTargetPosition}
+          onHideWallItem={roomEditor.handleEditorHideWallItem}
+          onExpandCounterBar={roomEditor.handleEditorExpandCounterBar}
+          onUndo={roomEditor.handleEditorUndo}
+          onRedo={roomEditor.handleEditorRedo}
+          onResetRoom={() => {
+            roomEditor.handleEditorApplyRoomTemplate('DEFAULT');
+            roomCustomization.handleResetExtra();
+          }}
           onAddTable={roomEditor.handleEditorAddTable}
           onAutoArrange={roomEditor.handleEditorAutoArrange}
           onApplyPreset={roomEditor.handleEditorApplyPreset}

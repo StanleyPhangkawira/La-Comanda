@@ -262,6 +262,7 @@ export function buildWorld1TablesManager(
       const built = buildUnifiedCounterBarStool3D({
         root,
         slot,
+        barSeatCount: allSlots.filter((s) => s.tableVariant === 'COUNTER_BAR').length,
         mats,
         shadowMat,
         getChairMaterials,
@@ -438,9 +439,14 @@ export function buildWorld1TablesManager(
     lastElapsedSec = elapsedSec;
     const activeIds = new Set<number>();
 
+    const barSeatCount = slots.filter((s) => s.tableVariant === 'COUNTER_BAR').length;
     slots.forEach((slot) => {
       activeIds.add(slot.slotIndex);
-      const desiredKey = `${slot.capacity}_${slot.tableVariant ?? 'STANDARD'}_${slot.barSeatIndex ?? 0}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}`;
+      const barKey =
+        slot.tableVariant === 'COUNTER_BAR' && (slot.barSeatIndex ?? 0) === 0
+          ? `_${barSeatCount}`
+          : '';
+      const desiredKey = `${slot.capacity}_${slot.tableVariant ?? 'STANDARD'}_${slot.barSeatIndex ?? 0}${barKey}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}`;
       let bundle = bundles.get(slot.slotIndex);
       if (!bundle || bundle.key !== desiredKey) {
         if (bundle) removeBundle(slot.slotIndex);

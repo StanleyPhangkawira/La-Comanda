@@ -20,15 +20,25 @@ import {
 } from './dioramaPerspective';
 import { PLACEABLE_PROP_CATALOG } from '../../utils/roomCustomizationTypes';
 import { getActiveRoomCustomizationExtra } from '../../utils/roomPresetsStorage';
+import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
+import { Diorama2DThemeSpec } from './diorama2dThemes';
+import { DioramaDecorZonesOverlaySVG } from './DioramaDecorZonesOverlaySVG';
+import { RoomEdge } from '../../utils/customRoomLayout';
 
 interface DioramaTableEditorOverlaySVGProps {
+  theme?: Diorama2DThemeSpec;
   roomSize: DioramaRoomSize;
+  customShape?: CustomRoomShape | null;
+  isFloorUpgraded?: boolean;
+  isDecorUpgraded?: boolean;
+  isExperimental?: boolean;
   roomLayoutRev?: number;
   customizationRev?: number;
   slots: TableSlot[];
   editorSelection: RoomEditorTarget | null;
   validationBySlot?: Record<number, TableSlotValidation>;
   snapGrid: boolean;
+  onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
   onEditorTargetPointerDown?: (
     e: React.PointerEvent,
     target: RoomEditorTarget,
@@ -48,13 +58,19 @@ interface DioramaTableEditorOverlaySVGProps {
  */
 export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVGProps> = React.memo(
   ({
+    theme,
     roomSize,
+    customShape = null,
+    isFloorUpgraded = false,
+    isDecorUpgraded = false,
+    isExperimental = false,
     roomLayoutRev = 0,
     customizationRev = 0,
     slots,
     editorSelection,
     validationBySlot,
     snapGrid,
+    onStepRoomEdge,
     onEditorTargetPointerDown,
   }) => {
     const geom = useMemo(() => {
@@ -243,6 +259,19 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
             ))}
           </g>
         )}
+
+        {/* Floor Decor Zones & Individual Wall Fixtures (rendered below tables/stations for clean click priority) */}
+        <DioramaDecorZonesOverlaySVG
+          theme={theme}
+          roomSize={roomSize}
+          customShape={customShape}
+          isFloorUpgraded={isFloorUpgraded}
+          isDecorUpgraded={isDecorUpgraded}
+          isExperimental={isExperimental}
+          editorSelection={editorSelection}
+          onStepRoomEdge={onStepRoomEdge}
+          onEditorTargetPointerDown={onEditorTargetPointerDown}
+        />
 
         {/* Draggable Customer Waiting Line Zone */}
         {geom.waitingZone && (

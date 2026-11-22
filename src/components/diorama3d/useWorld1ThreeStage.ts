@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
@@ -47,6 +47,7 @@ import {
   World1TablesManagerHandle,
 } from './world1TablesBuilder';
 import { buildWorld1Stations, World1StationsHandle } from './world1StationsBuilder';
+import { getFloorTextureBakeKey, syncArchPropsDecorZones } from './world1DecorZoneSync';
 import { buildWorld1People3D, World1People3DHandle } from './world1People3DSync';
 import {
   buildWorld1People2DBillboards,
@@ -301,10 +302,10 @@ export function useWorld1ThreeStage({
     scene.add(customExtrasMgr.group);
     handlesRef.current.customExtrasMgr = customExtrasMgr;
 
-    // Persistent OrbitControls
+    // Persistent OrbitControls (bound to stage parent so SVG hitboxes can stopPropagation while empty-space drags orbit)
     const orbitCam = orbitCameraRef.current;
     applyOrbitPoseToCamera(orbitCam, stageSizeRef.current.width, stageSizeRef.current.height);
-    const controls = new OrbitControls(orbitCam, renderer.domElement);
+    const controls = new OrbitControls(orbitCam, container.parentElement ?? renderer.domElement);
     controls.target.copy(ORBIT_DEFAULT_TARGET);
     controls.enableDamping = !IS_SOFTWARE_GL;
     controls.dampingFactor = 0.08;
@@ -379,6 +380,17 @@ export function useWorld1ThreeStage({
             isOutage: snap.electricityOutage,
             elapsedSec,
           });
+          const archTheme = bonusThemeIdRef.current
+            ? getDioramaThemeById(bonusThemeIdRef.current)
+            : getDioramaThemeForWorld(worldNumberRef.current);
+          syncArchPropsDecorZones(
+            h.archProps?.group ?? null,
+            roomSizeRef.current,
+            archTheme,
+            customShapeRef.current ?? null,
+            snap.isDecorUpgraded,
+            isExperimentalRef.current
+          );
         }
 
         // Resolve cached floor topology once per revision
@@ -389,7 +401,7 @@ export function useWorld1ThreeStage({
           ? getDioramaThemeById(bonusThemeIdRef.current)
           : getDioramaThemeForWorld(worldNumberRef.current);
         const effShape = customShapeRef.current ?? theme.roomShape;
-        const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
+        const topoKey = `${roomSizeRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
         if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
           cachedTopologyRef.current = {
             key: topoKey,
@@ -419,7 +431,7 @@ export function useWorld1ThreeStage({
           snap.customizationExtra?.tableStylesBySlot,
           usePbrLightingRef.current,
           topology,
-          customizationRevRef.current + roomLayoutRevRef.current * 1000
+          customizationRevRef.current
         );
 
         h.customExtrasMgr?.sync(
@@ -650,6 +662,14 @@ export function useWorld1ThreeStage({
   }, [worldNumber, bonusThemeId]);
 
   // 3. Granular Room Shell & Arch Props Rebuild (NO WebGLRenderer or PMREM teardown!)
+  const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY);
+  const liveRoomDimsKey = liveFloorBakeKey.split('|')[0] ?? '';
+  const [debouncedRoomDimsKey, setDebouncedRoomDimsKey] = useState(liveRoomDimsKey);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedRoomDimsKey(liveRoomDimsKey), 80);
+    return () => window.clearTimeout(t);
+  }, [liveRoomDimsKey]);
+
   useEffect(() => {
     const scene = sceneRef.current;
     const mats = handlesRef.current.mats;
@@ -697,7 +717,15 @@ export function useWorld1ThreeStage({
         h.archProps = null;
       }
     };
-  }, [worldNumber, bonusThemeId, roomSize, roomLayoutRev, customShape, usePbrLighting, isExperimental]);
+  }, [
+    worldNumber,
+    bonusThemeId,
+    roomSize,
+    customShape,
+    usePbrLighting,
+    isExperimental,
+    debouncedRoomDimsKey,
+  ]);
 
   // 4. Apply PBR lighting config live whenever lighting mood/sliders/shadows/experimental world change
   useEffect(() => {
@@ -728,11 +756,23 @@ export function useWorld1ThreeStage({
     customizationExtra,
     customizationRev,
     roomSize,
-    roomLayoutRev,
     sceneSnapshotRef,
   ]);
 
-  // 5. Re-bake SVG floor/carpet/wall textures when world, roomSize, or upgrade tier changes
+  // 5. Re-bake SVG floor/carpet/wall textures when world, roomSize, upgrade tier, or floor-baked decor zones change
+  const [debouncedFloorBakeKey, setDebouncedFloorBakeKey] = useState(() =>
+    getFloorTextureBakeKey(waitingSlotY)
+  );
+  const [debouncedWaitingSlotY, setDebouncedWaitingSlotY] = useState(waitingSlotY);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setDebouncedWaitingSlotY(waitingSlotY);
+      setDebouncedFloorBakeKey(liveFloorBakeKey);
+    }, 120);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveFloorBakeKey, roomLayoutRev]);
+
   useEffect(() => {
     const room = handlesRef.current.room;
     const renderer = rendererRef.current;
@@ -747,7 +787,7 @@ export function useWorld1ThreeStage({
       isFloorUpgraded,
       isCarpetUpgraded,
       isDecorUpgraded,
-      waitingSlotY,
+      waitingSlotY: debouncedWaitingSlotY,
       maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
       onTextureApplied: () => {},
     });
@@ -755,13 +795,13 @@ export function useWorld1ThreeStage({
     worldNumber,
     bonusThemeId,
     roomSize,
-    roomLayoutRev,
     customShape,
     usePbrLighting,
     isFloorUpgraded,
     isCarpetUpgraded,
     isDecorUpgraded,
-    waitingSlotY,
+    debouncedWaitingSlotY,
+    debouncedFloorBakeKey,
   ]);
 
   useEffect(() => {

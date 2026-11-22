@@ -68,10 +68,16 @@ export function useRoomCustomizationState({
 
   const commitExtra = useCallback(
     (updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra) => {
-      setExtra((prev) => updater(prev));
+      setExtra((prev) => {
+        const next = updater(prev);
+        if (isPlaytestMode) {
+          setActiveRoomCustomizationExtra(next);
+        }
+        return next;
+      });
       setCustomizationRev((v) => v + 1);
     },
-    []
+    [isPlaytestMode]
   );
 
   const handleSetRoomShape = useCallback(

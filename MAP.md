@@ -92,7 +92,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `world1FloorOutline.ts` — Thick animated GLSL floor highlight outline for tables & stations.
   - `world1FurnitureStyles.ts`, `world1ChairDecals.ts`, `world1SeatingStyleBuilder.ts`, `world9CounterBar3D.ts`, `worldSpecialSeating3D.ts` — Per-world table/chair/Stylist styles, seat streak/suit decals, Barista/Booth overlays, unified 6-stool World 9 Counter Bar + per-stool dirty clutter, World 11 Scenic Rim, and World 12 Plush Lounge Booth 3D composites.
   - `world1StationsBuilder.ts`, `world1FrontStationsBuilder.ts`, `world11PatioAndAwning3D.ts` — 3D Pass, Stove, Cooler, Dessert, Tapas, Breaker, Podium, Vinyl, Packaging, Phone stations, plus World 11 Indoor/Patio glass conservatory divider, retractable striped 3D awning crank, and 3D rain/sunburst FX.
-  - `world1RoomBuilder.ts`, `world1ArchPropsBuilder.ts`, `world1OpenAirBuilder.ts`, `world1AquaticBuilder.ts`, `world1CustomPropsAndElevations.ts`, `World1FloorAssetSvg.tsx`, `World1WallAssetSvgs.tsx`.
+  - `world1RoomBuilder.ts`, `world1ArchPropsBuilder.ts`, `world1DecorZoneSync.ts`, `world1OpenAirBuilder.ts`, `world1AquaticBuilder.ts`, `world1CustomPropsAndElevations.ts`, `World1FloorAssetSvg.tsx`, `World1WallAssetSvgs.tsx`.
   - `world1People3DSync.ts`, `world1People2DBillboards.ts`, `people2dPaperDollRig.ts`, `people2dSvgLayerSplitter.ts`, `people2dKeyframeEval.ts` — 3D chibi people & multi-layer GPU depth-tested animated 2D paper-doll character billboards (SVG layer splitter, 60fps CSS keyframe evaluator, hierarchical Three.js billboard rigs).
 - **Experimental PBR 3D Worlds (`/src/components/diorama3d/experimental`)**:
   - `buildExperimentalWorld3D.ts`, `experimentalPbrMaterials.ts`, `expAquaticWorld3D.ts`, `expStreetsideWorld3D.ts`, `expRooftopWorld3D.ts`, `expNeonAlleyWorld3D.ts`, `expFuturisticWorld3D.ts`.
@@ -111,7 +111,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `scene/DioramaKitchenZoneSVG.tsx`, `scene/DioramaFrontStationsSVG.tsx`, `scene/DioramaWaitingQueueSVG.tsx` — 3D hitboxes, chef smoke, phone pulses, waiting queue.
   - `scene/Diorama3DStationStatusSVG.tsx`, `scene/DioramaPatioWeatherOverlaySVG.tsx` — 3D projected workstation progress bars, ready glows, active countdown badges, uses pips, ringing phone sound waves, plus World 11 clickable awning crank medallion & harbor weather badge.
   - `scene/DioramaSceneOverlaysSVG.tsx` — Drag ghosts, tap rings, queued checkmarks, server-head combos, hover sparkles, wrong-table hints, popups, smoke puffs.
-  - `DioramaAiGuidesSVG.tsx`, `DioramaTableEditorOverlaySVG.tsx`, `DioramaTableEditorBar.tsx` + `viewer/{dioramaViewerFixtures,useDioramaRoomEditor,useRoomCustomizationState,PlaytestStudioTopBars,PlaytestStudioBottomDock,PlaytestWorldPickerRow,RoomEditorCustomizationDrawers,DioramaEditorInspectorBar,DioramaRoomJsonModal,StudioWorldStageModal}.*` — Playtest Studio & Whole Room Editor.
+  - `DioramaAiGuidesSVG.tsx`, `DioramaTableEditorOverlaySVG.tsx`, `DioramaDecorZonesOverlaySVG.tsx`, `DioramaTableEditorBar.tsx` + `viewer/{dioramaViewerFixtures,useDioramaRoomEditor,useRoomCustomizationState,PlaytestStudioTopBars,PlaytestStudioBottomDock,PlaytestWorldPickerRow,RoomEditorCustomizationDrawers,DioramaEditorInspectorBar,DioramaRoomJsonModal,StudioWorldStageModal}.*` — Playtest Studio & Whole Room Editor.
 - **Shared Floor Texture Patterns (`floors/`)**: `floorTileUtils.ts`, `floorPatternsWorlds1to6.tsx`, `floorPatternsWorlds7to12.tsx`, `floorPatternsExperimental.tsx`, `waitingCarpetsByWorld.tsx`, `centerRugsByWorld.tsx` (also baked onto 3D floors via `World1FloorAssetSvg`).
 
 ---
@@ -154,4 +154,4 @@ Compact codebase index for rapid pre-scan before editing.
   - `spanishTts.ts` — Almanac-only Web Speech API Spanish TTS.
 - **Storage, Viewport & Room Editor (`/src/utils`)**:
   - `progressStorage.ts`, `mobileViewport.ts`, `dioramaScreenshotExport.ts`.
-  - `customRoomLayout.ts`, `tableEditorLayout.ts`, `roomCustomizationTypes.ts`, `roomPresetsStorage.ts`.
+  - `customRoomCore.ts`, `customRoomLayout.ts`, `tableEditorLayout.ts`, `roomCustomizationTypes.ts`, `roomPresetsStorage.ts`.

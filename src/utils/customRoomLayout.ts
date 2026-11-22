@@ -1,90 +1,59 @@
-import { BistroColor, TableCapacity, TableSlot } from '../types/game';
 import {
   FloorRoomLayoutCoords,
   FloorRoomSize,
 } from '../components/floor/floorCoords';
 import { ObstacleRect } from '../engine/floorPathfinding';
+import {
+  CustomRoomLayout,
+  CustomRoomSizePreset,
+  EditableDecorId,
+  EditableStationId,
+  getBaseRoomCenterY,
+  getCustomRoomCanonicalExtents,
+  isSameRoomEditorTarget,
+  KitchenPassSide,
+  ROOM_CENTER_X,
+  ROOM_CENTER_Y,
+  ROOM_HEIGHT_MAX,
+  ROOM_HEIGHT_MIN,
+  ROOM_SIZE_PRESETS,
+  ROOM_WIDTH_MAX,
+  ROOM_WIDTH_MIN,
+  RoomEdge,
+  RoomEditorTarget,
+  RoomPoint,
+  SerializedCustomLevel,
+  SerializedCustomLevelTable,
+  WallItemTransform,
+  WallSide,
+} from './customRoomCore';
 
-export type KitchenPassSide = 'left' | 'right';
-
-export type EditableStationId =
-  | 'podium'
-  | 'door'
-  | 'cooler'
-  | 'dessert'
-  | 'tapas'
-  | 'vinyl'
-  | 'packaging'
-  | 'phone'
-  | 'stylist'
-  | 'panel';
-
-export type RoomEditorTarget =
-  | { kind: 'TABLE'; slotIndex: number }
-  | { kind: 'WAITING_LINE' }
-  | { kind: 'KITCHEN' }
-  | { kind: 'STATION'; stationId: EditableStationId }
-  | { kind: 'PROP'; propId: string }
-  | { kind: 'ELEVATION'; zoneId: string };
-
-export interface RoomPoint {
-  x: number;
-  y: number;
-}
-
-export interface CustomRoomLayout {
-  version: 1;
-  roomWidth: number;
-  roomHeight: number;
-  waitingZone: {
-    x: number;
-    topY: number;
-    spacingY: number;
-  };
-  kitchenZone: {
-    x: number;
-    y: number;
-    passSide: KitchenPassSide;
-  };
-  stations: Record<EditableStationId, RoomPoint>;
-}
-
-export interface SerializedCustomLevelTable {
-  x: number;
-  y: number;
-  capacity: TableCapacity;
-  isDecorated?: boolean;
-  seatColors?: Array<BistroColor | null>;
-}
-
-export interface SerializedCustomLevel {
-  version: 1;
-  room: CustomRoomLayout;
-  tables: SerializedCustomLevelTable[];
-}
-
-export interface CustomRoomSizePreset {
-  id: string;
-  label: string;
-  width: number;
-  height: number;
-}
-
-export const ROOM_WIDTH_MIN = 1040;
-export const ROOM_WIDTH_MAX = 2320;
-export const ROOM_HEIGHT_MIN = 600;
-export const ROOM_HEIGHT_MAX = 1120;
-
-export const ROOM_CENTER_X = 720;
-export const ROOM_CENTER_Y = 436;
-
-export const ROOM_SIZE_PRESETS: readonly CustomRoomSizePreset[] = [
-  { id: 'COMPACT', label: 'Compact', width: 1220, height: 680 },
-  { id: 'STANDARD', label: 'Standard', width: 1416, height: 724 },
-  { id: 'EXPANDED', label: 'Expanded', width: 1720, height: 840 },
-  { id: 'WIDE', label: 'Wide', width: 2040, height: 840 },
-  { id: 'GRAND', label: 'Grand', width: 2040, height: 980 },
-] as const;
+export {
+  getBaseRoomCenterY,
+  getCustomRoomCanonicalExtents,
+  isSameRoomEditorTarget,
+  ROOM_CENTER_X,
+  ROOM_CENTER_Y,
+  ROOM_HEIGHT_MAX,
+  ROOM_HEIGHT_MIN,
+  ROOM_SIZE_PRESETS,
+  ROOM_WIDTH_MAX,
+  ROOM_WIDTH_MIN,
+};
+export type {
+  CustomRoomLayout,
+  CustomRoomSizePreset,
+  EditableDecorId,
+  EditableStationId,
+  KitchenPassSide,
+  RoomEdge,
+  RoomEditorTarget,
+  RoomPoint,
+  SerializedCustomLevel,
+  SerializedCustomLevelTable,
+  WallItemTransform,
+  WallSide,
+};
 
 export const STATION_META: Record<
   EditableStationId,
@@ -144,18 +113,7 @@ function snapVal(v: number, step: number): number {
   return step > 1 ? Math.round(v / step) * step : Math.round(v);
 }
 
-export function isSameRoomEditorTarget(
-  a: RoomEditorTarget | null,
-  b: RoomEditorTarget | null
-): boolean {
-  if (a === b) return true;
-  if (!a || !b || a.kind !== b.kind) return false;
-  if (a.kind === 'TABLE' && b.kind === 'TABLE') return a.slotIndex === b.slotIndex;
-  if (a.kind === 'STATION' && b.kind === 'STATION') return a.stationId === b.stationId;
-  if (a.kind === 'PROP' && b.kind === 'PROP') return a.propId === b.propId;
-  if (a.kind === 'ELEVATION' && b.kind === 'ELEVATION') return a.zoneId === b.zoneId;
-  return true;
-}
+import { TableCapacity, TableSlot } from '../types/game';
 
 export function createDefaultCustomRoomLayout(
   roomSize: FloorRoomSize = 'STANDARD'
@@ -216,25 +174,6 @@ export function createDefaultCustomRoomLayout(
       stylist: { x: 302, y: 756 },
       panel: { x: 1394, y: 682 },
     },
-  };
-}
-
-export function getCustomRoomCanonicalExtents(layout: CustomRoomLayout) {
-  const w = clampVal(Math.round(layout.roomWidth), ROOM_WIDTH_MIN, ROOM_WIDTH_MAX);
-  const h = clampVal(Math.round(layout.roomHeight), ROOM_HEIGHT_MIN, ROOM_HEIGHT_MAX);
-  const canonLeftX = Math.round(ROOM_CENTER_X - w / 2);
-  const canonRightX = canonLeftX + w;
-  // Standard (h=724) -> 74..798; Expanded (h=840) -> 20..860
-  const centerY = h >= 800 ? 440 : 436;
-  const canonTopY = Math.round(centerY - h / 2);
-  const canonBotY = canonTopY + h;
-  return {
-    roomWidth: w,
-    roomHeight: h,
-    canonLeftX,
-    canonRightX,
-    canonTopY,
-    canonBotY,
   };
 }
 
@@ -394,7 +333,23 @@ export function buildRoomBoundsFromCustomLayout(
   layout: CustomRoomLayout
 ): CustomRoomBoundsLike {
   const ext = getCustomRoomCanonicalExtents(layout);
-  const kitchen = deriveKitchenGeometry(layout);
+  const size: FloorRoomSize =
+    ext.roomWidth >= 1580 || ext.roomHeight >= 790 ? 'EXPANDED' : 'STANDARD';
+  // Decouple kitchen floor bounds from Chef's Table (`kitchenZone`) so moving the
+  // Chef's Table never moves the kitchen floor; only `decorZones.kitchenFloor` moves it.
+  const defLayout = createDefaultCustomRoomLayout(size);
+  const kfPt = layout.decorZones?.kitchenFloor ?? {
+    x: defLayout.kitchenZone.x + (layout.offsetX ?? 0),
+    y: defLayout.kitchenZone.y + (layout.offsetY ?? 0),
+  };
+  const kitchen = deriveKitchenGeometry({
+    ...layout,
+    kitchenZone: {
+      x: kfPt.x,
+      y: kfPt.y,
+      passSide: defLayout.kitchenZone.passSide,
+    },
+  });
 
   // Interpolate perspective depth smoothly from Standard (724 -> 164..816) & Expanded (840 -> 112..874)
   const heightNorm = clampVal((ext.roomHeight - 724) / (840 - 724), -0.6, 2.2);
@@ -768,6 +723,57 @@ export function resizeCustomRoomLayout(
     kitchenZone: { ...draft.kitchenZone, x: nextKitchen.x, y: nextKitchen.y },
     stations: nextStations,
   };
+}
+
+/**
+ * Expands or shrinks the room from a single wall edge ('left' | 'right' | 'back' | 'front')
+ * while keeping the opposite wall and all floor objects anchored in place.
+ */
+export function resizeCustomRoomEdge(
+  layout: CustomRoomLayout,
+  edge: RoomEdge,
+  rawTargetCoord: number,
+  snapStep = 16
+): CustomRoomLayout {
+  const ext = getCustomRoomCanonicalExtents(layout);
+  const target = snapVal(rawTargetCoord, snapStep);
+
+  let nextW = ext.roomWidth;
+  let nextH = ext.roomHeight;
+  let nextOffsetX = layout.offsetX ?? 0;
+  let nextOffsetY = layout.offsetY ?? 0;
+
+  if (edge === 'left') {
+    const fixedRight = ext.canonRightX;
+    nextW = clampVal(fixedRight - target, ROOM_WIDTH_MIN, ROOM_WIDTH_MAX);
+    const nextLeft = fixedRight - nextW;
+    nextOffsetX = Math.round((nextLeft + fixedRight) * 0.5 - ROOM_CENTER_X);
+  } else if (edge === 'right') {
+    const fixedLeft = ext.canonLeftX;
+    nextW = clampVal(target - fixedLeft, ROOM_WIDTH_MIN, ROOM_WIDTH_MAX);
+    const nextRight = fixedLeft + nextW;
+    nextOffsetX = Math.round((fixedLeft + nextRight) * 0.5 - ROOM_CENTER_X);
+  } else if (edge === 'back') {
+    const fixedBot = ext.canonBotY;
+    nextH = clampVal(fixedBot - target, ROOM_HEIGHT_MIN, ROOM_HEIGHT_MAX);
+    const nextTop = fixedBot - nextH;
+    nextOffsetY = Math.round((nextTop + fixedBot) * 0.5 - getBaseRoomCenterY(nextH));
+  } else if (edge === 'front') {
+    const fixedTop = ext.canonTopY;
+    nextH = clampVal(target - fixedTop, ROOM_HEIGHT_MIN, ROOM_HEIGHT_MAX);
+    const nextBot = fixedTop + nextH;
+    nextOffsetY = Math.round((fixedTop + nextBot) * 0.5 - getBaseRoomCenterY(nextH));
+  }
+
+  return resizeCustomRoomLayout(
+    {
+      ...layout,
+      offsetX: nextOffsetX,
+      offsetY: nextOffsetY,
+    },
+    nextW,
+    nextH
+  );
 }
 
 // ============================================================================

@@ -191,7 +191,8 @@ export function buildWorld1ArchProps(
 
   const backChamfer =
     roomShape === 'OCTAGON' || roomShape === 'COURTYARD' ? 90 : roomShape === 'TERRACE' ? 56 : 0;
-  const kitchenBackWx = coords.alcoveX - WORLD1_CANON_CX;
+  // Anchor default window & hood positions to room bounds (independent of Chef's Table position)
+  const kitchenBackWx = rightX - 154;
   const winSpanLeft = leftX + backChamfer + 150;
   const winSpanRight = Math.min(rightX - backChamfer - 150, kitchenBackWx - 190);
   const winCount = winSpanRight - winSpanLeft >= 780 ? 3 : winSpanRight - winSpanLeft >= 450 ? 2 : 1;
@@ -382,10 +383,22 @@ export function buildWorld1ArchProps(
     return sGrp;
   };
 
-  const backSconceLeft = leftX + backChamfer + 100;
-  const backSconceRight = rightX - backChamfer - 100;
-  [0.08, 0.34, 0.62, 0.88].forEach((u, idx) => {
-    const sx = backSconceLeft + u * Math.max(200, backSconceRight - backSconceLeft);
+  const backSconceLeft = leftX + backChamfer + 70;
+  const backSconceRight = rightX - backChamfer - 70;
+  const backSconceXs: number[] = [];
+  if (winWorldXs.length === 0) {
+    [0.08, 0.34, 0.62, 0.88].forEach((u) => {
+      backSconceXs.push(backSconceLeft + u * Math.max(200, backSconceRight - backSconceLeft));
+    });
+  } else {
+    // Place sconces cleanly in the gaps outside & between windows (never overlapping!)
+    backSconceXs.push(Math.max(backSconceLeft, winWorldXs[0] - winW * 0.5 - 52));
+    for (let i = 0; i < winWorldXs.length - 1; i++) {
+      backSconceXs.push((winWorldXs[i] + winWorldXs[i + 1]) * 0.5);
+    }
+    backSconceXs.push(Math.min(backSconceRight, winWorldXs[winWorldXs.length - 1] + winW * 0.5 + 52));
+  }
+  backSconceXs.forEach((sx, idx) => {
     const sconce = createSconce(false);
     sconce.name = `back_sconce_${idx}`;
     sconce.position.set(sx, 280, backZ + 2);
@@ -425,6 +438,7 @@ export function buildWorld1ArchProps(
     sidePlaqueUs.forEach((uMid, idx) => {
       const wz = backZ + uMid * maxZSpan;
       const pGrp = new THREE.Group();
+      pGrp.name = `${side}_plaque_${idx}`;
       pGrp.position.set(wallX, 270, wz);
       pGrp.rotation.y = rotY;
 
@@ -442,8 +456,9 @@ export function buildWorld1ArchProps(
   const plateGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 6, 20));
   const plateRingGeo = trackGeo(new THREE.TorusGeometry(16, 2.2, 8, 20));
   const plateCenterGeo = trackGeo(new THREE.CylinderGeometry(7, 7, 7, 14));
-  [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px) => {
+  [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px, idx) => {
     const plateGrp = new THREE.Group();
+    plateGrp.name = `back_plate_${idx}`;
     plateGrp.position.set(px, 328, backZ + 5);
     const disc = new THREE.Mesh(plateGeo, creamMat);
     disc.rotation.x = Math.PI / 2;

@@ -618,9 +618,7 @@ export function buildWorld1Stations(
       elapsedSec,
     } = state;
 
-    const layoutKey = `${roomSize}|${layoutRev}`;
-    if (layoutKey !== lastStationLayoutKey) {
-      lastStationLayoutKey = layoutKey;
+    {
       const liveCoords = getDioramaStationCoords(roomSize);
       const setPos = (grp: THREE.Group, cx: number, cy: number, yOffset = 0, xOffset = 0) => {
         const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;

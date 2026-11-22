@@ -36,6 +36,7 @@ const BAR_CENTER_OFFSET_X = ((COUNTER_BAR_SEAT_COUNT - 1) * COUNTER_BAR_SEAT_SPA
 export function buildUnifiedCounterBarStool3D(params: {
   root: THREE.Group;
   slot: TableSlot;
+  barSeatCount?: number;
   mats: World1UnlitMaterialPool;
   shadowMat: THREE.MeshBasicMaterial;
   getChairMaterials: (color: BistroColor | null) => ChairMaterialQuad;
@@ -45,12 +46,18 @@ export function buildUnifiedCounterBarStool3D(params: {
   const {
     root,
     slot,
+    barSeatCount = COUNTER_BAR_SEAT_COUNT,
     mats,
     shadowMat,
     getChairMaterials,
     applyChairDecals,
     trackLocal,
   } = params;
+
+  const seatCount = Math.max(3, barSeatCount);
+  const dynamicSlabWidth = seatCount * COUNTER_BAR_SEAT_SPACING + 36;
+  const dynamicBodyWidth = dynamicSlabWidth - 8;
+  const dynamicCenterOffsetX = ((seatCount - 1) * COUNTER_BAR_SEAT_SPACING) * 0.5;
 
   const isLeadBarBuilder = (slot.barSeatIndex ?? 0) === 0;
 
@@ -75,36 +82,36 @@ export function buildUnifiedCounterBarStool3D(params: {
     const lanternBulbMat = mats.getSolid('#FEF08A');
     const lanternGlowMat = mats.getAdditive('#FDE68A', 0.42, mats.warmGlowTex);
 
-    // 1. Unified grounded soft shadow beneath the full 6-stool counter
+    // 1. Unified grounded soft shadow beneath the full N-stool counter
     const unifiedShadow = new THREE.Mesh(
-      trackLocal(new THREE.PlaneGeometry(BAR_SLAB_WIDTH + 22, 98)),
+      trackLocal(new THREE.PlaneGeometry(dynamicSlabWidth + 22, 98)),
       shadowMat
     );
     unifiedShadow.rotation.x = -Math.PI / 2;
-    unifiedShadow.position.set(BAR_CENTER_OFFSET_X + 3, 0.7, -4);
+    unifiedShadow.position.set(dynamicCenterOffsetX + 3, 0.7, -4);
     root.add(unifiedShadow);
 
     // 2. Continuous carved cedar plinth & body (zero vertical seam cuts)
     const barPlinth = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_BODY_WIDTH, 10, BAR_DEPTH - 6)),
+      trackLocal(new THREE.BoxGeometry(dynamicBodyWidth, 10, BAR_DEPTH - 6)),
       cedarDarkMat
     );
-    barPlinth.position.set(BAR_CENTER_OFFSET_X, 5, BAR_CENTER_Z - 1);
+    barPlinth.position.set(dynamicCenterOffsetX, 5, BAR_CENTER_Z - 1);
     root.add(barPlinth);
 
     const barBody = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_BODY_WIDTH, 56, BAR_DEPTH - 8)),
+      trackLocal(new THREE.BoxGeometry(dynamicBodyWidth, 56, BAR_DEPTH - 8)),
       cedarMidMat
     );
-    barBody.position.set(BAR_CENTER_OFFSET_X, 38, BAR_CENTER_Z - 2);
+    barBody.position.set(dynamicCenterOffsetX, 38, BAR_CENTER_Z - 2);
     root.add(barBody);
 
-    // Evenly spaced warm fluted cedar slats across the entire front apron
+    // Evenly spaced warm fluted cedar slats across the entire front apron (repeating at ~24px)
     const slatGeo = trackLocal(new THREE.BoxGeometry(9.5, 44, 2.6));
-    const slatCount = 23;
-    const slatSpan = BAR_BODY_WIDTH - 36;
+    const slatSpan = dynamicBodyWidth - 36;
+    const slatCount = Math.max(8, Math.round(slatSpan / 24) + 1);
     for (let i = 0; i < slatCount; i++) {
-      const sx = BAR_CENTER_OFFSET_X - slatSpan * 0.5 + (i / (slatCount - 1)) * slatSpan;
+      const sx = dynamicCenterOffsetX - slatSpan * 0.5 + (i / (slatCount - 1)) * slatSpan;
       const slat = new THREE.Mesh(slatGeo, cedarPanelMat);
       slat.position.set(sx, 38, BAR_CENTER_Z + (BAR_DEPTH - 8) * 0.5 + 0.8);
       root.add(slat);
@@ -112,49 +119,54 @@ export function buildUnifiedCounterBarStool3D(params: {
 
     // 3. Seamless hammered-copper overhanging counter slab
     const slabSide = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_SLAB_WIDTH, 8.5, BAR_DEPTH + 6)),
+      trackLocal(new THREE.BoxGeometry(dynamicSlabWidth, 8.5, BAR_DEPTH + 6)),
       copperSideMat
     );
-    slabSide.position.set(BAR_CENTER_OFFSET_X, 68.5, BAR_CENTER_Z + 1);
+    slabSide.position.set(dynamicCenterOffsetX, 68.5, BAR_CENTER_Z + 1);
     root.add(slabSide);
 
     const slabTop = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_SLAB_WIDTH - 4, 5.2, BAR_DEPTH + 4)),
+      trackLocal(new THREE.BoxGeometry(dynamicSlabWidth - 4, 5.2, BAR_DEPTH + 4)),
       copperTopMat
     );
-    slabTop.position.set(BAR_CENTER_OFFSET_X, 75.2, BAR_CENTER_Z + 1);
+    slabTop.position.set(dynamicCenterOffsetX, 75.2, BAR_CENTER_Z + 1);
     root.add(slabTop);
 
     const slabInlay = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_SLAB_WIDTH - 14, 2.0, BAR_DEPTH - 8)),
+      trackLocal(new THREE.BoxGeometry(dynamicSlabWidth - 14, 2.0, BAR_DEPTH - 8)),
       copperInnerMat
     );
-    slabInlay.position.set(BAR_CENTER_OFFSET_X, 78.6, BAR_CENTER_Z + 1);
+    slabInlay.position.set(dynamicCenterOffsetX, 78.6, BAR_CENTER_Z + 1);
     root.add(slabInlay);
 
     // Continuous front brass bullnose trim & full-length brass footrail
     const brassLip = new THREE.Mesh(
-      trackLocal(new THREE.BoxGeometry(BAR_SLAB_WIDTH, 3.2, 3.2)),
+      trackLocal(new THREE.BoxGeometry(dynamicSlabWidth, 3.2, 3.2)),
       brassMat
     );
-    brassLip.position.set(BAR_CENTER_OFFSET_X, 74.5, BAR_CENTER_Z + (BAR_DEPTH + 6) * 0.5 + 0.6);
+    brassLip.position.set(dynamicCenterOffsetX, 74.5, BAR_CENTER_Z + (BAR_DEPTH + 6) * 0.5 + 0.6);
     root.add(brassLip);
 
     const footRail = new THREE.Mesh(
-      trackLocal(new THREE.CylinderGeometry(2.6, 2.6, BAR_BODY_WIDTH + 6, 10)),
+      trackLocal(new THREE.CylinderGeometry(2.6, 2.6, dynamicBodyWidth + 6, 10)),
       brassMat
     );
     footRail.rotation.z = Math.PI / 2;
-    footRail.position.set(BAR_CENTER_OFFSET_X, 12, BAR_CENTER_Z + BAR_DEPTH * 0.5 + 6);
+    footRail.position.set(dynamicCenterOffsetX, 12, BAR_CENTER_Z + BAR_DEPTH * 0.5 + 6);
     root.add(footRail);
 
-    // Four evenly spaced dark-brass footrail brackets
+    // Evenly spaced dark-brass footrail brackets
     const bracketGeo = trackLocal(new THREE.BoxGeometry(4, 3.5, 11));
-    [-210, -70, 70, 210].forEach((dx) => {
+    const bracketCount = Math.max(3, Math.round(dynamicBodyWidth / 140));
+    for (let i = 0; i < bracketCount; i++) {
+      const bx =
+        dynamicCenterOffsetX -
+        (dynamicBodyWidth * 0.38) +
+        (i / (bracketCount - 1)) * (dynamicBodyWidth * 0.76);
       const br = new THREE.Mesh(bracketGeo, brassDarkMat);
-      br.position.set(BAR_CENTER_OFFSET_X + dx, 12, BAR_CENTER_Z + BAR_DEPTH * 0.5 + 1);
+      br.position.set(bx, 12, BAR_CENTER_Z + BAR_DEPTH * 0.5 + 1);
       root.add(br);
-    });
+    }
 
     // Sculpted brass end-cap pillars at far left & far right of the unified bar
     const endCapGeo = trackLocal(new THREE.CylinderGeometry(5.5, 6.2, 74, 12));

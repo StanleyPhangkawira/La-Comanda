@@ -51,6 +51,8 @@ interface DioramaEditorInspectorBarProps {
   onFlipKitchenPassSide: (passSide: KitchenPassSide) => void;
   onSetWaitingSpacing: (spacingY: number) => void;
   onResetTargetPosition: (target: RoomEditorTarget) => void;
+  onHideWallItem?: (itemId: string, wall: 'back' | 'left' | 'right') => void;
+  onExpandCounterBar?: (delta: 1 | -1) => void;
   onUpdateCapacity: (slotIndex: number, capacity: TableCapacity) => void;
   onSetTableSeatingStyle?: (slotIndex: number, style: TableSeatingStyle) => void;
   onToggleDecorated: (slotIndex: number) => void;
@@ -73,6 +75,8 @@ export const DioramaEditorInspectorBar: React.FC<DioramaEditorInspectorBarProps>
   onFlipKitchenPassSide,
   onSetWaitingSpacing,
   onResetTargetPosition,
+  onHideWallItem,
+  onExpandCounterBar,
   onUpdateCapacity,
   onSetTableSeatingStyle,
   onToggleDecorated,
@@ -112,7 +116,31 @@ export const DioramaEditorInspectorBar: React.FC<DioramaEditorInspectorBarProps>
       {selectedSlot ? (
         <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#120D14]/96 border border-[#5E4A6B] shadow-2xl flex items-center gap-2 overflow-x-auto bistro-scroll-none text-[#FFFDF7]">
           <div className="flex items-center gap-1.5 font-mono text-xs font-bold whitespace-nowrap shrink-0">
-            <span className="text-[#F7BA55]">T{selectedSlot.tableNumber}</span>
+            <span className="text-[#F7BA55]">
+              {selectedSlot.tableVariant === 'COUNTER_BAR'
+                ? `Counter Bar (${slots.filter((s) => s.tableVariant === 'COUNTER_BAR').length} Stools)`
+                : `T${selectedSlot.tableNumber}`}
+            </span>
+            {selectedSlot.tableVariant === 'COUNTER_BAR' && onExpandCounterBar && (
+              <div className="flex items-center gap-1 bg-[#201628] rounded-lg p-0.5 ml-1">
+                <button
+                  type="button"
+                  onClick={() => onExpandCounterBar(-1)}
+                  title="Remove 1 Bar Stool (min 3)"
+                  className="min-h-[26px] px-2 rounded bg-[#2E2038] hover:bg-[#412E4F] text-[#FDE68A] font-mono font-bold text-xs cursor-pointer whitespace-nowrap"
+                >
+                  - Stool
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExpandCounterBar(1)}
+                  title="Add 1 Bar Stool (max 10)"
+                  className="min-h-[26px] px-2 rounded bg-[#0284C7] hover:bg-[#0369A1] text-white font-mono font-bold text-xs cursor-pointer whitespace-nowrap"
+                >
+                  + Stool
+                </button>
+              </div>
+            )}
             <span className="text-[#A89BB0]">
               ({Math.round(selectedSlot.x)}, {Math.round(selectedSlot.y)})
             </span>
@@ -414,6 +442,68 @@ export const DioramaEditorInspectorBar: React.FC<DioramaEditorInspectorBarProps>
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
+          </button>
+        </div>
+      ) : selection?.kind === 'DECOR_ZONE' ? (
+        <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#120D14]/96 border border-[#F59E0B]/60 shadow-2xl flex items-center gap-2.5 overflow-x-auto bistro-scroll-none text-[#FFFDF7]">
+          <span className="font-mono text-xs font-bold text-[#FDE68A] whitespace-nowrap">
+            {selection.decorId === 'middleCarpet' ? 'Center Rug' : 'Kitchen Floor'}
+          </span>
+          <button
+            type="button"
+            onClick={() => onResetTargetPosition(selection)}
+            className="min-h-[30px] px-2.5 rounded-lg bg-[#261B2E] hover:bg-[#382745] text-[#D7C4AB] font-display font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+        </div>
+      ) : selection?.kind === 'WALL_ITEM' ? (
+        <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#120D14]/96 border border-[#C084FC]/60 shadow-2xl flex items-center gap-2.5 overflow-x-auto bistro-scroll-none text-[#FFFDF7]">
+          <span className="font-mono text-xs font-bold text-[#E9D5FF] whitespace-nowrap">
+            {selection.itemId
+              .replace(/^window_3d_(\d+)$/, (_, n) => `Window ${Number(n) + 1}`)
+              .replace(/^back_sconce_(\d+)$/, (_, n) => `Back Sconce ${Number(n) + 1}`)
+              .replace(/^left_sconce_(\d+)$/, (_, n) => `Left Sconce ${Number(n) + 1}`)
+              .replace(/^right_sconce_(\d+)$/, (_, n) => `Right Sconce ${Number(n) + 1}`)
+              .replace(/^left_plaque_(\d+)$/, (_, n) => `Left Art ${Number(n) + 1}`)
+              .replace(/^right_plaque_(\d+)$/, (_, n) => `Right Art ${Number(n) + 1}`)
+              .replace(/^back_plate_(\d+)$/, (_, n) => `Wall Plate ${Number(n) + 1}`)}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-[#2A1D35] text-[10px] font-mono font-bold text-[#C084FC] uppercase whitespace-nowrap">
+            {selection.wall} wall
+          </span>
+          <button
+            type="button"
+            onClick={() => onResetTargetPosition(selection)}
+            className="min-h-[30px] px-2.5 rounded-lg bg-[#261B2E] hover:bg-[#382745] text-[#D7C4AB] font-display font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+          {onHideWallItem && (
+            <button
+              type="button"
+              onClick={() => onHideWallItem(selection.itemId, selection.wall)}
+              className="min-h-[30px] px-2.5 rounded-lg bg-[#7F1D1D] hover:bg-[#991B1B] text-[#FECACA] font-display font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Remove</span>
+            </button>
+          )}
+        </div>
+      ) : selection?.kind === 'ROOM_EDGE' ? (
+        <div className="pointer-events-auto px-3.5 py-2 rounded-xl bg-[#120D14]/96 border border-[#22D3EE]/60 shadow-2xl flex items-center gap-2.5 overflow-x-auto bistro-scroll-none text-[#FFFDF7]">
+          <span className="font-mono text-xs font-bold text-[#67E8F9] whitespace-nowrap">
+            {selection.edge.toUpperCase()} WALL · {customRoomLayout.roomWidth}×{customRoomLayout.roomHeight}
+          </span>
+          <button
+            type="button"
+            onClick={() => onResetTargetPosition(selection)}
+            className="min-h-[30px] px-2.5 rounded-lg bg-[#261B2E] hover:bg-[#382745] text-[#D7C4AB] font-display font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Room Size</span>
           </button>
         </div>
       ) : (

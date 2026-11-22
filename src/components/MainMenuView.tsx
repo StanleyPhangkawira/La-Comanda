@@ -146,7 +146,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   const shiftShortTitle = playableLevel.title.replace(/^Shift \d+ · /, '');
 
   return (
-    <div className="h-[100dvh] w-full bg-[#2A1824] text-[#FFFDF7] flex flex-col justify-between relative overflow-hidden select-none">
+    <div className="h-[100dvh] w-full bg-[#2A1824] text-[#FFFDF7] flex flex-col justify-between relative overflow-y-auto overflow-x-hidden select-none">
       {/* Shared Hidden Backup File Input */}
       <input
         ref={fileInputRef}
@@ -219,7 +219,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
       </MainMenuMobileView>
 
       {/* DESKTOP MAIN MENU VIEW (Locked 100dvh, Zero Vertical Scroll) */}
-      <div className="hidden desktop:flex desktop:flex-col desktop:justify-between desktop:h-[100dvh] desktop:overflow-hidden relative z-10">
+      <div className="hidden desktop:flex desktop:flex-col desktop:gap-4 relative z-10">
         {/* Top Game Title Bar */}
         <header className="relative z-10 w-full max-w-[1200px] mx-auto px-6 pt-3.5 pb-1.5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 shrink-0">

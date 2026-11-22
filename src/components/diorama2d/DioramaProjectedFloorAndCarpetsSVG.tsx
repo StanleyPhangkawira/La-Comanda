@@ -16,6 +16,7 @@ import { renderWorlds1to6DiningFloorPattern } from './floors/floorPatternsWorlds
 import { renderWorlds7to12DiningFloorPattern } from './floors/floorPatternsWorlds7to12';
 import { renderCenterRugByWorld } from './floors/centerRugsByWorld';
 import { renderProjectedWaitingCarpetByWorld } from './floors/waitingCarpetsByWorld';
+import { getActiveCustomRoomLayout } from '../../utils/customRoomLayout';
 
 interface DioramaProjectedFloorAndCarpetsSVGProps {
   theme: Diorama2DThemeSpec;
@@ -50,20 +51,22 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
     [theme.roomShape, roomSize, roomLayoutRev]
   );
 
-  // Base checker tiles batched into 2 compound paths (used for W1 Base & Experimental themes)
+  // Base checker tiles batched into 2 compound paths on a fixed 54x48 world-space grid (never stretches on resize)
   const baseTilePaths = useMemo(() => {
-    const spanW = Math.max(800, bounds.diningRightX - bounds.diningLeftX);
-    const spanH = Math.max(500, bounds.canonBotY - bounds.canonTopY);
-    const cols = Math.max(18, Math.min(36, Math.round(spanW / 54)));
-    const rows = Math.max(12, Math.min(22, Math.round(spanH / 48)));
+    const tileW = 54;
+    const tileH = 48;
+    const cStart = Math.floor(bounds.diningLeftX / tileW);
+    const cEnd = Math.ceil(bounds.diningRightX / tileW);
+    const rStart = Math.floor(bounds.canonTopY / tileH);
+    const rEnd = Math.ceil(bounds.canonBotY / tileH);
     const mainParts: string[] = [];
     const altParts: string[] = [];
-    for (let r = 0; r < rows; r++) {
-      const y0 = lerp(bounds.canonTopY, bounds.canonBotY, r / rows);
-      const y1 = lerp(bounds.canonTopY, bounds.canonBotY, (r + 1) / rows);
-      for (let c = 0; c < cols; c++) {
-        const x0 = lerp(bounds.diningLeftX, bounds.diningRightX, c / cols);
-        const x1 = lerp(bounds.diningLeftX, bounds.diningRightX, (c + 1) / cols);
+    for (let r = rStart; r < rEnd; r++) {
+      const y0 = r * tileH;
+      const y1 = (r + 1) * tileH;
+      for (let c = cStart; c < cEnd; c++) {
+        const x0 = c * tileW;
+        const x1 = (c + 1) * tileW;
         const sub = projectQuadPathSubpath(
           [
             [x0, y0],
@@ -73,7 +76,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
           ],
           roomSize
         );
-        if ((r + c) % 2 === 1) {
+        if (Math.abs(r + c) % 2 === 1) {
           altParts.push(sub);
         } else {
           mainParts.push(sub);
@@ -83,10 +86,16 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
     return { mainD: mainParts.join(''), altD: altParts.join('') };
   }, [bounds, roomSize, roomLayoutRev]);
 
+  const customLayout = getActiveCustomRoomLayout();
+  const kitchenFloorOverride = customLayout?.decorZones?.kitchenFloor;
+  const kLeft = bounds.kitchenLeftX;
+  const kRight = bounds.kitchenRightX;
+  const kTop = bounds.kitchenTopY ?? bounds.canonTopY;
+  const kBot = bounds.kitchenBotY ?? bounds.canonBotY;
+  const effectiveKitchenClipD = floorPaths.kitchenClipD;
+
   // Kitchen checker floor tiles batched into 2 compound paths
   const kitchenTilePaths = useMemo(() => {
-    const kTop = bounds.kitchenTopY ?? bounds.canonTopY;
-    const kBot = bounds.kitchenBotY ?? bounds.canonBotY;
     const cols = 5;
     const rows = Math.max(8, Math.min(18, Math.round((kBot - kTop) / 48)));
     const mainParts: string[] = [];
@@ -95,8 +104,8 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       const y0 = lerp(kTop, kBot, r / rows);
       const y1 = lerp(kTop, kBot, (r + 1) / rows);
       for (let c = 0; c < cols; c++) {
-        const x0 = lerp(bounds.kitchenLeftX, bounds.kitchenRightX, c / cols);
-        const x1 = lerp(bounds.kitchenLeftX, bounds.kitchenRightX, (c + 1) / cols);
+        const x0 = lerp(kLeft, kRight, c / cols);
+        const x1 = lerp(kLeft, kRight, (c + 1) / cols);
         const sub = projectQuadPathSubpath(
           [
             [x0, y0],
@@ -114,7 +123,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       }
     }
     return { mainD: mainParts.join(''), altD: altParts.join('') };
-  }, [bounds, roomSize, roomLayoutRev]);
+  }, [kLeft, kRight, kTop, kBot, roomSize, roomLayoutRev]);
 
   const diningPatternNode = useMemo(() => {
     const patternCtx: FloorPatternContext = {
@@ -136,8 +145,9 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
       : renderWorlds7to12DiningFloorPattern(patternCtx);
   }, [theme, roomSize, bounds, floorPaths.diningClipD, baseTilePaths, isFloorUpgraded, w]);
 
-  const rugCX = roomSize === 'EXPANDED' ? 660 : 670;
-  const rugCY = roomSize === 'EXPANDED' ? 425 : 405;
+  const middleCarpetOverride = customLayout?.decorZones?.middleCarpet;
+  const rugCX = middleCarpetOverride?.x ?? (roomSize === 'EXPANDED' ? 660 : 670);
+  const rugCY = middleCarpetOverride?.y ?? (roomSize === 'EXPANDED' ? 425 : 405);
 
   const centerRugNode = useMemo(
     () => (isFloorUpgraded ? renderCenterRugByWorld(theme, roomSize, rugCX, rugCY) : null),
@@ -177,7 +187,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
           <path d={floorPaths.diningClipD} />
         </clipPath>
         <clipPath id={`dioramaKitchenClip-${id}-${roomSize}`}>
-          <path d={floorPaths.kitchenClipD} />
+          <path d={effectiveKitchenClipD} />
         </clipPath>
       </defs>
 
@@ -238,15 +248,15 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
 
         {/* Kitchen Floor Area */}
         <g clipPath={`url(#dioramaKitchenClip-${id}-${roomSize})`}>
-          <path d={floorPaths.kitchenClipD} fill={worldTheme.kitchenBg} />
+          <path d={effectiveKitchenClipD} fill={worldTheme.kitchenBg} />
           <path d={kitchenTilePaths.mainD} fill={worldTheme.kitchenTileB} />
           <path d={kitchenTilePaths.altD} fill={worldTheme.kitchenTileA} />
         </g>
 
         {/* Kitchen Divider Curb */}
-        {bounds.isCustomLayout ? (
+        {bounds.isCustomLayout || kitchenFloorOverride ? (
           <path
-            d={floorPaths.kitchenClipD}
+            d={effectiveKitchenClipD}
             fill="none"
             stroke={worldTheme.kitchenBorder}
             strokeWidth="7"

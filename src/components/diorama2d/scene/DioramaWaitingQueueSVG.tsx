@@ -170,8 +170,8 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
               )}
 
               <PatienceHeartsBarSVG
-                x={0}
-                y={38}
+                x={-8}
+                y={26}
                 hearts={party.hearts}
                 compact
                 calmFreezeSec={party.calmFreezeSec ?? 0}

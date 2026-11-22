@@ -1,10 +1,18 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { RoomEditorTarget } from '../../utils/customRoomLayout';
+import {
+  DioramaRoomSize,
+  getRoomBounds,
+  projectFloorAtHeight,
+} from '../diorama2d/dioramaPerspective';
+import { unprojectSvgToWallCoords } from './world1DecorZoneSync';
 
 export interface UseWorld1EditorDragOptions {
   tableEditorMode: boolean;
   allowOrbitInspect: boolean;
+  roomSize?: DioramaRoomSize;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
+  clientToSvgCoords?: (clientX: number, clientY: number) => { x: number; y: number };
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
   onEditorMoveTarget?: (target: RoomEditorTarget, nextX: number, nextY: number) => void;
 }
@@ -14,17 +22,25 @@ interface EditorDragSession {
   target: RoomEditorTarget;
   offsetX: number;
   offsetY: number;
+  startSvgX: number;
+  startSvgY: number;
+  originWallSvgX: number;
+  originWallSvgY: number;
+  lastAlong: number;
+  lastHeight: number;
 }
 
 /**
  * Extracted pointer-drag controller enabling direct drag-and-drop editing of
- * Tables, Stations, Waiting Line, Kitchen, Elevation Zones, and Custom Props
- * on the 3D WebGL Diorama floor.
+ * Tables, Stations, Waiting Line, Kitchen, Elevation Zones, Custom Props,
+ * Wall Fixtures (via 1:1 3D wall-plane unprojection), and Room Edges
+ * in both Locked Camera and Free Orbit 3D Camera modes.
  */
 export function useWorld1EditorDrag({
   tableEditorMode,
-  allowOrbitInspect,
+  roomSize = 'STANDARD',
   clientToCanonCoords,
+  clientToSvgCoords,
   onEditorSelectTarget,
   onEditorMoveTarget,
 }: UseWorld1EditorDragOptions) {
@@ -38,16 +54,43 @@ export function useWorld1EditorDrag({
       originX: number,
       originY: number
     ) => {
-      if (!tableEditorMode || allowOrbitInspect) return;
+      if (!tableEditorMode) return;
       e.stopPropagation();
       e.preventDefault();
       onEditorSelectTarget?.(target);
       const ptr = clientToCanonCoords(e.clientX, e.clientY);
+      const svgPt = clientToSvgCoords
+        ? clientToSvgCoords(e.clientX, e.clientY)
+        : { x: e.clientX, y: e.clientY };
+
+      let originWallSvgX = svgPt.x;
+      let originWallSvgY = svgPt.y;
+      if (target.kind === 'WALL_ITEM') {
+        const b = getRoomBounds(roomSize);
+        const wallProj =
+          target.wall === 'back'
+            ? projectFloorAtHeight(originX, b.canonTopY, originY, roomSize)
+            : projectFloorAtHeight(
+                target.wall === 'left' ? b.canonLeftX : b.canonRightX,
+                originX,
+                originY,
+                roomSize
+              );
+        originWallSvgX = wallProj.x;
+        originWallSvgY = wallProj.y;
+      }
+
       dragRef.current = {
         pointerId: e.pointerId,
         target,
         offsetX: originX - ptr.x,
         offsetY: originY - ptr.y,
+        startSvgX: svgPt.x,
+        startSvgY: svgPt.y,
+        originWallSvgX,
+        originWallSvgY,
+        lastAlong: originX,
+        lastHeight: originY,
       };
       setIsDraggingEditorTarget(true);
       try {
@@ -56,13 +99,32 @@ export function useWorld1EditorDrag({
         // Ignore capture errors on SVG nodes
       }
     },
-    [tableEditorMode, allowOrbitInspect, clientToCanonCoords, onEditorSelectTarget]
+    [tableEditorMode, roomSize, clientToCanonCoords, clientToSvgCoords, onEditorSelectTarget]
   );
 
   const handleSvgPointerMove = useCallback(
     (e: React.PointerEvent): boolean => {
       const session = dragRef.current;
       if (!session || session.pointerId !== e.pointerId) return false;
+      if (session.target.kind === 'WALL_ITEM') {
+        const svgPt = clientToSvgCoords
+          ? clientToSvgCoords(e.clientX, e.clientY)
+          : { x: e.clientX, y: e.clientY };
+        const targetSvgX = session.originWallSvgX + (svgPt.x - session.startSvgX);
+        const targetSvgY = session.originWallSvgY + (svgPt.y - session.startSvgY);
+        const { along, height } = unprojectSvgToWallCoords(
+          session.target.wall,
+          targetSvgX,
+          targetSvgY,
+          session.lastAlong,
+          session.lastHeight,
+          roomSize
+        );
+        session.lastAlong = along;
+        session.lastHeight = height;
+        onEditorMoveTarget?.(session.target, along, height);
+        return true;
+      }
       const ptr = clientToCanonCoords(e.clientX, e.clientY);
       onEditorMoveTarget?.(
         session.target,
@@ -71,7 +133,7 @@ export function useWorld1EditorDrag({
       );
       return true;
     },
-    [clientToCanonCoords, onEditorMoveTarget]
+    [roomSize, clientToCanonCoords, clientToSvgCoords, onEditorMoveTarget]
   );
 
   const handleSvgPointerEnd = useCallback((e: React.PointerEvent): boolean => {

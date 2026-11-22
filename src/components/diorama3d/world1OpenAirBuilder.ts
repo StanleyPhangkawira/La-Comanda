@@ -1185,16 +1185,133 @@ export function buildWorld1OpenAirPerimeter(
     }
   });
 
-  // Subtle coastal water shimmer ring on outer water plane
+  // Coastal water animation: smooth fading ripples, drifting wave crests, and sunlit sparkles
+  const coastalRipples: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    phase: number;
+    speed: number;
+    maxOpacity: number;
+  }> = [];
+  const coastalWaves: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    baseX: number;
+    baseZ: number;
+    phase: number;
+    speed: number;
+    driftZ: number;
+    maxOpacity: number;
+  }> = [];
+  const coastalSparkles: Array<{
+    mesh: THREE.Mesh;
+    mat: THREE.MeshBasicMaterial;
+    phase: number;
+    speed: number;
+  }> = [];
+
   if (isCoastal) {
-    const shimmer = new THREE.Mesh(
-      trackGeo(new THREE.RingGeometry(480, 520, 32)),
-      mats.getSolid('#BAE6FD', 0.22)
-    );
-    shimmer.rotation.x = -Math.PI / 2;
-    shimmer.position.set(0, extY - 1, -halfD - 250);
-    group.add(shimmer);
-    rippleMeshes.push({ mesh: shimmer, phase: 1.4 });
+    // 1. Soft expanding & fading ripples around the boats, lighthouse rock, and flanks
+    const rippleGeo = trackGeo(new THREE.RingGeometry(34, 42, 24));
+    const rippleSpots: Array<[number, number, number, number]> = [
+      [-540, -halfD - 250, 0.0, 0.32],
+      [-140, -halfD - 290, 0.35, 0.28],
+      [260, -halfD - 310, 0.68, 0.3],
+      [40, -halfD - 210, 0.18, 0.26],
+      [-1050, -halfD - 260, 0.45, 0.29],
+      [920, -halfD - 240, 0.78, 0.27],
+      [-halfW - 340, 20, 0.22, 0.31],
+      [-halfW - 480, -240, 0.62, 0.28],
+      [halfW + 460, -260, 0.5, 0.29],
+    ];
+    rippleSpots.forEach(([rx, rz, phase, speed]) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#E0F2FE',
+        transparent: true,
+        opacity: 0.25,
+        depthWrite: false,
+      });
+      ownedMats.push(mat);
+      const mesh = new THREE.Mesh(rippleGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(rx, extY - 1.2, rz);
+      group.add(mesh);
+      coastalRipples.push({ mesh, mat, phase, speed, maxOpacity: 0.26 });
+    });
+
+    // 2. Drifting seafoam wave crests rolling gently across the entire bay & flanks
+    const waveGeo = trackGeo(new THREE.PlaneGeometry(150, 9));
+    const waveSpots: Array<[number, number, number, number, number]> = [
+      [-1350, -halfD - 240, 0.1, 0.38, 24],
+      [-980, -halfD - 380, 0.42, 0.36, 26],
+      [-760, -halfD - 200, 0.65, 0.41, 22],
+      [-420, -halfD - 190, 0.0, 0.45, 22],
+      [-120, -halfD - 220, 0.28, 0.4, 24],
+      [200, -halfD - 200, 0.56, 0.42, 20],
+      [480, -halfD - 230, 0.82, 0.38, 22],
+      [840, -halfD - 210, 0.22, 0.4, 24],
+      [1180, -halfD - 320, 0.58, 0.37, 26],
+      [-620, -halfD - 520, 0.33, 0.34, 28],
+      [-280, -halfD - 340, 0.15, 0.36, 26],
+      [110, -halfD - 360, 0.48, 0.35, 26],
+      [420, -halfD - 330, 0.75, 0.38, 24],
+      [740, -halfD - 480, 0.12, 0.34, 28],
+      [-halfW - 360, -180, 0.25, 0.4, 20],
+      [-halfW - 440, 120, 0.7, 0.38, 22],
+      [-halfW - 300, 320, 0.4, 0.42, 20],
+      [halfW + 440, -320, 0.35, 0.39, 22],
+      [halfW + 520, -100, 0.8, 0.37, 22],
+    ];
+    waveSpots.forEach(([wx, wz, phase, speed, driftZ]) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#BAE6FD',
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      });
+      ownedMats.push(mat);
+      const mesh = new THREE.Mesh(waveGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(wx, extY - 1.0, wz);
+      group.add(mesh);
+      coastalWaves.push({ mesh, mat, baseX: wx, baseZ: wz, phase, speed, driftZ, maxOpacity: 0.24 });
+    });
+
+    // 3. Sunlit water sparkles across the bay & flanks
+    const sparkleGeo = trackGeo(new THREE.CircleGeometry(6.5, 6));
+    const sparkleSpots: Array<[number, number, number, number]> = [
+      [-1280, -halfD - 280, 0.5, 2.2],
+      [-940, -halfD - 210, 1.7, 2.0],
+      [-620, -halfD - 190, 0.2, 2.1],
+      [-350, -halfD - 260, 1.1, 2.4],
+      [-190, -halfD - 175, 2.3, 1.9],
+      [60, -halfD - 255, 0.7, 2.6],
+      [310, -halfD - 210, 1.8, 2.2],
+      [540, -halfD - 280, 2.9, 2.0],
+      [880, -halfD - 240, 0.9, 2.3],
+      [1220, -halfD - 310, 2.1, 2.1],
+      [-450, -halfD - 460, 1.3, 2.2],
+      [-80, -halfD - 350, 1.5, 2.5],
+      [210, -halfD - 390, 0.4, 2.3],
+      [640, -halfD - 440, 2.6, 2.1],
+      [-halfW - 320, -120, 0.8, 2.4],
+      [-halfW - 460, 180, 1.9, 2.0],
+      [halfW + 460, -240, 1.2, 2.2],
+    ];
+    sparkleSpots.forEach(([sx, sz, phase, speed]) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+      });
+      ownedMats.push(mat);
+      const mesh = new THREE.Mesh(sparkleGeo, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(sx, extY - 0.8, sz);
+      group.add(mesh);
+      coastalSparkles.push({ mesh, mat, phase, speed });
+    });
   }
 
   const update = (elapsedSec: number, isOutage: boolean) => {
@@ -1225,6 +1342,29 @@ export function buildWorld1OpenAirPerimeter(
       const cyc = (elapsedSec * 0.55 + r.phase) % 1;
       const sc = 0.7 + cyc * 0.9;
       r.mesh.scale.set(sc, sc, 1);
+    }
+    for (let i = 0; i < coastalRipples.length; i++) {
+      const r = coastalRipples[i];
+      const cyc = (elapsedSec * r.speed + r.phase) % 1;
+      const sc = 0.65 + cyc * 1.45;
+      r.mesh.scale.set(sc, sc, 1);
+      r.mat.opacity = Math.sin(cyc * Math.PI) * r.maxOpacity;
+    }
+    for (let i = 0; i < coastalWaves.length; i++) {
+      const w = coastalWaves[i];
+      const cyc = (elapsedSec * w.speed + w.phase) % 1;
+      w.mesh.position.z = w.baseZ + cyc * w.driftZ;
+      w.mesh.position.x = w.baseX + Math.sin(elapsedSec * 0.7 + w.phase * 6.28) * 10;
+      const sx = 0.85 + Math.sin(cyc * Math.PI) * 0.3;
+      w.mesh.scale.set(sx, 1, 1);
+      w.mat.opacity = Math.sin(cyc * Math.PI) * w.maxOpacity;
+    }
+    for (let i = 0; i < coastalSparkles.length; i++) {
+      const s = coastalSparkles[i];
+      const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * s.speed + s.phase);
+      s.mat.opacity = 0.08 + pulse * 0.42;
+      const sc = 0.65 + pulse * 0.55;
+      s.mesh.scale.set(sc, sc, 1);
     }
   };
 

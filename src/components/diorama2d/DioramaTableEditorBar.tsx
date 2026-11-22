@@ -3,9 +3,11 @@ import {
   Box,
   Check,
   Code2,
+  Compass,
   FolderOpen,
   Layers,
   LayoutGrid,
+  Lock,
   Magnet,
   Maximize2,
   Minus,
@@ -59,11 +61,19 @@ interface DioramaTableEditorBarProps {
   validation: TableLayoutValidationSummary;
   snapGrid: boolean;
   onToggleSnapGrid: () => void;
+  allowOrbitInspect?: boolean;
+  onToggleAllowOrbitInspect?: () => void;
+  onReset3DCamera?: () => void;
   onResizeRoom: (nextWidth: number, nextHeight: number) => void;
   onApplyRoomTemplate: (templateId: RoomTemplateId) => void;
   onFlipKitchenPassSide: (passSide: KitchenPassSide) => void;
   onSetWaitingSpacing: (spacingY: number) => void;
   onResetTargetPosition: (target: RoomEditorTarget) => void;
+  onHideWallItem?: (itemId: string, wall: 'back' | 'left' | 'right') => void;
+  onExpandCounterBar?: (delta: 1 | -1) => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onResetRoom?: () => void;
   onAddTable: (capacity: TableCapacity) => void;
   onAutoArrange: () => void;
   onApplyPreset: (preset: TableEditorPresetId) => void;
@@ -103,11 +113,19 @@ export const DioramaTableEditorBar: React.FC<DioramaTableEditorBarProps> = ({
   validation,
   snapGrid,
   onToggleSnapGrid,
+  allowOrbitInspect = false,
+  onToggleAllowOrbitInspect,
+  onReset3DCamera,
   onResizeRoom,
   onApplyRoomTemplate,
   onFlipKitchenPassSide,
   onSetWaitingSpacing,
   onResetTargetPosition,
+  onHideWallItem,
+  onExpandCounterBar,
+  onUndo,
+  onRedo,
+  onResetRoom,
   onAddTable,
   onAutoArrange,
   onApplyPreset,
@@ -167,8 +185,50 @@ export const DioramaTableEditorBar: React.FC<DioramaTableEditorBarProps> = ({
 
           <div className="w-px h-5 bg-[#473A4F] shrink-0" />
 
-          {/* W/H Steppers */}
+          {/* Camera Reset, Undo/Redo, Reset Room & W/H Steppers */}
           <div className="flex items-center gap-1 shrink-0">
+            {onReset3DCamera && (
+              <button
+                type="button"
+                onClick={onReset3DCamera}
+                title="Reset 3D Camera View"
+                className="min-h-[32px] px-2 rounded-lg bg-[#201628] border border-[#473A4F] hover:bg-[#2E2038] text-[#7DD3FC] font-display font-bold text-xs flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Reset View</span>
+              </button>
+            )}
+            {onUndo && (
+              <button
+                type="button"
+                onClick={onUndo}
+                title="Undo (Ctrl+Z)"
+                className="min-h-[32px] px-2 rounded-lg bg-[#201628] border border-[#473A4F] hover:bg-[#2E2038] text-[#E8D8C0] font-display font-bold text-xs flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {onRedo && (
+              <button
+                type="button"
+                onClick={onRedo}
+                title="Redo (Ctrl+Y)"
+                className="min-h-[32px] px-2 rounded-lg bg-[#201628] border border-[#473A4F] hover:bg-[#2E2038] text-[#E8D8C0] font-display font-bold text-xs flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5 scale-x-[-1]" />
+              </button>
+            )}
+            {onResetRoom && (
+              <button
+                type="button"
+                onClick={onResetRoom}
+                title="Reset entire room to original shift layout"
+                className="min-h-[32px] px-2 rounded-lg bg-[#4C1D24] border border-[#9F1239]/60 hover:bg-[#6B212E] text-[#FECDD3] font-display font-bold text-xs flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset</span>
+              </button>
+            )}
             <div className="flex items-center gap-0.5 rounded-lg bg-[#201628] border border-[#473A4F] px-1 py-0.5">
               <span className="text-[10px] font-mono font-bold text-[#A89BB0] px-1">W</span>
               <button
@@ -441,6 +501,8 @@ export const DioramaTableEditorBar: React.FC<DioramaTableEditorBarProps> = ({
         onFlipKitchenPassSide={onFlipKitchenPassSide}
         onSetWaitingSpacing={onSetWaitingSpacing}
         onResetTargetPosition={onResetTargetPosition}
+        onHideWallItem={onHideWallItem}
+        onExpandCounterBar={onExpandCounterBar}
         onUpdateCapacity={onUpdateCapacity}
         onSetTableSeatingStyle={onSetTableSeatingStyle}
         onToggleDecorated={onToggleDecorated}

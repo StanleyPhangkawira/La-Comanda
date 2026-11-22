@@ -21,6 +21,7 @@ import {
   canonToWorld3D,
   getActive3DRoomDims,
   WORLD1_CANON_CX,
+  WORLD1_CANON_CY,
   WORLD1_PLINTH_H,
   WORLD1_WALL_H,
 } from './world1CameraMath';
@@ -139,7 +140,7 @@ function createShapedFloorGeometry(
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
   const uvs = new Float32Array(pos.count * 2);
   const minWx = dims.leftX - WORLD1_CANON_CX;
-  const minWz = dims.topY - 436;
+  const minWz = dims.topY - WORLD1_CANON_CY;
   for (let i = 0; i < pos.count; i++) {
     const wx = pos.getX(i);
     const wz = pos.getZ(i);
@@ -248,16 +249,22 @@ export function buildWorld1RoomShell(
   group.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
 
   // 3. Front Entrance Steps beneath active entrance door
+  const leftWx = dims.leftX - WORLD1_CANON_CX;
+  const rightWx = dims.rightX - WORLD1_CANON_CX;
+  const backWz = dims.topY - WORLD1_CANON_CY;
+  const frontWz = dims.botY - WORLD1_CANON_CY;
+  const centerWx = (leftWx + rightWx) * 0.5;
+
   const stationCoords = getDioramaStationCoords(roomSize);
   const [doorWorldX] = canonToWorld3D(stationCoords.doorX, stationCoords.doorY, 0);
   const stepTopMat = trackMat(makeSurfaceMat(exterior.plinthTop, 0.6, 0.18));
   const step1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(156, 14, 20)), stepTopMat);
-  step1.position.set(doorWorldX, -7, dims.halfD + 10);
+  step1.position.set(doorWorldX, -7, frontWz + 10);
   step1.receiveShadow = usePbr;
   group.add(step1);
 
   const step2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(176, 16, 26)), plinthMat);
-  step2.position.set(doorWorldX, -20, dims.halfD + 16);
+  step2.position.set(doorWorldX, -20, frontWz + 16);
   group.add(step2);
 
   // 4. Bespoke 3D Experimental Architecture OR Open-Air Perimeter OR Classic Indoor Walls
@@ -339,25 +346,25 @@ export function buildWorld1RoomShell(
 
     const backWallGeo = trackGeo(new THREE.PlaneGeometry(dims.width, WORLD1_WALL_H));
     const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
-    backWallMesh.position.set(0, WORLD1_WALL_H * 0.5, -dims.halfD);
+    backWallMesh.position.set(centerWx, WORLD1_WALL_H * 0.5, backWz);
     backWallMesh.receiveShadow = usePbr;
     backWallMesh.name = 'room_back_wall';
     group.add(backWallMesh);
 
     const sideSpanD = dims.depth - sideDrop - frontInset * 0.6;
-    const sideCenterZ = (-dims.halfD + sideDrop + (dims.halfD - frontInset * 0.6)) * 0.5;
+    const sideCenterZ = (backWz + sideDrop + (frontWz - frontInset * 0.6)) * 0.5;
     const sideWallGeo = trackGeo(new THREE.PlaneGeometry(sideSpanD, WORLD1_WALL_H));
 
     const leftWallMesh = new THREE.Mesh(sideWallGeo, leftWallMat);
     leftWallMesh.rotation.y = Math.PI / 2;
-    leftWallMesh.position.set(-dims.halfW, WORLD1_WALL_H * 0.5, sideCenterZ);
+    leftWallMesh.position.set(leftWx, WORLD1_WALL_H * 0.5, sideCenterZ);
     leftWallMesh.receiveShadow = usePbr;
     leftWallMesh.name = 'room_left_wall';
     group.add(leftWallMesh);
 
     const rightWallMesh = new THREE.Mesh(sideWallGeo, rightWallMat);
     rightWallMesh.rotation.y = -Math.PI / 2;
-    rightWallMesh.position.set(dims.halfW, WORLD1_WALL_H * 0.5, sideCenterZ);
+    rightWallMesh.position.set(rightWx, WORLD1_WALL_H * 0.5, sideCenterZ);
     rightWallMesh.receiveShadow = usePbr;
     rightWallMesh.name = 'room_right_wall';
     group.add(rightWallMesh);
@@ -369,12 +376,12 @@ export function buildWorld1RoomShell(
       const ang = Math.atan2(sideDrop, backInset);
 
       const leftChamfer = new THREE.Mesh(chamferGeo, chamferMat);
-      leftChamfer.position.set(-dims.halfW + backInset * 0.5, WORLD1_WALL_H * 0.5, -dims.halfD + sideDrop * 0.5);
+      leftChamfer.position.set(leftWx + backInset * 0.5, WORLD1_WALL_H * 0.5, backWz + sideDrop * 0.5);
       leftChamfer.rotation.y = ang;
       group.add(leftChamfer);
 
       const rightChamfer = new THREE.Mesh(chamferGeo, chamferMat);
-      rightChamfer.position.set(dims.halfW - backInset * 0.5, WORLD1_WALL_H * 0.5, -dims.halfD + sideDrop * 0.5);
+      rightChamfer.position.set(rightWx - backInset * 0.5, WORLD1_WALL_H * 0.5, backWz + sideDrop * 0.5);
       rightChamfer.rotation.y = -ang;
       group.add(rightChamfer);
     }
@@ -385,16 +392,16 @@ export function buildWorld1RoomShell(
       trackGeo(new THREE.BoxGeometry(dims.width + rimThick * 2, rimThick, rimThick)),
       rimMat
     );
-    backRimMesh.position.set(0, WORLD1_WALL_H + rimThick * 0.5, -dims.halfD - rimThick * 0.5);
+    backRimMesh.position.set(centerWx, WORLD1_WALL_H + rimThick * 0.5, backWz - rimThick * 0.5);
     group.add(backRimMesh);
 
     const sideRimGeo = trackGeo(new THREE.BoxGeometry(rimThick, rimThick, sideSpanD + rimThick));
     const leftRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
-    leftRimMesh.position.set(-dims.halfW - rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
+    leftRimMesh.position.set(leftWx - rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
     group.add(leftRimMesh);
 
     const rightRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
-    rightRimMesh.position.set(dims.halfW + rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
+    rightRimMesh.position.set(rightWx + rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
     group.add(rightRimMesh);
   }
 
@@ -494,6 +501,7 @@ export function bakeWorld1RoomTextures(options: {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatBackWallSvg, {
         theme,
+        roomSize,
         isDecorUpgraded,
         hide3DReplacedFixtures: true,
       }),
@@ -507,6 +515,7 @@ export function bakeWorld1RoomTextures(options: {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatSideWallSvg, {
         theme,
+        roomSize,
         side: 'left',
         hide3DReplacedFixtures: true,
       }),
@@ -520,6 +529,7 @@ export function bakeWorld1RoomTextures(options: {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatSideWallSvg, {
         theme,
+        roomSize,
         side: 'right',
         hide3DReplacedFixtures: true,
       }),

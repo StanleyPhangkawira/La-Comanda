@@ -1,0 +1,350 @@
+import * as THREE from 'three';
+import { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
+import {
+  DioramaRoomSize,
+  getRoomBounds,
+  projectFloorAtHeight,
+} from '../diorama2d/dioramaPerspective';
+import {
+  getActiveCustomRoomLayout,
+  WallItemTransform,
+  WallSide,
+} from '../../utils/customRoomLayout';
+import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
+import {
+  canonToWorld3D,
+  getActive3DRoomDims,
+  WORLD1_CANON_CX,
+  WORLD1_CANON_CY,
+} from './world1CameraMath';
+
+export interface WallItemSpec {
+  id: string;
+  label: string;
+  wall: WallSide;
+  /** Canonical x (for back wall) or canonical y (for left/right walls). */
+  defaultAlong: number;
+  /** 3D elevation height on the wall. */
+  defaultHeight: number;
+  halfW: number;
+  halfH: number;
+  minAlong: number;
+  maxAlong: number;
+  minHeight: number;
+  maxHeight: number;
+}
+
+/**
+ * Returns the exact list of individual wall-mounted fixtures that exist in the
+ * current world, room size, room shape, and decor upgrade tier — matching
+ * `world1ArchPropsBuilder.ts` 1:1. Decoupled from Chef's Table (`kitchenZone`)
+ * so moving the Chef's Table never shifts windows or wall fixtures.
+ */
+export function getWorldWallItemSpecs(
+  theme: Diorama2DThemeSpec,
+  roomSize: DioramaRoomSize,
+  customShape: CustomRoomShape | null,
+  isDecorUpgraded: boolean,
+  isExperimental: boolean
+): WallItemSpec[] {
+  if (isExperimental || theme.layoutMode === 'OPEN_AIR' || theme.id === 'underwater') {
+    return [];
+  }
+
+  const roomShape: CustomRoomShape = customShape ?? theme.roomShape;
+  const dims = getActive3DRoomDims(roomSize);
+  const items: WallItemSpec[] = [];
+
+  const leftX = dims.leftX - WORLD1_CANON_CX;
+  const rightX = dims.rightX - WORLD1_CANON_CX;
+  const backZ = dims.topY - WORLD1_CANON_CY;
+  const roomD = dims.botY - dims.topY;
+  const backChamfer =
+    roomShape === 'OCTAGON' || roomShape === 'COURTYARD'
+      ? 90
+      : roomShape === 'TERRACE'
+      ? 56
+      : 0;
+
+  // 1. Back-wall Windows (anchored to room bounds, independent of Chef's Table)
+  const isPorthole = theme.worldTheme.windowStyle === 'porthole';
+  const winHalfW = isPorthole ? 86 : 85;
+  const winHalfH = isPorthole ? 86 : 158;
+  const winCenterY = 298;
+  const kitchenBackWx = rightX - 154;
+  const winSpanLeft = leftX + backChamfer + 150;
+  const winSpanRight = Math.min(rightX - backChamfer - 150, kitchenBackWx - 190);
+  const winCount =
+    winSpanRight - winSpanLeft >= 780 ? 3 : winSpanRight - winSpanLeft >= 450 ? 2 : 1;
+
+  for (let i = 0; i < winCount; i++) {
+    const t = winCount === 1 ? 0.5 : i / (winCount - 1);
+    const wx = winSpanLeft + t * Math.max(0, winSpanRight - winSpanLeft);
+    items.push({
+      id: `window_3d_${i}`,
+      label: `Window ${i + 1}`,
+      wall: 'back',
+      defaultAlong: wx + WORLD1_CANON_CX,
+      defaultHeight: winCenterY,
+      halfW: winHalfW,
+      halfH: winHalfH,
+      minAlong: dims.leftX + backChamfer + winHalfW + 18,
+      maxAlong: dims.rightX - backChamfer - winHalfW - 18,
+      minHeight: Math.max(165, winHalfH + 14),
+      maxHeight: 350,
+    });
+  }
+
+  // 2. Back-wall Sconces (placed cleanly in the gaps outside & between windows)
+  const backSconceLeft = leftX + backChamfer + 70;
+  const backSconceRight = rightX - backChamfer - 70;
+  const winW = winHalfW * 2;
+  const winXs = items.filter((it) => it.id.startsWith('window_3d_')).map((it) => it.defaultAlong - WORLD1_CANON_CX);
+  const backSconceXs: number[] = [];
+  if (winXs.length === 0) {
+    [0.08, 0.34, 0.62, 0.88].forEach((u) => {
+      backSconceXs.push(backSconceLeft + u * Math.max(200, backSconceRight - backSconceLeft));
+    });
+  } else {
+    backSconceXs.push(Math.max(backSconceLeft, winXs[0] - winW * 0.5 - 52));
+    for (let i = 0; i < winXs.length - 1; i++) {
+      backSconceXs.push((winXs[i] + winXs[i + 1]) * 0.5);
+    }
+    backSconceXs.push(Math.min(backSconceRight, winXs[winXs.length - 1] + winW * 0.5 + 52));
+  }
+  backSconceXs.forEach((sx, idx) => {
+    items.push({
+      id: `back_sconce_${idx}`,
+      label: `Back Sconce ${idx + 1}`,
+      wall: 'back',
+      defaultAlong: sx + WORLD1_CANON_CX,
+      defaultHeight: 280,
+      halfW: 26,
+      halfH: 34,
+      minAlong: dims.leftX + backChamfer + 40,
+      maxAlong: dims.rightX - backChamfer - 40,
+      minHeight: 160,
+      maxHeight: 375,
+    });
+  });
+
+  // 3. Side-wall Sconces & Framed Art Plaques (left & right walls)
+  const isChamfered = roomShape !== 'RECT';
+  const sideSconceUs = isChamfered ? [0.22, 0.5] : [0.16, 0.52];
+  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.7];
+
+  (['left', 'right'] as const).forEach((side) => {
+    const maxZSpan = side === 'left' && roomShape === 'L_LOUNGE' ? roomD * 0.68 : roomD;
+    const minAlong = dims.topY + 60;
+    const maxAlong = dims.topY + maxZSpan - 60;
+    const sideLabel = side === 'left' ? 'Left' : 'Right';
+
+    sideSconceUs.forEach((u, idx) => {
+      const wz = backZ + u * maxZSpan;
+      items.push({
+        id: `${side}_sconce_${idx}`,
+        label: `${sideLabel} Sconce ${idx + 1}`,
+        wall: side,
+        defaultAlong: wz + WORLD1_CANON_CY,
+        defaultHeight: 280,
+        halfW: 26,
+        halfH: 34,
+        minAlong,
+        maxAlong,
+        minHeight: 160,
+        maxHeight: 375,
+      });
+    });
+
+    sidePlaqueUs.forEach((u, idx) => {
+      const wz = backZ + u * maxZSpan;
+      items.push({
+        id: `${side}_plaque_${idx}`,
+        label: `${sideLabel} Art ${idx + 1}`,
+        wall: side,
+        defaultAlong: wz + WORLD1_CANON_CY,
+        defaultHeight: 270,
+        halfW: 78,
+        halfH: 98,
+        minAlong: dims.topY + 95,
+        maxAlong: dims.topY + maxZSpan - 95,
+        minHeight: 155,
+        maxHeight: 345,
+      });
+    });
+  });
+
+  // 4. Upgraded Porcelain Wall Plates (only when decor is upgraded)
+  if (isDecorUpgraded) {
+    [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px, idx) => {
+      items.push({
+        id: `back_plate_${idx}`,
+        label: `Wall Plate ${idx + 1}`,
+        wall: 'back',
+        defaultAlong: px + WORLD1_CANON_CX,
+        defaultHeight: 328,
+        halfW: 30,
+        halfH: 30,
+        minAlong: dims.leftX + backChamfer + 40,
+        maxAlong: dims.rightX - backChamfer - 40,
+        minHeight: 160,
+        maxHeight: 385,
+      });
+    });
+  }
+
+  return items;
+}
+
+/**
+ * Returns the set of wall-item IDs that overlap any other visible wall item
+ * on the same wall (e.g. a sconce or plate overlapping a window, or two windows overlapping).
+ */
+export function computeWallItemOverlaps(
+  specs: readonly WallItemSpec[],
+  wallItems?: Record<string, WallItemTransform>
+): Set<string> {
+  const overlapping = new Set<string>();
+  const active = specs
+    .filter((s) => !wallItems?.[s.id]?.hidden)
+    .map((s) => ({
+      id: s.id,
+      wall: s.wall,
+      along: wallItems?.[s.id]?.along ?? s.defaultAlong,
+      height: wallItems?.[s.id]?.height ?? s.defaultHeight,
+      halfW: s.halfW,
+      halfH: s.halfH,
+    }));
+
+  for (let i = 0; i < active.length; i++) {
+    const a = active[i];
+    for (let j = i + 1; j < active.length; j++) {
+      const b = active[j];
+      if (a.wall !== b.wall) continue;
+      if (
+        Math.abs(a.along - b.along) < a.halfW + b.halfW - 6 &&
+        Math.abs(a.height - b.height) < a.halfH + b.halfH - 6
+      ) {
+        overlapping.add(a.id);
+        overlapping.add(b.id);
+      }
+    }
+  }
+  return overlapping;
+}
+
+/**
+ * Unprojects an SVG cursor delta `(targetSvgX, targetSvgY)` directly onto the 3D wall
+ * plane (`'back' | 'left' | 'right'`) via 2-step 2D Jacobian inversion of `projectFloorAtHeight`,
+ * so wall items follow the cursor 1:1 at any camera zoom, pan, or 3D orbit angle.
+ */
+export function unprojectSvgToWallCoords(
+  wall: WallSide,
+  targetSvgX: number,
+  targetSvgY: number,
+  seedAlong: number,
+  seedHeight: number,
+  roomSize: DioramaRoomSize
+): { along: number; height: number } {
+  const b = getRoomBounds(roomSize);
+  const evalWallPt = (a: number, h: number) => {
+    if (wall === 'back') return projectFloorAtHeight(a, b.canonTopY, h, roomSize);
+    const wx = wall === 'left' ? b.canonLeftX : b.canonRightX;
+    return projectFloorAtHeight(wx, a, h, roomSize);
+  };
+
+  let along = seedAlong;
+  let height = seedHeight;
+  for (let iter = 0; iter < 2; iter++) {
+    const p0 = evalWallPt(along, height);
+    const errX = targetSvgX - p0.x;
+    const errY = targetSvgY - p0.y;
+    if (Math.abs(errX) < 0.05 && Math.abs(errY) < 0.05) break;
+
+    const pA = evalWallPt(along + 4, height);
+    const pH = evalWallPt(along, height + 4);
+    const dAx = (pA.x - p0.x) * 0.25;
+    const dAy = (pA.y - p0.y) * 0.25;
+    const dHx = (pH.x - p0.x) * 0.25;
+    const dHy = (pH.y - p0.y) * 0.25;
+
+    const det = dAx * dHy - dAy * dHx;
+    if (Math.abs(det) < 1e-5) break;
+    along += (errX * dHy - errY * dHx) / det;
+    height += (dAx * errY - dAy * errX) / det;
+  }
+
+  return { along, height };
+}
+
+/**
+ * Syncs every individual wall item's 3D position and visibility at 60fps from
+ * `CustomRoomLayout.wallItems`.
+ */
+export function syncArchPropsDecorZones(
+  archPropsGroup: THREE.Group | null,
+  roomSize: DioramaRoomSize,
+  theme: Diorama2DThemeSpec,
+  customShape: CustomRoomShape | null,
+  isDecorUpgraded: boolean,
+  isExperimental: boolean
+): void {
+  if (!archPropsGroup) return;
+  const specs = getWorldWallItemSpecs(
+    theme,
+    roomSize,
+    customShape,
+    isDecorUpgraded,
+    isExperimental
+  );
+  if (specs.length === 0) return;
+
+  const wallItems = getActiveCustomRoomLayout()?.wallItems;
+  const bounds = getRoomBounds(roomSize);
+
+  for (const spec of specs) {
+    const obj = archPropsGroup.getObjectByName(spec.id);
+    if (!obj) continue;
+    const override = wallItems?.[spec.id];
+
+    if (override?.hidden) {
+      obj.visible = false;
+      continue;
+    }
+    obj.visible = true;
+
+    const along = override ? override.along : spec.defaultAlong;
+    const height = override ? override.height : spec.defaultHeight;
+
+    if (spec.wall === 'back') {
+      const [wx] = canonToWorld3D(along, bounds.canonTopY, 0);
+      obj.position.x = wx;
+      obj.position.y = height;
+    } else {
+      const [, , wz] = canonToWorld3D(bounds.canonLeftX, along, 0);
+      obj.position.z = wz;
+      obj.position.y = height;
+    }
+  }
+}
+
+/**
+ * Computes a lightweight string key representing floor-baked layout elements
+ * (room dimensions/offsets, waiting carpet slots, middle carpet position, kitchen floor position)
+ * so `bakeWorld1RoomTextures` can debounce floor texture re-bakes cleanly.
+ */
+export function getFloorTextureBakeKey(waitingSlotY?: readonly number[]): string {
+  const custom = getActiveCustomRoomLayout();
+  const dz = custom?.decorZones;
+  const wKey = waitingSlotY ? waitingSlotY.join(',') : '';
+  const dimKey = custom
+    ? `${custom.roomWidth}x${custom.roomHeight}@${custom.offsetX ?? 0},${custom.offsetY ?? 0}`
+    : '';
+  const cKey = dz?.middleCarpet
+    ? `${Math.round(dz.middleCarpet.x)},${Math.round(dz.middleCarpet.y)}`
+    : '';
+  const kfKey = dz?.kitchenFloor
+    ? `${Math.round(dz.kitchenFloor.x)},${Math.round(dz.kitchenFloor.y)}`
+    : '';
+  return `${dimKey}|${wKey}|${cKey}|${kfKey}`;
+}

@@ -278,7 +278,6 @@ export function buildWorld1People2DBillboards(
             served: false,
             isCurrentTarget: false,
             seatIndex: mIdx,
-            size: 'mini',
             isAngry: partyAngry,
             isAnnoyed: partyAnnoyed,
             isHovered,

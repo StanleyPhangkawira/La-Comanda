@@ -26,8 +26,11 @@ import {
   clampStationPosition,
   clampWaitingZonePosition,
   createDefaultCustomRoomLayout,
+  getCustomRoomCanonicalExtents,
   parseCustomLevelJson,
+  resizeCustomRoomEdge,
   resizeCustomRoomLayout,
+  RoomEdge,
   setActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 import { getPlaytestCapacities } from './dioramaViewerFixtures';
@@ -47,6 +50,13 @@ interface UseDioramaRoomEditorParams {
   commitFloorState: (next: FloorSimState) => void;
   setSelectedSlotIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setIsPhoneMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  onDeleteCustomProp?: (propId: string) => void;
+  onDeleteElevationZone?: (zoneId: string) => void;
+}
+
+interface EditorUndoSnapshot {
+  slots: TableSlot[];
+  layout: CustomRoomLayout;
 }
 
 export function useDioramaRoomEditor({
@@ -64,6 +74,8 @@ export function useDioramaRoomEditor({
   commitFloorState,
   setSelectedSlotIndex,
   setIsPhoneMenuOpen,
+  onDeleteCustomProp,
+  onDeleteElevationZone,
 }: UseDioramaRoomEditorParams) {
   const enabledRef = useRef<boolean>(enabled);
   enabledRef.current = enabled;
@@ -77,6 +89,38 @@ export function useDioramaRoomEditor({
   const customRoomLayoutRef = useRef<CustomRoomLayout>(customRoomLayout);
   customRoomLayoutRef.current = customRoomLayout;
   const [roomLayoutRev, setRoomLayoutRev] = useState<number>(0);
+
+  const undoStackRef = useRef<EditorUndoSnapshot[]>([]);
+  const redoStackRef = useRef<EditorUndoSnapshot[]>([]);
+  const lastMoveUndoTsRef = useRef<number>(0);
+
+  const cloneSlots = useCallback(
+    (slots: TableSlot[]): TableSlot[] => slots.map((s) => ({ ...s })),
+    []
+  );
+
+  const cloneLayout = useCallback(
+    (layout: CustomRoomLayout): CustomRoomLayout => JSON.parse(JSON.stringify(layout)),
+    []
+  );
+
+  const pushUndoSnapshot = useCallback(
+    (coalesceMove = false) => {
+      const now = Date.now();
+      if (coalesceMove && now - lastMoveUndoTsRef.current < 450 && undoStackRef.current.length > 0) {
+        lastMoveUndoTsRef.current = now;
+        return;
+      }
+      if (coalesceMove) lastMoveUndoTsRef.current = now;
+      undoStackRef.current.push({
+        slots: cloneSlots(floorStateRef.current.slots),
+        layout: cloneLayout(customRoomLayoutRef.current),
+      });
+      if (undoStackRef.current.length > 40) undoStackRef.current.shift();
+      redoStackRef.current = [];
+    },
+    [cloneSlots, cloneLayout, floorStateRef]
+  );
 
   // Keep the global Playtest room override active ONLY while in Studio;
   // Campaign/Shift mode always sees null (100% original geometry).
@@ -259,10 +303,17 @@ export function useDioramaRoomEditor({
         const current = prev.slots[target.slotIndex];
         if (!current) return;
         const clamped = clampTablePosition(rawX, rawY, current.capacity, roomSize, snapStep);
-        if (current.x === clamped.x && current.y === clamped.y) return;
-        const nextSlots = prev.slots.map((s) =>
-          s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s
-        );
+        const dx = clamped.x - current.x;
+        const dy = clamped.y - current.y;
+        if (dx === 0 && dy === 0) return;
+        pushUndoSnapshot(true);
+        const isBar = current.tableVariant === 'COUNTER_BAR';
+        const nextSlots = prev.slots.map((s) => {
+          if (isBar && s.tableVariant === 'COUNTER_BAR') {
+            return { ...s, x: s.x + dx, y: s.y + dy };
+          }
+          return s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s;
+        });
         commitFloorState({
           ...prev,
           slots: nextSlots,
@@ -274,6 +325,7 @@ export function useDioramaRoomEditor({
       if (target.kind === 'WAITING_LINE') {
         const clamped = clampWaitingZonePosition(cur, rawX, rawY, snapStep);
         if (clamped.x === cur.waitingZone.x && clamped.topY === cur.waitingZone.topY) return;
+        pushUndoSnapshot(true);
         applyCustomRoomLayout({
           ...cur,
           waitingZone: {
@@ -294,6 +346,7 @@ export function useDioramaRoomEditor({
           snapStep
         );
         if (clamped.x === cur.kitchenZone.x && clamped.y === cur.kitchenZone.y) return;
+        pushUndoSnapshot(true);
         applyCustomRoomLayout({
           ...cur,
           kitchenZone: {
@@ -309,6 +362,7 @@ export function useDioramaRoomEditor({
         const clamped = clampStationPosition(cur, target.stationId, rawX, rawY, snapStep);
         const existing = cur.stations[target.stationId];
         if (existing.x === clamped.x && existing.y === clamped.y) return;
+        pushUndoSnapshot(true);
         applyCustomRoomLayout({
           ...cur,
           stations: {
@@ -316,6 +370,77 @@ export function useDioramaRoomEditor({
             [target.stationId]: clamped,
           },
         });
+        return;
+      }
+
+      if (target.kind === 'DECOR_ZONE') {
+        const nx = snapStep > 0 ? Math.round(rawX / snapStep) * snapStep : Math.round(rawX);
+        const ny = snapStep > 0 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY);
+        const clampedX = Math.max(80, Math.min(cur.roomWidth - 80, nx));
+        const clampedY = Math.max(120, Math.min(cur.roomHeight - 60, ny));
+        const existing = cur.decorZones?.[target.decorId];
+        if (existing && existing.x === clampedX && existing.y === clampedY) return;
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          decorZones: {
+            ...(cur.decorZones ?? {}),
+            [target.decorId]: { x: clampedX, y: clampedY },
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'WALL_ITEM') {
+        const alongStep = snapStep > 0 ? snapStep : 1;
+        const heightStep = snapStep > 0 ? 8 : 1;
+        const rawAlong = Math.round(rawX / alongStep) * alongStep;
+        const rawHeight = Math.round(rawY / heightStep) * heightStep;
+        const minAlong = target.wall === 'back' ? 110 : 140;
+        const maxAlong =
+          target.wall === 'back' ? cur.roomWidth - 110 : cur.roomHeight - 100;
+        const clampedAlong = Math.max(minAlong, Math.min(maxAlong, rawAlong));
+        // Strictly constrain wall fixtures to wall height range (never draggable to floor)
+        const clampedHeight = Math.max(155, Math.min(375, rawHeight));
+        const existing = cur.wallItems?.[target.itemId];
+        if (
+          existing &&
+          !existing.hidden &&
+          existing.along === clampedAlong &&
+          existing.height === clampedHeight
+        ) {
+          return;
+        }
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout({
+          ...cur,
+          wallItems: {
+            ...(cur.wallItems ?? {}),
+            [target.itemId]: {
+              wall: target.wall,
+              along: clampedAlong,
+              height: clampedHeight,
+              hidden: false,
+            },
+          },
+        });
+        return;
+      }
+
+      if (target.kind === 'ROOM_EDGE') {
+        const rawCoord =
+          target.edge === 'left' || target.edge === 'right' ? rawX : rawY;
+        const nextLayout = resizeCustomRoomEdge(cur, target.edge, rawCoord, snapStep);
+        if (
+          nextLayout.roomWidth === cur.roomWidth &&
+          nextLayout.roomHeight === cur.roomHeight &&
+          (nextLayout.offsetX ?? 0) === (cur.offsetX ?? 0) &&
+          (nextLayout.offsetY ?? 0) === (cur.offsetY ?? 0)
+        ) {
+          return;
+        }
+        pushUndoSnapshot(true);
+        applyCustomRoomLayout(nextLayout, true);
       }
     },
     [editorSnapGrid, floorStateRef, roomSize, commitFloorState, applyCustomRoomLayout]
@@ -324,6 +449,7 @@ export function useDioramaRoomEditor({
   const handleEditorResizeRoom = useCallback(
     (nextWidth: number, nextHeight: number) => {
       soundFX.playUiClick();
+      pushUndoSnapshot(false);
       const resized = resizeCustomRoomLayout(
         customRoomLayoutRef.current,
         nextWidth,
@@ -331,7 +457,66 @@ export function useDioramaRoomEditor({
       );
       applyCustomRoomLayout(resized, true);
     },
-    [applyCustomRoomLayout]
+    [applyCustomRoomLayout, pushUndoSnapshot]
+  );
+
+  const handleEditorStepEdge = useCallback(
+    (edge: RoomEdge, delta: number) => {
+      soundFX.playUiClick();
+      pushUndoSnapshot(false);
+      const cur = customRoomLayoutRef.current;
+      const ext = getCustomRoomCanonicalExtents(cur);
+      const targetCoord =
+        edge === 'left'
+          ? ext.canonLeftX - delta
+          : edge === 'right'
+          ? ext.canonRightX + delta
+          : edge === 'back'
+          ? ext.canonTopY - delta
+          : ext.canonBotY + delta;
+      const nextLayout = resizeCustomRoomEdge(cur, edge, targetCoord, 1);
+      applyCustomRoomLayout(nextLayout, true);
+    },
+    [applyCustomRoomLayout, pushUndoSnapshot]
+  );
+
+  const handleEditorExpandCounterBar = useCallback(
+    (delta: 1 | -1) => {
+      const prev = floorStateRef.current;
+      const barSlots = prev.slots
+        .filter((s) => s.tableVariant === 'COUNTER_BAR')
+        .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
+      if (barSlots.length === 0) return;
+      if (delta === 1 && barSlots.length >= 10) return;
+      if (delta === -1 && barSlots.length <= 3) return;
+      soundFX.playUiNode();
+      pushUndoSnapshot(false);
+
+      let nextSlots: TableSlot[];
+      if (delta === 1) {
+        const last = barSlots[barSlots.length - 1];
+        const newSeatIdx = (last.barSeatIndex ?? barSlots.length - 1) + 1;
+        const newSlot: TableSlot = {
+          ...last,
+          slotIndex: prev.slots.length,
+          x: last.x + 88,
+          y: last.y,
+          barSeatIndex: newSeatIdx,
+          party: null,
+          state: 'EMPTY',
+          barLeadSlotIndex: null,
+          barSpan: undefined,
+        };
+        nextSlots = [...prev.slots, newSlot];
+      } else {
+        const removeIdx = barSlots[barSlots.length - 1].slotIndex;
+        nextSlots = prev.slots
+          .filter((s) => s.slotIndex !== removeIdx)
+          .map((s, idx) => ({ ...s, slotIndex: idx }));
+      }
+      commitFloorState({ ...prev, slots: nextSlots });
+    },
+    [floorStateRef, commitFloorState, pushUndoSnapshot]
   );
 
   const handleEditorFlipKitchenPassSide = useCallback(
@@ -432,9 +617,53 @@ export function useDioramaRoomEditor({
             [target.stationId]: clamped,
           },
         });
+      } else if (target.kind === 'DECOR_ZONE') {
+        const nextDecorZones = { ...(cur.decorZones ?? {}) };
+        delete nextDecorZones[target.decorId];
+        applyCustomRoomLayout({
+          ...cur,
+          decorZones: nextDecorZones,
+        });
+      } else if (target.kind === 'WALL_ITEM') {
+        const nextWallItems = { ...(cur.wallItems ?? {}) };
+        delete nextWallItems[target.itemId];
+        applyCustomRoomLayout({
+          ...cur,
+          wallItems: nextWallItems,
+        });
+      } else if (target.kind === 'ROOM_EDGE') {
+        const resized = resizeCustomRoomLayout(
+          { ...cur, offsetX: 0, offsetY: 0 },
+          def.roomWidth,
+          def.roomHeight
+        );
+        applyCustomRoomLayout(resized, true);
       }
     },
     [roomSize, applyCustomRoomLayout]
+  );
+
+  const handleEditorHideWallItem = useCallback(
+    (itemId: string, wall: 'back' | 'left' | 'right') => {
+      pushUndoSnapshot(false);
+      soundFX.playUiBack();
+      const cur = customRoomLayoutRef.current;
+      const existing = cur.wallItems?.[itemId];
+      applyCustomRoomLayout({
+        ...cur,
+        wallItems: {
+          ...(cur.wallItems ?? {}),
+          [itemId]: {
+            wall,
+            along: existing?.along ?? cur.roomWidth * 0.5,
+            height: existing?.height ?? 280,
+            hidden: true,
+          },
+        },
+      });
+      setEditorSelection(null);
+    },
+    [pushUndoSnapshot, applyCustomRoomLayout]
   );
 
   const handleEditorApplyRoomTemplate = useCallback(
@@ -618,12 +847,58 @@ export function useDioramaRoomEditor({
     [roomSize, stageInWorld, worldNumber, isExperimental, levelNumber, commitEditedSlots]
   );
 
-  // Keyboard shortcuts while Room Editor is active (Esc, Delete/Backspace, D, Arrow nudge any entity)
+  const handleEditorUndo = useCallback(() => {
+    const snap = undoStackRef.current.pop();
+    if (!snap) return;
+    redoStackRef.current.push({
+      slots: cloneSlots(floorStateRef.current.slots),
+      layout: cloneLayout(customRoomLayoutRef.current),
+    });
+    soundFX.playUiClick();
+    commitFloorState({
+      ...floorStateRef.current,
+      slots: cloneSlots(snap.slots),
+    });
+    applyCustomRoomLayout(cloneLayout(snap.layout), false);
+    setEditorSelection(null);
+  }, [cloneSlots, cloneLayout, floorStateRef, commitFloorState, applyCustomRoomLayout]);
+
+  const handleEditorRedo = useCallback(() => {
+    const snap = redoStackRef.current.pop();
+    if (!snap) return;
+    undoStackRef.current.push({
+      slots: cloneSlots(floorStateRef.current.slots),
+      layout: cloneLayout(customRoomLayoutRef.current),
+    });
+    soundFX.playUiClick();
+    commitFloorState({
+      ...floorStateRef.current,
+      slots: cloneSlots(snap.slots),
+    });
+    applyCustomRoomLayout(cloneLayout(snap.layout), false);
+    setEditorSelection(null);
+  }, [cloneSlots, cloneLayout, floorStateRef, commitFloorState, applyCustomRoomLayout]);
+
+  // Keyboard shortcuts while Room Editor is active (Esc, Ctrl+Z/Y Undo/Redo, Delete/Backspace, D, R, Arrow nudge)
   useEffect(() => {
     if (!isTableEditorActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          handleEditorUndo();
+          return;
+        }
+        if (lower === 'y' || (lower === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          handleEditorRedo();
+          return;
+        }
+      }
 
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -638,17 +913,53 @@ export function useDioramaRoomEditor({
 
       if (editorSelection === null) return;
 
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (editorSelection.kind === 'TABLE') {
+          e.preventDefault();
+          pushUndoSnapshot(false);
+          handleEditorDeleteTable(editorSelection.slotIndex);
+          return;
+        }
+        if (editorSelection.kind === 'PROP' && onDeleteCustomProp) {
+          e.preventDefault();
+          soundFX.playUiClick();
+          onDeleteCustomProp(editorSelection.propId);
+          setEditorSelection(null);
+          return;
+        }
+        if (editorSelection.kind === 'ELEVATION' && onDeleteElevationZone) {
+          e.preventDefault();
+          soundFX.playUiClick();
+          onDeleteElevationZone(editorSelection.zoneId);
+          setEditorSelection(null);
+          return;
+        }
+        if (editorSelection.kind === 'WALL_ITEM') {
+          e.preventDefault();
+          handleEditorHideWallItem(editorSelection.itemId, editorSelection.wall);
+          return;
+        }
+      }
+
       if (
-        editorSelection.kind === 'TABLE' &&
-        (e.key === 'Delete' || e.key === 'Backspace')
+        (e.key === 'r' || e.key === 'R') &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (editorSelection.kind === 'STATION' ||
+          editorSelection.kind === 'WAITING_LINE' ||
+          editorSelection.kind === 'KITCHEN' ||
+          editorSelection.kind === 'DECOR_ZONE' ||
+          editorSelection.kind === 'WALL_ITEM')
       ) {
         e.preventDefault();
-        handleEditorDeleteTable(editorSelection.slotIndex);
+        pushUndoSnapshot(false);
+        handleEditorResetTargetPosition(editorSelection);
         return;
       }
 
       if (editorSelection.kind === 'TABLE' && (e.key === 'd' || e.key === 'D')) {
         e.preventDefault();
+        pushUndoSnapshot(false);
         handleEditorDuplicateTable(editorSelection.slotIndex);
         return;
       }
@@ -686,6 +997,19 @@ export function useDioramaRoomEditor({
         } else if (editorSelection.kind === 'STATION') {
           const pt = curLayout.stations[editorSelection.stationId];
           handleEditorMoveTarget(editorSelection, pt.x + dx, pt.y + dy, 0);
+        } else if (editorSelection.kind === 'DECOR_ZONE') {
+          const fallback =
+            editorSelection.decorId === 'middleCarpet'
+              ? { x: roomSize === 'EXPANDED' ? 660 : 670, y: roomSize === 'EXPANDED' ? 425 : 405 }
+              : { x: curLayout.kitchenZone.x, y: curLayout.kitchenZone.y };
+          const pt = curLayout.decorZones?.[editorSelection.decorId] ?? fallback;
+          handleEditorMoveTarget(editorSelection, pt.x + dx, pt.y + dy, 0);
+        } else if (editorSelection.kind === 'WALL_ITEM') {
+          const curItem = curLayout.wallItems?.[editorSelection.itemId];
+          const curAlong = curItem?.along ?? curLayout.roomWidth * 0.5;
+          const curHeight = curItem?.height ?? 280;
+          // ArrowLeft/Right moves along the wall; ArrowUp/Down adjusts wall height
+          handleEditorMoveTarget(editorSelection, curAlong + dx, curHeight - dy, 0);
         }
       }
     };
@@ -699,6 +1023,13 @@ export function useDioramaRoomEditor({
     handleEditorDeleteTable,
     handleEditorDuplicateTable,
     handleEditorMoveTarget,
+    handleEditorResetTargetPosition,
+    handleEditorHideWallItem,
+    handleEditorUndo,
+    handleEditorRedo,
+    pushUndoSnapshot,
+    onDeleteCustomProp,
+    onDeleteElevationZone,
   ]);
 
   return {
@@ -717,9 +1048,12 @@ export function useDioramaRoomEditor({
     handleCloseTableEditor,
     handleEditorMoveTarget,
     handleEditorResizeRoom,
+    handleEditorStepEdge,
+    handleEditorExpandCounterBar,
     handleEditorFlipKitchenPassSide,
     handleEditorSetWaitingSpacing,
     handleEditorResetTargetPosition,
+    handleEditorHideWallItem,
     handleEditorApplyRoomTemplate,
     handleEditorImportJson,
     handleEditorAddTable,
@@ -730,5 +1064,7 @@ export function useDioramaRoomEditor({
     handleEditorDeleteTable,
     handleEditorAutoArrange,
     handleEditorApplyPreset,
+    handleEditorUndo,
+    handleEditorRedo,
   };
 }
