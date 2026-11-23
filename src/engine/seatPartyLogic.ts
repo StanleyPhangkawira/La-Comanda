@@ -15,6 +15,7 @@ import {
 } from './worldMechanics';
 import {
   findCounterBarSeatRun,
+  getBarGroupId,
   getCounterBarRunStartingAt,
   isCounterBarSlot,
 } from './counterBarLogic';
@@ -46,7 +47,7 @@ function resolveSeatPartyAtCounterBar(
 ): SeatPartyOutcome | null {
   const run =
     getCounterBarRunStartingAt(prev.slots, slot.slotIndex, party.size) ??
-    findCounterBarSeatRun(prev.slots, party.size, slot.x);
+    findCounterBarSeatRun(prev.slots, party.size, slot.x, slot.y, getBarGroupId(slot));
   if (!run) return null;
 
   const arch = ARCHETYPE_RULES[party.archetype];

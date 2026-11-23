@@ -1,14 +1,17 @@
 import { TableSlot, TableState } from '../types/game';
 
 /**
- * World 9 Unified 6-Seat Free-Combine Counter Bar constants & atomic state helpers.
+ * Unified Free-Combine Counter Bar constants & atomic state helpers.
  *
- * The Counter Bar is composed of 6 contiguous linked stool slots (`barSeatIndex: 0..5`)
- * spaced evenly along y = 132, centered at x = 640. Any combination of parties whose
- * sizes sum to <= 6 (e.g. 3-2-1, 2-2-1-1, 4-2, 1-4-1, 6, 1-1-1-1-1-1) can sit together
- * left-to-right in exact waiting-line order.
+ * Each Counter Bar is composed of `N` (4..8, default 6 in World 9) contiguous linked stool
+ * slots (`barSeatIndex: 0..N-1`) sharing a `barGroupId` (default `'bar_0'`), spaced evenly by
+ * `COUNTER_BAR_SEAT_SPACING` (88px). Multiple independent Counter Bars can coexist in the same
+ * room, and any combination of parties whose sizes sum to <= N can sit together left-to-right.
  */
 export const COUNTER_BAR_SEAT_COUNT = 6;
+export const COUNTER_BAR_MIN_SEATS = 4;
+export const COUNTER_BAR_MAX_SEATS = 8;
+export const DEFAULT_BAR_GROUP_ID = 'bar_0';
 export const COUNTER_BAR_Y = 132;
 export const COUNTER_BAR_SEAT_SPACING = 88;
 export const COUNTER_BAR_STOOL_XS: readonly number[] = [420, 508, 596, 684, 772, 860];
@@ -19,6 +22,89 @@ export function isCounterBarSlot(
   slot: Pick<TableSlot, 'tableVariant'> | null | undefined
 ): boolean {
   return slot?.tableVariant === 'COUNTER_BAR';
+}
+
+export function getBarGroupId(
+  slot: Pick<TableSlot, 'tableVariant' | 'barGroupId'> | null | undefined
+): string | null {
+  if (!slot || slot.tableVariant !== 'COUNTER_BAR') return null;
+  return slot.barGroupId ?? DEFAULT_BAR_GROUP_ID;
+}
+
+export function isSameBarGroup(
+  a: Pick<TableSlot, 'tableVariant' | 'barGroupId'> | null | undefined,
+  b: Pick<TableSlot, 'tableVariant' | 'barGroupId'> | null | undefined
+): boolean {
+  const ga = getBarGroupId(a);
+  if (!ga) return false;
+  return ga === getBarGroupId(b);
+}
+
+/**
+ * Returns all Counter Bar slots belonging to `barGroupId`, sorted left-to-right by `barSeatIndex`.
+ */
+export function getBarSlotsInGroup(slots: TableSlot[], barGroupId: string): TableSlot[] {
+  return slots
+    .filter((s) => getBarGroupId(s) === barGroupId)
+    .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
+}
+
+/**
+ * Returns all distinct `barGroupId`s present in `slots` in encounter order.
+ */
+export function getDistinctBarGroupIds(slots: TableSlot[]): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < slots.length; i++) {
+    const gid = getBarGroupId(slots[i]);
+    if (gid && !seen.has(gid)) {
+      seen.add(gid);
+      ids.push(gid);
+    }
+  }
+  return ids;
+}
+
+export interface CounterBarGroupBounds {
+  barGroupId: string;
+  leadSlot: TableSlot;
+  stools: TableSlot[];
+  seatCount: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  centerX: number;
+  centerY: number;
+}
+
+/**
+ * Computes the unified canonical bounding box and center of a Counter Bar group.
+ */
+export function getBarGroupBounds(
+  slots: TableSlot[],
+  barGroupId: string
+): CounterBarGroupBounds | null {
+  const stools = getBarSlotsInGroup(slots, barGroupId);
+  if (stools.length === 0) return null;
+  const first = stools[0];
+  const last = stools[stools.length - 1];
+  const halfSlice = COUNTER_BAR_SEAT_SPACING * 0.5;
+  const left = Math.min(first.x, last.x) - halfSlice;
+  const right = Math.max(first.x, last.x) + halfSlice;
+  const centerY = first.y;
+  return {
+    barGroupId,
+    leadSlot: first,
+    stools,
+    seatCount: stools.length,
+    left,
+    right,
+    top: centerY - 54,
+    bottom: centerY + 54,
+    centerX: (first.x + last.x) * 0.5,
+    centerY,
+  };
 }
 
 export function isCounterBarCompanion(
@@ -47,7 +133,7 @@ export function resolveBarLeadSlotIndex(slots: TableSlot[], slotIndex: number): 
 
 /**
  * Returns the ordered array of slotIndices belonging to a Counter Bar party/dirty group
- * starting at `leadSlotIndex` (left-to-right).
+ * starting at `leadSlotIndex` (left-to-right), strictly scoped to the same `barGroupId`.
  */
 export function getBarGroupSlotIndices(
   slots: TableSlot[],
@@ -55,12 +141,11 @@ export function getBarGroupSlotIndices(
 ): number[] {
   const leadSlotIndex = resolveBarLeadSlotIndex(slots, slotIndex);
   const lead = slots[leadSlotIndex];
-  if (!lead || lead.tableVariant !== 'COUNTER_BAR') return [leadSlotIndex];
+  const gid = getBarGroupId(lead);
+  if (!lead || !gid) return [leadSlotIndex];
   const span = Math.max(1, lead.barSpan ?? lead.party?.size ?? 1);
   const startBarIdx = lead.barSeatIndex ?? 0;
-  const barSlots = slots
-    .filter((s) => s.tableVariant === 'COUNTER_BAR')
-    .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
+  const barSlots = getBarSlotsInGroup(slots, gid);
 
   const indices: number[] = [];
   for (let offset = 0; offset < span; offset++) {
@@ -104,54 +189,62 @@ export interface CounterBarSeatRun {
 
 /**
  * Finds the best contiguous run of `partySize` EMPTY Counter Bar stools closest to
- * `pointerX` (breaking ties left-to-right). Returns null if no contiguous run of
- * `partySize` empty stools is available.
+ * `(pointerX, pointerY)` (breaking ties left-to-right), checking each `barGroupId`
+ * independently so a run never bridges across two separate Counter Bars.
  */
 export function findCounterBarSeatRun(
   slots: TableSlot[],
   partySize: number,
-  pointerX: number = COUNTER_BAR_CENTER_X
+  pointerX: number = COUNTER_BAR_CENTER_X,
+  pointerY?: number,
+  barGroupId?: string | null
 ): CounterBarSeatRun | null {
-  if (partySize < 1 || partySize > COUNTER_BAR_SEAT_COUNT) return null;
-  const barSlots = slots
-    .filter((s) => s.tableVariant === 'COUNTER_BAR')
-    .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
-  if (barSlots.length < partySize) return null;
+  if (partySize < 1 || partySize > COUNTER_BAR_MAX_SEATS) return null;
+  const groupIds = barGroupId ? [barGroupId] : getDistinctBarGroupIds(slots);
+  if (groupIds.length === 0) return null;
 
   let best: CounterBarSeatRun | null = null;
   let bestDist = Infinity;
 
-  for (let i = 0; i <= barSlots.length - partySize; i++) {
-    let allEmpty = true;
-    for (let k = 0; k < partySize; k++) {
-      const s = barSlots[i + k];
-      const expectedSeatIdx = (barSlots[i].barSeatIndex ?? i) + k;
-      if (
-        !s ||
-        (s.barSeatIndex ?? i + k) !== expectedSeatIdx ||
-        s.state !== 'EMPTY' ||
-        s.barLeadSlotIndex != null ||
-        (s.decorSetupTimerSec ?? 0) > 0 ||
-        (s.decorFinishTimerSec ?? 0) > 0
-      ) {
-        allEmpty = false;
-        break;
-      }
-    }
-    if (!allEmpty) continue;
+  for (let g = 0; g < groupIds.length; g++) {
+    const barSlots = getBarSlotsInGroup(slots, groupIds[g]);
+    if (barSlots.length < partySize) continue;
 
-    const first = barSlots[i];
-    const last = barSlots[i + partySize - 1];
-    const centerX = (first.x + last.x) * 0.5;
-    const dist = Math.abs(pointerX - centerX);
-    if (dist < bestDist - 0.5) {
-      bestDist = dist;
-      best = {
-        leadSlotIndex: first.slotIndex,
-        leadBarSeatIndex: first.barSeatIndex ?? i,
-        slotIndices: barSlots.slice(i, i + partySize).map((s) => s.slotIndex),
-        centerX,
-      };
+    for (let i = 0; i <= barSlots.length - partySize; i++) {
+      let allEmpty = true;
+      for (let k = 0; k < partySize; k++) {
+        const s = barSlots[i + k];
+        const expectedSeatIdx = (barSlots[i].barSeatIndex ?? i) + k;
+        if (
+          !s ||
+          (s.barSeatIndex ?? i + k) !== expectedSeatIdx ||
+          s.state !== 'EMPTY' ||
+          s.barLeadSlotIndex != null ||
+          (s.decorSetupTimerSec ?? 0) > 0 ||
+          (s.decorFinishTimerSec ?? 0) > 0
+        ) {
+          allEmpty = false;
+          break;
+        }
+      }
+      if (!allEmpty) continue;
+
+      const first = barSlots[i];
+      const last = barSlots[i + partySize - 1];
+      const centerX = (first.x + last.x) * 0.5;
+      const dist =
+        pointerY !== undefined
+          ? Math.hypot(pointerX - centerX, pointerY - first.y)
+          : Math.abs(pointerX - centerX);
+      if (dist < bestDist - 0.5) {
+        bestDist = dist;
+        best = {
+          leadSlotIndex: first.slotIndex,
+          leadBarSeatIndex: first.barSeatIndex ?? i,
+          slotIndices: barSlots.slice(i, i + partySize).map((s) => s.slotIndex),
+          centerX,
+        };
+      }
     }
   }
 
@@ -159,14 +252,15 @@ export function findCounterBarSeatRun(
 }
 
 /**
- * Returns true if the Counter Bar currently has ANY contiguous run of `partySize` empty stools.
+ * Returns true if any Counter Bar currently has a contiguous run of `partySize` empty stools.
  */
 export function hasAnyCounterBarRunForSize(slots: TableSlot[], partySize: number): boolean {
   return findCounterBarSeatRun(slots, partySize, COUNTER_BAR_CENTER_X) !== null;
 }
 
 /**
- * Validates that a specific `leadSlotIndex` starts a contiguous run of `partySize` empty stools.
+ * Validates that a specific `leadSlotIndex` starts a contiguous run of `partySize` empty stools
+ * within its own `barGroupId`.
  */
 export function getCounterBarRunStartingAt(
   slots: TableSlot[],
@@ -174,10 +268,9 @@ export function getCounterBarRunStartingAt(
   partySize: number
 ): CounterBarSeatRun | null {
   const lead = slots[leadSlotIndex];
-  if (!lead || lead.tableVariant !== 'COUNTER_BAR' || partySize < 1) return null;
-  const barSlots = slots
-    .filter((s) => s.tableVariant === 'COUNTER_BAR')
-    .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
+  const gid = getBarGroupId(lead);
+  if (!lead || !gid || partySize < 1) return null;
+  const barSlots = getBarSlotsInGroup(slots, gid);
   const startPos = barSlots.findIndex((s) => s.slotIndex === leadSlotIndex);
   if (startPos < 0 || startPos + partySize > barSlots.length) return null;
 
@@ -256,7 +349,7 @@ export function getCounterBarPartySeatOffsets(span: number): Array<{
   dishX: number;
   dishY: number;
 }> {
-  const count = Math.max(1, Math.min(COUNTER_BAR_SEAT_COUNT, span));
+  const count = Math.max(1, Math.min(COUNTER_BAR_MAX_SEATS, span));
   return Array.from({ length: count }, (_, idx) => ({
     x: idx * COUNTER_BAR_SEAT_SPACING,
     y: 18,

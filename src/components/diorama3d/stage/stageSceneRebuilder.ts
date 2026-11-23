@@ -10,6 +10,7 @@ import {
 } from '../../../utils/roomCustomizationTypes';
 import { createWorld1MaterialPool } from '../world1LightingAndMats';
 import { bakeWorld1RoomTextures, buildWorld1RoomShell } from '../world1RoomBuilder';
+import { buildWorld1FloorZones3D } from '../world1FloorZones3D';
 import { buildWorld1ArchProps } from '../world1ArchPropsBuilder';
 import { buildWorld1TablesManager } from '../world1TablesBuilder';
 import { buildWorld1Stations } from '../world1StationsBuilder';
@@ -18,7 +19,22 @@ import { buildWorld1People2DBillboards } from '../world1People2DBillboards';
 import { buildWorld11PatioAndAwning3D } from '../world11PatioAndAwning3D';
 import { PbrLightingRigHandle } from '../pbrLightingRig';
 import { getDefaultLightingMoodForExperimentalWorld } from '../experimental/buildExperimentalWorld3D';
+import { getCrossWorldMaterialById } from '../../../utils/editor/crossWorldMaterials';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
+
+export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
+  if (!swatchId) return null;
+  const sw = getCrossWorldMaterialById(swatchId);
+  if (!sw) return null;
+  if (sw.sourceWorld >= 1 && sw.sourceWorld <= 12) {
+    return getDioramaThemeForWorld(sw.sourceWorld);
+  }
+  if (sw.id.includes('abyss')) return getDioramaThemeById('underwater');
+  if (sw.id.includes('neon')) return getDioramaThemeById('neon');
+  if (sw.id.includes('rooftop')) return getDioramaThemeById('rooftop');
+  if (sw.id.includes('futuristic')) return getDioramaThemeById('futuristic');
+  return null;
+}
 
 /**
  * Rebuilds per-world material pool, tables, stations, patio/awning, and people managers
@@ -30,11 +46,13 @@ export function rebuildStageWorldManagers(params: {
   handles: ActiveStageHandles;
   worldNumber: number;
   bonusThemeId: Diorama2DThemeId | null;
+  tableMaterialId?: string | null;
 }): () => void {
-  const { scene, renderer, handles: h, worldNumber, bonusThemeId } = params;
+  const { scene, renderer, handles: h, worldNumber, bonusThemeId, tableMaterialId = null } = params;
   const theme = bonusThemeId
     ? getDioramaThemeById(bonusThemeId)
     : getDioramaThemeForWorld(worldNumber);
+  const tableTheme = resolveThemeFromMaterialSwatchId(tableMaterialId) ?? theme;
   scene.background = new THREE.Color(theme.exterior.backdropTop);
 
   if (h.people2DMgr) {
@@ -61,7 +79,8 @@ export function rebuildStageWorldManagers(params: {
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const mats = createWorld1MaterialPool(theme);
-  const tablesMgr = buildWorld1TablesManager(mats, theme, maxAniso);
+  const tableMats = tableTheme === theme ? mats : createWorld1MaterialPool(tableTheme);
+  const tablesMgr = buildWorld1TablesManager(tableMats, tableTheme, maxAniso);
   const stationsMgr = buildWorld1Stations(mats, theme);
   const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
   const people3DMgr = buildWorld1People3D(mats);
@@ -118,6 +137,7 @@ export function rebuildStageWorldManagers(params: {
  */
 export function rebuildStageRoomAndArchProps(params: {
   scene: THREE.Scene;
+  renderer?: THREE.WebGLRenderer | null;
   handles: ActiveStageHandles;
   worldNumber: number;
   bonusThemeId: Diorama2DThemeId | null;
@@ -129,6 +149,7 @@ export function rebuildStageRoomAndArchProps(params: {
 }): () => void {
   const {
     scene,
+    renderer = null,
     handles: h,
     worldNumber,
     bonusThemeId,
@@ -150,6 +171,10 @@ export function rebuildStageRoomAndArchProps(params: {
     scene.remove(h.room.group);
     h.room.dispose();
   }
+  if (h.floorZones) {
+    scene.remove(h.floorZones.group);
+    h.floorZones.dispose();
+  }
   if (h.archProps) {
     scene.remove(h.archProps.group);
     h.archProps.dispose();
@@ -163,6 +188,15 @@ export function rebuildStageRoomAndArchProps(params: {
   });
   scene.add(room.group);
   h.room = room;
+
+  const maxAnisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 4;
+  const floorZones = buildWorld1FloorZones3D({
+    theme,
+    usePbr: isExperimental || usePbrLighting,
+    maxAnisotropy,
+  });
+  scene.add(floorZones.group);
+  h.floorZones = floorZones;
 
   const archProps = buildWorld1ArchProps(mats, theme, {
     roomSize,
@@ -178,6 +212,11 @@ export function rebuildStageRoomAndArchProps(params: {
       scene.remove(room.group);
       room.dispose();
       h.room = null;
+    }
+    if (h.floorZones === floorZones) {
+      scene.remove(floorZones.group);
+      floorZones.dispose();
+      h.floorZones = null;
     }
     if (h.archProps === archProps) {
       scene.remove(archProps.group);
@@ -221,6 +260,8 @@ export function triggerStageTextureBake(params: {
   renderer: THREE.WebGLRenderer;
   worldNumber: number;
   bonusThemeId: Diorama2DThemeId | null;
+  floorMaterialId?: string | null;
+  wallMaterialId?: string | null;
   roomSize: DioramaRoomSize;
   customLayout?: CustomRoomLayout | null;
   isFloorUpgraded: boolean;
@@ -233,6 +274,8 @@ export function triggerStageTextureBake(params: {
     renderer,
     worldNumber,
     bonusThemeId,
+    floorMaterialId = null,
+    wallMaterialId = null,
     roomSize,
     customLayout = null,
     isFloorUpgraded,
@@ -247,6 +290,8 @@ export function triggerStageTextureBake(params: {
     : getDioramaThemeForWorld(worldNumber);
   return bakeWorld1RoomTextures({
     theme,
+    floorThemeOverride: resolveThemeFromMaterialSwatchId(floorMaterialId),
+    wallThemeOverride: resolveThemeFromMaterialSwatchId(wallMaterialId),
     roomSize,
     customLayout,
     materials: room.materials,

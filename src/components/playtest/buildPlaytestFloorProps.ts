@@ -39,6 +39,7 @@ export function dispatchCombinedEditorMoveTarget(
 ): void {
   const useSnap = roomEditor.editorSnapGrid && !opts?.freeform;
   const snap = useSnap ? 16 : 1;
+  const coalesceUndo = !opts?.isInitialDrag;
   if (target.kind === 'PROP') {
     const topo = buildFloorTopologyContext(
       roomEditor.roomSize ?? 'STANDARD',
@@ -53,24 +54,33 @@ export function dispatchCombinedEditorMoveTarget(
       topology: topo,
       snapGrid: useSnap,
     });
-    roomCustomization.handleUpdateCustomProp(target.propId, {
-      x: snapped.canonX,
-      y: snapped.canonY,
-      surfaceElevationY: snapped.elevationY,
-    });
+    roomCustomization.handleUpdateCustomProp(
+      target.propId,
+      {
+        x: snapped.canonX,
+        y: snapped.canonY,
+        surfaceElevationY: snapped.elevationY,
+      },
+      coalesceUndo
+    );
     return;
   }
   if (target.kind === 'ELEVATION') {
     const nx = Math.round(rawCanonX / snap) * snap;
     const ny = Math.round(rawCanonY / snap) * snap;
     if (roomCustomization.extra.floorZones?.some((z) => z.id === target.zoneId)) {
-      roomCustomization.handleMoveFloorZone(target.zoneId, nx, ny);
+      roomCustomization.handleMoveFloorZone(target.zoneId, nx, ny, coalesceUndo);
     } else {
-      roomCustomization.handleUpdateElevationZone(target.zoneId, { x: nx, y: ny });
+      roomCustomization.handleUpdateElevationZone(target.zoneId, { x: nx, y: ny }, coalesceUndo);
     }
     return;
   }
-  roomEditor.handleEditorMoveTarget(target, rawCanonX, rawCanonY);
+  roomEditor.handleEditorMoveTarget(
+    target,
+    rawCanonX,
+    rawCanonY,
+    opts?.freeform ? 0 : undefined
+  );
 }
 
 const NOOP = () => {};

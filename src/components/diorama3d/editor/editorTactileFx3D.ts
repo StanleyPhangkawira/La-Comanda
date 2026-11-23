@@ -36,7 +36,12 @@ export interface EditorTactileFx3DHandle {
     extrasGroup: THREE.Group | null | undefined,
     elapsedSec: number,
     guides: EditorDragGuides | null | undefined,
-    tableEditorMode: boolean
+    tableEditorMode: boolean,
+    extraGroups?: {
+      stationsGroup?: THREE.Group | null;
+      archPropsGroup?: THREE.Group | null;
+      floorZonesGroup?: THREE.Group | null;
+    }
   ) => void;
   dispose: () => void;
 }
@@ -116,6 +121,17 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
   group.add(pinchRing);
 
   const springs = new Map<string, SpringAnim>();
+  let lastHoveredKey: string | null = null;
+  let hoverStartSec = 0;
+
+  const computeHoverScale = (hoverThis: boolean, elapsedSec: number): number => {
+    if (!hoverThis) return 1;
+    const dt = Math.max(0, elapsedSec - hoverStartSec);
+    // Subtle scale-up (1.045) with a quick damped bounce on hover enter
+    const settle = 1.045;
+    const bounce = dt < 0.45 ? 0.03 * Math.exp(-11 * dt) * Math.sin(26 * dt) : 0;
+    return settle + bounce;
+  };
   let lastEventId = 0;
   let poolCursor = 0;
 
@@ -248,37 +264,76 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
     extrasGroup: THREE.Group | null | undefined,
     elapsedSec: number,
     guides: EditorDragGuides | null | undefined,
-    tableEditorMode: boolean
+    tableEditorMode: boolean,
+    extraGroups?: {
+      stationsGroup?: THREE.Group | null;
+      archPropsGroup?: THREE.Group | null;
+      floorZonesGroup?: THREE.Group | null;
+    }
   ) => {
     const hoveredKey = tableEditorMode ? guides?.hoveredTargetKey ?? null : null;
+    if (hoveredKey !== lastHoveredKey) {
+      lastHoveredKey = hoveredKey;
+      hoverStartSec = elapsedSec;
+    }
     const draggingKey = tableEditorMode ? guides?.draggingTargetKey ?? null : null;
     const isTossReady = Boolean(tableEditorMode && guides?.isTossReady);
+
+    const applyEditableHoverAndBounce = (
+      obj: THREE.Object3D,
+      key: string,
+      opts: { liftY: number; useStoredBaseY?: boolean; allowToss?: boolean }
+    ) => {
+      const bounce = getBounceScale(key, elapsedSec);
+      const tossThis = Boolean(opts.allowToss && isTossReady && draggingKey === key);
+      const hoverThis = hoveredKey === key && draggingKey !== key;
+      const hoverScale = computeHoverScale(hoverThis, elapsedSec);
+
+      if (opts.useStoredBaseY) {
+        if (typeof obj.userData._tactileBaseY !== 'number') {
+          obj.userData._tactileBaseY = obj.position.y;
+        }
+        const baseY = obj.userData._tactileBaseY as number;
+        if (tossThis) {
+          obj.position.y = baseY + 36;
+          obj.rotation.z = 0.22;
+        } else {
+          obj.position.y = baseY + (hoverThis ? opts.liftY : 0);
+          obj.rotation.z = 0;
+        }
+      } else {
+        if (tossThis) {
+          obj.position.y += 36;
+          obj.rotation.z = 0.22;
+        } else {
+          if (hoverThis && opts.liftY > 0) {
+            obj.position.y += opts.liftY;
+          }
+          obj.rotation.z = 0;
+        }
+      }
+
+      const baseScale = typeof obj.userData.baseScale === 'number' ? obj.userData.baseScale : 1;
+      if (bounce) {
+        obj.scale.set(
+          baseScale * bounce.sx * hoverScale,
+          baseScale * bounce.sy * hoverScale,
+          baseScale * bounce.sz * hoverScale
+        );
+      } else {
+        obj.scale.setScalar(baseScale * hoverScale);
+      }
+    };
 
     if (tablesGroup) {
       for (let i = 0; i < tablesGroup.children.length; i++) {
         const child = tablesGroup.children[i];
         if (!child.name.startsWith('table_3d_')) continue;
         const slotIdx = child.name.slice('table_3d_'.length);
-        const key = `table:${slotIdx}`;
-        const bounce = getBounceScale(key, elapsedSec);
-        const tossThis = isTossReady && draggingKey === key;
-        const hoverThis = hoveredKey === key && draggingKey !== key;
-
-        if (tossThis) {
-          child.position.y += 36;
-          child.rotation.z = 0.22;
-        } else {
-          if (hoverThis) {
-            child.position.y += 7;
-          }
-          child.rotation.z = 0;
-        }
-
-        if (bounce) {
-          child.scale.set(bounce.sx, bounce.sy, bounce.sz);
-        } else {
-          child.scale.set(1, 1, 1);
-        }
+        applyEditableHoverAndBounce(child, `table:${slotIdx}`, {
+          liftY: 7,
+          allowToss: true,
+        });
       }
     }
 
@@ -292,26 +347,61 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
           key = `elev:${child.name.slice('elev_3d_'.length)}`;
         }
         if (!key) continue;
-
-        const baseY = typeof child.userData.baseY === 'number' ? child.userData.baseY : child.position.y;
-        const baseScale = typeof child.userData.baseScale === 'number' ? child.userData.baseScale : 1;
-        const bounce = getBounceScale(key, elapsedSec);
-        const tossThis = isTossReady && draggingKey === key;
-        const hoverThis = hoveredKey === key && draggingKey !== key;
-
-        if (tossThis) {
-          child.position.y = baseY + 36;
-          child.rotation.z = 0.22;
-        } else {
-          child.position.y = baseY + (hoverThis ? 7 : 0);
-          child.rotation.z = 0;
+        if (typeof child.userData.baseY === 'number') {
+          child.userData._tactileBaseY = child.userData.baseY;
         }
+        applyEditableHoverAndBounce(child, key, {
+          liftY: 7,
+          useStoredBaseY: true,
+          allowToss: true,
+        });
+      }
+    }
 
-        if (bounce) {
-          child.scale.set(baseScale * bounce.sx, baseScale * bounce.sy, baseScale * bounce.sz);
-        } else {
-          child.scale.setScalar(baseScale);
+    // Workstations (Pass, Stove, Cooler, Dessert, Tapas, Breaker, Front Stations)
+    const stationsGroup = extraGroups?.stationsGroup;
+    if (stationsGroup) {
+      stationsGroup.traverse((child) => {
+        const key = child.userData?.editorKey;
+        if (typeof key !== 'string' || !key.startsWith('station:')) return;
+        applyEditableHoverAndBounce(child, key, { liftY: 7 });
+      });
+    }
+
+    // Architectural editable fixtures (Entrance Door, Planters, Windows, Sconces, Plaques)
+    const archPropsGroup = extraGroups?.archPropsGroup;
+    if (archPropsGroup) {
+      for (let i = 0; i < archPropsGroup.children.length; i++) {
+        const child = archPropsGroup.children[i];
+        if (child.name === 'entrance_door_3d') {
+          applyEditableHoverAndBounce(child, 'door', { liftY: 7 });
+        } else if (child.name.startsWith('planter_3d_')) {
+          const pid = child.name.slice('planter_3d_'.length);
+          applyEditableHoverAndBounce(child, `station:planter_${pid}`, { liftY: 7 });
+        } else if (
+          child.name.startsWith('window_3d_') ||
+          child.name.startsWith('back_sconce_') ||
+          child.name.startsWith('left_sconce_') ||
+          child.name.startsWith('right_sconce_') ||
+          child.name.includes('_plaque_') ||
+          child.name.startsWith('back_plate_')
+        ) {
+          applyEditableHoverAndBounce(child, `wall:${child.name}`, { liftY: 0 });
         }
+      }
+    }
+
+    // 3D Floor Zones (Center Rug, Waiting Line Carpet, Kitchen Floor) — gentle flat lift
+    const floorZonesGroup = extraGroups?.floorZonesGroup;
+    if (floorZonesGroup) {
+      for (let i = 0; i < floorZonesGroup.children.length; i++) {
+        const child = floorZonesGroup.children[i];
+        let key: string | null = null;
+        if (child.name === 'center_rug_3d') key = 'decor:middleCarpet';
+        else if (child.name === 'waiting_carpet_3d') key = 'waiting_zone';
+        else if (child.name === 'kitchen_floor_3d') key = 'decor:kitchenFloor';
+        if (!key) continue;
+        applyEditableHoverAndBounce(child, key, { liftY: 2.2, useStoredBaseY: true });
       }
     }
   };

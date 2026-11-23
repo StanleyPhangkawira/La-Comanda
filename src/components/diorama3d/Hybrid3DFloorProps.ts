@@ -21,6 +21,7 @@ import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { CustomRoomLayout, RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
 import type { TableSlotValidation } from '../../utils/tableEditorLayout';
 import type { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
+import type { TableStretchTarget } from '../../utils/editor/counterBarEditorOps';
 import type { FloorSimStore } from '../../state/floorSimStore';
 import type {
   BuildBrushKind,
@@ -153,7 +154,7 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
     opts?: { freeform?: boolean; isInitialDrag?: boolean }
   ) => void;
   onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
-  onEditorStretchTable?: (slotIndex: number, nextCapacity: 2 | 4 | 6) => void;
+  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => void;
   onEditorFloorHover?: (canonX: number, canonY: number, clientX: number, clientY: number) => void;
   onEditorFloorLeave?: () => void;
   onEditorBrushTapFloor?: (canonX: number, canonY: number) => void;

@@ -45,8 +45,8 @@ export const MainMenuSettingsModal: React.FC<MainMenuSettingsModalProps> = ({
   onConfirmReset,
   onClose,
 }) => (
-  <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2.5 z-50">
-    <div className="max-w-[340px] mobile-landscape:max-w-[520px] w-full cozy-slab-plum rounded-[22px] p-2">
+  <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 z-50">
+    <div className="max-w-[360px] sm:max-w-[490px] mobile-landscape:max-w-[520px] w-full cozy-slab-plum rounded-[22px] p-2">
       <div className="cozy-slab-cream rounded-[16px] p-3 text-[#2A1824] space-y-2.5 overflow-hidden">
         <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-dashed border-[#DFCEB2]">
           <div>

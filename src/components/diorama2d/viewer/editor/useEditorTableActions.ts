@@ -1,6 +1,13 @@
 import React, { useCallback } from 'react';
 import { FloorSimState } from '../../../../engine/floorSimHelpers';
 import { BistroColor, TableCapacity, TableSlot } from '../../../../types/game';
+import {
+  COUNTER_BAR_MAX_SEATS,
+  COUNTER_BAR_MIN_SEATS,
+  getBarGroupId,
+  getBarSlotsInGroup,
+  isCounterBarSlot,
+} from '../../../../engine/counterBarLogic';
 import { DioramaRoomSize } from '../../dioramaPerspective';
 import { soundFX } from '../../../../utils/sound';
 import {
@@ -12,6 +19,16 @@ import {
   findOpenSpotForNewTable,
   resizeTableSlot,
 } from '../../../../utils/tableEditorLayout';
+import {
+  collapseCounterBarToStandardTable,
+  convertStandardTableToCounterBar,
+  countDistinctTableUnits,
+  deleteCounterBarGroup,
+  duplicateCounterBarGroup,
+  paintCounterBarGroup,
+  resizeCounterBarGroup,
+  TableStretchTarget,
+} from '../../../../utils/editor/counterBarEditorOps';
 import { CustomRoomLayout, RoomEditorTarget } from '../../../../utils/customRoomLayout';
 import { getPlaytestCapacities } from '../dioramaViewerFixtures';
 
@@ -36,49 +53,112 @@ export function useEditorTableActions(params: {
     levelNumber,
     floorStateRef,
     customRoomLayoutRef,
-    commitFloorState,
     commitEditedSlots,
     pushUndoSnapshot,
     setEditorSelection,
   } = params;
 
-  const handleEditorExpandCounterBar = useCallback(
-    (delta: 1 | -1) => {
-      const prev = floorStateRef.current;
-      const barSlots = prev.slots
-        .filter((s) => s.tableVariant === 'COUNTER_BAR')
-        .sort((a, b) => (a.barSeatIndex ?? 0) - (b.barSeatIndex ?? 0));
-      if (barSlots.length === 0) return;
-      if (delta === 1 && barSlots.length >= 10) return;
-      if (delta === -1 && barSlots.length <= 3) return;
-      soundFX.playEditorPop(delta === 1 ? 1.12 : 0.92);
-      pushUndoSnapshot(false);
+  const handleEditorStretchTable = useCallback(
+    (slotIndex: number, target: TableStretchTarget): number => {
+      const prevSlots = floorStateRef.current.slots;
+      const cur = prevSlots[slotIndex];
+      if (!cur) return slotIndex;
 
-      let nextSlots: TableSlot[];
-      if (delta === 1) {
-        const last = barSlots[barSlots.length - 1];
-        const newSeatIdx = (last.barSeatIndex ?? barSlots.length - 1) + 1;
-        const newSlot: TableSlot = {
-          ...last,
-          slotIndex: prev.slots.length,
-          x: last.x + 88,
-          y: last.y,
-          barSeatIndex: newSeatIdx,
-          party: null,
-          state: 'EMPTY',
-          barLeadSlotIndex: null,
-          barSpan: undefined,
-        };
-        nextSlots = [...prev.slots, newSlot];
-      } else {
-        const removeIdx = barSlots[barSlots.length - 1].slotIndex;
-        nextSlots = prev.slots
-          .filter((s) => s.slotIndex !== removeIdx)
-          .map((s, idx) => ({ ...s, slotIndex: idx }));
+      if (target.variant === 'COUNTER_BAR') {
+        const clampedSeats = Math.max(
+          COUNTER_BAR_MIN_SEATS,
+          Math.min(COUNTER_BAR_MAX_SEATS, target.seats)
+        );
+        if (isCounterBarSlot(cur)) {
+          const gid = getBarGroupId(cur);
+          const curCount = gid ? getBarSlotsInGroup(prevSlots, gid).length : 6;
+          if (curCount === clampedSeats) return slotIndex;
+          pushUndoSnapshot(false);
+          soundFX.playEditorPop(clampedSeats > curCount ? 1.14 : 0.94);
+          const res = resizeCounterBarGroup(
+            prevSlots,
+            slotIndex,
+            clampedSeats,
+            roomSize,
+            customRoomLayoutRef.current
+          );
+          commitEditedSlots(res.slots, true);
+          return res.leadSlotIndex;
+        }
+        pushUndoSnapshot(false);
+        soundFX.playEditorPop(1.22);
+        const res = convertStandardTableToCounterBar(
+          prevSlots,
+          slotIndex,
+          clampedSeats,
+          roomSize,
+          customRoomLayoutRef.current
+        );
+        commitEditedSlots(res.slots, true);
+        return res.leadSlotIndex;
       }
-      commitFloorState({ ...prev, slots: nextSlots });
+
+      // Target is STANDARD (2p, 4p, or 6p)
+      if (isCounterBarSlot(cur)) {
+        pushUndoSnapshot(false);
+        soundFX.playEditorPop(0.92);
+        const res = collapseCounterBarToStandardTable(
+          prevSlots,
+          slotIndex,
+          target.capacity,
+          roomSize,
+          customRoomLayoutRef.current
+        );
+        commitEditedSlots(res.slots, true);
+        return res.leadSlotIndex;
+      }
+
+      if (cur.capacity === target.capacity) return slotIndex;
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(
+        target.capacity === 2 ? 0.96 : target.capacity === 4 ? 1.1 : 1.24
+      );
+      const nextSlots = prevSlots.map((s) =>
+        s.slotIndex === slotIndex
+          ? resizeTableSlot(s, target.capacity, roomSize, customRoomLayoutRef.current)
+          : s
+      );
+      commitEditedSlots(nextSlots, true);
+      return slotIndex;
     },
-    [floorStateRef, commitFloorState, pushUndoSnapshot]
+    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot]
+  );
+
+  const handleEditorExpandCounterBar = useCallback(
+    (delta: 1 | -1, slotIndex?: number) => {
+      const prevSlots = floorStateRef.current.slots;
+      const targetSlot =
+        slotIndex !== undefined
+          ? prevSlots[slotIndex]
+          : prevSlots.find((s) => isCounterBarSlot(s));
+      if (!targetSlot || !isCounterBarSlot(targetSlot)) return;
+
+      const gid = getBarGroupId(targetSlot);
+      if (!gid) return;
+      const barSlots = getBarSlotsInGroup(prevSlots, gid);
+      const nextSeats = barSlots.length + delta;
+
+      if (nextSeats > COUNTER_BAR_MAX_SEATS) return;
+      if (nextSeats < COUNTER_BAR_MIN_SEATS) {
+        const leadIdx = handleEditorStretchTable(targetSlot.slotIndex, {
+          variant: 'STANDARD',
+          capacity: 4,
+        });
+        setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
+        return;
+      }
+      const leadIdx = handleEditorStretchTable(targetSlot.slotIndex, {
+        variant: 'COUNTER_BAR',
+        seats: nextSeats as 4 | 5 | 6 | 7 | 8,
+      });
+      setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
+    },
+    [floorStateRef, handleEditorStretchTable, setEditorSelection]
   );
 
   const handleEditorAddTable = useCallback(
@@ -135,19 +215,13 @@ export function useEditorTableActions(params: {
 
   const handleEditorUpdateCapacity = useCallback(
     (slotIndex: number, capacity: TableCapacity) => {
-      const prevSlots = floorStateRef.current.slots;
-      const cur = prevSlots[slotIndex];
-      if (!cur || cur.capacity === capacity) return;
-      pushUndoSnapshot(false);
-      soundFX.playEditorPop(capacity === 2 ? 0.96 : capacity === 4 ? 1.1 : 1.24);
-      const nextSlots = prevSlots.map((s) =>
-        s.slotIndex === slotIndex
-          ? resizeTableSlot(s, capacity, roomSize, customRoomLayoutRef.current)
-          : s
-      );
-      commitEditedSlots(nextSlots, true);
+      if (capacity === 8) {
+        handleEditorStretchTable(slotIndex, { variant: 'COUNTER_BAR', seats: 8 });
+      } else {
+        handleEditorStretchTable(slotIndex, { variant: 'STANDARD', capacity });
+      }
     },
-    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot]
+    [handleEditorStretchTable]
   );
 
   const handleEditorToggleDecorated = useCallback(
@@ -175,14 +249,18 @@ export function useEditorTableActions(params: {
       pushUndoSnapshot(false);
       soundFX.playEditorPaint();
       const prevSlots = floorStateRef.current.slots;
-      const nextSlots = prevSlots.map((s) =>
-        s.slotIndex === slotIndex
-          ? {
-              ...s,
-              seatColors: Array.from({ length: s.capacity }, () => color),
-            }
-          : s
-      );
+      const cur = prevSlots[slotIndex];
+      const nextSlots =
+        cur && isCounterBarSlot(cur)
+          ? paintCounterBarGroup(prevSlots, slotIndex, color)
+          : prevSlots.map((s) =>
+              s.slotIndex === slotIndex
+                ? {
+                    ...s,
+                    seatColors: Array.from({ length: s.capacity }, () => color),
+                  }
+                : s
+            );
       commitEditedSlots(nextSlots, false);
     },
     [floorStateRef, commitEditedSlots, pushUndoSnapshot]
@@ -195,6 +273,20 @@ export function useEditorTableActions(params: {
       if (!source) return null;
       pushUndoSnapshot(false);
       soundFX.playEditorPop(1.12);
+
+      if (isCounterBarSlot(source)) {
+        const res = duplicateCounterBarGroup(
+          prevSlots,
+          slotIndex,
+          roomSize,
+          customRoomLayoutRef.current
+        );
+        if (!res) return null;
+        commitEditedSlots(res.slots, true);
+        setEditorSelection({ kind: 'TABLE', slotIndex: res.leadSlotIndex });
+        return res.leadSlotIndex;
+      }
+
       const spot = findOpenSpotForNewTable(
         prevSlots,
         source.capacity,
@@ -218,14 +310,24 @@ export function useEditorTableActions(params: {
   const handleEditorDeleteTable = useCallback(
     (slotIndex: number): boolean => {
       const prevSlots = floorStateRef.current.slots;
-      if (prevSlots.length <= 1) return false;
+      const target = prevSlots[slotIndex];
+      if (!target) return false;
+      if (countDistinctTableUnits(prevSlots) <= 1) return false;
       pushUndoSnapshot(false);
       soundFX.playEditorToss();
+
+      if (isCounterBarSlot(target)) {
+        const nextSlots = deleteCounterBarGroup(prevSlots, slotIndex);
+        if (!nextSlots) return false;
+        commitEditedSlots(nextSlots, true);
+        setEditorSelection(null);
+        return true;
+      }
+
       const filtered = prevSlots.filter((s) => s.slotIndex !== slotIndex);
       commitEditedSlots(filtered, true);
       setEditorSelection((prevSel) => {
         if (!prevSel || prevSel.kind !== 'TABLE') return prevSel;
-        if (filtered.length === 0) return null;
         return null;
       });
       return true;
@@ -272,6 +374,7 @@ export function useEditorTableActions(params: {
   );
 
   return {
+    handleEditorStretchTable,
     handleEditorExpandCounterBar,
     handleEditorAddTable,
     handleEditorStampTableAt,

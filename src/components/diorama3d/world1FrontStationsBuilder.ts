@@ -377,9 +377,13 @@ export function buildWorld1FrontStations(
         grp.position.set(wx, elev, wz);
       };
       setPos(podiumGrp, liveCoords.podiumX, liveCoords.podiumY);
+      podiumGrp.userData.editorKey = 'station:podium';
       setPos(vinylGrp, liveCoords.vinylX, liveCoords.vinylY);
+      vinylGrp.userData.editorKey = 'station:vinyl';
       setPos(packagingGrp, liveCoords.packagingX, liveCoords.packagingY);
+      packagingGrp.userData.editorKey = 'station:packaging';
       setPos(phoneGrp, liveCoords.phoneX, liveCoords.phoneY);
+      phoneGrp.userData.editorKey = 'station:phone';
     }
 
     trimMeshes.forEach((trim) => {

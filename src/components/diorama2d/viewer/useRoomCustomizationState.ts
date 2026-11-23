@@ -341,7 +341,17 @@ export function useRoomCustomizationState({
     (category: CrossWorldMaterialCategory, swatchId: string) => {
       soundFX.playEditorPaint();
       const field =
-        category === 'FLOOR' ? 'floor' : category === 'WALL' ? 'wall' : 'trim';
+        category === 'FLOOR'
+          ? 'floor'
+          : category === 'WALL'
+          ? 'wall'
+          : category === 'TABLE'
+          ? 'table'
+          : category === 'RUG'
+          ? 'rug'
+          : category === 'WAITING'
+          ? 'waiting'
+          : 'trim';
       commitExtra((prev) => ({
         ...prev,
         activeMaterials: { ...(prev.activeMaterials ?? {}), [field]: swatchId },

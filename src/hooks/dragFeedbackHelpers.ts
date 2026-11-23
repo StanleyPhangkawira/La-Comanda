@@ -7,8 +7,10 @@ import {
 } from '../engine/worldMechanics';
 import {
   findCounterBarSeatRun,
+  getBarGroupId,
   getCounterBarRunStartingAt,
   isCounterBarSlot,
+  isSameBarGroup,
 } from '../engine/counterBarLogic';
 
 export interface HoverSeatSparkle {
@@ -167,10 +169,10 @@ export function buildWrongTableHintForParty(
   allSlots?: TableSlot[]
 ): WrongTableHint | null {
   if (isCounterBarSlot(slot) && allSlots) {
-    const run = findCounterBarSeatRun(allSlots, party.size, slot.x);
+    const run = findCounterBarSeatRun(allSlots, party.size, slot.x, slot.y, getBarGroupId(slot));
     if (run) return null;
     const emptyBarSeats = allSlots.filter(
-      (s) => s.tableVariant === 'COUNTER_BAR' && s.state === 'EMPTY' && s.barLeadSlotIndex == null
+      (s) => isSameBarGroup(s, slot) && s.state === 'EMPTY' && s.barLeadSlotIndex == null
     ).length;
     return {
       id: nextFxId('wtable'),

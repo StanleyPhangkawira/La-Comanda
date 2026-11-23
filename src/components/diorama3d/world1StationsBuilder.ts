@@ -364,6 +364,7 @@ export function buildWorld1Stations(
       const pCx = (liveCoords.passLeftX + liveCoords.passRightX) * 0.5;
       const pCy = (liveCoords.passTopY + liveCoords.passBotY) * 0.5;
       setPos(passGrp, pCx, pCy);
+      passGrp.userData.editorKey = 'station:pass';
       setPos(bellGrp, liveCoords.bellX, liveCoords.bellY, PASS_3D_DECK_Y + 2);
       passTrayNodes.forEach((node, idx) => {
         const sy = liveCoords.passSlotYs[idx] ?? liveCoords.passTopY + 52 + idx * 80;
@@ -371,10 +372,15 @@ export function buildWorld1Stations(
       });
       setPos(alcoveGrp, liveCoords.alcoveX, liveCoords.alcoveY);
       setPos(stoveGrp, liveCoords.stoveX, liveCoords.stoveY);
+      stoveGrp.userData.editorKey = 'station:stove';
       setPos(coolerGrp, liveCoords.coolerX, liveCoords.coolerY);
+      coolerGrp.userData.editorKey = 'station:cooler';
       setPos(dessertGrp, liveCoords.dessertX, liveCoords.dessertY);
+      dessertGrp.userData.editorKey = 'station:dessert';
       setPos(tapasGrp, liveCoords.tapasX, liveCoords.tapasY);
+      tapasGrp.userData.editorKey = 'station:tapas';
       setPos(panelGrp, liveCoords.panelX, liveCoords.panelY, 0, 6);
+      panelGrp.userData.editorKey = 'station:breaker';
     }
 
     burnerRingMat.color.setHex(isChefCooking ? 0xf97316 : 0x4b3646);

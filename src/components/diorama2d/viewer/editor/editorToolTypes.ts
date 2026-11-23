@@ -114,8 +114,7 @@ export const TABLE_BRUSH_CATALOG: readonly TableBrushSpec[] = [
   { id: 'tbl-2p', label: '2-Top', capacity: 2, seatingStyle: 'STANDARD' },
   { id: 'tbl-4p', label: '4-Top', capacity: 4, seatingStyle: 'STANDARD' },
   { id: 'tbl-6p', label: '6-Top', capacity: 6, seatingStyle: 'STANDARD' },
-  { id: 'tbl-booth', label: 'Booth', capacity: 4, seatingStyle: 'LOUNGE_BOOTH' },
-  { id: 'tbl-barista', label: 'Barista', capacity: 2, seatingStyle: 'BARISTA_COUNTER' },
+  { id: 'tbl-8p', label: '8-Bar', capacity: 8, seatingStyle: 'STANDARD' },
 ];
 
 export const SEAT_PAINT_SWATCHES: ReadonlyArray<{

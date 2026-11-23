@@ -16,6 +16,16 @@ import {
   X,
 } from 'lucide-react';
 import { BistroColor, TableCapacity, TableSlot } from '../../../types/game';
+import {
+  COUNTER_BAR_MAX_SEATS,
+  getBarGroupId,
+  getBarSlotsInGroup,
+  isCounterBarSlot,
+} from '../../../engine/counterBarLogic';
+import {
+  countDistinctTableUnits,
+  TableStretchTarget,
+} from '../../../utils/editor/counterBarEditorOps';
 import { RoomEditorTarget, WallSide } from '../../../utils/customRoomLayout';
 import {
   RoomCustomizationExtra,
@@ -46,6 +56,7 @@ interface EditorRadialPetalMenuProps {
   extra: RoomCustomizationExtra;
   onClose: () => void;
   onUpdateCapacity: (slotIdx: number, cap: TableCapacity) => void;
+  onStretchTable?: (slotIdx: number, target: TableStretchTarget) => void;
   onSetTableSeatingStyle: (slotIdx: number, style: TableSeatingStyle) => void;
   onSetSeatColor: (slotIdx: number, color: BistroColor | null) => void;
   onToggleDecorated: (slotIdx: number) => void;
@@ -69,7 +80,7 @@ interface EditorRadialPetalMenuProps {
 }
 
 const SEAT_CYCLE: Array<BistroColor | null> = [null, 'CORAL', 'TEAL', 'GOLD', 'PLUM', 'GREEN'];
-const STYLE_CYCLE: TableSeatingStyle[] = ['STANDARD', 'LOUNGE_BOOTH', 'BARISTA_COUNTER'];
+const STYLE_CYCLE: TableSeatingStyle[] = ['STANDARD'];
 
 /**
  * Diegetic screen-space radial petal ring blooming around a tapped 3D object,
@@ -84,6 +95,7 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
   extra,
   onClose,
   onUpdateCapacity,
+  onStretchTable,
   onSetTableSeatingStyle,
   onSetSeatColor,
   onToggleDecorated,
@@ -113,10 +125,45 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
     if (t.kind === 'TABLE') {
       const slot = slots[t.slotIndex];
       if (slot) {
-        const style = extra.tableStylesBySlot[slot.slotIndex] ?? 'STANDARD';
         const curSeatColor = slot.seatColors[0] ?? null;
-        title = `Table #${slot.slotIndex + 1}`;
-        if (slot.tableVariant !== 'COUNTER_BAR') {
+        const isBar = isCounterBarSlot(slot);
+        const barGid = isBar ? getBarGroupId(slot) : null;
+        const barCount = barGid ? getBarSlotsInGroup(slots, barGid).length : 0;
+        const canDelete = countDistinctTableUnits(slots) > 1;
+        title = isBar ? `Counter Bar · ${barCount}p` : `Table #${slot.slotIndex + 1}`;
+        if (isBar) {
+          actions.push(
+            {
+              id: 'bar_minus',
+              label: barCount <= 4 ? 'Normal 4p' : `${barCount - 1}p`,
+              icon: <Minus className="h-3.5 w-3.5" />,
+              onClick: () => {
+                if (barCount <= 4) {
+                  onStretchTable?.(slot.slotIndex, { variant: 'STANDARD', capacity: 4 });
+                } else {
+                  onStretchTable?.(slot.slotIndex, {
+                    variant: 'COUNTER_BAR',
+                    seats: (barCount - 1) as 4 | 5 | 6 | 7 | 8,
+                  });
+                }
+              },
+            },
+            {
+              id: 'bar_plus',
+              label: barCount >= COUNTER_BAR_MAX_SEATS ? 'Max 8p' : `${barCount + 1}p`,
+              disabled: barCount >= COUNTER_BAR_MAX_SEATS,
+              icon: <Plus className="h-3.5 w-3.5" />,
+              onClick: () => {
+                if (barCount < COUNTER_BAR_MAX_SEATS) {
+                  onStretchTable?.(slot.slotIndex, {
+                    variant: 'COUNTER_BAR',
+                    seats: (barCount + 1) as 4 | 5 | 6 | 7 | 8,
+                  });
+                }
+              },
+            }
+          );
+        } else {
           actions.push(
             {
               id: '2p',
@@ -140,14 +187,11 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
               onClick: () => onUpdateCapacity(slot.slotIndex, 6),
             },
             {
-              id: 'style',
-              label: style === 'LOUNGE_BOOTH' ? 'Booth' : style === 'BARISTA_COUNTER' ? 'Barista' : 'Style',
-              active: style !== 'STANDARD',
-              icon: <Layers className="h-3.5 w-3.5" />,
-              onClick: () => {
-                const next = STYLE_CYCLE[(STYLE_CYCLE.indexOf(style) + 1) % STYLE_CYCLE.length];
-                onSetTableSeatingStyle(slot.slotIndex, next);
-              },
+              id: 'bar',
+              label: 'Bar 6p',
+              icon: <span className="text-[10px] font-black">Bar</span>,
+              onClick: () =>
+                onStretchTable?.(slot.slotIndex, { variant: 'COUNTER_BAR', seats: 6 }),
             }
           );
         }
@@ -162,13 +206,17 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
               onSetSeatColor(slot.slotIndex, next);
             },
           },
-          {
-            id: 'decor',
-            label: 'Candle',
-            active: Boolean(slot.isDecorated),
-            icon: <Sparkles className="h-3.5 w-3.5" />,
-            onClick: () => onToggleDecorated(slot.slotIndex),
-          },
+          ...(!isBar
+            ? [
+                {
+                  id: 'decor',
+                  label: 'Candle',
+                  active: Boolean(slot.isDecorated),
+                  icon: <Sparkles className="h-3.5 w-3.5" />,
+                  onClick: () => onToggleDecorated(slot.slotIndex),
+                },
+              ]
+            : []),
           {
             id: 'clone',
             label: 'Clone',
@@ -179,7 +227,7 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
             id: 'delete',
             label: 'Delete',
             danger: true,
-            disabled: slots.length <= 1,
+            disabled: !canDelete,
             icon: <Trash2 className="h-3.5 w-3.5" />,
             onClick: () => {
               onDeleteTable(slot.slotIndex);
@@ -375,11 +423,12 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
       {/* Diegetic Radial Petal Ring */}
       {anchor && actions.length > 0 && !isOrbiting && (
         <div
+          key={JSON.stringify(anchor.target)}
           className="pointer-events-none fixed left-0 top-0 z-40"
           style={{ transform: `translate(${cx.toFixed(0)}px, ${cy.toFixed(0)}px)` }}
         >
           {/* Subtle Center Title & Dismiss Dot */}
-          <div className="pointer-events-auto -translate-x-1/2 -translate-y-1/2">
+          <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2">
             <button
               type="button"
               onClick={() => {
@@ -387,7 +436,7 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
                 onClose();
               }}
               title={`${title} · Close`}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#F5E8D0]/30 bg-[#18111C]/95 text-[#FFF8E7]/80 shadow-md transition-transform hover:scale-105 hover:text-amber-200"
+              className="animate-radial-pop flex h-8 w-8 items-center justify-center rounded-full border border-[#F5E8D0]/30 bg-[#18111C]/95 text-[#FFF8E7]/80 shadow-md transition-transform hover:scale-105 hover:text-amber-200"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -400,7 +449,7 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
             return (
               <div
                 key={act.id}
-                className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2"
+                className="pointer-events-auto absolute left-0 top-0"
                 style={{ transform: `translate(calc(-50% + ${px.toFixed(1)}px), calc(-50% + ${py.toFixed(1)}px))` }}
               >
                 <button
@@ -412,7 +461,8 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
                     act.onClick();
                   }}
                   title={act.label}
-                  className={`group flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_6px_18px_rgba(8,4,12,0.55)] transition-transform hover:scale-110 active:scale-95 disabled:opacity-35 ${
+                  style={{ animationDelay: `${idx * 18}ms` }}
+                  className={`animate-radial-pop group flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_6px_18px_rgba(8,4,12,0.55)] transition-transform hover:scale-110 active:scale-95 disabled:opacity-35 ${
                     act.danger
                       ? 'border-rose-400/50 bg-[#3B0D18]/96 text-rose-200 hover:bg-rose-600 hover:text-white'
                       : act.active

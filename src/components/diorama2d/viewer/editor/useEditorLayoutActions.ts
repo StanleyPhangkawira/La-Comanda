@@ -3,6 +3,8 @@ import { FloorSimState } from '../../../../engine/floorSimHelpers';
 import { DioramaRoomSize } from '../../dioramaPerspective';
 import { soundFX } from '../../../../utils/sound';
 import { clampTablePosition } from '../../../../utils/tableEditorLayout';
+import { isCounterBarSlot } from '../../../../engine/counterBarLogic';
+import { moveCounterBarGroup } from '../../../../utils/editor/counterBarEditorOps';
 import {
   CustomRoomLayout,
   KitchenPassSide,
@@ -46,6 +48,21 @@ export function useEditorLayoutActions(params: {
         const prev = floorStateRef.current;
         const current = prev.slots[target.slotIndex];
         if (!current) return;
+        if (isCounterBarSlot(current)) {
+          const movedSlots = moveCounterBarGroup(
+            prev.slots,
+            target.slotIndex,
+            rawX,
+            rawY,
+            roomSize,
+            snapStep,
+            customRoomLayoutRef.current
+          );
+          if (!movedSlots) return;
+          pushUndoSnapshot(true);
+          commitFloorState({ ...prev, slots: movedSlots });
+          return;
+        }
         const clamped = clampTablePosition(
           rawX,
           rawY,
@@ -58,13 +75,9 @@ export function useEditorLayoutActions(params: {
         const dy = clamped.y - current.y;
         if (dx === 0 && dy === 0) return;
         pushUndoSnapshot(true);
-        const isBar = current.tableVariant === 'COUNTER_BAR';
-        const nextSlots = prev.slots.map((s) => {
-          if (isBar && s.tableVariant === 'COUNTER_BAR') {
-            return { ...s, x: s.x + dx, y: s.y + dy };
-          }
-          return s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s;
-        });
+        const nextSlots = prev.slots.map((s) =>
+          s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s
+        );
         commitFloorState({
           ...prev,
           slots: nextSlots,

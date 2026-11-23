@@ -206,7 +206,15 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             roomEditor.setEditorSelection(null);
           }}
           onUpdateCapacity={(slotIdx, cap) => {
-            editorSession.handleStretchTable(slotIdx, cap);
+            editorSession.handleStretchTable(
+              slotIdx,
+              cap === 8
+                ? { variant: 'COUNTER_BAR', seats: 8 }
+                : { variant: 'STANDARD', capacity: cap }
+            );
+          }}
+          onStretchTable={(slotIdx, target) => {
+            editorSession.handleStretchTable(slotIdx, target);
           }}
           onSetTableSeatingStyle={(slotIdx, style) => {
             roomCustomization.handleSetTableSeatingStyle(slotIdx, style);

@@ -21,6 +21,10 @@ import {
 } from '../../diorama2d/viewer/editor/editorToolTypes';
 import type { EditorGhostPreviewOptions } from './ghostPreview3D';
 import { snapCanonPointToEditorSurface } from './surfaceRaycastSnap';
+import {
+  countDistinctTableUnits,
+  TableStretchTarget,
+} from '../../../utils/editor/counterBarEditorOps';
 import { soundFX } from '../../../utils/sound';
 
 export interface UseRoomEditorBrushActionsParams {
@@ -184,8 +188,8 @@ export function useRoomEditorBrushActions({
           propEntry,
           canonX,
           canonY,
-          elevY,
-          ghostRotation
+          ghostRotation,
+          elevY
         );
         soundFX.playEditorPop(1.06);
         triggerFx('STAMP', prop.x, prop.y, elevY, propEntry.accentHex, `prop:${prop.id}`);
@@ -352,13 +356,17 @@ export function useRoomEditorBrushActions({
   );
 
   const handleStretchTable = useCallback(
-    (slotIndex: number, nextCapacity: TableCapacity) => {
+    (slotIndex: number, target: TableStretchTarget) => {
       const slot = slots[slotIndex];
-      roomEditor.handleEditorUpdateCapacity(slotIndex, nextCapacity);
+      roomEditor.handleEditorStretchTable(slotIndex, target);
       if (slot) {
         triggerFx('STRETCH', slot.x, slot.y, 0, '#FDE68A', `table:${slotIndex}`);
       }
-      showToast(`Stretched to ${nextCapacity}-Top`);
+      if (target.variant === 'COUNTER_BAR') {
+        showToast(`Counter Bar · ${target.seats}p`);
+      } else {
+        showToast(`Stretched to ${target.capacity}-Top`);
+      }
     },
     [roomEditor, slots, triggerFx, showToast]
   );
@@ -377,13 +385,13 @@ export function useRoomEditorBrushActions({
         soundFX.playEditorToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed deck');
-      } else if (target.kind === 'TABLE' && slots.length > 1) {
+      } else if (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1) {
         roomEditor.handleEditorDeleteTable(target.slotIndex);
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed table');
       }
     },
-    [roomCustomization, roomEditor, slots.length, triggerFx, showToast]
+    [roomCustomization, roomEditor, slots, triggerFx, showToast]
   );
 
   return {

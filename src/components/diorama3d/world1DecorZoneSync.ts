@@ -392,25 +392,17 @@ export function syncArchPropsDecorZones(
 }
 
 /**
- * Computes a lightweight string key representing floor-baked layout elements
- * (room dimensions/offsets, waiting carpet slots, middle carpet position, kitchen floor position)
- * so `bakeWorld1RoomTextures` can debounce floor texture re-bakes cleanly.
+ * Computes a lightweight string key representing floor-baked room dimensions/offsets.
+ * Center Rug, Waiting Carpet, and Kitchen Floor are independent 3D meshes (`world1FloorZones3D.ts`)
+ * that update at 60fps on the GPU and no longer trigger 2048x1048 floor texture re-bakes.
  */
 export function getFloorTextureBakeKey(
-  waitingSlotY?: readonly number[],
+  _waitingSlotY?: readonly number[],
   customLayout?: CustomRoomLayout | null
 ): string {
   const custom = customLayout ?? null;
-  const dz = custom?.decorZones;
-  const wKey = waitingSlotY ? waitingSlotY.join(',') : '';
   const dimKey = custom
     ? `${custom.roomWidth}x${custom.roomHeight}@${custom.offsetX ?? 0},${custom.offsetY ?? 0}`
     : '';
-  const cKey = dz?.middleCarpet
-    ? `${Math.round(dz.middleCarpet.x)},${Math.round(dz.middleCarpet.y)}`
-    : '';
-  const kfKey = dz?.kitchenFloor
-    ? `${Math.round(dz.kitchenFloor.x)},${Math.round(dz.kitchenFloor.y)}`
-    : '';
-  return `${dimKey}|${wKey}|${cKey}|${kfKey}`;
+  return dimKey;
 }

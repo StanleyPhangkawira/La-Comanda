@@ -214,14 +214,12 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       );
 
       if (h.room?.materials) {
-        const activeMats = snap.customizationExtra?.activeMaterials;
-        const floorSw = getCrossWorldMaterialById(activeMats?.floor);
-        const wallSw = getCrossWorldMaterialById(activeMats?.wall);
-        h.room.materials.floorMat.color.set(floorSw ? floorSw.primaryHex : '#FFFFFF');
-        const wallHex = wallSw ? wallSw.primaryHex : '#FFFFFF';
-        h.room.materials.backWallMat.color.set(wallHex);
-        h.room.materials.leftWallMat.color.set(wallHex);
-        h.room.materials.rightWallMat.color.set(wallHex);
+        // Cross-world floor & wall swatches swap the actual baked texture in bakeWorld1RoomTextures,
+        // so keep material colors neutral white to preserve crisp pattern colors.
+        h.room.materials.floorMat.color.setHex(0xffffff);
+        h.room.materials.backWallMat.color.setHex(0xffffff);
+        h.room.materials.leftWallMat.color.setHex(0xffffff);
+        h.room.materials.rightWallMat.color.setHex(0xffffff);
       }
 
       h.ghostPreviewMgr?.update(
@@ -239,13 +237,6 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
 
       h.tactileFxMgr?.ingestEvent(snap.editorTactileFx, elapsedSec);
       h.tactileFxMgr?.update(dt, elapsedSec, snap.editorDragGuides, h.room?.dims ?? null);
-      h.tactileFxMgr?.applyTargetTransforms(
-        h.tablesMgr?.group,
-        h.customExtrasMgr?.group,
-        elapsedSec,
-        snap.editorDragGuides,
-        Boolean(snap.tableEditorMode)
-      );
 
       h.stationsMgr?.sync({
         roomSize: roomSizeRef.current,
@@ -274,6 +265,19 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         electricityOutage: liveOutage,
         elapsedSec,
       });
+
+      h.tactileFxMgr?.applyTargetTransforms(
+        h.tablesMgr?.group,
+        h.customExtrasMgr?.group,
+        elapsedSec,
+        snap.editorDragGuides,
+        Boolean(snap.tableEditorMode),
+        {
+          stationsGroup: h.stationsMgr?.group,
+          archPropsGroup: h.archProps?.group,
+          floorZonesGroup: h.floorZones?.group,
+        }
+      );
 
       h.patioAwningMgr?.sync({
         hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),

@@ -19,6 +19,7 @@ import {
 import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
 import {
   findCounterBarSeatRun,
+  getBarGroupId,
   isCounterBarSlot,
   resolveBarLeadSlotIndex,
 } from '../engine/counterBarLogic';
@@ -259,7 +260,13 @@ export function useFloorDragController({
       const hit = getDropTargetAt(floorX, floorY);
 
       if (hit?.kind === 'TABLE' && isCounterBarSlot(hit.slot)) {
-        const barRun = findCounterBarSeatRun(slots, party.size, floorX);
+        const barRun = findCounterBarSeatRun(
+          slots,
+          party.size,
+          floorX,
+          floorY,
+          getBarGroupId(hit.slot)
+        );
         if (barRun) {
           return {
             type: 'PARTY',
@@ -447,7 +454,13 @@ export function useFloorDragController({
       if (active.type === 'PARTY' && hit?.kind === 'TABLE') {
         const targetSlot = hit.slot;
         if (isCounterBarSlot(targetSlot)) {
-          const barRun = findCounterBarSeatRun(slots, active.party.size, coords.x);
+          const barRun = findCounterBarSeatRun(
+            slots,
+            active.party.size,
+            coords.x,
+            coords.y,
+            getBarGroupId(targetSlot)
+          );
           if (barRun) {
             onSeatPartyImmediate(active.party.id, barRun.leadSlotIndex, [
               ...active.party.customers,

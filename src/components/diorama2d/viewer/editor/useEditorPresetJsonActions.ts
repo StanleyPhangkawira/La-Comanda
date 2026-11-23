@@ -112,14 +112,14 @@ export function useEditorKeyboardShortcuts(params: {
   setEditorSelection: React.Dispatch<React.SetStateAction<RoomEditorTarget | null>>;
   floorStateRef: React.MutableRefObject<FloorSimState>;
   customRoomLayoutRef: React.MutableRefObject<CustomRoomLayout>;
-  handleCloseTableEditor: () => void;
+  handleCloseTableEditor?: () => void;
   handleEditorDeleteTable: (slotIndex: number) => void;
   handleEditorDuplicateTable: (slotIndex: number) => void;
   handleEditorMoveTarget: (target: RoomEditorTarget, x: number, y: number, overrideSnap?: number) => void;
   handleEditorResetTargetPosition: (target: RoomEditorTarget) => void;
   handleEditorHideWallItem: (itemId: string, wall: 'back' | 'left' | 'right') => void;
-  handleEditorUndo: () => void;
-  handleEditorRedo: () => void;
+  handleEditorUndo?: () => void;
+  handleEditorRedo?: () => void;
   pushUndoSnapshot: (coalesceMove?: boolean) => void;
   onDeleteCustomProp?: (propId: string) => void;
   onDeleteElevationZone?: (zoneId: string) => void;
@@ -131,47 +131,26 @@ export function useEditorKeyboardShortcuts(params: {
     setEditorSelection,
     floorStateRef,
     customRoomLayoutRef,
-    handleCloseTableEditor,
     handleEditorDeleteTable,
     handleEditorDuplicateTable,
     handleEditorMoveTarget,
     handleEditorResetTargetPosition,
     handleEditorHideWallItem,
-    handleEditorUndo,
-    handleEditorRedo,
     pushUndoSnapshot,
     onDeleteCustomProp,
     onDeleteElevationZone,
   } = params;
 
+  // Selection-scoped shortcuts (Delete, Duplicate, Reset, Arrow Nudge).
+  // Global Undo/Redo (Ctrl+Z/Y) and Escape live exclusively in useRoomEditorSession.
   useEffect(() => {
     if (!isTableEditorActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-
-      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-        const lower = e.key.toLowerCase();
-        if (lower === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          handleEditorUndo();
-          return;
-        }
-        if (lower === 'y' || (lower === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          handleEditorRedo();
-          return;
-        }
-      }
-
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (editorSelection !== null) {
-          soundFX.playUiClick();
-          setEditorSelection(null);
-        } else {
-          handleCloseTableEditor();
-        }
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
         return;
       }
 
@@ -281,16 +260,16 @@ export function useEditorKeyboardShortcuts(params: {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     isTableEditorActive,
+    roomSize,
     editorSelection,
+    setEditorSelection,
     floorStateRef,
-    handleCloseTableEditor,
+    customRoomLayoutRef,
     handleEditorDeleteTable,
     handleEditorDuplicateTable,
     handleEditorMoveTarget,
     handleEditorResetTargetPosition,
     handleEditorHideWallItem,
-    handleEditorUndo,
-    handleEditorRedo,
     pushUndoSnapshot,
     onDeleteCustomProp,
     onDeleteElevationZone,

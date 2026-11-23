@@ -73,10 +73,18 @@ export function clampTablePosition(
 }
 
 export function reindexTableSlots(slots: TableSlot[]): TableSlot[] {
+  const oldToNew = new Map<number, number>();
+  for (let idx = 0; idx < slots.length; idx++) {
+    oldToNew.set(slots[idx].slotIndex, idx);
+  }
   return slots.map((slot, idx) => ({
     ...slot,
     slotIndex: idx,
     tableNumber: idx + 1,
+    barLeadSlotIndex:
+      slot.barLeadSlotIndex !== undefined && slot.barLeadSlotIndex !== null
+        ? (oldToNew.get(slot.barLeadSlotIndex) ?? null)
+        : slot.barLeadSlotIndex,
   }));
 }
 

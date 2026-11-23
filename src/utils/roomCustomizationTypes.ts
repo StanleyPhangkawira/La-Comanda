@@ -70,6 +70,9 @@ export interface RoomCustomizationExtra {
   activeMaterials?: {
     floor?: string;
     wall?: string;
+    table?: string;
+    rug?: string;
+    waiting?: string;
     trim?: string;
   };
   /** Connected multi-floor / multi-room zone graph nodes authored in Studio v2. */
@@ -228,8 +231,6 @@ export const PLACEABLE_PROP_CATALOG: ReadonlyArray<{
 
 export const SEATING_STYLE_OPTIONS: ReadonlyArray<{ id: TableSeatingStyle; label: string }> = [
   { id: 'STANDARD', label: 'Standard' },
-  { id: 'BARISTA_COUNTER', label: 'Barista' },
-  { id: 'LOUNGE_BOOTH', label: 'Booth' },
 ];
 
 export function createDefaultRoomLighting(

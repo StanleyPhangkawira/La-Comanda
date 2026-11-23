@@ -78,6 +78,18 @@ export function getSeatOffsetsForCapacity(capacity: TableCapacity): Array<{
   dishX: number;
   dishY: number;
 }> {
+  if (capacity === 8) {
+    return [
+      { x: -168, y: 26, side: 'left', facing: 'right', dishX: -168, dishY: -8 },
+      { x: -120, y: 26, side: 'left', facing: 'right', dishX: -120, dishY: -8 },
+      { x: -72, y: 26, side: 'left', facing: 'right', dishX: -72, dishY: -8 },
+      { x: -24, y: 26, side: 'left', facing: 'right', dishX: -24, dishY: -8 },
+      { x: 24, y: 26, side: 'right', facing: 'left', dishX: 24, dishY: -8 },
+      { x: 72, y: 26, side: 'right', facing: 'left', dishX: 72, dishY: -8 },
+      { x: 120, y: 26, side: 'right', facing: 'left', dishX: 120, dishY: -8 },
+      { x: 168, y: 26, side: 'right', facing: 'left', dishX: 168, dishY: -8 },
+    ];
+  }
   if (capacity === 6) {
     return [
       { x: -98, y: -42, side: 'left', facing: 'right', dishX: -35, dishY: -32 },

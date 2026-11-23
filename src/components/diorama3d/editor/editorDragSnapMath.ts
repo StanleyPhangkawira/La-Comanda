@@ -1,5 +1,12 @@
 import { TableSlot } from '../../../types/game';
 import {
+  getBarGroupBounds,
+  getBarGroupId,
+  isCounterBarSlot,
+  isSameBarGroup,
+} from '../../../engine/counterBarLogic';
+import { countDistinctTableUnits } from '../../../utils/editor/counterBarEditorOps';
+import {
   CustomRoomLayout,
   RoomEditorTarget,
 } from '../../../utils/customRoomLayout';
@@ -45,7 +52,7 @@ export function evaluateEditorDragGuides(params: {
   const canToss =
     target.kind === 'PROP' ||
     target.kind === 'ELEVATION' ||
-    (target.kind === 'TABLE' && slots.length > 1);
+    (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1);
 
   const isTossReady =
     canToss &&
@@ -62,11 +69,20 @@ export function evaluateEditorDragGuides(params: {
   let pinchY: number | null = null;
 
   if (!isTossReady && !freeform && (target.kind === 'TABLE' || target.kind === 'PROP')) {
+    const draggedSlot = target.kind === 'TABLE' ? slots[target.slotIndex] : null;
     const peerPoints: Array<{ x: number; y: number; isTable: boolean }> = [];
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (target.kind === 'TABLE' && s.slotIndex === target.slotIndex) continue;
-      peerPoints.push({ x: s.x, y: s.y, isTable: true });
+      if (draggedSlot && isSameBarGroup(draggedSlot, s)) continue;
+      if (isCounterBarSlot(s) && (s.barSeatIndex ?? 0) !== 0) continue;
+      const peerGid = getBarGroupId(s);
+      if (peerGid) {
+        const pb = getBarGroupBounds(slots, peerGid);
+        if (pb) peerPoints.push({ x: pb.centerX, y: pb.centerY, isTable: true });
+      } else {
+        peerPoints.push({ x: s.x, y: s.y, isTable: true });
+      }
     }
     if (extra) {
       for (let i = 0; i < extra.customProps.length; i++) {
@@ -133,6 +149,11 @@ export function resolveEditorTargetAnchor3D(
   if (target.kind === 'TABLE') {
     const slot = slots[target.slotIndex];
     if (!slot) return null;
+    const gid = getBarGroupId(slot);
+    if (gid) {
+      const bounds = getBarGroupBounds(slots, gid);
+      if (bounds) return { canonX: bounds.centerX, canonY: bounds.centerY, height: 48 };
+    }
     return { canonX: slot.x, canonY: slot.y, height: 48 };
   }
   if (target.kind === 'PROP') {

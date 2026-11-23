@@ -3,7 +3,6 @@ import { BistroColor, TableSlot } from '../../types/game';
 import {
   COUNTER_BAR_SEAT_COUNT,
   COUNTER_BAR_SEAT_SPACING,
-  COUNTER_BAR_TOTAL_WIDTH,
 } from '../../engine/counterBarLogic';
 import { CHAIR_3D_SEAT_Y, TABLE_3D_TOP_Y } from './world1CameraMath';
 import {
@@ -19,17 +18,15 @@ import type { TableBodySharedGeos } from './world1TableMeshes3D';
 
 const BAR_CENTER_Z = -24;
 const BAR_DEPTH = 46;
-const BAR_BODY_WIDTH = COUNTER_BAR_TOTAL_WIDTH - 8; // 556px seamless cedar apron
-const BAR_SLAB_WIDTH = COUNTER_BAR_TOTAL_WIDTH; // 564px seamless hammered-copper top
-const BAR_CENTER_OFFSET_X = ((COUNTER_BAR_SEAT_COUNT - 1) * COUNTER_BAR_SEAT_SPACING) * 0.5; // +220px from stool 0
 
 /**
- * WORLD 9 (Shifts 82–90): Unified Seamless 6-Stool Night-Market Spice Counter Bar.
+ * Unified Seamless N-Stool (4..8) Night-Market Spice Counter Bar.
  *
  * - Stool 0 (`barSeatIndex === 0`) builds ONE continuous seamless cedar + hammered-copper bar
- *   body spanning all 6 stools with a single brass footrail, corner pillars, unified floor shadow,
- *   and tasteful asymmetrical night-market lanterns & spice bowls along the back edge.
- * - Every stool slot (`barSeatIndex: 0..5`) builds its own independent swivel bar stool at
+ *   body spanning all `barSeatCount` stools with a single brass footrail, corner pillars,
+ *   unified floor shadow, and symmetrical/balanced night-market lanterns & spice bowls along
+ *   the back edge — all dynamically scaled to `barSeatCount`.
+ * - Every stool slot (`barSeatIndex: 0..N-1`) builds its own independent swivel bar stool at
  *   local `(0, 0, +18)` with per-stool color cushion, suit/streak decals, and dish anchor at
  *   `(0, TABLE_3D_TOP_Y + 0.6, -18)`.
  */
@@ -54,10 +51,11 @@ export function buildUnifiedCounterBarStool3D(params: {
     trackLocal,
   } = params;
 
-  const seatCount = Math.max(3, barSeatCount);
-  const dynamicSlabWidth = seatCount * COUNTER_BAR_SEAT_SPACING + 36;
+  const seatCount = Math.max(4, Math.min(8, barSeatCount));
+  const stoolSpacing = COUNTER_BAR_SEAT_SPACING;
+  const dynamicSlabWidth = seatCount * stoolSpacing + 36;
   const dynamicBodyWidth = dynamicSlabWidth - 8;
-  const dynamicCenterOffsetX = ((seatCount - 1) * COUNTER_BAR_SEAT_SPACING) * 0.5;
+  const dynamicCenterOffsetX = ((seatCount - 1) * stoolSpacing) * 0.5;
 
   const isLeadBarBuilder = (slot.barSeatIndex ?? 0) === 0;
 
@@ -171,10 +169,10 @@ export function buildUnifiedCounterBarStool3D(params: {
     // Sculpted brass end-cap pillars at far left & far right of the unified bar
     const endCapGeo = trackLocal(new THREE.CylinderGeometry(5.5, 6.2, 74, 12));
     const capL = new THREE.Mesh(endCapGeo, brassDarkMat);
-    capL.position.set(BAR_CENTER_OFFSET_X - BAR_BODY_WIDTH * 0.5 - 2, 37, BAR_CENTER_Z + 1);
+    capL.position.set(dynamicCenterOffsetX - dynamicBodyWidth * 0.5 - 2, 37, BAR_CENTER_Z + 1);
     root.add(capL);
     const capR = new THREE.Mesh(endCapGeo, brassDarkMat);
-    capR.position.set(BAR_CENTER_OFFSET_X + BAR_BODY_WIDTH * 0.5 + 2, 37, BAR_CENTER_Z + 1);
+    capR.position.set(dynamicCenterOffsetX + dynamicBodyWidth * 0.5 + 2, 37, BAR_CENTER_Z + 1);
     root.add(capR);
 
     // 4. Asymmetrical back-edge night-market decor (never collides with guest dishes at z=-18)
@@ -210,13 +208,14 @@ export function buildUnifiedCounterBarStool3D(params: {
       root.add(acc);
     };
 
-    // Left third (between stools 0 & 1) and right third (between stools 4 & 5)
-    addBackLanternAccent(44, ceramicCreamMat, spiceRedMat);
-    addBackLanternAccent(396, ceramicTealMat, spiceSaffronMat);
+    // Left third and right third lantern accents scaled cleanly to any 4..8 stool bar width
+    const lanternOffset = dynamicBodyWidth * 0.32;
+    addBackLanternAccent(dynamicCenterOffsetX - lanternOffset, ceramicCreamMat, spiceRedMat);
+    addBackLanternAccent(dynamicCenterOffsetX + lanternOffset, ceramicTealMat, spiceSaffronMat);
 
-    // Center accent (between stools 2 & 3): hammered-brass mortar & spice pot
+    // Center accent: hammered-brass mortar & spice pot
     const centerDecor = new THREE.Group();
-    centerDecor.position.set(BAR_CENTER_OFFSET_X, TABLE_3D_TOP_Y + 0.5, BAR_CENTER_Z - 13);
+    centerDecor.position.set(dynamicCenterOffsetX, TABLE_3D_TOP_Y + 0.5, BAR_CENTER_Z - 13);
     const mortar = new THREE.Mesh(
       trackLocal(new THREE.CylinderGeometry(6.8, 5.0, 7.5, 12)),
       brassDarkMat
@@ -247,106 +246,114 @@ export function buildUnifiedCounterBarStool3D(params: {
   }
 
   // 5. Individual swivel bar stool centered at (0, 0, +18) for THIS stool slot
-  const seatColor = slot.seatColors[0] ?? null;
-  const seatStreak = slot.seatStreaks?.[0] ?? 0;
-  const cMats = getChairMaterials(seatColor);
+  const chairNodes: ChairVisualNode[] = [];
+  const dishAnchors: Array<{ x: number; y: number; z: number }> = [];
 
-  const sGrp = new THREE.Group();
-  sGrp.position.set(0, 0, 18);
+  {
+    const sx = 0;
+    const seatColor = slot.seatColors[0] ?? null;
+    const seatStreak = slot.seatStreaks?.[0] ?? 0;
+    const cMats = getChairMaterials(seatColor);
 
-  const sh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(44, 40)), shadowMat);
-  sh.rotation.x = -Math.PI / 2;
-  sh.position.y = 0.8;
-  sGrp.add(sh);
+    const sGrp = new THREE.Group();
+    sGrp.position.set(sx, 0, 18);
 
-  const foot = new THREE.Mesh(
-    trackLocal(new THREE.CylinderGeometry(11, 14, 4, 14)),
-    brassDarkMat
-  );
-  foot.position.y = 2;
-  sGrp.add(foot);
+    const sh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(44, 40)), shadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.8;
+    sGrp.add(sh);
 
-  const stem = new THREE.Mesh(
-    trackLocal(new THREE.CylinderGeometry(3.2, 3.8, 34, 10)),
-    cedarDarkMat
-  );
-  stem.position.y = 19;
-  sGrp.add(stem);
+    const foot = new THREE.Mesh(
+      trackLocal(new THREE.CylinderGeometry(11, 14, 4, 14)),
+      brassDarkMat
+    );
+    foot.position.y = 2;
+    sGrp.add(foot);
 
-  const ring = new THREE.Mesh(
-    trackLocal(new THREE.TorusGeometry(10.5, 1.4, 6, 16)),
-    brassMat
-  );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 13;
-  sGrp.add(ring);
+    const stem = new THREE.Mesh(
+      trackLocal(new THREE.CylinderGeometry(3.2, 3.8, 34, 10)),
+      cedarDarkMat
+    );
+    stem.position.y = 19;
+    sGrp.add(stem);
 
-  const cushionFrontMesh = new THREE.Mesh(
-    trackLocal(new THREE.CylinderGeometry(16.5, 15.5, 10, 16)),
-    cMats.front
-  );
-  cushionFrontMesh.position.y = CHAIR_3D_SEAT_Y - 3;
-  sGrp.add(cushionFrontMesh);
+    const ring = new THREE.Mesh(
+      trackLocal(new THREE.TorusGeometry(10.5, 1.4, 6, 16)),
+      brassMat
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 13;
+    sGrp.add(ring);
 
-  const cushionTopMesh = new THREE.Mesh(
-    trackLocal(new THREE.CylinderGeometry(15.2, 16.0, 4.5, 16)),
-    cMats.top
-  );
-  cushionTopMesh.position.y = CHAIR_3D_SEAT_Y + 3.2;
-  sGrp.add(cushionTopMesh);
+    const cushionFrontMesh = new THREE.Mesh(
+      trackLocal(new THREE.CylinderGeometry(16.5, 15.5, 10, 16)),
+      cMats.front
+    );
+    cushionFrontMesh.position.y = CHAIR_3D_SEAT_Y - 3;
+    sGrp.add(cushionFrontMesh);
 
-  // Low curved rear lumbar lip on the customer-back side (+Z)
-  const backRestMesh = new THREE.Mesh(
-    trackLocal(createRoundedBlockGeo(24, 14, 6, 3)),
-    cMats.shadow
-  );
-  backRestMesh.position.set(0, CHAIR_3D_SEAT_Y + 7, 15.5);
-  sGrp.add(backRestMesh);
+    const cushionTopMesh = new THREE.Mesh(
+      trackLocal(new THREE.CylinderGeometry(15.2, 16.0, 4.5, 16)),
+      cMats.top
+    );
+    cushionTopMesh.position.y = CHAIR_3D_SEAT_Y + 3.2;
+    sGrp.add(cushionTopMesh);
 
-  const backTopMesh = new THREE.Mesh(
-    trackLocal(createRoundedBlockGeo(24, 4, 6, 2)),
-    cMats.highlight
-  );
-  backTopMesh.position.set(0, CHAIR_3D_SEAT_Y + 15.5, 15.5);
-  sGrp.add(backTopMesh);
+    // Low curved rear lumbar lip on the customer-back side (+Z)
+    const backRestMesh = new THREE.Mesh(
+      trackLocal(createRoundedBlockGeo(24, 14, 6, 3)),
+      cMats.shadow
+    );
+    backRestMesh.position.set(0, CHAIR_3D_SEAT_Y + 7, 15.5);
+    sGrp.add(backRestMesh);
 
-  const streakMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(20, 20)), cMats.top);
-  streakMesh.rotation.x = -Math.PI / 2;
-  streakMesh.position.set(0, CHAIR_3D_SEAT_Y + 5.8, 0);
-  streakMesh.visible = false;
-  sGrp.add(streakMesh);
+    const backTopMesh = new THREE.Mesh(
+      trackLocal(createRoundedBlockGeo(24, 4, 6, 2)),
+      cMats.highlight
+    );
+    backTopMesh.position.set(0, CHAIR_3D_SEAT_Y + 15.5, 15.5);
+    sGrp.add(backTopMesh);
 
-  const suitTopMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(13, 13)), cMats.top);
-  suitTopMesh.rotation.x = -Math.PI / 2;
-  suitTopMesh.position.set(0, CHAIR_3D_SEAT_Y + 5.7, 0);
-  suitTopMesh.visible = false;
-  sGrp.add(suitTopMesh);
+    const streakMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(20, 20)), cMats.top);
+    streakMesh.rotation.x = -Math.PI / 2;
+    streakMesh.position.set(0, CHAIR_3D_SEAT_Y + 5.8, 0);
+    streakMesh.visible = false;
+    sGrp.add(streakMesh);
 
-  const suitSideMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(13, 13)), cMats.top);
-  suitSideMesh.position.set(0, CHAIR_3D_SEAT_Y + 8, 18.8);
-  suitSideMesh.visible = false;
-  sGrp.add(suitSideMesh);
+    const suitTopMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(13, 13)), cMats.top);
+    suitTopMesh.rotation.x = -Math.PI / 2;
+    suitTopMesh.position.set(0, CHAIR_3D_SEAT_Y + 5.7, 0);
+    suitTopMesh.visible = false;
+    sGrp.add(suitTopMesh);
 
-  root.add(sGrp);
+    const suitSideMesh = new THREE.Mesh(trackLocal(new THREE.PlaneGeometry(13, 13)), cMats.top);
+    suitSideMesh.position.set(0, CHAIR_3D_SEAT_Y + 8, 18.8);
+    suitSideMesh.visible = false;
+    sGrp.add(suitSideMesh);
 
-  const node: ChairVisualNode = {
-    seatColor,
-    seatStreak,
-    cushionTopMesh,
-    cushionFrontMesh,
-    backRestMesh,
-    backTopMesh,
-    armMeshes: [],
-    streakMesh,
-    suitTopMesh,
-    suitSideMesh,
-  };
-  applyChairDecals(node, seatColor, seatStreak);
+    root.add(sGrp);
+
+    const node: ChairVisualNode = {
+      seatColor,
+      seatStreak,
+      cushionTopMesh,
+      cushionFrontMesh,
+      backRestMesh,
+      backTopMesh,
+      armMeshes: [],
+      streakMesh,
+      suitTopMesh,
+      suitSideMesh,
+    };
+    applyChairDecals(node, seatColor, seatStreak);
+    chairNodes.push(node);
+    dishAnchors.push({ x: sx, y: TABLE_3D_TOP_Y + 0.6, z: BAR_CENTER_Z + 6 });
+  }
 
   return {
     centerpieceGroup,
-    chairNodes: [node],
-    dishAnchors: [{ x: 0, y: TABLE_3D_TOP_Y + 0.6, z: BAR_CENTER_Z + 6 }],
+    chairNodes,
+    dishAnchors,
     dirtyOffsetZ: BAR_CENTER_Z + 6,
   };
 }

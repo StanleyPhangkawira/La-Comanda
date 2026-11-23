@@ -5,6 +5,7 @@ import {
 } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from './customRoomLayout';
 import { getTableObstacleRect } from '../engine/floorPathfinding';
+import { isCounterBarSlot, isSameBarGroup } from '../engine/counterBarLogic';
 import {
   getEditorStationObstacles,
   isPointInsideRect,
@@ -143,7 +144,7 @@ export function validateTableLayout(
   for (let i = 0; i < slots.length; i++) {
     const sl = slots[i];
     const rect = tableRects[i];
-    totalSeats += sl.capacity;
+    totalSeats += isCounterBarSlot(sl) ? 1 : sl.capacity;
 
     const outOfBounds =
       rect.left < room.walkMinX - 2 ||
@@ -154,6 +155,7 @@ export function validateTableLayout(
     let overlapTable = false;
     for (let j = 0; j < slots.length; j++) {
       if (i === j) continue;
+      if (isSameBarGroup(sl, slots[j])) continue;
       if (rectsOverlap(rect, tableRects[j], 2)) {
         overlapTable = true;
         break;

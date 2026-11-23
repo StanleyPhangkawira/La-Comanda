@@ -1,6 +1,13 @@
 import { WORLD_THEMES } from '../../data/worldThemes';
 
-export type CrossWorldMaterialCategory = 'FLOOR' | 'WALL' | 'TRIM' | 'ACCENT';
+export type CrossWorldMaterialCategory =
+  | 'FLOOR'
+  | 'WALL'
+  | 'TABLE'
+  | 'RUG'
+  | 'WAITING'
+  | 'TRIM'
+  | 'ACCENT';
 
 export interface CrossWorldMaterialSwatch {
   id: string;
@@ -88,6 +95,39 @@ function buildWorldSwatches(): CrossWorldMaterialSwatch[] {
         trimHex: pal.wallOuterRim,
         roughness: 0.72,
         metalness: 0.04,
+      },
+      {
+        id: `w${w}-table`,
+        sourceWorld: w,
+        worldLabel: `W${w}`,
+        category: 'TABLE',
+        primaryHex: pal.tableTop,
+        secondaryHex: pal.tableSide,
+        trimHex: pal.chairWood,
+        roughness: 0.52,
+        metalness: 0.14,
+      },
+      {
+        id: `w${w}-rug`,
+        sourceWorld: w,
+        worldLabel: `W${w}`,
+        category: 'RUG',
+        primaryHex: pal.carpetOuter,
+        secondaryHex: pal.carpetInner,
+        trimHex: pal.clothTop,
+        roughness: 0.85,
+        metalness: 0.02,
+      },
+      {
+        id: `w${w}-waiting`,
+        sourceWorld: w,
+        worldLabel: `W${w}`,
+        category: 'WAITING',
+        primaryHex: pal.carpetOuter,
+        secondaryHex: pal.carpetInner,
+        trimHex: pal.wallOuterRim,
+        roughness: 0.85,
+        metalness: 0.02,
       },
       {
         id: `w${w}-trim`,

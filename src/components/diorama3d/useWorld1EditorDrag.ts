@@ -1,5 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { TableSlot } from '../../types/game';
+import { isCounterBarSlot } from '../../engine/counterBarLogic';
+import type { TableStretchTarget } from '../../utils/editor/counterBarEditorOps';
 import { CustomRoomLayout, RoomEditorTarget } from '../../utils/customRoomLayout';
 import { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
 import {
@@ -38,7 +40,7 @@ export interface UseWorld1EditorDragOptions {
     opts?: { freeform?: boolean; isInitialDrag?: boolean }
   ) => void;
   onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
-  onEditorStretchTable?: (slotIndex: number, nextCapacity: 2 | 4 | 6) => void;
+  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => void;
   onEditorFloorHover?: (canonX: number, canonY: number, clientX: number, clientY: number) => void;
   onEditorFloorLeave?: () => void;
   onEditorBrushTapFloor?: (canonX: number, canonY: number) => void;
@@ -76,9 +78,28 @@ interface StretchTableSession {
   pointerId: number;
   slotIndex: number;
   startClientX: number;
-  startCapacity: number;
-  lastCapacity: number;
+  ladder: readonly TableStretchTarget[];
+  startStep: number;
+  lastStep: number;
 }
+
+const STANDARD_STRETCH_LADDER: readonly TableStretchTarget[] = [
+  { variant: 'STANDARD', capacity: 2 },
+  { variant: 'STANDARD', capacity: 4 },
+  { variant: 'STANDARD', capacity: 6 },
+  { variant: 'COUNTER_BAR', seats: 7 },
+  { variant: 'COUNTER_BAR', seats: 8 },
+];
+
+const COUNTER_BAR_STRETCH_LADDER: readonly TableStretchTarget[] = [
+  { variant: 'STANDARD', capacity: 2 },
+  { variant: 'STANDARD', capacity: 4 },
+  { variant: 'COUNTER_BAR', seats: 4 },
+  { variant: 'COUNTER_BAR', seats: 5 },
+  { variant: 'COUNTER_BAR', seats: 6 },
+  { variant: 'COUNTER_BAR', seats: 7 },
+  { variant: 'COUNTER_BAR', seats: 8 },
+];
 
 interface PaintDeckSession {
   kind: 'PAINT_DECK';
@@ -220,13 +241,24 @@ export function useWorld1EditorDrag({
       if (!tableEditorMode) return;
       e.stopPropagation();
       e.preventDefault();
+      const targetSlot = slots[slotIndex];
+      const isBar = isCounterBarSlot(targetSlot);
+      const ladder = isBar ? COUNTER_BAR_STRETCH_LADDER : STANDARD_STRETCH_LADDER;
+      const startStep = isBar
+        ? Math.max(2, Math.min(ladder.length - 1, 2 + (currentCapacity - 4)))
+        : currentCapacity >= 6
+        ? 2
+        : currentCapacity >= 4
+        ? 1
+        : 0;
       sessionRef.current = {
         kind: 'STRETCH_TABLE',
         pointerId: e.pointerId,
         slotIndex,
         startClientX: e.clientX,
-        startCapacity: currentCapacity,
-        lastCapacity: currentCapacity,
+        ladder,
+        startStep,
+        lastStep: startStep,
       };
       setIsDraggingEditorTarget(true);
       try {
@@ -235,7 +267,7 @@ export function useWorld1EditorDrag({
         // Ignore capture errors
       }
     },
-    [tableEditorMode]
+    [tableEditorMode, slots]
   );
 
   const handleFloorPointerDown = useCallback(
@@ -295,13 +327,14 @@ export function useWorld1EditorDrag({
 
       if (session.kind === 'STRETCH_TABLE') {
         const dx = e.clientX - session.startClientX;
-        const baseStep = session.startCapacity >= 6 ? 2 : session.startCapacity >= 4 ? 1 : 0;
-        const deltaSteps = Math.round(dx / 34);
-        const nextStep = Math.max(0, Math.min(2, baseStep + deltaSteps));
-        const nextCap: 2 | 4 | 6 = nextStep === 2 ? 6 : nextStep === 1 ? 4 : 2;
-        if (nextCap !== session.lastCapacity) {
-          session.lastCapacity = nextCap;
-          onEditorStretchTable?.(session.slotIndex, nextCap);
+        const deltaSteps = Math.round(dx / 30);
+        const nextStep = Math.max(
+          0,
+          Math.min(session.ladder.length - 1, session.startStep + deltaSteps)
+        );
+        if (nextStep !== session.lastStep) {
+          session.lastStep = nextStep;
+          onEditorStretchTable?.(session.slotIndex, session.ladder[nextStep]);
         }
         return true;
       }

@@ -24,6 +24,7 @@ import {
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
 import { soundFX } from '../../../utils/sound';
+import { EditorMaterialPreviewStrip } from './EditorMaterialPreviewStrip';
 
 const ROOM_SHAPES: ReadonlyArray<{ id: CustomRoomShape; label: string }> = [
   { id: 'RECT', label: 'Rect' },
@@ -406,6 +407,9 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
                   { id: 'SEAT', label: 'Seats' },
                   { id: 'FLOOR', label: 'Floor' },
                   { id: 'WALL', label: 'Walls' },
+                  { id: 'TABLE', label: 'Tables' },
+                  { id: 'RUG', label: 'Rug' },
+                  { id: 'WAITING', label: 'Line' },
                   { id: 'TRIM', label: 'Trim' },
                 ] as const
               ).map((tab) => (
@@ -461,41 +465,12 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
                 })}
               </div>
             ) : (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                {paintSwatches.map((sw) => {
-                  const active = paintBrush.swatchId === sw.id;
-                  return (
-                    <button
-                      key={sw.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectPaintBrush({
-                          category: sw.category,
-                          label: sw.worldLabel,
-                          hex: sw.primaryHex,
-                          secondaryHex: sw.secondaryHex,
-                          swatchId: sw.id,
-                        });
-                        onApplyMaterialImmediate(sw.category, sw.id, sw.worldLabel, sw.primaryHex);
-                      }}
-                      className={`flex shrink-0 flex-col items-center gap-1 rounded-xl px-2 py-1 text-[9.5px] font-bold transition-all ${
-                        active
-                          ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/65'
-                          : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className="flex h-6 w-9 overflow-hidden rounded-md border border-white/25"
-                        style={{ backgroundColor: sw.primaryHex }}
-                      >
-                        <span className="h-full w-1/3" style={{ backgroundColor: sw.secondaryHex }} />
-                        <span className="ml-auto h-full w-1/4" style={{ backgroundColor: sw.trimHex }} />
-                      </span>
-                      <span>{sw.worldLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <EditorMaterialPreviewStrip
+                swatches={paintSwatches}
+                activeSwatchId={paintBrush.swatchId}
+                onSelectSwatch={onSelectPaintBrush}
+                onApplyMaterialImmediate={onApplyMaterialImmediate}
+              />
             )}
           </div>
         )}

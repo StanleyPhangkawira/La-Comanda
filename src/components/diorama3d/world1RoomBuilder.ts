@@ -28,7 +28,11 @@ import {
 } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
-import { World1FlatFloorSvg } from './World1FloorAssetSvg';
+import {
+  getSeamlessFloorTileSpec,
+  World1FlatFloorSvg,
+  World1SeamlessFloorTileSvg,
+} from './World1FloorAssetSvg';
 import { World1FlatBackWallSvg, World1FlatSideWallSvg } from './World1WallAssetSvgs';
 import { buildWorld1OpenAirPerimeter, World1OpenAirHandle } from './world1OpenAirBuilder';
 import {
@@ -307,6 +311,20 @@ export function buildWorld1RoomShell(
       0,
       nCenterWz - centerWz * sz
     );
+    if (floorMat.map && floorMat.map.wrapS === THREE.RepeatWrapping) {
+      const tileW = (floorMat.userData.tileW as number) || 216;
+      const tileH = (floorMat.userData.tileH as number) || 192;
+      floorMat.map.repeat.set(nextDims.width / tileW, nextDims.depth / tileH);
+    }
+    if (backWallMat.map && backWallMat.map.wrapS === THREE.RepeatWrapping) {
+      backWallMat.map.repeat.x = sx;
+    }
+    if (leftWallMat.map && leftWallMat.map.wrapS === THREE.RepeatWrapping) {
+      leftWallMat.map.repeat.x = sz;
+    }
+    if (rightWallMat.map && rightWallMat.map.wrapS === THREE.RepeatWrapping) {
+      rightWallMat.map.repeat.x = sz;
+    }
 
     if (openAirHandle) {
       openAirHandle.group.scale.set(nextDims.width / 1416, 1, nextDims.depth / 724);
@@ -361,6 +379,8 @@ export function buildWorld1RoomShell(
 
 export function bakeWorld1RoomTextures(options: {
   theme?: Diorama2DThemeSpec;
+  floorThemeOverride?: Diorama2DThemeSpec | null;
+  wallThemeOverride?: Diorama2DThemeSpec | null;
   roomSize?: DioramaRoomSize;
   customLayout?: CustomRoomLayout | null;
   materials: World1RoomMaterials;
@@ -373,6 +393,8 @@ export function bakeWorld1RoomTextures(options: {
 }): () => void {
   const {
     theme = getDioramaThemeForWorld(1),
+    floorThemeOverride = null,
+    wallThemeOverride = null,
     roomSize = 'STANDARD',
     customLayout = null,
     materials,
@@ -383,6 +405,8 @@ export function bakeWorld1RoomTextures(options: {
     maxAnisotropy,
     onTextureApplied,
   } = options;
+  const effectiveFloorTheme = floorThemeOverride ?? theme;
+  const effectiveWallTheme = wallThemeOverride ?? theme;
   const signal = { cancelled: false };
 
   const assignTexture = (
@@ -401,28 +425,57 @@ export function bakeWorld1RoomTextures(options: {
     onTextureApplied();
   };
 
-  rasterizeSvgElementToTexture(
-    React.createElement(World1FlatFloorSvg, {
-      theme,
-      roomSize,
-      isFloorUpgraded,
-      isCarpetUpgraded,
-      waitingSlotY,
-    }),
-    2048,
-    1048,
-    maxAnisotropy,
-    (tex) => assignTexture(materials.floorMat, tex),
-    signal,
-    true,
-    customLayout
-  );
+  const dims = getActive3DRoomDims(roomSize, customLayout);
+  const tileSpec = getSeamlessFloorTileSpec(effectiveFloorTheme, isFloorUpgraded);
+  if (tileSpec.nonRepeating) {
+    rasterizeSvgElementToTexture(
+      React.createElement(World1FlatFloorSvg, {
+        theme: effectiveFloorTheme,
+        roomSize,
+        isFloorUpgraded,
+        isCarpetUpgraded,
+        waitingSlotY,
+      }),
+      1024,
+      512,
+      maxAnisotropy,
+      (tex) => assignTexture(materials.floorMat, tex),
+      signal,
+      true,
+      customLayout
+    );
+  } else {
+    rasterizeSvgElementToTexture(
+      React.createElement(World1SeamlessFloorTileSvg, {
+        theme: effectiveFloorTheme,
+        roomSize,
+        isFloorUpgraded,
+        isCarpetUpgraded,
+        waitingSlotY,
+      }),
+      512,
+      512,
+      maxAnisotropy,
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(dims.width / tileSpec.tileW, dims.depth / tileSpec.tileH);
+        tex.needsUpdate = true;
+        materials.floorMat.userData.tileW = tileSpec.tileW;
+        materials.floorMat.userData.tileH = tileSpec.tileH;
+        assignTexture(materials.floorMat, tex);
+      },
+      signal,
+      true,
+      customLayout
+    );
+  }
 
   // Skip baking flat indoor wall SVG textures for OPEN_AIR worlds and all 5 bespoke 3D Experimental worlds
   if (theme.layoutMode !== 'OPEN_AIR' && !isExperimental3DWorldId(theme.id)) {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatBackWallSvg, {
-        theme,
+        theme: effectiveWallTheme,
         roomSize,
         isDecorUpgraded,
         hide3DReplacedFixtures: true,
@@ -430,7 +483,11 @@ export function bakeWorld1RoomTextures(options: {
       2048,
       1024,
       maxAnisotropy,
-      (tex) => assignTexture(materials.backWallMat, tex),
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        assignTexture(materials.backWallMat, tex);
+      },
       signal,
       false,
       customLayout
@@ -438,7 +495,7 @@ export function bakeWorld1RoomTextures(options: {
 
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatSideWallSvg, {
-        theme,
+        theme: effectiveWallTheme,
         roomSize,
         side: 'left',
         hide3DReplacedFixtures: true,
@@ -446,7 +503,11 @@ export function bakeWorld1RoomTextures(options: {
       1024,
       1024,
       maxAnisotropy,
-      (tex) => assignTexture(materials.leftWallMat, tex),
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        assignTexture(materials.leftWallMat, tex);
+      },
       signal,
       false,
       customLayout
@@ -454,7 +515,7 @@ export function bakeWorld1RoomTextures(options: {
 
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatSideWallSvg, {
-        theme,
+        theme: effectiveWallTheme,
         roomSize,
         side: 'right',
         hide3DReplacedFixtures: true,
@@ -462,7 +523,11 @@ export function bakeWorld1RoomTextures(options: {
       1024,
       1024,
       maxAnisotropy,
-      (tex) => assignTexture(materials.rightWallMat, tex),
+      (tex) => {
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.needsUpdate = true;
+        assignTexture(materials.rightWallMat, tex);
+      },
       signal,
       false,
       customLayout

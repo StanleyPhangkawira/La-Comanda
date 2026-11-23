@@ -8,6 +8,7 @@ import {
 import { resolveSeatPartyAtSlot } from '../engine/seatPartyLogic';
 import {
   findCounterBarSeatRun,
+  getBarGroupId,
   getCounterBarRunStartingAt,
   isCounterBarSlot,
   resolveBarLeadSlotIndex,
@@ -106,7 +107,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       if (isCounterBarSlot(slot)) {
         const barRun =
           getCounterBarRunStartingAt(prev.slots, slotIndex, party.size) ??
-          findCounterBarSeatRun(prev.slots, party.size, slot.x);
+          findCounterBarSeatRun(prev.slots, party.size, slot.x, slot.y, getBarGroupId(slot));
         if (!barRun) return;
       } else if (
         slot.state !== 'EMPTY' ||

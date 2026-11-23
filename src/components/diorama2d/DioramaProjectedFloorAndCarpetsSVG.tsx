@@ -29,6 +29,8 @@ interface DioramaProjectedFloorAndCarpetsSVGProps {
   tallWall?: boolean;
   blackoutBg?: boolean;
   customBgUrl?: string | null;
+  /** When true (3D Hybrid mode), Center Rug, Kitchen Floor, and Waiting Carpet are rendered as independent 3D meshes. */
+  hide3DFloorZones?: boolean;
 }
 
 export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
@@ -43,6 +45,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
   tallWall = true,
   blackoutBg = false,
   customBgUrl = null,
+  hide3DFloorZones = false,
 }) => {
   const { id, kind, worldTheme } = theme;
   const w = worldTheme.worldNumber;
@@ -216,94 +219,102 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
         <g clipPath={`url(#dioramaDiningClip-${id}-${roomSize})`}>
           <path d={floorPaths.diningClipD} fill={worldTheme.floorBase} />
           {diningPatternNode}
-          {centerRugNode}
+          {!hide3DFloorZones && centerRugNode}
 
-          <path d={floorPaths.diningClipD} fill="url(#diningAmbientLight)" pointerEvents="none" />
-          {theme.layoutMode === 'INDOOR' && (
+          {!hide3DFloorZones && (
             <>
-              <polygon
-                points={projectQuadPoints(
-                  [
-                    [bounds.diningLeftX, bounds.canonTopY],
-                    [bounds.diningRightX, bounds.canonTopY],
-                    [bounds.diningRightX, bounds.canonTopY + 34],
-                    [bounds.diningLeftX, bounds.canonTopY + 34],
-                  ],
-                  roomSize,
-                  projEnv
-                )}
-                fill="url(#wallTopShadowGrad)"
-              />
-              <polygon
-                points={projectQuadPoints(
-                  [
-                    [bounds.diningLeftX, bounds.canonTopY],
-                    [bounds.diningLeftX + 32, bounds.canonTopY],
-                    [bounds.diningLeftX + 32, bounds.canonBotY],
-                    [bounds.diningLeftX, bounds.canonBotY],
-                  ],
-                  roomSize,
-                  projEnv
-                )}
-                fill="url(#wallLeftShadowGrad)"
-              />
-              {hasBackWallWindows &&
-                [285, 580, 875].map((wx, idx) => (
+              <path d={floorPaths.diningClipD} fill="url(#diningAmbientLight)" pointerEvents="none" />
+              {theme.layoutMode === 'INDOOR' && (
+                <>
                   <polygon
-                    key={`d-beam-${idx}`}
                     points={projectQuadPoints(
                       [
-                        [wx, bounds.canonTopY],
-                        [wx + 170, bounds.canonTopY],
-                        [wx + 420, 410],
-                        [wx + 200, 410],
+                        [bounds.diningLeftX, bounds.canonTopY],
+                        [bounds.diningRightX, bounds.canonTopY],
+                        [bounds.diningRightX, bounds.canonTopY + 34],
+                        [bounds.diningLeftX, bounds.canonTopY + 34],
                       ],
                       roomSize,
                       projEnv
                     )}
-                    fill="url(#windowSunbeamGrad)"
-                    pointerEvents="none"
+                    fill="url(#wallTopShadowGrad)"
                   />
-                ))}
+                  <polygon
+                    points={projectQuadPoints(
+                      [
+                        [bounds.diningLeftX, bounds.canonTopY],
+                        [bounds.diningLeftX + 32, bounds.canonTopY],
+                        [bounds.diningLeftX + 32, bounds.canonBotY],
+                        [bounds.diningLeftX, bounds.canonBotY],
+                      ],
+                      roomSize,
+                      projEnv
+                    )}
+                    fill="url(#wallLeftShadowGrad)"
+                  />
+                  {hasBackWallWindows &&
+                    [285, 580, 875].map((wx, idx) => (
+                      <polygon
+                        key={`d-beam-${idx}`}
+                        points={projectQuadPoints(
+                          [
+                            [wx, bounds.canonTopY],
+                            [wx + 170, bounds.canonTopY],
+                            [wx + 420, 410],
+                            [wx + 200, 410],
+                          ],
+                          roomSize,
+                          projEnv
+                        )}
+                        fill="url(#windowSunbeamGrad)"
+                        pointerEvents="none"
+                      />
+                    ))}
+                </>
+              )}
             </>
           )}
         </g>
 
         {/* Kitchen Floor Area */}
-        <g clipPath={`url(#dioramaKitchenClip-${id}-${roomSize})`}>
-          <path d={effectiveKitchenClipD} fill={worldTheme.kitchenBg} />
-          <path d={kitchenTilePaths.mainD} fill={worldTheme.kitchenTileB} />
-          <path d={kitchenTilePaths.altD} fill={worldTheme.kitchenTileA} />
-        </g>
+        {!hide3DFloorZones && (
+          <>
+            <g clipPath={`url(#dioramaKitchenClip-${id}-${roomSize})`}>
+              <path d={effectiveKitchenClipD} fill={worldTheme.kitchenBg} />
+              <path d={kitchenTilePaths.mainD} fill={worldTheme.kitchenTileB} />
+              <path d={kitchenTilePaths.altD} fill={worldTheme.kitchenTileA} />
+            </g>
 
-        {/* Kitchen Divider Curb */}
-        {bounds.isCustomLayout || kitchenFloorOverride ? (
-          <path
-            d={effectiveKitchenClipD}
-            fill="none"
-            stroke={worldTheme.kitchenBorder}
-            strokeWidth="7"
-            strokeLinejoin="round"
-            pointerEvents="none"
-          />
-        ) : (
-          <polygon
-            points={projectQuadPoints(
-              [
-                [bounds.kitchenLeftX - 6, bounds.canonTopY],
-                [bounds.kitchenLeftX + 3, bounds.canonTopY],
-                [bounds.kitchenLeftX + 3, bounds.canonBotY],
-                [bounds.kitchenLeftX - 6, bounds.canonBotY],
-              ],
-              roomSize,
-              projEnv
+            {/* Kitchen Divider Curb */}
+            {bounds.isCustomLayout || kitchenFloorOverride ? (
+              <path
+                d={effectiveKitchenClipD}
+                fill="none"
+                stroke={worldTheme.kitchenBorder}
+                strokeWidth="7"
+                strokeLinejoin="round"
+                pointerEvents="none"
+              />
+            ) : (
+              <polygon
+                points={projectQuadPoints(
+                  [
+                    [bounds.kitchenLeftX - 6, bounds.canonTopY],
+                    [bounds.kitchenLeftX + 3, bounds.canonTopY],
+                    [bounds.kitchenLeftX + 3, bounds.canonBotY],
+                    [bounds.kitchenLeftX - 6, bounds.canonBotY],
+                  ],
+                  roomSize,
+                  projEnv
+                )}
+                fill={worldTheme.kitchenBorder}
+              />
             )}
-            fill={worldTheme.kitchenBorder}
-          />
-        )}
 
-        {/* Projected Custom Waiting Queue Carpet */}
-        {waitingCarpetNode}
+            {/* Projected Custom Waiting Queue Carpet */}
+            {waitingCarpetNode}
+          </>
+        )}
       </g>
     </g>
   );

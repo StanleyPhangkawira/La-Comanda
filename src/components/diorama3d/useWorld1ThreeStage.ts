@@ -26,6 +26,7 @@ import {
   applyStagePbrLighting,
   rebuildStageRoomAndArchProps,
   rebuildStageWorldManagers,
+  resolveThemeFromMaterialSwatchId,
   triggerStageTextureBake,
 } from './stage/stageSceneRebuilder';
 
@@ -63,6 +64,7 @@ export function useWorld1ThreeStage({
   const handlesRef = useRef<ActiveStageHandles>({
     mats: null,
     room: null,
+    floorZones: null,
     archProps: null,
     tablesMgr: null,
     seatingStylesMgr: null,
@@ -170,7 +172,11 @@ export function useWorld1ThreeStage({
     };
   }, [canvasMountRef, orbitCameraRef, sceneSnapshotRef]);
 
-  // 2. Rebuild World-Themed Pool, Tables, Stations & People Managers ONLY when Theme Changes
+  const activeTableMatId = customizationExtra?.activeMaterials?.table ?? null;
+  const activeRugMatId = customizationExtra?.activeMaterials?.rug ?? null;
+  const activeWaitingMatId = customizationExtra?.activeMaterials?.waiting ?? null;
+
+  // 2. Rebuild World-Themed Pool, Tables, Stations & People Managers ONLY when Theme or Table Style Changes
   useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
@@ -181,8 +187,9 @@ export function useWorld1ThreeStage({
       handles: handlesRef.current,
       worldNumber,
       bonusThemeId,
+      tableMaterialId: activeTableMatId,
     });
-  }, [worldNumber, bonusThemeId]);
+  }, [worldNumber, bonusThemeId, activeTableMatId]);
 
   // 3. Butter-smooth 60fps In-Place Room Expansion + Granular Shell Rebuild Fallback
   const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY, customRoomLayout);
@@ -206,6 +213,7 @@ export function useWorld1ThreeStage({
     if (!scene) return;
     return rebuildStageRoomAndArchProps({
       scene,
+      renderer: rendererRef.current,
       handles: handlesRef.current,
       worldNumber,
       bonusThemeId,
@@ -222,6 +230,33 @@ export function useWorld1ThreeStage({
     customShape,
     usePbrLighting,
     isExperimental,
+    forceRoomRebuildRev,
+  ]);
+
+  // 3b. Instant 60fps GPU sync for 3D Center Rug, Waiting Carpet, and Kitchen Floor (no debounce, no floor re-bake)
+  useEffect(() => {
+    handlesRef.current.floorZones?.syncLayout({
+      roomSize,
+      customLayout: customRoomLayout,
+      isFloorUpgraded,
+      isCarpetUpgraded,
+      waitingSlotY,
+      rugThemeOverride: resolveThemeFromMaterialSwatchId(activeRugMatId),
+      waitingThemeOverride: resolveThemeFromMaterialSwatchId(activeWaitingMatId),
+    });
+  }, [
+    roomSize,
+    customRoomLayout,
+    roomLayoutRev,
+    isFloorUpgraded,
+    isCarpetUpgraded,
+    waitingSlotY,
+    activeRugMatId,
+    activeWaitingMatId,
+    worldNumber,
+    bonusThemeId,
+    customShape,
+    usePbrLighting,
     forceRoomRebuildRev,
   ]);
 
@@ -247,19 +282,10 @@ export function useWorld1ThreeStage({
     sceneSnapshotRef,
   ]);
 
-  // 5. Debounced atomic SVG floor/wall texture re-bake after wall-pulling settles
-  const [debouncedFloorBakeKey, setDebouncedFloorBakeKey] = useState(() =>
-    getFloorTextureBakeKey(waitingSlotY, customRoomLayout)
-  );
-  const [debouncedWaitingSlotY, setDebouncedWaitingSlotY] = useState(waitingSlotY);
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      setDebouncedWaitingSlotY(waitingSlotY);
-      setDebouncedFloorBakeKey(liveFloorBakeKey);
-    }, 240);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveFloorBakeKey, roomLayoutRev]);
+  // 5. Bake floor & wall textures ONLY when world, material swatches, shape, or upgrades change
+  // (room wall-pulling updates floor & wall UV repeats in-place at 60fps with zero re-bakes).
+  const activeFloorMatId = customizationExtra?.activeMaterials?.floor ?? null;
+  const activeWallMatId = customizationExtra?.activeMaterials?.wall ?? null;
 
   useEffect(() => {
     const renderer = rendererRef.current;
@@ -269,24 +295,28 @@ export function useWorld1ThreeStage({
       renderer,
       worldNumber,
       bonusThemeId,
+      floorMaterialId: activeFloorMatId,
+      wallMaterialId: activeWallMatId,
       roomSize,
       customLayout: customRoomLayoutRef.current,
       isFloorUpgraded,
       isCarpetUpgraded,
       isDecorUpgraded,
-      waitingSlotY: debouncedWaitingSlotY,
+      waitingSlotY,
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     worldNumber,
     bonusThemeId,
+    activeFloorMatId,
+    activeWallMatId,
     roomSize,
     customShape,
     usePbrLighting,
     isFloorUpgraded,
     isCarpetUpgraded,
     isDecorUpgraded,
-    debouncedWaitingSlotY,
-    debouncedFloorBakeKey,
+    forceRoomRebuildRev,
   ]);
 
   useEffect(() => {

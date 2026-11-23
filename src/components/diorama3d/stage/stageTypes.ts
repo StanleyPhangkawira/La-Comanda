@@ -16,6 +16,7 @@ import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTyp
 import type { FloorSimStore } from '../../../state/floorSimStore';
 import type { World1UnlitMaterialPool } from '../world1LightingAndMats';
 import type { World1RoomBuildResult } from '../world1RoomBuilder';
+import type { World1FloorZones3DHandle } from '../world1FloorZones3D';
 import type { World1ArchPropsHandle } from '../world1ArchPropsBuilder';
 import type { TableDropHighlightInfo, World1TablesManagerHandle } from '../world1TablesBuilder';
 import type { World1StationsHandle } from '../world1StationsBuilder';
@@ -112,6 +113,7 @@ export interface World1ThreeStageHandle {
 export interface ActiveStageHandles {
   mats: World1UnlitMaterialPool | null;
   room: World1RoomBuildResult | null;
+  floorZones: World1FloorZones3DHandle | null;
   archProps: World1ArchPropsHandle | null;
   tablesMgr: World1TablesManagerHandle | null;
   seatingStylesMgr: World1SeatingStyleOverlayHandle | null;

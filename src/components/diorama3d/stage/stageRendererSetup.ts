@@ -146,11 +146,13 @@ export function mountStageRendererAndControls(params: {
     h.seatingStylesMgr?.dispose();
     h.tablesMgr?.dispose();
     h.archProps?.dispose();
+    h.floorZones?.dispose();
     h.room?.dispose();
     h.mats?.dispose();
     handlesRef.current = {
       mats: null,
       room: null,
+      floorZones: null,
       archProps: null,
       tablesMgr: null,
       seatingStylesMgr: null,

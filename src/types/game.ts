@@ -231,7 +231,7 @@ export interface TicketQuestion {
   conceptKey?: string;
 }
 
-export type TableCapacity = 2 | 4 | 6;
+export type TableCapacity = 2 | 4 | 6 | 8;
 
 export type PartyPhase =
   | 'WAITING_IN_LINE'
@@ -316,9 +316,11 @@ export interface TableSlot {
   seatZone?: SeatZone;
   isScenic?: boolean;
   colorLocked?: boolean;
-  /** 0..5 index for World 9 unified free-combine Counter Bar stools */
+  /** Unique group id for a linked Counter Bar (allows multiple independent bars per room; defaults to 'bar_0') */
+  barGroupId?: string;
+  /** 0..7 index for unified free-combine Counter Bar stools */
   barSeatIndex?: number;
-  /** On a Counter Bar lead stool: how many contiguous stools (1..6) the seated/dirty group occupies */
+  /** On a Counter Bar lead stool: how many contiguous stools (1..8) the seated/dirty group occupies */
   barSpan?: number;
   /** On a Counter Bar companion stool: slotIndex of the lead stool that owns this group */
   barLeadSlotIndex?: number | null;

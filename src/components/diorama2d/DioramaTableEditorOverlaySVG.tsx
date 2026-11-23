@@ -1,6 +1,11 @@
 import React, { useMemo } from 'react';
 import { TableSlot } from '../../types/game';
 import { getTableObstacleRect } from '../../engine/floorPathfinding';
+import {
+  getBarGroupBounds,
+  getBarGroupId,
+  isCounterBarSlot,
+} from '../../engine/counterBarLogic';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
 import { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
 import { DioramaRoomSize } from './dioramaPerspective';
@@ -323,15 +328,36 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           />
         )}
 
-        {/* Per-Table Interactive Footprints + Hover-Only Seat-Stretch Orb */}
+        {/* Per-Table & Unified Counter Bar Interactive Footprints + Hover-Only Seat-Stretch Orb */}
         {!passThroughItems &&
           slots.map((slot) => {
-            const rect = getTableObstacleRect(slot);
-            const v = validationBySlot?.[slot.slotIndex];
-            const isValid = v ? v.isValid : true;
+            const isBar = isCounterBarSlot(slot);
+            if (isBar && (slot.barSeatIndex ?? 0) !== 0) {
+              return null;
+            }
+            const barGid = isBar ? getBarGroupId(slot) : null;
+            const barBounds = barGid ? getBarGroupBounds(slots, barGid) : null;
+
+            const rect = barBounds
+              ? {
+                  left: barBounds.left,
+                  right: barBounds.right,
+                  top: barBounds.top,
+                  bottom: barBounds.bottom,
+                }
+              : getTableObstacleRect(slot);
+            const originX = barBounds ? barBounds.centerX : slot.x;
+            const originY = barBounds ? barBounds.centerY : slot.y;
+            const seatCount = barBounds ? barBounds.seatCount : slot.capacity;
+
+            const isValid = barBounds
+              ? barBounds.stools.every((s) => validationBySlot?.[s.slotIndex]?.isValid ?? true)
+              : validationBySlot?.[slot.slotIndex]?.isValid ?? true;
             const target: RoomEditorTarget = { kind: 'TABLE', slotIndex: slot.slotIndex };
             const key = makeEditorTargetKey(target);
-            const isSelected = selectedTableIdx === slot.slotIndex;
+            const isSelected = barBounds
+              ? barBounds.stools.some((s) => s.slotIndex === selectedTableIdx)
+              : selectedTableIdx === slot.slotIndex;
             const isHov = hoveredTargetKey === key;
             const showHighlight = !isValid || isSelected || isHov;
 
@@ -357,25 +383,23 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
               : '#FDE68A';
 
             const showStretchOrb =
-              slot.tableVariant !== 'COUNTER_BAR' &&
               editorToolMode === 'MOVE' &&
               (isSelected || isHov) &&
               Boolean(onEditorStretchTableStart);
             const orbPt = showStretchOrb
-              ? proj.projectFloor(rect.right + 14, slot.y, roomSize)
+              ? proj.projectFloor(rect.right + 14, originY, roomSize)
               : null;
+
+            const hoverLabel = isBar
+              ? `Counter Bar · ${seatCount}p`
+              : `Table #${slot.slotIndex + 1} · ${seatCount}p`;
 
             return (
               <g
                 key={`fp-${slot.slotIndex}`}
                 data-diorama-interactive="true"
                 onPointerEnter={(e) =>
-                  onEditorHoverTarget?.(
-                    target,
-                    `Table #${slot.slotIndex + 1} · ${slot.capacity}p`,
-                    e.clientX,
-                    e.clientY
-                  )
+                  onEditorHoverTarget?.(target, hoverLabel, e.clientX, e.clientY)
                 }
                 onPointerLeave={() => onEditorHoverTarget?.(null, null)}
               >
@@ -390,7 +414,7 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
                   strokeOpacity={!isValid ? 0.95 : isSelected ? 0.95 : 0.72}
                   strokeWidth={!isValid || isSelected ? 2.6 : 1.7}
                   onPointerDown={(e) =>
-                    onEditorTargetPointerDown?.(e, target, slot.x, slot.y)
+                    onEditorTargetPointerDown?.(e, target, originX, originY)
                   }
                   onClick={(e) => e.stopPropagation()}
                 />
@@ -405,9 +429,9 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
                       onEditorStretchTableStart?.(
                         e,
                         slot.slotIndex,
-                        slot.x,
-                        slot.y,
-                        slot.capacity
+                        originX,
+                        originY,
+                        seatCount
                       );
                     }}
                     onClick={(e) => e.stopPropagation()}

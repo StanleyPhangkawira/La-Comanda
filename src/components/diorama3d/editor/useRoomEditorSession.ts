@@ -152,11 +152,23 @@ export function useRoomEditorSession({
       }
 
       if (e.key === 'Escape') {
-        setRadialAnchor(null);
-        roomEditorRef.current.setEditorSelection(null);
-        setPresetsDrawerOpen(false);
-        setToolModeRaw('MOVE');
-        setLiveGhost(null);
+        e.preventDefault();
+        const hasOpenContext =
+          presetsDrawerOpen ||
+          radialAnchor !== null ||
+          roomEditorRef.current.editorSelection !== null ||
+          toolMode !== 'MOVE' ||
+          liveGhost !== null;
+        if (hasOpenContext) {
+          setRadialAnchor(null);
+          roomEditorRef.current.setEditorSelection(null);
+          setPresetsDrawerOpen(false);
+          setToolModeRaw('MOVE');
+          setLiveGhost(null);
+          soundFX.playUiClick();
+        } else {
+          roomEditorRef.current.handleCloseTableEditor();
+        }
         return;
       }
       if (e.key === '1') setToolMode('MOVE');
@@ -165,7 +177,7 @@ export function useRoomEditorSession({
       else if (e.key === '4') setToolMode('PROPS');
       else if (e.key === '5') setToolMode('PAINT');
       else if (e.key === '6') setToolMode(toolMode === 'CLONE' ? 'ERASE' : 'CLONE');
-      else if (e.key.toLowerCase() === 'r') {
+      else if (e.key.toLowerCase() === 'r' && toolMode === 'PROPS') {
         setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
         soundFX.playEditorPop(1.12);
       } else if (e.key.toLowerCase() === 'g') {
@@ -178,7 +190,7 @@ export function useRoomEditorSession({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isActive, setToolMode, showToast, toolMode]);
+  }, [isActive, setToolMode, showToast, toolMode, presetsDrawerOpen, radialAnchor, liveGhost]);
 
   const handleHoverTarget = useCallback(
     (
