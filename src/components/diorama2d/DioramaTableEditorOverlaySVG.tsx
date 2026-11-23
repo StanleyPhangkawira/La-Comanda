@@ -1,11 +1,5 @@
 import React, { useMemo } from 'react';
 import { TableSlot } from '../../types/game';
-import { getTableObstacleRect } from '../../engine/floorPathfinding';
-import {
-  getBarGroupBounds,
-  getBarGroupId,
-  isCounterBarSlot,
-} from '../../engine/counterBarLogic';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
 import { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
 import { DioramaRoomSize } from './dioramaPerspective';
@@ -14,13 +8,20 @@ import { getActiveRoomCustomizationExtra } from '../../utils/roomPresetsStorage'
 import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import { Diorama2DThemeSpec } from './diorama2dThemes';
 import { DioramaDecorZonesOverlaySVG } from './DioramaDecorZonesOverlaySVG';
+import { DioramaTableFootprintsOverlaySVG } from './DioramaTableFootprintsOverlaySVG';
 import { buildEditorOverlayGeom } from './editorOverlay/buildEditorOverlayGeom';
 import { DioramaEditorExtrasOverlaySVG } from './editorOverlay/DioramaEditorExtrasOverlaySVG';
+import { DioramaDeckHandlesOverlaySVG } from './editorOverlay/DioramaDeckHandlesOverlaySVG';
+import type { DeckEdgeSide } from '../../utils/editor/cozyContextRules';
 import {
   BuildBrushKind,
   makeEditorTargetKey,
   RoomEditorToolMode,
 } from './viewer/editor/editorToolTypes';
+import {
+  RoomEditorInteractionStore,
+  useEditorHoveredTargetKey,
+} from '../../state/roomEditorInteractionStore';
 
 interface DioramaTableEditorOverlaySVGProps {
   theme?: Diorama2DThemeSpec;
@@ -37,6 +38,7 @@ interface DioramaTableEditorOverlaySVGProps {
   snapGrid: boolean;
   editorToolMode?: RoomEditorToolMode;
   activeBuildBrush?: BuildBrushKind;
+  editorInteractionStore?: RoomEditorInteractionStore;
   hoveredTargetKey?: string | null;
   onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
   onEditorHoverTarget?: (
@@ -58,6 +60,8 @@ interface DioramaTableEditorOverlaySVGProps {
     originY: number,
     currentCapacity: number
   ) => void;
+  onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckEdgeSide) => void;
+  onDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
 }
 
 /**
@@ -81,13 +85,20 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
     validationBySlot,
     snapGrid,
     editorToolMode = 'MOVE',
-    activeBuildBrush = 'WALL_PULL',
-    hoveredTargetKey = null,
+    activeBuildBrush = 'ADD_ROOM',
+    editorInteractionStore,
+    hoveredTargetKey: hoveredTargetKeyProp = null,
     onStepRoomEdge,
     onEditorHoverTarget,
     onEditorTargetPointerDown,
     onEditorStretchTableStart,
+    onDeckEdgeStart,
+    onDeckHeightStart,
   }) => {
+    const hoveredTargetKey = useEditorHoveredTargetKey(
+      editorInteractionStore,
+      hoveredTargetKeyProp
+    );
     const proj = useRoomProjection();
     const geom = useMemo(
       () => buildEditorOverlayGeom(proj, roomSize),
@@ -124,7 +135,11 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
         {/* Whisper-thin room boundary only in Build mode */}
         {editorToolMode === 'BUILD' && (
           <polygon
-            points={geom.diningBoundsPts}
+            points={
+              extra?.customContour && extra.customContour.length >= 4
+                ? proj.projectQuadPoints(extra.customContour, roomSize)
+                : geom.diningBoundsPts
+            }
             fill="none"
             stroke="#FFF8E7"
             strokeOpacity="0.28"
@@ -321,146 +336,49 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
             roomSize={roomSize}
             extra={extra}
             editorSelection={editorSelection}
+            editorToolMode={editorToolMode}
             hoveredTargetKey={hoveredTargetKey}
             cursorClass={cursorClass}
             onEditorHoverTarget={onEditorHoverTarget}
             onEditorTargetPointerDown={onEditorTargetPointerDown}
+            onDeckEdgeStart={onDeckEdgeStart}
+            onDeckHeightStart={onDeckHeightStart}
           />
         )}
 
+        {/* Selected Deck live edge & height handles remain accessible right after sculpting in Build mode */}
+        {passThroughItems &&
+          editorToolMode === 'BUILD' &&
+          editorSelection?.kind === 'ELEVATION' &&
+          (() => {
+            const selZone = extra?.elevationZones.find(
+              (z) => z.id === editorSelection.zoneId
+            );
+            return selZone ? (
+              <DioramaDeckHandlesOverlaySVG
+                roomSize={roomSize}
+                zone={selZone}
+                onDeckEdgeStart={onDeckEdgeStart}
+                onDeckHeightStart={onDeckHeightStart}
+              />
+            ) : null;
+          })()}
+
         {/* Per-Table & Unified Counter Bar Interactive Footprints + Hover-Only Seat-Stretch Orb */}
-        {!passThroughItems &&
-          slots.map((slot) => {
-            const isBar = isCounterBarSlot(slot);
-            if (isBar && (slot.barSeatIndex ?? 0) !== 0) {
-              return null;
-            }
-            const barGid = isBar ? getBarGroupId(slot) : null;
-            const barBounds = barGid ? getBarGroupBounds(slots, barGid) : null;
-
-            const rect = barBounds
-              ? {
-                  left: barBounds.left,
-                  right: barBounds.right,
-                  top: barBounds.top,
-                  bottom: barBounds.bottom,
-                }
-              : getTableObstacleRect(slot);
-            const originX = barBounds ? barBounds.centerX : slot.x;
-            const originY = barBounds ? barBounds.centerY : slot.y;
-            const seatCount = barBounds ? barBounds.seatCount : slot.capacity;
-
-            const isValid = barBounds
-              ? barBounds.stools.every((s) => validationBySlot?.[s.slotIndex]?.isValid ?? true)
-              : validationBySlot?.[slot.slotIndex]?.isValid ?? true;
-            const target: RoomEditorTarget = { kind: 'TABLE', slotIndex: slot.slotIndex };
-            const key = makeEditorTargetKey(target);
-            const isSelected = barBounds
-              ? barBounds.stools.some((s) => s.slotIndex === selectedTableIdx)
-              : selectedTableIdx === slot.slotIndex;
-            const isHov = hoveredTargetKey === key;
-            const showHighlight = !isValid || isSelected || isHov;
-
-            const points = proj.projectQuadPoints(
-              [
-                [rect.left, rect.top],
-                [rect.right, rect.top],
-                [rect.right, rect.bottom],
-                [rect.left, rect.bottom],
-              ],
-              roomSize
-            );
-
-            const strokeColor = !isValid
-              ? '#FB7185'
-              : isSelected
-              ? '#FDE047'
-              : '#FFF8E7';
-            const fillColor = !isValid
-              ? '#F43F5E'
-              : isSelected
-              ? '#F7BA55'
-              : '#FDE68A';
-
-            const showStretchOrb =
-              editorToolMode === 'MOVE' &&
-              (isSelected || isHov) &&
-              Boolean(onEditorStretchTableStart);
-            const orbPt = showStretchOrb
-              ? proj.projectFloor(rect.right + 14, originY, roomSize)
-              : null;
-
-            const hoverLabel = isBar
-              ? `Counter Bar · ${seatCount}p`
-              : `Table #${slot.slotIndex + 1} · ${seatCount}p`;
-
-            return (
-              <g
-                key={`fp-${slot.slotIndex}`}
-                data-diorama-interactive="true"
-                onPointerEnter={(e) =>
-                  onEditorHoverTarget?.(target, hoverLabel, e.clientX, e.clientY)
-                }
-                onPointerLeave={() => onEditorHoverTarget?.(null, null)}
-              >
-                <polygon
-                  className={cursorClass}
-                  points={points}
-                  fill={fillColor}
-                  fillOpacity={
-                    !isValid ? 0.24 : isSelected ? 0.18 : isHov ? 0.1 : 0.001
-                  }
-                  stroke={showHighlight ? strokeColor : 'transparent'}
-                  strokeOpacity={!isValid ? 0.95 : isSelected ? 0.95 : 0.72}
-                  strokeWidth={!isValid || isSelected ? 2.6 : 1.7}
-                  onPointerDown={(e) =>
-                    onEditorTargetPointerDown?.(e, target, originX, originY)
-                  }
-                  onClick={(e) => e.stopPropagation()}
-                />
-                {showStretchOrb && orbPt && (
-                  <g
-                    transform={`translate(${orbPt.x.toFixed(1)}, ${orbPt.y.toFixed(1)})`}
-                    className="cursor-ew-resize"
-                    data-diorama-interactive="true"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      onEditorStretchTableStart?.(
-                        e,
-                        slot.slotIndex,
-                        originX,
-                        originY,
-                        seatCount
-                      );
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="11"
-                      fill="#18111C"
-                      fillOpacity="0.94"
-                      stroke="#FBBF24"
-                      strokeWidth="2"
-                    />
-                    <text
-                      x="0"
-                      y="3.5"
-                      textAnchor="middle"
-                      fill="#FEF08A"
-                      fontSize="10"
-                      fontWeight="900"
-                      pointerEvents="none"
-                    >
-                      ↔
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
+        {!passThroughItems && (
+          <DioramaTableFootprintsOverlaySVG
+            roomSize={roomSize}
+            slots={slots}
+            selectedTableIdx={selectedTableIdx}
+            validationBySlot={validationBySlot}
+            editorToolMode={editorToolMode}
+            hoveredTargetKey={hoveredTargetKey}
+            cursorClass={cursorClass}
+            onEditorHoverTarget={onEditorHoverTarget}
+            onEditorTargetPointerDown={onEditorTargetPointerDown}
+            onEditorStretchTableStart={onEditorStretchTableStart}
+          />
+        )}
       </g>
     );
   }

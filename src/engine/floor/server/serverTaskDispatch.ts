@@ -4,7 +4,11 @@ import {
   resolveStationArrivalFacing,
   resolveStationWalkDestination,
 } from '../../floorSimHelpers';
-import { getTableServiceAnchor } from '../../tableProgression';
+import {
+  getFloorElevationAt,
+  resolveTableSurfaceElevationY,
+} from '../../floorTopology';
+import { getTableServiceAnchorAtElevation } from '../../topology/stairPortalRouting';
 import { WORLD11_AWNING_CRANK_COORDS } from '../../worldMechanics';
 import { FloorTickContext } from '../tickContext';
 
@@ -111,7 +115,7 @@ export function getServerTaskDestination(
   carryingDrinkFlag: boolean,
   carryingDessertFlag: boolean,
   carryingTapasFlag: boolean
-): { x: number; y: number } {
+): { x: number; y: number; elevationY: number } {
   const {
     server,
     slots,
@@ -122,9 +126,11 @@ export function getServerTaskDestination(
     roomCoords,
     compactTableFront,
   } = ctx;
+  const groundElev = (x: number, y: number) =>
+    ctx.topology ? getFloorElevationAt(x, y, ctx.topology, false) : 0;
 
   if (task.type === 'WALK_STATION') {
-    return resolveStationWalkDestination(
+    const dest = resolveStationWalkDestination(
       task.stationKind,
       server.x,
       server.y,
@@ -134,27 +140,77 @@ export function getServerTaskDestination(
       task.passSlotIndex,
       isMobileViewportNow,
       roomSize,
-      compactTableFront
+      compactTableFront,
+      ctx.topology
     );
+    if (task.stationKind === 'TABLE' && typeof task.slotIndex === 'number') {
+      const sl = slots[task.slotIndex];
+      return { ...dest, elevationY: sl ? resolveTableSurfaceElevationY(sl, ctx.topology) : 0 };
+    }
+    return { ...dest, elevationY: groundElev(dest.x, dest.y) };
   }
   if ((task.type === 'DRINK_WAITING' || task.type === 'DRINK_TABLE') && !carryingDrinkFlag) {
-    return { x: roomCoords.coolerWalkX, y: roomCoords.coolerWalkY };
+    return {
+      x: roomCoords.coolerWalkX,
+      y: roomCoords.coolerWalkY,
+      elevationY: groundElev(roomCoords.coolerWalkX, roomCoords.coolerWalkY),
+    };
   }
   if (task.type === 'SERVE_DESSERT' && !carryingDessertFlag) {
-    return { x: roomCoords.dessertWalkX, y: roomCoords.dessertWalkY };
+    return {
+      x: roomCoords.dessertWalkX,
+      y: roomCoords.dessertWalkY,
+      elevationY: groundElev(roomCoords.dessertWalkX, roomCoords.dessertWalkY),
+    };
   }
   if (task.type === 'SERVE_TAPAS' && !carryingTapasFlag) {
-    return { x: roomCoords.tapasWalkX, y: roomCoords.tapasWalkY };
+    return {
+      x: roomCoords.tapasWalkX,
+      y: roomCoords.tapasWalkY,
+      elevationY: groundElev(roomCoords.tapasWalkX, roomCoords.tapasWalkY),
+    };
   }
-  if (task.type === 'USE_PODIUM') return { x: roomCoords.podiumWalkX, y: roomCoords.podiumWalkY };
-  if (task.type === 'USE_VINYL') return { x: roomCoords.vinylWalkX, y: roomCoords.vinylWalkY };
+  if (task.type === 'USE_PODIUM') {
+    return {
+      x: roomCoords.podiumWalkX,
+      y: roomCoords.podiumWalkY,
+      elevationY: groundElev(roomCoords.podiumWalkX, roomCoords.podiumWalkY),
+    };
+  }
+  if (task.type === 'USE_VINYL') {
+    return {
+      x: roomCoords.vinylWalkX,
+      y: roomCoords.vinylWalkY,
+      elevationY: groundElev(roomCoords.vinylWalkX, roomCoords.vinylWalkY),
+    };
+  }
   if (task.type === 'USE_AWNING') {
-    return { x: WORLD11_AWNING_CRANK_COORDS.walkX, y: WORLD11_AWNING_CRANK_COORDS.walkY };
+    return {
+      x: WORLD11_AWNING_CRANK_COORDS.walkX,
+      y: WORLD11_AWNING_CRANK_COORDS.walkY,
+      elevationY: groundElev(WORLD11_AWNING_CRANK_COORDS.walkX, WORLD11_AWNING_CRANK_COORDS.walkY),
+    };
   }
-  if (task.type === 'FIX_ELECTRICITY') return { x: roomCoords.panelWalkX, y: roomCoords.panelWalkY };
-  if (task.type === 'ANSWER_PHONE') return { x: roomCoords.phoneWalkX, y: roomCoords.phoneWalkY };
+  if (task.type === 'FIX_ELECTRICITY') {
+    return {
+      x: roomCoords.panelWalkX,
+      y: roomCoords.panelWalkY,
+      elevationY: groundElev(roomCoords.panelWalkX, roomCoords.panelWalkY),
+    };
+  }
+  if (task.type === 'ANSWER_PHONE') {
+    return {
+      x: roomCoords.phoneWalkX,
+      y: roomCoords.phoneWalkY,
+      elevationY: groundElev(roomCoords.phoneWalkX, roomCoords.phoneWalkY),
+    };
+  }
   if (task.type === 'SERVE_PACKAGING') {
-    return { x: roomCoords.packagingWalkX, y: roomCoords.packagingWalkY };
+    return {
+      x: roomCoords.packagingWalkX,
+      y: roomCoords.packagingWalkY,
+      elevationY: groundElev(roomCoords.packagingWalkX, roomCoords.packagingWalkY),
+    };
   }
   if (
     task.type === 'ORDER' ||
@@ -166,8 +222,8 @@ export function getServerTaskDestination(
     task.type === 'SERVE_TAPAS'
   ) {
     const targetSlot = slots[task.slotIndex];
-    if (!targetSlot) return { x: server.x, y: server.y };
-    return getTableServiceAnchor(
+    if (!targetSlot) return { x: server.x, y: server.y, elevationY: server.elevationY ?? 0 };
+    const anchor = getTableServiceAnchorAtElevation(
       server.x,
       server.y,
       targetSlot,
@@ -177,21 +233,35 @@ export function getServerTaskDestination(
       compactTableFront,
       ctx.topology
     );
+    return {
+      ...anchor,
+      elevationY: resolveTableSurfaceElevationY(targetSlot, ctx.topology),
+    };
   }
   if (task.type === 'PICKUP_TRAY') {
     const actualIdx = passSlots.findIndex((t) => t !== null && t.id === task.ticketId);
     const slotIdx = actualIdx >= 0 ? actualIdx : task.passSlotIndex;
+    const py = roomCoords.passDropY[slotIdx] ?? roomCoords.passWalkY;
     return {
       x: roomCoords.passWalkX,
-      y: roomCoords.passDropY[slotIdx] ?? roomCoords.passWalkY,
+      y: py,
+      elevationY: groundElev(roomCoords.passWalkX, py),
     };
   }
-  if (task.type === 'MOVE_TO') return { x: task.x, y: task.y };
+  if (task.type === 'MOVE_TO') {
+    return {
+      x: task.x,
+      y: task.y,
+      elevationY: task.targetElevationY ?? groundElev(task.x, task.y),
+    };
+  }
 
   const wIdx = ctx.waitingQueue.findIndex((p) => p.id === task.partyId);
+  const wy = roomCoords.waitingSlotY[wIdx >= 0 ? wIdx : 0] ?? roomCoords.waitingSlotY[0];
   return {
     x: roomCoords.waitingWalkX,
-    y: roomCoords.waitingSlotY[wIdx >= 0 ? wIdx : 0] ?? roomCoords.waitingSlotY[0],
+    y: wy,
+    elevationY: groundElev(roomCoords.waitingWalkX, wy),
   };
 }
 
@@ -219,7 +289,9 @@ export function prepareAndValidateServerTask(ctx: FloorTickContext): void {
         extraObstacles,
         roomSize,
         compactTableFront,
-        ctx.topology
+        ctx.topology,
+        server.elevationY ?? 0,
+        dest.elevationY
       );
     }
   }

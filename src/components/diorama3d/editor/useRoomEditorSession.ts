@@ -11,7 +11,6 @@ import { useRoomCustomizationState } from '../../diorama2d/viewer/useRoomCustomi
 import {
   BuildBrushKind,
   EditorDragGuides,
-  EditorHoverWhisper,
   EditorRadialAnchor,
   EditorTactileFxEvent,
   makeEditorTargetKey,
@@ -21,8 +20,17 @@ import {
   TABLE_BRUSH_CATALOG,
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
-import type { EditorGhostPreviewOptions } from './ghostPreview3D';
+import { createRoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { useRoomEditorBrushActions } from './useRoomEditorBrushActions';
+import { setActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
+import { getDioramaThemeForWorld } from '../../diorama2d/diorama2dThemes';
+import { getRoomBounds } from '../../diorama2d/dioramaPerspective';
+import {
+  getCocinaHoodCanonPose,
+  getWallSpecCanonPose,
+  isFixtureSupportedByWallPanels,
+} from '../../../utils/editor/wallFixtureAttachment';
+import { getWorldWallItemSpecs } from '../world1DecorZoneSync';
 import { soundFX } from '../../../utils/sound';
 
 export interface UseRoomEditorSessionParams {
@@ -40,8 +48,10 @@ export function useRoomEditorSession({
   roomEditor,
   roomCustomization,
 }: UseRoomEditorSessionParams) {
+  const interactionStore = useMemo(() => createRoomEditorInteractionStore(), []);
+
   const [toolMode, setToolModeRaw] = useState<RoomEditorToolMode>('MOVE');
-  const [buildBrush, setBuildBrush] = useState<BuildBrushKind>('WALL_PULL');
+  const [buildBrush, setBuildBrush] = useState<BuildBrushKind>('ADD_ROOM');
   const [tableBrush, setTableBrush] = useState<TableBrushSpec>(TABLE_BRUSH_CATALOG[1]); // 4-Top
   const [propEntry, setPropEntry] = useState<CrossWorldPropEntry>(CROSS_WORLD_PROP_REGISTRY[0]);
   const [paintBrush, setPaintBrush] = useState<PaintBrushSpec>({
@@ -51,11 +61,6 @@ export function useRoomEditorSession({
     seatColor: SEAT_PAINT_SWATCHES[1].seatColor,
   });
   const [ghostRotation, setGhostRotation] = useState(0);
-  const [liveGhost, setLiveGhost] = useState<EditorGhostPreviewOptions | null>(null);
-  const [dragGuides, setDragGuides] = useState<EditorDragGuides | null>(null);
-  const [hoveredTargetKey, setHoveredTargetKey] = useState<string | null>(null);
-  const [hoverWhisper, setHoverWhisper] = useState<EditorHoverWhisper | null>(null);
-  const [tactileFx, setTactileFx] = useState<EditorTactileFxEvent | null>(null);
   const [toastWhisper, setToastWhisper] = useState<string | null>(null);
   const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
   const [isOrbiting, setIsOrbiting] = useState(false);
@@ -80,7 +85,7 @@ export function useRoomEditorSession({
       targetKey?: string
     ) => {
       fxSeqRef.current += 1;
-      setTactileFx({
+      interactionStore.pushTactileFx({
         id: fxSeqRef.current,
         kind,
         canonX,
@@ -90,34 +95,41 @@ export function useRoomEditorSession({
         targetKey,
       });
     },
-    []
+    [interactionStore]
+  );
+
+  const setDragGuides = useCallback(
+    (guides: EditorDragGuides | null) => {
+      interactionStore.setDragGuides(guides);
+    },
+    [interactionStore]
   );
 
   const roomEditorRef = useRef(roomEditor);
   roomEditorRef.current = roomEditor;
 
-  const setToolMode = useCallback((next: RoomEditorToolMode) => {
-    setToolModeRaw(next);
-    setLiveGhost(null);
-    setRadialAnchor(null);
-    if (next !== 'MOVE') {
-      roomEditorRef.current.setEditorSelection(null);
-    }
-    soundFX.playUiClick();
-  }, []);
+  const setToolMode = useCallback(
+    (next: RoomEditorToolMode) => {
+      setToolModeRaw(next);
+      interactionStore.setLiveGhost(null);
+      setRadialAnchor(null);
+      if (next !== 'MOVE') {
+        roomEditorRef.current.setEditorSelection(null);
+      }
+      soundFX.playUiClick();
+    },
+    [interactionStore]
+  );
 
   // Clear transient editor overlays when closing Room Editor
   useEffect(() => {
     if (!isActive) {
-      setLiveGhost(null);
-      setDragGuides(null);
-      setHoverWhisper(null);
-      setHoveredTargetKey(null);
+      interactionStore.reset();
       setRadialAnchor(null);
       setPresetsDrawerOpen(false);
       setToolModeRaw('MOVE');
     }
-  }, [isActive]);
+  }, [isActive, interactionStore]);
 
   // Clear radial anchor if selection disappears
   useEffect(() => {
@@ -125,6 +137,100 @@ export function useRoomEditorSession({
       setRadialAnchor(null);
     }
   }, [roomEditor.editorSelection]);
+
+  // Register live wall-panel bridge for self-contained 4-way resize handles, radial petals & shortcuts
+  useEffect(() => {
+    if (!isActive) {
+      setActiveWallPanelBridge(null);
+      return;
+    }
+    setActiveWallPanelBridge({
+      resizeWallPanel: roomCustomization.handleResizeWallPanel,
+      rotateWallPanel: (wallId, deltaRad) => {
+        roomCustomization.handleRotateWallPanel(wallId, deltaRad);
+        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
+        if (w) triggerFx('STRETCH', w.x, w.y, 12, '#FDE68A', `wall_panel:${wallId}`);
+      },
+      cycleWallMaterial: (wallId) => {
+        roomCustomization.handleCycleWallPanelMaterial(wallId);
+        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
+        if (w) triggerFx('PAINT', w.x, w.y, 24, '#FDE68A', `wall_panel:${wallId}`);
+        showToast('Painted wall tile');
+      },
+      cloneWallPanel: (wallId) => {
+        const cloned = roomCustomization.handleCloneWallPanel(wallId);
+        if (cloned) {
+          triggerFx('STAMP', cloned.x, cloned.y, 12, '#FDE68A', `wall_panel:${cloned.id}`);
+          showToast('Cloned wall');
+        }
+        return cloned;
+      },
+      deleteWallPanel: (wallId) => {
+        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
+        roomCustomization.handleDeleteWallPanel(wallId);
+        if (w) triggerFx('TOSS', w.x, w.y, 24, '#FB7185');
+        showToast('Removed wall');
+      },
+    });
+    return () => setActiveWallPanelBridge(null);
+  }, [isActive, roomCustomization, triggerFx, showToast]);
+
+  // Emit subtle break-puff FX whenever a wall mutation causes attached fixtures or COCINA hood to detach
+  const prevSupportedFixturesRef = useRef<Map<string, { x: number; y: number; elevationY: number }>>(
+    new Map()
+  );
+  useEffect(() => {
+    if (!isActive) {
+      prevSupportedFixturesRef.current.clear();
+      return;
+    }
+    const wallPanels = roomCustomization.extra.wallPanels;
+    const layout = roomEditor.customRoomLayout;
+    const bounds = getRoomBounds(roomSize, layout);
+    const specs = getWorldWallItemSpecs(
+      getDioramaThemeForWorld(1),
+      roomSize,
+      roomCustomization.extra.roomShape,
+      true,
+      false,
+      layout
+    );
+    const nextSupported = new Map<string, { x: number; y: number; elevationY: number }>();
+    for (const spec of specs) {
+      const pose = getWallSpecCanonPose(spec, bounds, layout.wallItems);
+      if (wallPanels === undefined || isFixtureSupportedByWallPanels(pose, spec.halfW, spec.halfH, wallPanels)) {
+        nextSupported.set(spec.id, pose);
+      }
+    }
+    const hoodPose = getCocinaHoodCanonPose(bounds);
+    if (
+      wallPanels === undefined ||
+      isFixtureSupportedByWallPanels(hoodPose, hoodPose.halfW, hoodPose.halfH, wallPanels)
+    ) {
+      nextSupported.set('cocina_range_hood', hoodPose);
+    }
+
+    if (prevSupportedFixturesRef.current.size > 0) {
+      let brokeCount = 0;
+      for (const [fid, prevPose] of prevSupportedFixturesRef.current.entries()) {
+        if (!nextSupported.has(fid)) {
+          triggerFx('TOSS', prevPose.x, prevPose.y, prevPose.elevationY, '#FCA5A5');
+          brokeCount += 1;
+        }
+      }
+      if (brokeCount > 0) {
+        soundFX.playEditorToss();
+      }
+    }
+    prevSupportedFixturesRef.current = nextSupported;
+  }, [
+    isActive,
+    roomSize,
+    roomCustomization.extra.wallPanels,
+    roomCustomization.extra.roomShape,
+    roomEditor.customRoomLayout,
+    triggerFx,
+  ]);
 
   // Tactile keyboard shortcuts (1-6, R, G, Esc, Undo/Redo)
   useEffect(() => {
@@ -158,13 +264,13 @@ export function useRoomEditorSession({
           radialAnchor !== null ||
           roomEditorRef.current.editorSelection !== null ||
           toolMode !== 'MOVE' ||
-          liveGhost !== null;
+          interactionStore.getState().liveGhost !== null;
         if (hasOpenContext) {
           setRadialAnchor(null);
           roomEditorRef.current.setEditorSelection(null);
           setPresetsDrawerOpen(false);
           setToolModeRaw('MOVE');
-          setLiveGhost(null);
+          interactionStore.setLiveGhost(null);
           soundFX.playUiClick();
         } else {
           roomEditorRef.current.handleCloseTableEditor();
@@ -190,7 +296,7 @@ export function useRoomEditorSession({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isActive, setToolMode, showToast, toolMode, presetsDrawerOpen, radialAnchor, liveGhost]);
+  }, [isActive, setToolMode, showToast, toolMode, presetsDrawerOpen, radialAnchor, interactionStore]);
 
   const handleHoverTarget = useCallback(
     (
@@ -200,12 +306,6 @@ export function useRoomEditorSession({
       clientY?: number
     ) => {
       const key = makeEditorTargetKey(target);
-      setHoveredTargetKey(key);
-      setDragGuides((prev) => {
-        if (!prev && !key) return null;
-        if (prev && prev.hoveredTargetKey === key) return prev;
-        return { ...(prev ?? {}), hoveredTargetKey: key };
-      });
       if (target && label && clientX != null && clientY != null) {
         const sublabel =
           toolMode === 'PAINT'
@@ -217,7 +317,7 @@ export function useRoomEditorSession({
             : target.kind === 'ROOM_EDGE'
             ? 'Drag to resize room'
             : 'Drag · Tap for options';
-        setHoverWhisper({
+        interactionStore.setHoveredTarget(key, {
           target,
           label,
           sublabel,
@@ -227,10 +327,10 @@ export function useRoomEditorSession({
             toolMode === 'ERASE' ? '#FB7185' : toolMode === 'PAINT' ? paintBrush.hex : '#FDE68A',
         });
       } else {
-        setHoverWhisper(null);
+        interactionStore.setHoveredTarget(key, null);
       }
     },
-    [paintBrush.hex, paintBrush.label, toolMode]
+    [interactionStore, paintBrush.hex, paintBrush.label, toolMode]
   );
 
   const brushActions = useRoomEditorBrushActions({
@@ -244,9 +344,7 @@ export function useRoomEditorSession({
     propEntry,
     paintBrush,
     ghostRotation,
-    liveGhost,
-    setLiveGhost,
-    setHoverWhisper,
+    interactionStore,
     triggerFx,
     showToast,
   });
@@ -274,12 +372,8 @@ export function useRoomEditorSession({
     });
   }, []);
 
-  const activeDragGuides = useMemo<EditorDragGuides | null>(
-    () => (dragGuides || hoveredTargetKey ? { ...(dragGuides ?? {}), hoveredTargetKey } : null),
-    [dragGuides, hoveredTargetKey]
-  );
-
   return {
+    interactionStore,
     toolMode,
     setToolMode,
     buildBrush,
@@ -292,12 +386,7 @@ export function useRoomEditorSession({
     setPaintBrush,
     ghostRotation,
     setGhostRotation,
-    liveGhost,
-    activeDragGuides,
     setDragGuides,
-    hoveredTargetKey,
-    hoverWhisper,
-    tactileFx,
     toastWhisper,
     presetsDrawerOpen,
     setPresetsDrawerOpen,

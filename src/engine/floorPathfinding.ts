@@ -1,13 +1,11 @@
-import {
-  FloorRoomSize,
-  getFloorRoomLayoutCoords,
-} from '../components/floor/floorCoords';
+import { FloorRoomSize } from '../components/floor/floorCoords';
 import { ServerWaypoint, TableSlot } from '../types/game';
 import {
   buildFloorTopologyContext,
   FloorTopologyContext,
   isPointInsidePolygon,
 } from './floorTopology';
+import { getEffectiveFloorWalkBounds } from './topology/topologyTypesAndMeta';
 import { getTableSlotObstacleRect } from './worldMechanics';
 import { getBarGroupCenterX } from './counterBarLogic';
 
@@ -36,11 +34,11 @@ function isPointBlocked(
   roomSize: FloorRoomSize = 'STANDARD',
   topology?: FloorTopologyContext
 ): boolean {
-  const room = getFloorRoomLayoutCoords(roomSize, false, topology?.customLayout);
-  if (x < room.walkMinX || x > room.walkMaxX || y < room.walkMinY || y > room.walkMaxY) {
+  const wb = getEffectiveFloorWalkBounds(roomSize, topology);
+  if (x < wb.walkMinX || x > wb.walkMaxX || y < wb.walkMinY || y > wb.walkMaxY) {
     return true;
   }
-  if (topology && topology.roomShape !== 'RECT' && !isPointInsidePolygon(x, y, topology.contour)) {
+  if (topology && wb.enforcePolygon && !isPointInsidePolygon(x, y, topology.contour)) {
     return true;
   }
   for (const r of obstacles) {
@@ -65,7 +63,7 @@ function isOrthogonalSegmentClear(
   const maxY = Math.max(y1, y2);
   const EPS = 1.5;
 
-  if (topology && topology.roomShape !== 'RECT') {
+  if (topology && (topology.roomShape !== 'RECT' || topology.contour.length > 4)) {
     const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 36));
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
@@ -153,20 +151,20 @@ export function resolveWalkableFloorPoint(
   topologyOverride?: FloorTopologyContext
 ): { x: number; y: number } | null {
   const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
-  const room = getFloorRoomLayoutCoords(roomSize, false, topology.customLayout);
+  const wb = getEffectiveFloorWalkBounds(roomSize, topology);
   if (
-    x < room.floorClickMinX ||
-    x > room.floorClickMaxX ||
-    y < room.floorClickMinY ||
-    y > room.floorClickMaxY
+    x < wb.clickMinX ||
+    x > wb.clickMaxX ||
+    y < wb.clickMinY ||
+    y > wb.clickMaxY
   ) {
     return null;
   }
 
-  const MIN_X = room.walkMinX;
-  const MAX_X = room.walkMaxX;
-  const MIN_Y = room.walkMinY;
-  const MAX_Y = room.walkMaxY - 4;
+  const MIN_X = wb.walkMinX;
+  const MAX_X = wb.walkMaxX;
+  const MIN_Y = wb.walkMinY;
+  const MAX_Y = wb.walkMaxY - 4;
   const cx = Math.max(MIN_X, Math.min(MAX_X, Math.round(x)));
   const cy = Math.max(MIN_Y, Math.min(MAX_Y, Math.round(y)));
 
@@ -249,7 +247,7 @@ export function computeOrthogonalPath(
   if (Math.abs(toX - fromX) + Math.abs(toY - fromY) < EPS) return [];
 
   const topology = topologyOverride ?? buildFloorTopologyContext(roomSize);
-  const room = getFloorRoomLayoutCoords(roomSize, false, topology.customLayout);
+  const wb = getEffectiveFloorWalkBounds(roomSize, topology);
   const obstacles = [
     ...slots.map((sl) => getTableObstacleRect(sl, compactFront)),
     ...extraObstacles,
@@ -293,10 +291,10 @@ export function computeOrthogonalPath(
 
   // 3. Grid-based orthogonal Dijkstra with turn penalty across 12px walkable cells
   const STEP = 12;
-  const MIN_X = room.walkMinX;
-  const MAX_X = room.walkMaxX;
-  const MIN_Y = room.walkMinY;
-  const MAX_Y = room.walkMaxY - 4;
+  const MIN_X = wb.walkMinX;
+  const MAX_X = wb.walkMaxX;
+  const MIN_Y = wb.walkMinY;
+  const MAX_Y = wb.walkMaxY - 4;
   const COLS = Math.floor((MAX_X - MIN_X) / STEP) + 1;
   const ROWS = Math.floor((MAX_Y - MIN_Y) / STEP) + 1;
 
@@ -478,7 +476,7 @@ export function computeOrthogonalPath(
     }
     rawPoints.push({ x: toX, y: toY });
   } else {
-    const safeTopY = room.walkMinY + 20;
+    const safeTopY = wb.walkMinY + 20;
     rawPoints.push({ x: fromX, y: safeTopY }, { x: toX, y: safeTopY }, { x: toX, y: toY });
   }
 

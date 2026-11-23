@@ -16,6 +16,7 @@ import {
   parseCustomLevelJson,
 } from '../../../../utils/customRoomLayout';
 import { getPlaytestCapacities } from '../dioramaViewerFixtures';
+import { getActiveWallPanelBridge } from './useWallPanelActions';
 
 export function useEditorPresetJsonActions(params: {
   roomSize: DioramaRoomSize;
@@ -180,6 +181,13 @@ export function useEditorKeyboardShortcuts(params: {
         if (editorSelection.kind === 'WALL_ITEM') {
           e.preventDefault();
           handleEditorHideWallItem(editorSelection.itemId, editorSelection.wall);
+          return;
+        }
+        if (editorSelection.kind === 'WALL_PANEL') {
+          e.preventDefault();
+          soundFX.playUiClick();
+          getActiveWallPanelBridge()?.deleteWallPanel(editorSelection.wallId);
+          setEditorSelection(null);
           return;
         }
       }

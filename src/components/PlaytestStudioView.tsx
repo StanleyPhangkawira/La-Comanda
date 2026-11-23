@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { WORLDS } from '../data/curriculum';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useIsMobileViewport } from '../utils/mobileViewport';
-import {
-  dispatchCombinedEditorMoveTarget,
-  snapshotPlaytestTables,
-} from './playtest/buildPlaytestFloorProps';
+import { createRoomEditorStore } from '../state/editor/roomEditorStore';
+import { snapshotPlaytestTables } from './playtest/buildPlaytestFloorProps';
+import { usePlaytestStudioHandlers } from './playtest/usePlaytestStudioHandlers';
 import { PlaytestStudioStageArea } from './playtest/PlaytestStudioStageArea';
 import { PlaytestStudioHudAndModals } from './playtest/PlaytestStudioHudAndModals';
 import { PlaytestStudioEditorAndDock } from './playtest/PlaytestStudioEditorAndDock';
@@ -17,11 +15,7 @@ import { useRoomCustomizationState } from './diorama2d/viewer/useRoomCustomizati
 import { useRoomEditorSession } from './diorama3d/editor/useRoomEditorSession';
 import { usePlaytestSandbox } from '../hooks/usePlaytestSandbox';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
-import {
-  CustomRoomLayout,
-  RoomEditorTarget,
-  SerializedCustomLevelTable,
-} from '../utils/customRoomLayout';
+import { CustomRoomLayout, SerializedCustomLevelTable } from '../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 
 interface PlaytestStudioViewProps {
@@ -29,7 +23,6 @@ interface PlaytestStudioViewProps {
 }
 
 const NOOP = () => {};
-const RENDERER_CYCLE: StudioRenderer[] = ['THREE_D', 'DIORAMA_2D', 'CLASSIC_2D'];
 
 export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }) => {
   const isMobileViewport = useIsMobileViewport();
@@ -167,28 +160,10 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     isMenuOpen,
   } = floorController;
 
-  const deleteCustomPropRef = useRef<((propId: string) => void) | null>(null);
-  const deleteElevationZoneRef = useRef<((zoneId: string) => void) | null>(null);
-  const restoreCustomizationRef = useRef<((extra: RoomCustomizationExtra) => void) | null>(null);
-  const pushUndoSnapshotRef = useRef<((coalesce?: boolean) => void) | null>(null);
-  const handleRestoreCustomizationExtraStable = useCallback(
-    (nextExtra: RoomCustomizationExtra) => restoreCustomizationRef.current?.(nextExtra),
-    []
-  );
-  const handleDeleteCustomPropStable = useCallback(
-    (propId: string) => deleteCustomPropRef.current?.(propId),
-    []
-  );
-  const handleDeleteElevationZoneStable = useCallback(
-    (zoneId: string) => deleteElevationZoneRef.current?.(zoneId),
-    []
-  );
-  const handleBeforeMutateStable = useCallback(
-    (coalesce?: boolean) => pushUndoSnapshotRef.current?.(coalesce),
-    []
-  );
+  const editorStore = useMemo(() => createRoomEditorStore('STANDARD'), []);
 
   const roomEditor = useDioramaRoomEditor({
+    editorStore,
     enabled: renderer !== 'CLASSIC_2D',
     roomSize: effectiveRoomSize,
     stageInWorld,
@@ -200,15 +175,10 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     isMobileViewportRef,
     floorStateSlots: floorState.slots,
     floorStateRef,
-    customizationExtraRef: sandboxCustomizationRef,
-    onRestoreCustomizationExtra: handleRestoreCustomizationExtraStable,
     commitFloorState,
     setSelectedSlotIndex,
     setIsPhoneMenuOpen,
-    onDeleteCustomProp: handleDeleteCustomPropStable,
-    onDeleteElevationZone: handleDeleteElevationZoneStable,
   });
-  pushUndoSnapshotRef.current = roomEditor.pushUndoSnapshot;
   resetRoomLayoutRef.current = roomEditor.resetRoomLayoutToDefault;
   closeRoomEditorRef.current = () => roomEditor.setTableEditorMode(false);
 
@@ -230,36 +200,38 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   );
 
   const roomCustomization = useRoomCustomizationState({
+    editorStore,
     isPlaytestMode: true,
     roomSize: effectiveRoomSize,
     customRoomLayout: roomEditor.customRoomLayout,
     getCurrentTablesSnapshot,
     onApplyPresetRoomAndTables: handleApplyPresetRoomAndTables,
-    onBeforeMutate: handleBeforeMutateStable,
   });
   sandboxCustomLayoutRef.current = renderer !== 'CLASSIC_2D' ? roomEditor.customRoomLayout : null;
   sandboxCustomizationRef.current = renderer !== 'CLASSIC_2D' ? roomCustomization.extra : null;
-  deleteCustomPropRef.current = roomCustomization.handleDeleteCustomProp;
-  deleteElevationZoneRef.current = roomCustomization.handleDeleteElevationZone;
-  restoreCustomizationRef.current = roomCustomization.handleRestoreExtraSnapshot;
 
-  const handleCombinedEditorMoveTarget = useCallback(
-    (
-      target: RoomEditorTarget,
-      rawCanonX: number,
-      rawCanonY: number,
-      opts?: { freeform?: boolean; isInitialDrag?: boolean }
-    ) =>
-      dispatchCombinedEditorMoveTarget(
-        target,
-        rawCanonX,
-        rawCanonY,
-        roomEditor,
-        roomCustomization,
-        opts
-      ),
-    [roomEditor, roomCustomization]
-  );
+  const {
+    handleCombinedEditorMoveTarget,
+    handleChangeRenderer,
+    handleCycleRenderer,
+    handleToggleShiftHud,
+    handleToggleControlsCollapsed,
+    handleOpenRoomEditor,
+  } = usePlaytestStudioHandlers({
+    renderer,
+    setRenderer,
+    roomSize,
+    setRoomSize,
+    themeIdx,
+    setThemeIdx,
+    setAiScreenshotMode,
+    setAllowOrbitInspect,
+    setShowShiftHud,
+    setControlsCollapsed,
+    setPtShiftStatus,
+    roomEditor,
+    roomCustomization,
+  });
 
   const isTableEditorActive = renderer !== 'CLASSIC_2D' && roomEditor.isTableEditorActive;
   const editorSession = useRoomEditorSession({
@@ -273,52 +245,6 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   useEffect(() => {
     setTableEditorPaused(isTableEditorActive);
   }, [isTableEditorActive]);
-
-  const handleChangeRenderer = useCallback(
-    (next: StudioRenderer) => {
-      if (next !== 'DIORAMA_2D') setAiScreenshotMode(false);
-      if (next === 'CLASSIC_2D') {
-        roomEditor.setTableEditorMode(false);
-        if (roomSize === 'EXPANDED') setRoomSize('STANDARD');
-      }
-      if (next !== 'THREE_D' && themeIdx >= WORLDS.length) setThemeIdx(0);
-      if (next !== 'THREE_D') setAllowOrbitInspect(false);
-      setRenderer(next);
-    },
-    [roomEditor, roomSize, themeIdx]
-  );
-
-  const handleCycleRenderer = useCallback(() => {
-    const idx = RENDERER_CYCLE.indexOf(renderer);
-    handleChangeRenderer(RENDERER_CYCLE[(idx + 1) % RENDERER_CYCLE.length]);
-  }, [renderer, handleChangeRenderer]);
-
-  const handleToggleShiftHud = useCallback(() => {
-    setShowShiftHud((prev) => {
-      const next = !prev;
-      setControlsCollapsed(next);
-      if (!next) setPtShiftStatus('PLAYING');
-      return next;
-    });
-  }, [setPtShiftStatus]);
-
-  const handleToggleControlsCollapsed = useCallback(() => {
-    setControlsCollapsed((prev) => {
-      const next = !prev;
-      if (!next) {
-        setShowShiftHud(false);
-        setPtShiftStatus('PLAYING');
-      }
-      return next;
-    });
-  }, [setPtShiftStatus]);
-
-  const handleOpenRoomEditor = useCallback(() => {
-    if (renderer === 'CLASSIC_2D') return;
-    if (renderer === 'THREE_D') setAllowOrbitInspect(false);
-    setShowShiftHud(false);
-    roomEditor.handleOpenTableEditor();
-  }, [renderer, roomEditor]);
 
   const stageBgColor =
     renderer === 'CLASSIC_2D'
@@ -351,6 +277,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
           bonusThemeId,
           forceStylizedTables,
           allowOrbitInspect,
+          onRequestEnableOrbit: () => setAllowOrbitInspect(true),
           resetCamSignal,
           showAllStations,
           peopleMode,

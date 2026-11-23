@@ -96,9 +96,10 @@ export function resolveSmoothedActorElevationY(
   x: number,
   y: number,
   topology: FloorTopologyContext | undefined,
-  elapsedSec: number
+  elapsedSec: number,
+  includeUpperLofts = false
 ): number {
-  const rawElev = topology ? getFloorElevationAt(x, y, topology) : 0;
+  const rawElev = topology ? getFloorElevationAt(x, y, topology, includeUpperLofts) : 0;
   if (actor.smoothedElevY === undefined || actor.lastSyncSec === undefined) {
     actor.smoothedElevY = rawElev;
     actor.lastSyncSec = elapsedSec;
@@ -116,7 +117,7 @@ export function resolveSmoothedActorElevationY(
 }
 
 /**
- * Returns `true` when any upper-floor zone in `topology.zoneGraph` spans above `(x, y)`
+ * Returns `true` when any upper-floor zone or high supported loft spans above `(x, y)`
  * at least 18 units higher than `actorElevY`.
  */
 export function isActorUnderUpperOverhang(
@@ -125,6 +126,15 @@ export function isActorUnderUpperOverhang(
   actorElevY: number,
   topology?: FloorTopologyContext
 ): boolean {
+  const tiers = topology?.tiers;
+  if (tiers) {
+    for (const tier of tiers) {
+      if (!tier.walkableUnderneath || tier.elevation <= actorElevY + 18) continue;
+      if (Math.abs(x - tier.x) <= tier.w * 0.5 && Math.abs(y - tier.y) <= tier.d * 0.5) {
+        return true;
+      }
+    }
+  }
   const zones = topology?.zoneGraph?.zones;
   if (!zones || zones.length <= 1) return false;
   for (const z of zones) {

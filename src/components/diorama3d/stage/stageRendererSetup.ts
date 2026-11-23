@@ -23,6 +23,42 @@ export interface StageRendererContext {
 }
 
 /**
+ * Configures OrbitControls mouse/touch bindings:
+ * - Room Editor mode: Left-drag stays 100% free for building/picking; Right-drag orbits,
+ *   Middle-drag pans, Wheel zooms, and 2-finger pinch orbits/zooms on touchscreens.
+ * - Free Inspect mode (outside editor): Left-drag orbits, Right-drag pans.
+ */
+export function syncStageOrbitControlsMode(
+  controls: OrbitControls,
+  allowOrbit: boolean,
+  tableEditorMode: boolean
+): void {
+  if (tableEditorMode) {
+    controls.enabled = true;
+    controls.mouseButtons = {
+      LEFT: null as unknown as THREE.MOUSE,
+      MIDDLE: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.ROTATE,
+    };
+    controls.touches = {
+      ONE: null as unknown as THREE.TOUCH,
+      TWO: THREE.TOUCH.DOLLY_ROTATE,
+    };
+  } else {
+    controls.enabled = allowOrbit;
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+  }
+}
+
+/**
  * Mounts WebGLRenderer, scene, calibrated locked camera, PBR rig, custom overlay managers,
  * and OrbitControls inside `container`.
  */
@@ -32,8 +68,10 @@ export function mountStageRendererAndControls(params: {
   stageWidth: number;
   stageHeight: number;
   allowOrbitRef: React.RefObject<boolean>;
+  tableEditorModeRef?: React.RefObject<boolean>;
   onOrbitChangeRef: React.RefObject<() => void>;
   onOrbitDragStateChangeRef?: React.RefObject<((orbiting: boolean) => void) | undefined>;
+  onRequestEnableOrbitRef?: React.RefObject<(() => void) | undefined>;
   handlesRef: React.RefObject<ActiveStageHandles>;
   lastViewBox: { vx: number; vy: number; vbW: number; vbH: number } | null;
 }): StageRendererContext {
@@ -43,8 +81,10 @@ export function mountStageRendererAndControls(params: {
     stageWidth,
     stageHeight,
     allowOrbitRef,
+    tableEditorModeRef,
     onOrbitChangeRef,
     onOrbitDragStateChangeRef,
+    onRequestEnableOrbitRef,
     handlesRef,
     lastViewBox,
   } = params;
@@ -98,7 +138,8 @@ export function mountStageRendererAndControls(params: {
   handlesRef.current.tactileFxMgr = tactileFxMgr;
 
   applyOrbitPoseToCamera(orbitCam, stageWidth, stageHeight);
-  const controls = new OrbitControls(orbitCam, container.parentElement ?? renderer.domElement);
+  const controlsEl = container.parentElement ?? renderer.domElement;
+  const controls = new OrbitControls(orbitCam, controlsEl);
   controls.target.copy(ORBIT_DEFAULT_TARGET);
   controls.enableDamping = !IS_SOFTWARE_GL;
   controls.dampingFactor = 0.08;
@@ -112,16 +153,49 @@ export function mountStageRendererAndControls(params: {
   controls.maxAzimuthAngle = 0.78;
   controls.minDistance = 850;
   controls.maxDistance = 3600;
-  controls.enabled = allowOrbitRef.current;
+  syncStageOrbitControlsMode(
+    controls,
+    allowOrbitRef.current,
+    Boolean(tableEditorModeRef?.current)
+  );
   controls.update();
 
+  // Prevent OrbitControls from calling setPointerCapture on left-click in Room Editor
+  // (OrbitControls captures unconditionally in onPointerDown even when mouseButtons.LEFT is null).
+  const guardEditorPointerDown = (e: PointerEvent) => {
+    if (!tableEditorModeRef?.current) return;
+    if (e.pointerType === 'mouse') {
+      controls.enabled = e.button === 2 || e.button === 1;
+    } else {
+      controls.enabled = true;
+    }
+  };
+  const guardEditorWheel = () => {
+    if (tableEditorModeRef?.current) {
+      controls.enabled = true;
+    }
+  };
+  controlsEl.addEventListener('pointerdown', guardEditorPointerDown, { capture: true });
+  controlsEl.addEventListener('wheel', guardEditorWheel, { capture: true, passive: true });
+
   const handleControlChange = () => {
-    if (!allowOrbitRef.current) return;
+    if (!allowOrbitRef.current) {
+      if (tableEditorModeRef?.current) {
+        onRequestEnableOrbitRef?.current?.();
+      } else {
+        return;
+      }
+    }
     orbitCam.updateMatrixWorld(true);
     onOrbitChangeRef.current();
   };
   const handleControlStart = () => {
-    if (allowOrbitRef.current) onOrbitDragStateChangeRef?.current?.(true);
+    if (tableEditorModeRef?.current && !allowOrbitRef.current) {
+      onRequestEnableOrbitRef?.current?.();
+    }
+    if (allowOrbitRef.current || tableEditorModeRef?.current) {
+      onOrbitDragStateChangeRef?.current?.(true);
+    }
   };
   const handleControlEnd = () => {
     onOrbitDragStateChangeRef?.current?.(false);
@@ -131,6 +205,8 @@ export function mountStageRendererAndControls(params: {
   controls.addEventListener('end', handleControlEnd);
 
   const disposeRendererAndScene = () => {
+    controlsEl.removeEventListener('pointerdown', guardEditorPointerDown, { capture: true });
+    controlsEl.removeEventListener('wheel', guardEditorWheel, { capture: true });
     controls.removeEventListener('change', handleControlChange);
     controls.removeEventListener('start', handleControlStart);
     controls.removeEventListener('end', handleControlEnd);

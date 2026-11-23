@@ -14,6 +14,7 @@ import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
 import type { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
 import type { FloorSimStore } from '../../../state/floorSimStore';
+import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import type { World1UnlitMaterialPool } from '../world1LightingAndMats';
 import type { World1RoomBuildResult } from '../world1RoomBuilder';
 import type { World1FloorZones3DHandle } from '../world1FloorZones3D';
@@ -27,6 +28,11 @@ import type { World1SeatingStyleOverlayHandle } from '../world1SeatingStyleBuild
 import type { World11PatioAndAwningHandle } from '../world11PatioAndAwning3D';
 import type { EditorGhostPreview3DHandle, EditorGhostPreviewOptions } from '../editor/ghostPreview3D';
 import type { EditorTactileFx3DHandle } from '../editor/editorTactileFx3D';
+import type {
+  ThreeEditorPickResult,
+  ThreeEditorWallHit,
+} from '../editor/threeEditorRaycaster';
+import type { EditorSurfaceSnapResult } from '../editor/surfaceRaycastSnap';
 import type {
   EditorDragGuides,
   EditorTactileFxEvent,
@@ -85,6 +91,7 @@ export interface World1LiveSceneSnapshot {
 
 export interface UseWorld1ThreeStageOptions {
   floorSimStore?: FloorSimStore;
+  editorInteractionStore?: RoomEditorInteractionStore;
   worldNumber: number;
   bonusThemeId?: Diorama2DThemeId | null;
   roomSize?: DioramaRoomSize;
@@ -97,6 +104,7 @@ export interface UseWorld1ThreeStageOptions {
   sceneSnapshotRef: React.RefObject<World1LiveSceneSnapshot>;
   stageSize: { width: number; height: number };
   allowOrbitInspect: boolean;
+  tableEditorMode?: boolean;
   resetCameraSignal: number;
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;
@@ -104,10 +112,24 @@ export interface UseWorld1ThreeStageOptions {
   waitingSlotY?: readonly number[];
   onOrbitCameraChange: () => void;
   onOrbitDragStateChange?: (orbiting: boolean) => void;
+  onRequestEnableOrbit?: () => void;
 }
 
 export interface World1ThreeStageHandle {
   applyLockedViewBox: (vx: number, vy: number, vbW: number, vbH: number) => void;
+  pickEditorTargetAtClient: (clientX: number, clientY: number) => ThreeEditorPickResult | null;
+  raycastSurfaceAtClient: (
+    clientX: number,
+    clientY: number,
+    snapGrid: boolean,
+    gameplayMode?: boolean
+  ) => EditorSurfaceSnapResult | null;
+  raycastWallAtClient: (clientX: number, clientY: number) => ThreeEditorWallHit | null;
+  raycastPlaneAtClient: (
+    clientX: number,
+    clientY: number,
+    elevationY: number
+  ) => { x: number; y: number } | null;
 }
 
 export interface ActiveStageHandles {

@@ -139,7 +139,13 @@ export function buildFloorZoneGraphFromTopology(
   for (const tier of topology.tiers) {
     const converted = convertTierToZoneAndPortals(tier, rootZoneId);
     zonesById.set(converted.zone.id, converted.zone);
-    portals.push(...converted.portals);
+    for (const portal of converted.portals) {
+      const clampedFrom = {
+        x: Math.max(topology.leftX + 18, Math.min(topology.rightX - 18, portal.fromPoint.x)),
+        y: Math.max(topology.topY + 18, Math.min(topology.botY - 18, portal.fromPoint.y)),
+      };
+      portals.push({ ...portal, fromPoint: clampedFrom });
+    }
   }
 
   for (const cz of customZones) {

@@ -1,6 +1,10 @@
 import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import type { DioramaRoomSize } from '../../components/diorama2d/dioramaPerspective';
+import {
+  FloorRoomSize,
+  getFloorRoomLayoutCoords,
+} from '../../components/floor/floorCoords';
 import type { ObstacleRect } from '../floorPathfinding';
 import type { FloorZoneGraph } from './floorZoneGraphTypes';
 
@@ -35,6 +39,8 @@ export interface FloorTierZone {
   elevation: number;
   hasRailing: boolean;
   hasSteps: boolean;
+  /** True when high loft deck uses open columns/beams so ground-floor actors walk underneath. */
+  walkableUnderneath?: boolean;
   stairPortals: StairPortal[];
 }
 
@@ -100,7 +106,7 @@ export function isExperimentalWorldThemeId(
 export function isPointInsidePolygon(
   x: number,
   y: number,
-  poly: ReadonlyArray<[number, number]>
+  poly: ReadonlyArray<readonly [number, number]>
 ): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -111,4 +117,38 @@ export function isPointInsidePolygon(
     if (intersects) inside = !inside;
   }
   return inside;
+}
+
+export function getEffectiveFloorWalkBounds(
+  roomSize: FloorRoomSize,
+  topology?: FloorTopologyContext
+) {
+  const room = getFloorRoomLayoutCoords(roomSize, false, topology?.customLayout);
+  const hasSculptedContour = Boolean(
+    topology && topology.contour.length >= 4 && (topology.customLayout || topology.contour.length > 4)
+  );
+  if (!hasSculptedContour || !topology) {
+    return {
+      walkMinX: room.walkMinX,
+      walkMaxX: room.walkMaxX,
+      walkMinY: room.walkMinY,
+      walkMaxY: room.walkMaxY,
+      clickMinX: room.floorClickMinX,
+      clickMaxX: room.floorClickMaxX,
+      clickMinY: room.floorClickMinY,
+      clickMaxY: room.floorClickMaxY,
+      enforcePolygon: Boolean(topology && topology.roomShape !== 'RECT'),
+    };
+  }
+  return {
+    walkMinX: Math.min(room.walkMinX, topology.leftX + 26),
+    walkMaxX: Math.max(room.walkMaxX, topology.rightX - 26),
+    walkMinY: Math.min(room.walkMinY, topology.topY + 14),
+    walkMaxY: Math.max(room.walkMaxY, topology.botY - 18),
+    clickMinX: Math.min(room.floorClickMinX, topology.leftX + 10),
+    clickMaxX: Math.max(room.floorClickMaxX, topology.rightX - 10),
+    clickMinY: Math.min(room.floorClickMinY, topology.topY + 6),
+    clickMaxY: Math.max(room.floorClickMaxY, topology.botY - 8),
+    enforcePolygon: topology.roomShape !== 'RECT' || topology.contour.length > 4,
+  };
 }

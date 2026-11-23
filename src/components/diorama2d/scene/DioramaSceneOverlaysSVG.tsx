@@ -9,7 +9,10 @@ import {
   ServerTask,
   TableSlot,
 } from '../../../types/game';
-import { getFloorElevationAt } from '../../../engine/floorTopology';
+import {
+  getFloorElevationAt,
+  resolveTableSurfaceElevationY,
+} from '../../../engine/floorTopology';
 import { WORLD11_AWNING_CRANK_COORDS } from '../../../engine/worldMechanics';
 import { getBarGroupCenterX } from '../../../engine/counterBarLogic';
 import { FloatingTipPopup, SmokePuffParticle } from '../../../engine/floatingPopups';
@@ -94,8 +97,11 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
 }) => {
   const proj = useRoomProjection();
   const { coords, phoneHeartsPt } = staticGeo;
+  const topoCtx = hide3DProps ? proj.buildTopologyContext(roomSize) : undefined;
   const serverElevY = hide3DProps
-    ? getFloorElevationAt(server.x, server.y, proj.buildTopologyContext(roomSize))
+    ? typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
+      ? server.elevationY
+      : getFloorElevationAt(server.x, server.y, topoCtx)
     : 0;
   const serverBasePt =
     serverElevY !== 0
@@ -105,13 +111,23 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
   const serverHeadY = serverBasePt.y - 76 * serverBasePt.scale;
   const projectedHoverSparkles = hoverSeatSparkles.map((sp) => {
     const pp = hide3DProps
-      ? proj.projectFloorAtHeight(sp.x, sp.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y * 0.55, roomSize)
+      ? proj.projectFloorAtHeight(
+          sp.x,
+          sp.y,
+          (sp.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y * 0.55,
+          roomSize
+        )
       : proj.projectFloor(sp.x, sp.y, roomSize);
     return { ...sp, px: pp.x, py: pp.y, pScale: pp.scale };
   });
   const projectedWrongHints = wrongTableHints.map((hint) => {
     const pp = hide3DProps
-      ? proj.projectFloorAtHeight(hint.x, hint.y, DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
+      ? proj.projectFloorAtHeight(
+          hint.x,
+          hint.y,
+          (hint.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+          roomSize
+        )
       : proj.projectFloor(hint.x, hint.y, roomSize);
     return { ...hint, px: pp.x, py: pp.y, pScale: pp.scale };
   });
@@ -144,7 +160,9 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
                 : sl.capacity === 4
                 ? 72
                 : 52),
-            elevY: DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+            elevY:
+              DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y +
+              (topoCtx ? resolveTableSurfaceElevationY(sl, topoCtx) : sl.surfaceElevationY ?? 0),
           }
         : { x: server.x, y: server.y, elevY: 0 };
     }
@@ -182,7 +200,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
         elevY: DIORAMA_3D_ELEVATIONS.PACKAGING_TOP_Y,
       };
     }
-    if (t.type === 'MOVE_TO') return { x: t.x, y: t.y, elevY: 0 };
+    if (t.type === 'MOVE_TO') return { x: t.x, y: t.y, elevY: t.targetElevationY ?? 0 };
     if (t.type === 'USE_AWNING') {
       return {
         x: WORLD11_AWNING_CRANK_COORDS.x,

@@ -56,12 +56,10 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
   isExperimental = false,
   editorSelection,
   editorToolMode = 'MOVE',
-  activeBuildBrush = 'WALL_PULL',
   hoveredTargetKey = null,
   onEditorHoverTarget,
   onEditorTargetPointerDown,
 }) => {
-  const [hoveredEdge, setHoveredEdge] = useState<RoomEdge | null>(null);
   const [hoveredWallId, setHoveredWallId] = useState<string | null>(null);
   const proj = useRoomProjection();
   const customLayout = proj.hasProvider ? proj.env.customLayout : getActiveCustomRoomLayout();
@@ -69,86 +67,10 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
   const wallItemsMap = customLayout?.wallItems;
   const b = proj.getRoomBounds(roomSize);
 
-  const showWallPullHandles =
-    editorToolMode === 'MOVE' ||
-    (editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL');
-  const alwaysRevealWallPills =
-    editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL';
   const passThroughZones =
     editorToolMode === 'TABLES' ||
     editorToolMode === 'PROPS' ||
     editorToolMode === 'BUILD';
-
-  // 0. Four Smooth Continuous 60fps Draggable Outer Wall Pull Handles
-  const edgeBand = 28;
-  const midX = (b.canonLeftX + b.canonRightX) * 0.5;
-  const midY = (b.canonTopY + b.canonBotY) * 0.5;
-  const edgeSpecs: Array<{
-    edge: RoomEdge;
-    label: string;
-    glyph: string;
-    cursor: string;
-    originX: number;
-    originY: number;
-    quad: [[number, number], [number, number], [number, number], [number, number]];
-  }> = [
-    {
-      edge: 'left',
-      label: 'Pull Left Wall',
-      glyph: '◄ ►',
-      cursor: 'cursor-ew-resize',
-      originX: b.canonLeftX,
-      originY: midY,
-      quad: [
-        [b.canonLeftX - edgeBand, b.canonTopY + 34],
-        [b.canonLeftX + edgeBand, b.canonTopY + 34],
-        [b.canonLeftX + edgeBand, b.canonBotY - 34],
-        [b.canonLeftX - edgeBand, b.canonBotY - 34],
-      ],
-    },
-    {
-      edge: 'right',
-      label: 'Pull Right Wall',
-      glyph: '◄ ►',
-      cursor: 'cursor-ew-resize',
-      originX: b.canonRightX,
-      originY: midY,
-      quad: [
-        [b.canonRightX - edgeBand, b.canonTopY + 34],
-        [b.canonRightX + edgeBand, b.canonTopY + 34],
-        [b.canonRightX + edgeBand, b.canonBotY - 34],
-        [b.canonRightX - edgeBand, b.canonBotY - 34],
-      ],
-    },
-    {
-      edge: 'back',
-      label: 'Pull Back Wall',
-      glyph: '▲ ▼',
-      cursor: 'cursor-ns-resize',
-      originX: midX,
-      originY: b.canonTopY,
-      quad: [
-        [b.canonLeftX + 52, b.canonTopY - edgeBand],
-        [b.canonRightX - 52, b.canonTopY - edgeBand],
-        [b.canonRightX - 52, b.canonTopY + edgeBand],
-        [b.canonLeftX + 52, b.canonTopY + edgeBand],
-      ],
-    },
-    {
-      edge: 'front',
-      label: 'Pull Front Edge',
-      glyph: '▲ ▼',
-      cursor: 'cursor-ns-resize',
-      originX: midX,
-      originY: b.canonBotY,
-      quad: [
-        [b.canonLeftX + 52, b.canonBotY - edgeBand],
-        [b.canonRightX - 52, b.canonBotY - edgeBand],
-        [b.canonRightX - 52, b.canonBotY + edgeBand],
-        [b.canonLeftX + 52, b.canonBotY + edgeBand],
-      ],
-    },
-  ];
 
   // 1. Floor Decor Zones (zero resting outlines)
   const defLayout = createDefaultCustomRoomLayout(roomSize);
@@ -216,74 +138,6 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
 
   return (
     <>
-      {/* 4 Smooth Continuous Drag Outer Wall Pull Handles */}
-      {showWallPullHandles &&
-        edgeSpecs.map((es) => {
-          const target: RoomEditorTarget = { kind: 'ROOM_EDGE', edge: es.edge };
-          const isHov = hoveredEdge === es.edge;
-          const showPill = isHov || alwaysRevealWallPills;
-          const pts = proj.projectQuadPoints(es.quad, roomSize);
-          const handlePt = proj.projectFloor(es.originX, es.originY, roomSize);
-
-          return (
-            <g
-              key={`room-edge-${es.edge}`}
-              data-diorama-interactive="true"
-              className={es.cursor}
-              onPointerEnter={(e) => {
-                setHoveredEdge(es.edge);
-                onEditorHoverTarget?.(target, es.label, e.clientX, e.clientY);
-              }}
-              onPointerLeave={() => {
-                setHoveredEdge((prev) => (prev === es.edge ? null : prev));
-                onEditorHoverTarget?.(null, null);
-              }}
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(e, target, es.originX, es.originY)
-              }
-              onClick={(e) => e.stopPropagation()}
-            >
-              <polygon
-                points={pts}
-                fill="#FBBF24"
-                fillOpacity={isHov ? 0.14 : 0.001}
-                stroke={isHov ? '#FDE68A' : alwaysRevealWallPills ? '#FBBF24' : 'transparent'}
-                strokeOpacity={isHov ? 0.9 : 0.45}
-                strokeWidth={isHov ? 2.2 : 1.4}
-              />
-              {showPill && (
-                <g
-                  transform={`translate(${handlePt.x.toFixed(1)}, ${handlePt.y.toFixed(1)})`}
-                  pointerEvents="none"
-                >
-                  <rect
-                    x="-22"
-                    y="-12"
-                    width="44"
-                    height="24"
-                    rx="12"
-                    fill="#18111C"
-                    fillOpacity="0.94"
-                    stroke={isHov ? '#FEF08A' : '#F59E0B'}
-                    strokeWidth={isHov ? 2 : 1.5}
-                  />
-                  <text
-                    x="0"
-                    y="4"
-                    textAnchor="middle"
-                    fill="#FEF08A"
-                    fontSize="10"
-                    fontWeight="900"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {es.glyph}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
-
       {/* Floor Decor Zones (zero resting outline) */}
       {!passThroughZones &&
         floorDecorSpecs.map((spec) => {

@@ -6,8 +6,12 @@ import {
   getRoomExtraObstacles,
 } from '../components/floor/floorCoords';
 import { FloorSimState, computeServerWaypoints } from '../engine/floorSimHelpers';
-import { ObstacleRect, resolveWalkableFloorPoint } from '../engine/tableProgression';
-import { buildFloorTopologyContext } from '../engine/floorTopology';
+import { ObstacleRect } from '../engine/tableProgression';
+import {
+  buildFloorTopologyContext,
+  getFloorElevationAt,
+} from '../engine/floorTopology';
+import { resolveWalkableFloorPointAtElevation } from '../engine/topology/stairPortalRouting';
 import { getWorldPatioDividerObstacles } from '../engine/worldMechanics';
 import { isCounterBarSlot, resolveBarLeadSlotIndex } from '../engine/counterBarLogic';
 import { ServerTask } from '../types/game';
@@ -294,7 +298,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
   );
 
   const handleClickFloor = useCallback(
-    (svgX: number, svgY: number) => {
+    (svgX: number, svgY: number, targetElevationY?: number) => {
       const prev = floorStateRef.current;
       if (shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro || prev.startingPeriodSec > 0) return;
 
@@ -320,14 +324,21 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
         ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
       ];
-      const dest = resolveWalkableFloorPoint(
+      const requestedElevY =
+        typeof targetElevationY === 'number' && Number.isFinite(targetElevationY)
+          ? targetElevationY
+          : topology
+          ? getFloorElevationAt(svgX, svgY, topology, false)
+          : 0;
+      const dest = resolveWalkableFloorPointAtElevation(
         svgX,
         svgY,
         prev.slots,
         extraObstacles,
         roomSize,
         compactFront,
-        topology
+        topology,
+        requestedElevY
       );
       if (!dest) return;
 
@@ -336,10 +347,16 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         id: `tap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         x: dest.x,
         y: dest.y,
+        elevationY: dest.elevationY,
         elapsedSec: 0,
         durationSec: 0.55,
       };
-      const moveTask: ServerTask = { type: 'MOVE_TO', x: dest.x, y: dest.y };
+      const moveTask: ServerTask = {
+        type: 'MOVE_TO',
+        x: dest.x,
+        y: dest.y,
+        targetElevationY: dest.elevationY,
+      };
 
       if (!prev.server.activeTask || prev.server.activeTask.type === 'MOVE_TO') {
         const waypoints = computeServerWaypoints(
@@ -351,7 +368,9 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
           extraObstacles,
           roomSize,
           compactFront,
-          topology
+          topology,
+          prev.server.elevationY ?? 0,
+          dest.elevationY
         );
         commitFloorState({
           ...prev,

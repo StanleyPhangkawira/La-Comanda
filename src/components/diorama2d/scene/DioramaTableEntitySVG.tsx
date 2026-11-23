@@ -1,7 +1,10 @@
 import React from 'react';
 import { BistroColor, TableSlot } from '../../../types/game';
 import { LevelFloorDiffSummary } from '../../../engine/tableProgression';
-import { getFloorElevationAt } from '../../../engine/floorTopology';
+import {
+  getFloorElevationAt,
+  resolveTableSurfaceElevationY,
+} from '../../../engine/floorTopology';
 import { WorldThemePalette } from '../../../data/worldThemes';
 import {
   DIORAMA_3D_ELEVATIONS,
@@ -146,7 +149,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   const proj = useRoomProjection();
 
   const floorElevY = hide3DProps
-    ? getFloorElevationAt(slot.x, slot.y, proj.buildTopologyContext(roomSize))
+    ? resolveTableSurfaceElevationY(slot, proj.buildTopologyContext(roomSize))
     : 0;
   const p =
     floorElevY !== 0

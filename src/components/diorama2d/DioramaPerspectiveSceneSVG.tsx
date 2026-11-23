@@ -145,7 +145,9 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
   const isBaseGameInteractive = Boolean(props.startPartyPointerDown);
 
   const serverElevY = hide3DProps
-    ? getFloorElevationAt(server.x, server.y, proj.buildTopologyContext(roomSize))
+    ? typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
+      ? server.elevationY
+      : getFloorElevationAt(server.x, server.y, proj.buildTopologyContext(roomSize))
     : 0;
   const serverPt =
     serverElevY !== 0

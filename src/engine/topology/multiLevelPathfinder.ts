@@ -3,15 +3,18 @@ import type { FloorRoomSize } from '../../components/floor/floorCoords';
 import { computeOrthogonalPath, type ObstacleRect } from '../floorPathfinding';
 import type { FloorTopologyContext } from './topologyTypesAndMeta';
 import {
-  findZoneAtPoint,
-  getZoneGraphElevationAt,
-} from './floorZoneGraphBuilder';
-import {
   FloorZoneGraph,
   FloorZoneNode,
   MultiLevelWaypoint,
   ZonePortal,
 } from './floorZoneGraphTypes';
+import {
+  computeElevatedZoneOrthogonalPath,
+  detectMidClimbStairPortal,
+  filterObstaclesForElevation,
+  filterSlotsForElevation,
+  findZoneByPointAndElevation,
+} from './stairPortalRouting';
 
 interface PortalStepEdge {
   portal: ZonePortal;
@@ -113,9 +116,8 @@ export function findConnectedPortalPath(
 function appendInterpolatedPortalCrossing(
   out: MultiLevelWaypoint[],
   edge: PortalStepEdge,
-  graph: FloorZoneGraph
+  zoneById: Map<string, FloorZoneNode>
 ): void {
-  const zoneById = new Map(graph.zones.map((z) => [z.id, z]));
   const startElev = zoneById.get(edge.entryZoneId)?.elevationY ?? 0;
   const endElev = zoneById.get(edge.exitZoneId)?.elevationY ?? 0;
 
@@ -143,11 +145,33 @@ function appendInterpolatedPortalCrossing(
   }
 }
 
+function appendMidClimbFinish(
+  out: MultiLevelWaypoint[],
+  fromX: number,
+  fromY: number,
+  fromElev: number,
+  targetPt: { x: number; y: number },
+  targetZone: FloorZoneNode,
+  portalId: string
+): void {
+  const samples = 2;
+  for (let i = 1; i <= samples; i++) {
+    const t = i / samples;
+    out.push({
+      x: fromX + (targetPt.x - fromX) * t,
+      y: fromY + (targetPt.y - fromY) * t,
+      elevationY: fromElev + (targetZone.elevationY - fromElev) * t,
+      zoneId: targetZone.id,
+      portalId,
+    });
+  }
+}
+
 /**
  * 2-stage multi-level pathfinder:
- * 1) Finds the optimal portal route across zones in `FloorZoneGraph`.
- * 2) Runs `computeOrthogonalPath` per zone and smoothly interpolates `elevationY` along
- * stairs and ramps so characters never teleport heights or walk through railings.
+ * 1) Resolves mid-climb stair interruption or finds the optimal portal route in `FloorZoneGraph`.
+ * 2) Filters tables/props per elevation level, constrains elevated zone walks inside zone bounds,
+ *    and linearly interpolates `elevationY` along stairs/ramps with zero vertical jumps.
  */
 export function computeMultiLevelPath(params: {
   fromX: number;
@@ -162,6 +186,8 @@ export function computeMultiLevelPath(params: {
   topology?: FloorTopologyContext;
   fromFloorLevel?: number;
   toFloorLevel?: number;
+  fromElevationY?: number;
+  toElevationY?: number;
 }): MultiLevelWaypoint[] {
   const {
     fromX,
@@ -176,52 +202,112 @@ export function computeMultiLevelPath(params: {
     topology,
     fromFloorLevel,
     toFloorLevel,
+    fromElevationY,
+    toElevationY,
   } = params;
 
-  const startZone = findZoneAtPoint(fromX, fromY, graph, fromFloorLevel);
-  const endZone = findZoneAtPoint(toX, toY, graph, toFloorLevel);
-  const portalHops = findConnectedPortalPath(
-    startZone.id,
-    endZone.id,
-    { x: fromX, y: fromY },
-    graph
-  );
+  const zoneById = new Map(graph.zones.map((z) => [z.id, z]));
+  const endZone = findZoneByPointAndElevation(toX, toY, graph, toElevationY, toFloorLevel);
 
   const out: MultiLevelWaypoint[] = [];
   let curX = fromX;
   let curY = fromY;
-  let curZoneId = startZone.id;
+  let curZone: FloorZoneNode;
+
+  const midClimb =
+    fromElevationY !== undefined
+      ? detectMidClimbStairPortal(fromX, fromY, fromElevationY, graph)
+      : null;
+
+  if (midClimb) {
+    if (endZone.id === midClimb.upperZone.id) {
+      appendMidClimbFinish(
+        out,
+        fromX,
+        fromY,
+        fromElevationY!,
+        midClimb.upperPoint,
+        midClimb.upperZone,
+        midClimb.portal.id
+      );
+      curX = midClimb.upperPoint.x;
+      curY = midClimb.upperPoint.y;
+      curZone = midClimb.upperZone;
+    } else {
+      appendMidClimbFinish(
+        out,
+        fromX,
+        fromY,
+        fromElevationY!,
+        midClimb.lowerPoint,
+        midClimb.lowerZone,
+        midClimb.portal.id
+      );
+      curX = midClimb.lowerPoint.x;
+      curY = midClimb.lowerPoint.y;
+      curZone = midClimb.lowerZone;
+    }
+  } else {
+    curZone = findZoneByPointAndElevation(fromX, fromY, graph, fromElevationY, fromFloorLevel);
+  }
 
   const pushSegment = (tx: number, ty: number, zoneId: string) => {
-    const ortho = computeOrthogonalPath(
-      curX,
-      curY,
-      tx,
-      ty,
-      slots,
-      extraObstacles,
-      roomSize,
-      compactFront,
-      topology
-    );
-    for (const wp of ortho) {
-      out.push({
-        x: wp.x,
-        y: wp.y,
-        elevationY: getZoneGraphElevationAt(wp.x, wp.y, graph),
-        zoneId,
-      });
+    const zone = zoneById.get(zoneId);
+    const zoneElev = zone?.elevationY ?? 0;
+    const levelSlots = filterSlotsForElevation(slots, zoneElev, topology);
+    const levelObs = filterObstaclesForElevation(extraObstacles, topology, zoneElev);
+
+    if (zone && zone.id !== graph.rootZoneId) {
+      out.push(
+        ...computeElevatedZoneOrthogonalPath(
+          curX,
+          curY,
+          tx,
+          ty,
+          zone,
+          levelSlots,
+          levelObs,
+          compactFront
+        )
+      );
+    } else {
+      const ortho = computeOrthogonalPath(
+        curX,
+        curY,
+        tx,
+        ty,
+        levelSlots,
+        levelObs,
+        roomSize,
+        compactFront,
+        topology
+      );
+      for (const wp of ortho) {
+        out.push({
+          x: wp.x,
+          y: wp.y,
+          elevationY: zoneElev,
+          zoneId,
+        });
+      }
     }
     curX = tx;
     curY = ty;
   };
 
+  const portalHops = findConnectedPortalPath(
+    curZone.id,
+    endZone.id,
+    { x: curX, y: curY },
+    graph
+  );
+  let activeZoneId = curZone.id;
   for (const hop of portalHops) {
-    pushSegment(hop.entryPoint.x, hop.entryPoint.y, curZoneId);
-    appendInterpolatedPortalCrossing(out, hop, graph);
+    pushSegment(hop.entryPoint.x, hop.entryPoint.y, activeZoneId);
+    appendInterpolatedPortalCrossing(out, hop, zoneById);
     curX = hop.exitPoint.x;
     curY = hop.exitPoint.y;
-    curZoneId = hop.exitZoneId;
+    activeZoneId = hop.exitZoneId;
   }
 
   pushSegment(toX, toY, endZone.id);

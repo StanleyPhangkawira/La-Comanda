@@ -1,17 +1,22 @@
 import React, { useCallback } from 'react';
-import { TableCapacity, TableSlot } from '../../../types/game';
+import { TableSlot } from '../../../types/game';
 import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import { CrossWorldPropEntry } from '../../../utils/editor/crossWorldPropRegistry';
 import {
   buildFloorTopologyContext,
   getFloorElevationAt,
 } from '../../../engine/floorTopology';
-import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds } from '../../diorama2d/dioramaPerspective';
+import {
+  canonPointToCell,
+  createCellsFromRoomBounds,
+  FREEFORM_CELL_SIZE,
+  mutateRoomCells,
+} from '../../../utils/editor/freeformRoomGrid';
 import { useDioramaRoomEditor } from '../../diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from '../../diorama2d/viewer/useRoomCustomizationState';
 import {
   BuildBrushKind,
-  EditorHoverWhisper,
   EditorPaintDeckRect,
   EditorTactileFxEvent,
   getPropEntryDisplayName,
@@ -19,12 +24,12 @@ import {
   RoomEditorToolMode,
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
-import type { EditorGhostPreviewOptions } from './ghostPreview3D';
+import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { snapCanonPointToEditorSurface } from './surfaceRaycastSnap';
-import {
-  countDistinctTableUnits,
-  TableStretchTarget,
-} from '../../../utils/editor/counterBarEditorOps';
+import { resolveCozyPropPlacement } from '../../../utils/editor/cozyContextRules';
+import { TableStretchTarget } from '../../../utils/editor/counterBarEditorOps';
+import { useDeckAndRoomSculptActions } from './useDeckAndRoomSculptActions';
+import { useWallBrushActions } from './useWallBrushActions';
 import { soundFX } from '../../../utils/sound';
 
 export interface UseRoomEditorBrushActionsParams {
@@ -38,9 +43,7 @@ export interface UseRoomEditorBrushActionsParams {
   propEntry: CrossWorldPropEntry;
   paintBrush: PaintBrushSpec;
   ghostRotation: number;
-  liveGhost: EditorGhostPreviewOptions | null;
-  setLiveGhost: React.Dispatch<React.SetStateAction<EditorGhostPreviewOptions | null>>;
-  setHoverWhisper: React.Dispatch<React.SetStateAction<EditorHoverWhisper | null>>;
+  interactionStore: RoomEditorInteractionStore;
   triggerFx: (
     kind: EditorTactileFxEvent['kind'],
     canonX: number,
@@ -63,18 +66,95 @@ export function useRoomEditorBrushActions({
   propEntry,
   paintBrush,
   ghostRotation,
-  liveGhost,
-  setLiveGhost,
-  setHoverWhisper,
+  interactionStore,
   triggerFx,
   showToast,
 }: UseRoomEditorBrushActionsParams) {
+  const wallBrushActions = useWallBrushActions({
+    roomSize,
+    slots,
+    roomEditor,
+    roomCustomization,
+    toolMode,
+    paintBrush,
+    interactionStore,
+    triggerFx,
+    showToast,
+  });
+
   const handleFloorHover = useCallback(
-    (canonX: number, canonY: number) => {
-      if (toolMode !== 'TABLES' && toolMode !== 'PROPS') {
-        if (liveGhost && liveGhost.kind !== 'DECK' && liveGhost.kind !== 'WING') {
-          setLiveGhost(null);
+    (canonX: number, canonY: number, _clientX?: number, _clientY?: number, surfaceElevY?: number) => {
+      // RAISED_DECK & SUNKEN_BAY sculpt the real 3D geometry live on press-drag (zero hologram)
+      const isWingBrush =
+        toolMode === 'BUILD' && (buildBrush === 'MEZZ_WING' || buildBrush === 'ARCH_WING');
+      const isRoomSculptBrush =
+        toolMode === 'BUILD' && (buildBrush === 'ADD_ROOM' || buildBrush === 'CARVE_ROOM');
+      const isWallBrush = toolMode === 'BUILD' && buildBrush === 'WALL';
+      if (
+        toolMode !== 'TABLES' &&
+        toolMode !== 'PROPS' &&
+        !isWingBrush &&
+        !isRoomSculptBrush &&
+        !isWallBrush
+      ) {
+        if (interactionStore.getState().liveGhost) {
+          interactionStore.setLiveGhost(null);
         }
+        return;
+      }
+      if (isWallBrush) {
+        wallBrushActions.showWallHoverGhost(canonX, canonY);
+        return;
+      }
+      if (isRoomSculptBrush) {
+        const b = getRoomBounds(roomSize, roomEditor.customRoomLayout);
+        const curExtra = roomCustomization.extraRef.current;
+        const cells =
+          curExtra.roomCells && curExtra.roomCells.length >= 6
+            ? curExtra.roomCells
+            : createCellsFromRoomBounds({
+                leftX: b.canonLeftX,
+                rightX: b.canonRightX,
+                topY: b.canonTopY,
+                botY: b.canonBotY,
+              });
+        const mode: 'ADD' | 'CARVE' = buildBrush === 'ADD_ROOM' ? 'ADD' : 'CARVE';
+        const preview = mutateRoomCells(cells, canonX, canonY, mode);
+        const [col, row] = canonPointToCell(canonX, canonY);
+        interactionStore.setLiveGhost({
+          visible: true,
+          kind: 'DECK',
+          x: (col + 0.5) * FREEFORM_CELL_SIZE,
+          y: (row + 0.5) * FREEFORM_CELL_SIZE,
+          elevationY: 0,
+          w: FREEFORM_CELL_SIZE - 4,
+          d: FREEFORM_CELL_SIZE - 4,
+          valid: preview.changed,
+          deckElevation: mode === 'ADD' ? 8 : -8,
+          deckHasSteps: false,
+          deckHasRailing: false,
+          tintHex: mode === 'ADD' ? '#34D399' : '#FB7185',
+        });
+        return;
+      }
+      if (isWingBrush) {
+        const step = roomEditor.editorSnapGrid ? 16 : 1;
+        const cx = Math.round(canonX / step) * step;
+        const cy = Math.round(canonY / step) * step;
+        const deckElevation = buildBrush === 'MEZZ_WING' ? 64 : 0;
+        interactionStore.setLiveGhost({
+          visible: true,
+          kind: 'WING',
+          x: cx,
+          y: cy,
+          elevationY: 0,
+          w: 220,
+          d: 150,
+          valid: true,
+          deckElevation,
+          deckHasSteps: deckElevation !== 0,
+          deckHasRailing: deckElevation > 0,
+        });
         return;
       }
       const topo = buildFloorTopologyContext(
@@ -94,8 +174,9 @@ export function useRoomEditorBrushActions({
           snapGrid: roomEditor.editorSnapGrid,
           footprintHalfW: w * 0.5,
           footprintHalfD: d * 0.5,
+          elevationOverride: surfaceElevY,
         });
-        setLiveGhost({
+        interactionStore.setLiveGhost({
           visible: true,
           kind: 'TABLE',
           x: snapped.canonX,
@@ -118,24 +199,34 @@ export function useRoomEditorBrushActions({
           snapGrid: roomEditor.editorSnapGrid,
           footprintHalfW: w * 0.5,
           footprintHalfD: d * 0.5,
+          elevationOverride: surfaceElevY,
         });
-        setLiveGhost({
+        const cozy = resolveCozyPropPlacement({
+          kind: propEntry.baseKind,
+          rawX: canonX,
+          rawY: canonY,
+          baseRotation: ghostRotation,
+          topology: topo,
+          snapGrid: roomEditor.editorSnapGrid,
+        });
+        interactionStore.setLiveGhost({
           visible: true,
           kind: 'PROP',
-          x: snapped.canonX,
-          y: snapped.canonY,
-          elevationY: snapped.elevationY,
+          x: cozy.x,
+          y: cozy.y,
+          elevationY: surfaceElevY ?? cozy.elevationY,
           w,
           d,
-          valid: snapped.valid,
-          rotation: ghostRotation,
+          valid: snapped.valid || cozy.snappedWall !== null,
+          rotation: cozy.rotation,
           propKind: propEntry.baseKind,
         });
       }
     },
     [
       toolMode,
-      liveGhost,
+      buildBrush,
+      interactionStore,
       roomSize,
       roomCustomization.extra,
       roomEditor.customRoomLayout,
@@ -143,17 +234,17 @@ export function useRoomEditorBrushActions({
       tableBrush,
       propEntry,
       ghostRotation,
-      setLiveGhost,
+      wallBrushActions,
     ]
   );
 
   const handleFloorLeave = useCallback(() => {
-    setLiveGhost(null);
-    setHoverWhisper(null);
-  }, [setLiveGhost, setHoverWhisper]);
+    interactionStore.setLiveGhost(null);
+    interactionStore.setHoverWhisper(null);
+  }, [interactionStore]);
 
   const handleBrushTapFloor = useCallback(
-    (canonX: number, canonY: number) => {
+    (canonX: number, canonY: number, surfaceElevY?: number) => {
       const topo = buildFloorTopologyContext(
         roomSize,
         roomCustomization.extra,
@@ -161,7 +252,7 @@ export function useRoomEditorBrushActions({
         null,
         roomEditor.customRoomLayout
       );
-      const elevY = getFloorElevationAt(canonX, canonY, topo);
+      const elevY = surfaceElevY ?? getFloorElevationAt(canonX, canonY, topo, true);
 
       if (toolMode === 'TABLES') {
         const newIdx = roomEditor.handleEditorStampTableAt(
@@ -169,14 +260,17 @@ export function useRoomEditorBrushActions({
           canonY,
           tableBrush.capacity,
           roomEditor.editorSnapGrid ? 32 : 1,
-          tableBrush.seatColor ?? null
+          tableBrush.seatColor ?? null,
+          elevY
         );
         if (newIdx !== null) {
           if (tableBrush.seatingStyle !== 'STANDARD') {
             roomCustomization.handleSetTableSeatingStyle(newIdx, tableBrush.seatingStyle);
           }
           triggerFx('STAMP', canonX, canonY, elevY, '#FDE68A', `table:${newIdx}`);
-          showToast(`Placed ${tableBrush.label}`);
+          showToast(
+            elevY > 112 ? `Placed ${tableBrush.label} on Loft` : `Placed ${tableBrush.label}`
+          );
         } else {
           showToast('Room full (max 16 tables)');
         }
@@ -184,16 +278,34 @@ export function useRoomEditorBrushActions({
       }
 
       if (toolMode === 'PROPS') {
+        const cozy = resolveCozyPropPlacement({
+          kind: propEntry.baseKind,
+          rawX: canonX,
+          rawY: canonY,
+          baseRotation: ghostRotation,
+          topology: topo,
+          snapGrid: roomEditor.editorSnapGrid,
+        });
+        const finalElev = surfaceElevY ?? cozy.elevationY;
         const prop = roomCustomization.handleAddCrossWorldPropAt(
           propEntry,
-          canonX,
-          canonY,
-          ghostRotation,
-          elevY
+          cozy.x,
+          cozy.y,
+          cozy.rotation,
+          finalElev
         );
         soundFX.playEditorPop(1.06);
-        triggerFx('STAMP', prop.x, prop.y, elevY, propEntry.accentHex, `prop:${prop.id}`);
-        showToast(`Placed ${getPropEntryDisplayName(propEntry)}`);
+        triggerFx('STAMP', prop.x, prop.y, finalElev, propEntry.accentHex, `prop:${prop.id}`);
+        showToast(
+          cozy.snappedWall
+            ? `Snapped ${getPropEntryDisplayName(propEntry)} to ${cozy.snappedWall} wall`
+            : `Placed ${getPropEntryDisplayName(propEntry)}`
+        );
+        return;
+      }
+
+      if (toolMode === 'PAINT' && paintBrush.category === 'WALL') {
+        showToast('Tap a wall to paint');
         return;
       }
 
@@ -218,93 +330,29 @@ export function useRoomEditorBrushActions({
     ]
   );
 
-  const handleBrushTapTarget = useCallback(
-    (target: RoomEditorTarget, canonX: number, canonY: number) => {
-      const topo = buildFloorTopologyContext(
-        roomSize,
-        roomCustomization.extra,
-        null,
-        null,
-        roomEditor.customRoomLayout
-      );
-      const elevY = getFloorElevationAt(canonX, canonY, topo);
-
-      if (toolMode === 'PAINT') {
-        if (paintBrush.category === 'SEAT' && target.kind === 'TABLE') {
-          roomEditor.handleEditorSetSeatColor(target.slotIndex, paintBrush.seatColor ?? null);
-          triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex, `table:${target.slotIndex}`);
-          showToast(`Painted seats · ${paintBrush.label}`);
-        } else if (paintBrush.category !== 'SEAT' && paintBrush.swatchId) {
-          roomCustomization.handleSetCrossWorldMaterial(paintBrush.category, paintBrush.swatchId);
-          soundFX.playEditorPaint();
-          triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex);
-          showToast(`Painted ${paintBrush.category.toLowerCase()} · ${paintBrush.label}`);
-        }
-        return;
-      }
-
-      if (toolMode === 'CLONE') {
-        if (target.kind === 'TABLE') {
-          roomEditor.handleEditorDuplicateTable(target.slotIndex);
-          triggerFx('STAMP', canonX + 36, canonY + 24, elevY, '#34D399');
-          showToast('Cloned table');
-        } else if (target.kind === 'PROP') {
-          const cloned = roomCustomization.handleCloneProp(target.propId);
-          if (cloned) {
-            soundFX.playEditorPop(1.08);
-            triggerFx('STAMP', cloned.x, cloned.y, elevY, '#38BDF8', `prop:${cloned.id}`);
-            showToast('Cloned prop');
-          }
-        } else if (target.kind === 'ELEVATION') {
-          const cloned = roomCustomization.handleCloneElevationZone(target.zoneId);
-          if (cloned) {
-            soundFX.playEditorPop(0.92);
-            triggerFx('STAMP', cloned.x, cloned.y, Math.max(0, cloned.elevation), '#C084FC', `elev:${cloned.id}`);
-            showToast('Cloned deck');
-          }
-        }
-        return;
-      }
-
-      if (toolMode === 'ERASE') {
-        if (target.kind === 'PROP') {
-          roomCustomization.handleDeleteCustomProp(target.propId);
-          soundFX.playEditorToss();
-          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
-          showToast('Removed prop');
-        } else if (target.kind === 'ELEVATION') {
-          roomCustomization.handleDeleteElevationZone(target.zoneId);
-          soundFX.playEditorToss();
-          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
-          showToast('Removed deck');
-        } else if (target.kind === 'WALL_ITEM') {
-          roomEditor.handleEditorHideWallItem(target.itemId, target.wall);
-          soundFX.playEditorToss();
-          showToast('Hid wall fixture');
-        } else if (target.kind === 'TABLE' && slots.length > 1) {
-          roomEditor.handleEditorDeleteTable(target.slotIndex);
-          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
-          showToast('Removed table');
-        }
-      }
-    },
-    [toolMode, roomSize, roomCustomization, roomEditor, paintBrush, slots.length, triggerFx, showToast]
-  );
-
   const handlePaintDeckUpdate = useCallback(
     (rect: EditorPaintDeckRect | null, commit: boolean) => {
-      if (!rect) {
-        setLiveGhost(null);
+      if (buildBrush === 'WALL' || rect?.brush === 'WALL') {
+        wallBrushActions.handlePaintWallUpdate(rect, commit);
         return;
       }
-      const left = Math.min(rect.startX, rect.currX);
-      const right = Math.max(rect.startX, rect.currX);
-      const top = Math.min(rect.startY, rect.currY);
-      const bottom = Math.max(rect.startY, rect.currY);
-      const w = Math.max(120, Math.round(right - left));
-      const d = Math.max(96, Math.round(bottom - top));
-      const cx = Math.round((left + right) * 0.5);
-      const cy = Math.round((top + bottom) * 0.5);
+      if (!rect) {
+        interactionStore.setLiveGhost(null);
+        return;
+      }
+      const rawW = Math.abs(rect.currX - rect.startX);
+      const rawD = Math.abs(rect.currY - rect.startY);
+      const isClickStamp = rawW < 24 && rawD < 24;
+      const w = isClickStamp ? 220 : Math.max(120, Math.round(rawW));
+      const d = isClickStamp ? 150 : Math.max(96, Math.round(rawD));
+      const cx = isClickStamp
+        ? Math.round(rect.startX)
+        : Math.round((rect.startX + rect.currX) * 0.5);
+      const cy = isClickStamp
+        ? Math.round(rect.startY)
+        : Math.round((rect.startY + rect.currY) * 0.5);
+      const left = Math.round(cx - w * 0.5);
+      const top = Math.round(cy - d * 0.5);
       const isWing = buildBrush === 'MEZZ_WING' || buildBrush === 'ARCH_WING';
       const deckElevation =
         buildBrush === 'SUNKEN_BAY'
@@ -316,7 +364,7 @@ export function useRoomEditorBrushActions({
           : 28;
 
       if (!commit) {
-        setLiveGhost({
+        interactionStore.setLiveGhost({
           visible: true,
           kind: isWing ? 'WING' : 'DECK',
           x: cx,
@@ -332,7 +380,7 @@ export function useRoomEditorBrushActions({
         return;
       }
 
-      setLiveGhost(null);
+      interactionStore.setLiveGhost(null);
       if (isWing) {
         const zone = roomCustomization.handlePaintMultiFloorZoneRect(
           buildBrush === 'MEZZ_WING' ? 'stair' : 'archway',
@@ -352,7 +400,7 @@ export function useRoomEditorBrushActions({
         showToast(buildBrush === 'SUNKEN_BAY' ? 'Carved Sunken Bay' : 'Raised Deck + Steps');
       }
     },
-    [buildBrush, roomCustomization, setLiveGhost, triggerFx, showToast]
+    [buildBrush, roomCustomization, interactionStore, triggerFx, showToast, wallBrushActions]
   );
 
   const handleStretchTable = useCallback(
@@ -371,36 +419,24 @@ export function useRoomEditorBrushActions({
     [roomEditor, slots, triggerFx, showToast]
   );
 
-  const handleTossTarget = useCallback(
-    (target: RoomEditorTarget, rawX: number, rawY: number) => {
-      if (target.kind === 'PROP') {
-        roomCustomization.handleDeleteCustomProp(target.propId);
-        roomEditor.setEditorSelection(null);
-        soundFX.playEditorToss();
-        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
-        showToast('Tossed prop');
-      } else if (target.kind === 'ELEVATION') {
-        roomCustomization.handleDeleteElevationZone(target.zoneId);
-        roomEditor.setEditorSelection(null);
-        soundFX.playEditorToss();
-        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
-        showToast('Tossed deck');
-      } else if (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1) {
-        roomEditor.handleEditorDeleteTable(target.slotIndex);
-        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
-        showToast('Tossed table');
-      }
-    },
-    [roomCustomization, roomEditor, slots, triggerFx, showToast]
-  );
+  const deckSculptActions = useDeckAndRoomSculptActions({
+    roomSize,
+    buildBrush,
+    roomEditor,
+    roomCustomization,
+    interactionStore,
+    triggerFx,
+    showToast,
+  });
 
   return {
     handleFloorHover,
     handleFloorLeave,
     handleBrushTapFloor,
-    handleBrushTapTarget,
+    handleBrushTapTarget: wallBrushActions.handleBrushTapTarget,
     handlePaintDeckUpdate,
     handleStretchTable,
-    handleTossTarget,
+    handleTossTarget: wallBrushActions.handleTossTarget,
+    ...deckSculptActions,
   };
 }

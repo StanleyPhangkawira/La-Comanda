@@ -1,152 +1,11 @@
 import React from 'react';
-import {
-  ActivePhoneCall,
-  ChainActionType,
-  ChefWorkerState,
-  CookingTicket,
-  CustomerParty,
-  FloorTapRing,
-  PackagingOrderState,
-  PatioWeatherState,
-  QuizComboBurst,
-  TableSlot,
-} from '../../types/game';
-import type { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
-import type { LevelFloorDiffSummary } from '../../engine/tableProgression';
-import type { FloorUpgradeVisualFlags } from '../floor/floorUpgradeVisualFlags';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
-import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
-import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
-import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
-import type { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
-import type { TableSlotValidation } from '../../utils/tableEditorLayout';
-import type { DioramaPerspectiveSceneSVGProps } from '../diorama2d/scene/DioramaSceneProps';
 import { DioramaPerspectiveSceneSVG } from '../diorama2d/DioramaPerspectiveSceneSVG';
 import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
 import { DioramaHighFreqOverlaySVG } from './DioramaHighFreqOverlaySVG';
-import type { FloorSimStore } from '../../state/floorSimStore';
-import type { DragState } from '../floor/floorCoords';
-import type {
-  BuildBrushKind,
-  RoomEditorToolMode,
-} from '../diorama2d/viewer/editor/editorToolTypes';
+import type { World1HybridSvgOverlayProps } from './World1HybridSvgOverlayProps';
 
-export interface World1HybridSvgOverlayProps {
-  floorSimStore?: FloorSimStore;
-  drinkCooldownSec?: number;
-  svgRef: React.RefObject<SVGSVGElement | null>;
-  viewBox: string;
-  allowOrbitInspect: boolean;
-  tableEditorMode: boolean;
-  isStartingPeriod: boolean;
-  dioramaTheme: Diorama2DThemeSpec;
-  roomSize: DioramaRoomSize;
-  projectionRev: number;
-  roomLayoutRev: number;
-  customizationRev: number;
-  customShape: CustomRoomShape | null;
-  hasMoreCustomers: boolean;
-  waitingQueue: CustomerParty[];
-  waitingSlotY: readonly number[];
-  dioramaServerActor: DioramaPerspectiveSceneSVGProps['server'];
-  showAllStations: boolean;
-  upgradeFlags: FloorUpgradeVisualFlags;
-  floorDiff?: LevelFloorDiffSummary | null;
-  chef: ChefWorkerState;
-  passSlots: Array<CookingTicket | null>;
-  activePhoneCall: ActivePhoneCall | null;
-  packagingSlot: PackagingOrderState | null;
-  hasDrinkCooler: boolean;
-  coolerReady: boolean;
-  coolerCooldownProgress: number;
-  hasDessertStand: boolean;
-  isDrinkArmed: boolean;
-  isDessertArmed: boolean;
-  isTapasArmed: boolean;
-  isStylistArmed: boolean;
-  podiumReady: boolean;
-  podiumCooldownProgress: number;
-  podiumActiveSec: number;
-  vinylUsesRemaining: number;
-  vinylActiveSec: number;
-  vinylCooldownSec: number;
-  hasIndoorPatio: boolean;
-  patioWeather: PatioWeatherState;
-  awningExtendedSec: number;
-  awningCooldownSec: number;
-  electricityOutage: boolean;
-  selectedSlotIndex: number | null;
-  selectedTrayId: string | null;
-  actionChain: { type: ChainActionType | null; count: number; visibleSec: number };
-  quizComboBurst: QuizComboBurst | null;
-  hoverSeatSparkles: DioramaPerspectiveSceneSVGProps['hoverSeatSparkles'];
-  wrongTableHints: DioramaPerspectiveSceneSVGProps['wrongTableHints'];
-  floorTapRing: FloorTapRing | null;
-  dragState: DragState | null;
-  dragStateRef: React.RefObject<DragState | null>;
-  pendingDragRef: React.RefObject<unknown>;
-  suppressNextSvgClickRef: React.RefObject<boolean>;
-  hoveredHit: DioramaPerspectiveSceneSVGProps['hoveredHit'];
-  hoveredWaitingMember: { partyId: string; memberIdx: number } | null;
-  setHoveredWaitingMember: NonNullable<DioramaPerspectiveSceneSVGProps['setHoveredWaitingMember']>;
-  floatingPopups: FloatingTipPopup[];
-  smokePuffs: SmokePuffParticle[];
-  isDraggingEditorTarget: boolean;
-  handleEditorPointerMove: (e: React.PointerEvent) => boolean;
-  handleEditorPointerEnd: (e: React.PointerEvent) => boolean;
-  handleEditorPointerLeave?: () => void;
-  handleEditorFloorPointerDown?: (e: React.PointerEvent) => boolean;
-  handleEditorTargetPointerDown: (
-    e: React.PointerEvent,
-    target: RoomEditorTarget,
-    originX: number,
-    originY: number
-  ) => void;
-  handleEditorStretchTableStart?: (
-    e: React.PointerEvent,
-    slotIndex: number,
-    originX: number,
-    originY: number,
-    currentCapacity: number
-  ) => void;
-  editorToolMode?: RoomEditorToolMode;
-  activeBuildBrush?: BuildBrushKind;
-  hoveredTargetKey?: string | null;
-  onEditorHoverTarget?: (
-    target: RoomEditorTarget | null,
-    label: string | null,
-    clientX?: number,
-    clientY?: number
-  ) => void;
-  handleDragMove: (pointerId: number, clientX: number, clientY: number) => void;
-  handleDragEnd: (pointerId: number, clientX: number, clientY: number, cancelled: boolean) => void;
-  startPartyPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startPartyPointerDown']>;
-  startTrayPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startTrayPointerDown']>;
-  startDrinkPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startDrinkPointerDown']>;
-  startDessertPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startDessertPointerDown']>;
-  startTapasPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startTapasPointerDown']>;
-  startStylistPointerDown: NonNullable<DioramaPerspectiveSceneSVGProps['startStylistPointerDown']>;
-  onSelectTable: (slot: TableSlot) => void;
-  onClickPassSlot: (passIdx: number) => void;
-  onClickCooler?: () => void;
-  onClickDessert?: () => void;
-  onClickTapas?: () => void;
-  onClickVinyl?: () => void;
-  onClickAwning?: () => void;
-  onClickPodium?: () => void;
-  onClickPhone?: () => void;
-  onClickPackaging?: () => void;
-  onClickStylist?: () => void;
-  onClickBreakerPanel?: () => void;
-  onClickFloor?: (svgX: number, svgY: number) => void;
-  onSkipStartingPeriod?: () => void;
-  clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
-  editorSelection: RoomEditorTarget | null;
-  editorValidationBySlot?: Record<number, TableSlotValidation>;
-  editorSnapGrid: boolean;
-  onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
-  onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
-}
+export type { World1HybridSvgOverlayProps };
 
 export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   floorSimStore,
@@ -215,8 +74,11 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   handleEditorFloorPointerDown,
   handleEditorTargetPointerDown,
   handleEditorStretchTableStart,
+  handleDeckEdgeStart,
+  handleDeckHeightStart,
   editorToolMode = 'MOVE',
-  activeBuildBrush = 'WALL_PULL',
+  activeBuildBrush = 'ADD_ROOM',
+  editorInteractionStore,
   hoveredTargetKey = null,
   onEditorHoverTarget,
   handleDragMove,
@@ -242,28 +104,26 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   onClickFloor,
   onSkipStartingPeriod,
   clientToCanonCoords,
+  raycastGameplaySurfaceAtClient,
   editorSelection,
   editorValidationBySlot,
   editorSnapGrid,
   onEditorSelectTarget,
+  consumeEditorHandledClick,
   onStepRoomEdge,
 }) => {
   const worldTheme = dioramaTheme.worldTheme;
 
-  // In Free Orbit + Move/Wall-Pull mode, empty space passes through to OrbitControls while
-  // interactive editor targets remain directly grabbable.
-  const orbitPassthroughEditor =
-    allowOrbitInspect &&
-    tableEditorMode &&
-    !isDraggingEditorTarget &&
-    (editorToolMode === 'MOVE' ||
-      (editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL'));
-
+  // In Room Editor mode, left-click/drag is always routed to 3D raycast picking & handles
+  // while right-drag, middle-drag, and wheel bubble naturally to OrbitControls on stageRef.
   return (
     <svg
       ref={svgRef}
       viewBox={viewBox}
       preserveAspectRatio="none"
+      onContextMenu={(e) => {
+        if (tableEditorMode) e.preventDefault();
+      }}
       onPointerDown={(e) => {
         if (tableEditorMode && handleEditorFloorPointerDown?.(e)) return;
       }}
@@ -288,6 +148,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
       onClick={(e) => {
         if (allowOrbitInspect && !tableEditorMode) return;
         if (tableEditorMode) {
+          if (consumeEditorHandledClick?.()) return;
           onEditorSelectTarget?.(null);
           return;
         }
@@ -300,23 +161,24 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
           return;
         }
         if (onClickFloor) {
-          const coords = clientToCanonCoords(e.clientX, e.clientY);
-          onClickFloor(coords.x, coords.y);
+          const surfaceHit = raycastGameplaySurfaceAtClient?.(e.clientX, e.clientY);
+          if (surfaceHit) {
+            onClickFloor(surfaceHit.canonX, surfaceHit.canonY, surfaceHit.elevationY);
+          } else {
+            const coords = clientToCanonCoords(e.clientX, e.clientY);
+            onClickFloor(coords.x, coords.y, 0);
+          }
         }
       }}
       className={`absolute inset-0 w-full h-full touch-none select-none ${
         allowOrbitInspect && !tableEditorMode
           ? 'pointer-events-none'
-          : orbitPassthroughEditor
-          ? 'pointer-events-none [&_[data-diorama-interactive=true]]:pointer-events-auto'
           : 'pointer-events-auto'
       } ${
         dragState || isDraggingEditorTarget
           ? 'cursor-grabbing'
           : tableEditorMode && (editorToolMode === 'TABLES' || editorToolMode === 'PROPS' || editorToolMode === 'BUILD')
           ? 'cursor-crosshair'
-          : allowOrbitInspect && tableEditorMode
-          ? 'cursor-grab'
           : isStartingPeriod
           ? 'cursor-pointer'
           : ''
@@ -328,6 +190,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         skyBottom={worldTheme.skyBottom}
         accentGlow={dioramaTheme.exterior.accentGlow}
       />
+      <g pointerEvents={tableEditorMode ? 'none' : undefined}>
       <DioramaPerspectiveSceneSVG
         theme={dioramaTheme}
         roomSize={roomSize}
@@ -415,6 +278,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         onClickStylist={onClickStylist}
         onClickBreakerPanel={onClickBreakerPanel}
       />
+      </g>
       {floorSimStore && (
         <DioramaHighFreqOverlaySVG
           floorSimStore={floorSimStore}
@@ -452,11 +316,14 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
           snapGrid={editorSnapGrid}
           editorToolMode={editorToolMode}
           activeBuildBrush={activeBuildBrush}
+          editorInteractionStore={editorInteractionStore}
           hoveredTargetKey={hoveredTargetKey}
           onStepRoomEdge={onStepRoomEdge}
           onEditorHoverTarget={onEditorHoverTarget}
           onEditorTargetPointerDown={handleEditorTargetPointerDown}
           onEditorStretchTableStart={handleEditorStretchTableStart}
+          onDeckEdgeStart={handleDeckEdgeStart}
+          onDeckHeightStart={handleDeckHeightStart}
         />
       )}
     </svg>

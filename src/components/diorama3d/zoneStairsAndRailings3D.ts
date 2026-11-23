@@ -195,12 +195,17 @@ export function buildZoneStairsAndRailings3D(params: {
     const [wx, , wz] = canonToWorld3D(cx, cy, 0);
 
     const slabH = Math.max(10, Math.min(28, Math.abs(z.elevationY) * 0.45 + 10));
-    group.add(f.box(w + 6, 4, d + 6, floorMat, wx, z.elevationY + 2, wz));
-    group.add(f.box(w, slabH, d, trimMat, wx, z.elevationY - slabH * 0.5, wz));
+    const zoneGrp = new THREE.Group();
+    zoneGrp.name = `elev_3d_${z.id}`;
+    zoneGrp.userData.baseY = 0;
+    zoneGrp.userData.baseScale = 1;
+    zoneGrp.add(f.box(w + 6, 4, d + 6, floorMat, wx, z.elevationY + 2, wz));
+    zoneGrp.add(f.box(w, slabH, d, trimMat, wx, z.elevationY - slabH * 0.5, wz));
 
     if (z.hasRailing !== false) {
-      addZonePerimeterRailings({ group, f, zone: z, portals, railMat, trimMat });
+      addZonePerimeterRailings({ group: zoneGrp, f, zone: z, portals, railMat, trimMat });
     }
+    group.add(zoneGrp);
   }
 
   for (const portal of portals) {

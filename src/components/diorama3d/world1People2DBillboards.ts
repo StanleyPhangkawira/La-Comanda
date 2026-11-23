@@ -9,7 +9,10 @@ import {
 import { getWaitingClusterOffsets } from '../floor/floorCoords';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
-import { FloorTopologyContext } from '../../engine/floorTopology';
+import {
+  FloorTopologyContext,
+  resolveTableSurfaceElevationY,
+} from '../../engine/floorTopology';
 import { STYLIST_SETUP_SEC } from '../../engine/floorSimHelpers';
 import {
   getSeatOffsetsForTableSlot,
@@ -171,7 +174,12 @@ export function buildWorld1People2DBillboards(
       const key = 'server';
       activeKeys.add(key);
       const actor = getOrCreateActor(key, false);
-      const elevY = resolveSmoothedActorElevationY(actor, server.x, server.y, topology, elapsedSec);
+      const elevY =
+        typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
+          ? server.elevationY
+          : resolveSmoothedActorElevationY(actor, server.x, server.y, topology, elapsedSec);
+      actor.smoothedElevY = elevY;
+      actor.lastSyncSec = elapsedSec;
       const bundle = requestServerBillboardBundle(spriteCache, server);
       updateActorBillboard(actor, server.x, server.y, elevY, 31.5, bundle, -30.7);
     }
@@ -273,7 +281,7 @@ export function buildWorld1People2DBillboards(
         const key = `sty_tbl_${slot.slotIndex}`;
         activeKeys.add(key);
         const actor = getOrCreateActor(key, false);
-        const tableElevY = resolveSmoothedActorElevationY(actor, slot.x, slot.y, topology, elapsedSec);
+        const tableElevY = resolveTableSurfaceElevationY(slot, topology);
         let sx = slot.x;
         let sy = slot.y + th * 0.5 + 32;
         let facing: 'down' | 'up' | 'left' | 'right' = 'down';
@@ -350,7 +358,7 @@ export function buildWorld1People2DBillboards(
         const key = `seat_${slot.slotIndex}_${sIdx}`;
         activeKeys.add(key);
         const actor = getOrCreateActor(key, true);
-        const tableElevY = resolveSmoothedActorElevationY(actor, slot.x, slot.y, topology, elapsedSec);
+        const tableElevY = resolveTableSurfaceElevationY(slot, topology);
         const dxNudge = seat.facing === 'back' ? 0 : seat.side === 'left' ? 2 : -2;
         const dzNudge = isBar ? 4 : 0;
         const seatCanonX = slot.x + seat.x + dxNudge;

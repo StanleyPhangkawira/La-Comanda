@@ -7,10 +7,13 @@ import type { CustomRoomLayout } from './customRoomLayout';
 import { getTableObstacleRect } from '../engine/floorPathfinding';
 import { isCounterBarSlot, isSameBarGroup } from '../engine/counterBarLogic';
 import {
+  ContourPolygon,
   getEditorStationObstacles,
+  getEffectiveWalkBounds,
   isPointInsideRect,
   rectsOverlap,
 } from './tableEditorBounds';
+import { isPointInsidePolygon } from '../engine/floorTopology';
 
 export interface TableSlotValidation {
   slotIndex: number;
@@ -40,18 +43,21 @@ export function validateTableLayout(
   slots: TableSlot[],
   roomSize: FloorRoomSize,
   hasTakeoutStations = true,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): TableLayoutValidationSummary {
   const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
+  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour);
+  const hasContour = Boolean(customContour && customContour.length >= 4);
   const stationObstacles = getEditorStationObstacles(roomSize, hasTakeoutStations, customLayout);
   const tableRects = slots.map((sl) => getTableObstacleRect(sl));
   const allObstacles = [...tableRects, ...stationObstacles];
 
   const STEP = 12;
-  const MIN_X = room.walkMinX;
-  const MAX_X = room.walkMaxX;
-  const MIN_Y = room.walkMinY;
-  const MAX_Y = room.walkMaxY - 4;
+  const MIN_X = walk.walkMinX;
+  const MAX_X = walk.walkMaxX;
+  const MIN_Y = walk.walkMinY;
+  const MAX_Y = walk.walkMaxY - 4;
   const COLS = Math.floor((MAX_X - MIN_X) / STEP) + 1;
   const ROWS = Math.floor((MAX_Y - MIN_Y) / STEP) + 1;
 
@@ -67,6 +73,10 @@ export function validateTableLayout(
     const cy = cellY(r);
     for (let c = 0; c < COLS; c++) {
       const cx = cellX(c);
+      if (hasContour && !isPointInsidePolygon(cx, cy, customContour!)) {
+        blocked[r * COLS + c] = 1;
+        continue;
+      }
       for (let i = 0; i < allObstacles.length; i++) {
         if (isPointInsideRect(cx, cy, allObstacles[i])) {
           blocked[r * COLS + c] = 1;
@@ -146,11 +156,12 @@ export function validateTableLayout(
     const rect = tableRects[i];
     totalSeats += isCounterBarSlot(sl) ? 1 : sl.capacity;
 
-    const outOfBounds =
-      rect.left < room.walkMinX - 2 ||
-      rect.right > room.walkMaxX + 2 ||
-      rect.top < room.walkMinY - 2 ||
-      rect.bottom > room.walkMaxY + 2;
+    const outOfBounds = hasContour
+      ? !isPointInsidePolygon(sl.x, sl.y, customContour!)
+      : rect.left < walk.walkMinX - 2 ||
+        rect.right > walk.walkMaxX + 2 ||
+        rect.top < walk.walkMinY - 2 ||
+        rect.bottom > walk.walkMaxY + 2;
 
     let overlapTable = false;
     for (let j = 0; j < slots.length; j++) {
@@ -179,10 +190,11 @@ export function validateTableLayout(
 
     for (const pt of anchors) {
       if (
-        pt.x < room.walkMinX ||
-        pt.x > room.walkMaxX ||
-        pt.y < room.walkMinY ||
-        pt.y > room.walkMaxY
+        pt.x < walk.walkMinX ||
+        pt.x > walk.walkMaxX ||
+        pt.y < walk.walkMinY ||
+        pt.y > walk.walkMaxY ||
+        (hasContour && !isPointInsidePolygon(pt.x, pt.y, customContour!))
       ) {
         continue;
       }

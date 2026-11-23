@@ -57,7 +57,8 @@ export const ShiftProvider: React.FC<ShiftProviderProps> = ({ value, children })
         actionsRef.current.onSeatPartyImmediate(partyId, slotIndex, overrideSlots),
       onClickTable: (slotIndex) => actionsRef.current.onClickTable(slotIndex),
       onClickFloor: hasClickFloor
-        ? (svgX, svgY) => actionsRef.current.onClickFloor?.(svgX, svgY)
+        ? (svgX, svgY, targetElevationY) =>
+            actionsRef.current.onClickFloor?.(svgX, svgY, targetElevationY)
         : undefined,
       onDragServeTray: (ticketId, slotIndex) =>
         actionsRef.current.onDragServeTray(ticketId, slotIndex),

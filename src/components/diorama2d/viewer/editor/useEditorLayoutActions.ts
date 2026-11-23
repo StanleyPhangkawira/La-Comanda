@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { FloorSimState } from '../../../../engine/floorSimHelpers';
 import { DioramaRoomSize } from '../../dioramaPerspective';
 import { soundFX } from '../../../../utils/sound';
-import { clampTablePosition } from '../../../../utils/tableEditorLayout';
+import { clampTablePosition, getContourBoundingBox } from '../../../../utils/tableEditorLayout';
 import { isCounterBarSlot } from '../../../../engine/counterBarLogic';
 import { moveCounterBarGroup } from '../../../../utils/editor/counterBarEditorOps';
 import {
@@ -24,6 +24,7 @@ export function useEditorLayoutActions(params: {
   editorSnapGrid: boolean;
   floorStateRef: React.MutableRefObject<FloorSimState>;
   customRoomLayoutRef: React.MutableRefObject<CustomRoomLayout>;
+  getCustomContour?: () => ReadonlyArray<readonly [number, number]> | undefined;
   commitFloorState: (next: FloorSimState) => void;
   applyCustomRoomLayout: (nextLayout: CustomRoomLayout, clampExistingTables?: boolean) => void;
   pushUndoSnapshot: (coalesceMove?: boolean) => void;
@@ -34,6 +35,7 @@ export function useEditorLayoutActions(params: {
     editorSnapGrid,
     floorStateRef,
     customRoomLayoutRef,
+    getCustomContour,
     commitFloorState,
     applyCustomRoomLayout,
     pushUndoSnapshot,
@@ -41,8 +43,15 @@ export function useEditorLayoutActions(params: {
   } = params;
 
   const handleEditorMoveTarget = useCallback(
-    (target: RoomEditorTarget, rawX: number, rawY: number, overrideSnapStep?: number) => {
+    (
+      target: RoomEditorTarget,
+      rawX: number,
+      rawY: number,
+      overrideSnapStep?: number,
+      surfaceElevationY?: number
+    ) => {
       const snapStep = overrideSnapStep ?? (editorSnapGrid ? 16 : 0);
+      const customContour = getCustomContour?.();
 
       if (target.kind === 'TABLE') {
         const prev = floorStateRef.current;
@@ -56,7 +65,8 @@ export function useEditorLayoutActions(params: {
             rawY,
             roomSize,
             snapStep,
-            customRoomLayoutRef.current
+            customRoomLayoutRef.current,
+            customContour
           );
           if (!movedSlots) return;
           pushUndoSnapshot(true);
@@ -69,14 +79,19 @@ export function useEditorLayoutActions(params: {
           current.capacity,
           roomSize,
           snapStep,
-          customRoomLayoutRef.current
+          customRoomLayoutRef.current,
+          customContour
         );
+        const nextElev =
+          typeof surfaceElevationY === 'number' ? surfaceElevationY : current.surfaceElevationY;
         const dx = clamped.x - current.x;
         const dy = clamped.y - current.y;
-        if (dx === 0 && dy === 0) return;
+        if (dx === 0 && dy === 0 && nextElev === current.surfaceElevationY) return;
         pushUndoSnapshot(true);
         const nextSlots = prev.slots.map((s) =>
-          s.slotIndex === target.slotIndex ? { ...s, x: clamped.x, y: clamped.y } : s
+          s.slotIndex === target.slotIndex
+            ? { ...s, x: clamped.x, y: clamped.y, surfaceElevationY: nextElev }
+            : s
         );
         commitFloorState({
           ...prev,
@@ -87,7 +102,7 @@ export function useEditorLayoutActions(params: {
 
       const cur = customRoomLayoutRef.current;
       if (target.kind === 'WAITING_LINE') {
-        const clamped = clampWaitingZonePosition(cur, rawX, rawY, snapStep);
+        const clamped = clampWaitingZonePosition(cur, rawX, rawY, snapStep, customContour);
         if (clamped.x === cur.waitingZone.x && clamped.topY === cur.waitingZone.topY) return;
         pushUndoSnapshot(true);
         applyCustomRoomLayout({
@@ -107,7 +122,8 @@ export function useEditorLayoutActions(params: {
           rawX,
           rawY,
           cur.kitchenZone.passSide,
-          snapStep
+          snapStep,
+          customContour
         );
         if (clamped.x === cur.kitchenZone.x && clamped.y === cur.kitchenZone.y) return;
         pushUndoSnapshot(true);
@@ -123,7 +139,7 @@ export function useEditorLayoutActions(params: {
       }
 
       if (target.kind === 'STATION') {
-        const clamped = clampStationPosition(cur, target.stationId, rawX, rawY, snapStep);
+        const clamped = clampStationPosition(cur, target.stationId, rawX, rawY, snapStep, customContour);
         const existing = cur.stations[target.stationId];
         if (existing.x === clamped.x && existing.y === clamped.y) return;
         pushUndoSnapshot(true);
@@ -138,11 +154,16 @@ export function useEditorLayoutActions(params: {
       }
 
       if (target.kind === 'DECOR_ZONE') {
-        const ext = getCustomRoomCanonicalExtents(cur);
+        const baseExt = getCustomRoomCanonicalExtents(cur);
+        const box = customContour && customContour.length >= 4 ? getContourBoundingBox(customContour) : null;
+        const leftX = box ? Math.min(baseExt.canonLeftX, box.leftX) : baseExt.canonLeftX;
+        const rightX = box ? Math.max(baseExt.canonRightX, box.rightX) : baseExt.canonRightX;
+        const topY = box ? Math.min(baseExt.canonTopY, box.topY) : baseExt.canonTopY;
+        const botY = box ? Math.max(baseExt.canonBotY, box.botY) : baseExt.canonBotY;
         const nx = snapStep > 0 ? Math.round(rawX / snapStep) * snapStep : Math.round(rawX);
         const ny = snapStep > 0 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY);
-        const clampedX = Math.max(ext.canonLeftX + 80, Math.min(ext.canonRightX - 80, nx));
-        const clampedY = Math.max(ext.canonTopY + 120, Math.min(ext.canonBotY - 60, ny));
+        const clampedX = Math.max(leftX + 80, Math.min(rightX - 80, nx));
+        const clampedY = Math.max(topY + 120, Math.min(botY - 60, ny));
         const existing = cur.decorZones?.[target.decorId];
         if (existing && existing.x === clampedX && existing.y === clampedY) return;
         pushUndoSnapshot(true);
@@ -218,7 +239,7 @@ export function useEditorLayoutActions(params: {
         applyCustomRoomLayout(nextLayout, true);
       }
     },
-    [editorSnapGrid, floorStateRef, roomSize, commitFloorState, applyCustomRoomLayout]
+    [editorSnapGrid, floorStateRef, getCustomContour, roomSize, commitFloorState, applyCustomRoomLayout]
   );
 
   const handleEditorResizeRoom = useCallback(

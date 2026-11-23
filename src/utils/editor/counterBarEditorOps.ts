@@ -11,12 +11,14 @@ import {
 } from '../../engine/counterBarLogic';
 import {
   FloorRoomSize,
-  getFloorRoomLayoutCoords,
 } from '../../components/floor/floorCoords';
 import type { CustomRoomLayout } from '../customRoomLayout';
 import {
+  clampPointInsideContour,
   clampTablePosition,
+  ContourPolygon,
   createBlankTableSlot,
+  getEffectiveWalkBounds,
   reindexTableSlots,
 } from '../tableEditorBounds';
 
@@ -43,14 +45,15 @@ export function clampCounterBarCenter(
   seatCount: number,
   roomSize: FloorRoomSize,
   snapStep = 0,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { centerX: number; y: number } {
-  const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
+  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour);
   const halfW = seatCount * COUNTER_BAR_SEAT_SPACING * 0.5;
-  const minCenterX = Math.round(room.walkMinX + halfW + 4);
-  const maxCenterX = Math.round(room.walkMaxX - halfW - 4);
-  const minY = Math.round(room.walkMinY + 54 + 8);
-  const maxY = Math.round(room.walkMaxY - 54 - 8);
+  const minCenterX = Math.round(walk.walkMinX + halfW + 4);
+  const maxCenterX = Math.round(walk.walkMaxX - halfW - 4);
+  const minY = Math.round(walk.walkMinY + 54 + 8);
+  const maxY = Math.round(walk.walkMaxY - 54 - 8);
 
   const snappedX = snapStep > 1 ? Math.round(centerX / snapStep) * snapStep : Math.round(centerX);
   const snappedY = snapStep > 1 ? Math.round(y / snapStep) * snapStep : Math.round(y);
@@ -58,9 +61,10 @@ export function clampCounterBarCenter(
   const clampedX =
     minCenterX <= maxCenterX
       ? Math.max(minCenterX, Math.min(maxCenterX, snappedX))
-      : Math.round((room.walkMinX + room.walkMaxX) * 0.5);
+      : Math.round((walk.walkMinX + walk.walkMaxX) * 0.5);
   const clampedY = Math.max(minY, Math.min(maxY, snappedY));
-  return { centerX: clampedX, y: clampedY };
+  const polyPt = clampPointInsideContour(clampedX, clampedY, customContour, 44);
+  return { centerX: polyPt.x, y: polyPt.y };
 }
 
 function buildBarStoolSlots(params: {
@@ -105,7 +109,8 @@ export function convertStandardTableToCounterBar(
   slotIndex: number,
   seatCount: number,
   roomSize: FloorRoomSize,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { slots: TableSlot[]; leadSlotIndex: number } {
   const target = slots[slotIndex];
   if (!target) return { slots, leadSlotIndex: slotIndex };
@@ -118,7 +123,8 @@ export function convertStandardTableToCounterBar(
     clampedSeats,
     roomSize,
     0,
-    customLayout
+    customLayout,
+    customContour
   );
   const newStools = buildBarStoolSlots({
     barGroupId,
@@ -143,7 +149,8 @@ export function resizeCounterBarGroup(
   slotIndex: number,
   targetSeats: number,
   roomSize: FloorRoomSize,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { slots: TableSlot[]; leadSlotIndex: number } {
   const slot = slots[slotIndex];
   const gid = getBarGroupId(slot);
@@ -159,7 +166,8 @@ export function resizeCounterBarGroup(
     clampedSeats,
     roomSize,
     0,
-    customLayout
+    customLayout,
+    customContour
   );
   const existingColors = bounds.stools.map((s) => s.seatColors[0] ?? null);
   const newStools = buildBarStoolSlots({
@@ -190,7 +198,8 @@ export function collapseCounterBarToStandardTable(
   slotIndex: number,
   capacity: 2 | 4 | 6,
   roomSize: FloorRoomSize,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { slots: TableSlot[]; leadSlotIndex: number } {
   const slot = slots[slotIndex];
   const gid = getBarGroupId(slot);
@@ -205,7 +214,8 @@ export function collapseCounterBarToStandardTable(
     capacity,
     roomSize,
     0,
-    customLayout
+    customLayout,
+    customContour
   );
   const baseColor = bounds.leadSlot.seatColors[0] ?? null;
   const standardSlot = createBlankTableSlot(0, capacity, clamped.x, clamped.y, {
@@ -234,7 +244,8 @@ export function moveCounterBarGroup(
   rawY: number,
   roomSize: FloorRoomSize,
   snapStep: number,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): TableSlot[] | null {
   const slot = slots[slotIndex];
   const gid = getBarGroupId(slot);
@@ -249,7 +260,8 @@ export function moveCounterBarGroup(
     bounds.seatCount,
     roomSize,
     snapStep,
-    customLayout
+    customLayout,
+    customContour
   );
   const dx = Math.round(clamped.centerX - bounds.centerX);
   const dy = Math.round(clamped.y - bounds.centerY);
@@ -264,7 +276,8 @@ export function duplicateCounterBarGroup(
   slots: TableSlot[],
   slotIndex: number,
   roomSize: FloorRoomSize,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { slots: TableSlot[]; leadSlotIndex: number } | null {
   const slot = slots[slotIndex];
   const gid = getBarGroupId(slot);
@@ -273,16 +286,17 @@ export function duplicateCounterBarGroup(
   const bounds = getBarGroupBounds(slots, gid);
   if (!bounds) return null;
 
-  const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
+  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour);
   const tryDownY = bounds.centerY + 136;
-  const targetY = tryDownY + 54 <= room.walkMaxY ? tryDownY : bounds.centerY - 136;
+  const targetY = tryDownY + 54 <= walk.walkMaxY ? tryDownY : bounds.centerY - 136;
   const clamped = clampCounterBarCenter(
     bounds.centerX,
     targetY,
     bounds.seatCount,
     roomSize,
     0,
-    customLayout
+    customLayout,
+    customContour
   );
   const newGid = generateNextBarGroupId(slots);
   const newStools = buildBarStoolSlots({

@@ -8,7 +8,7 @@ import { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSessio
 import { EditorTopCornerPills } from '../diorama3d/editor/EditorTopCornerPills';
 import { EditorBottomToolDock } from '../diorama3d/editor/EditorBottomToolDock';
 import { EditorVisualPreviewCards } from '../diorama3d/editor/EditorVisualPreviewCards';
-import { EditorRadialPetalMenu } from '../diorama3d/editor/EditorRadialPetalMenu';
+import { EditorRadialMenuBridge } from '../diorama3d/editor/EditorRadialMenuBridge';
 import { EditorPresetsSlideDrawer } from '../diorama3d/editor/EditorPresetsSlideDrawer';
 import { TableSlot } from '../../types/game';
 import { soundFX } from '../../utils/sound';
@@ -194,10 +194,9 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           isOrbiting={editorSession.isOrbiting}
         />
 
-        <EditorRadialPetalMenu
+        <EditorRadialMenuBridge
+          interactionStore={editorSession.interactionStore}
           anchor={editorSession.radialAnchor}
-          hoverWhisper={editorSession.hoverWhisper}
-          isTossReady={Boolean(editorSession.activeDragGuides?.isTossReady)}
           isOrbiting={editorSession.isOrbiting}
           slots={slots}
           extra={roomCustomization.extra}
@@ -264,7 +263,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             if (!p) return;
             const cur = p.surfaceElevationY ?? 0;
             roomCustomization.handleUpdateCustomProp(propId, {
-              surfaceElevationY: Math.max(-24, Math.min(96, cur + delta)),
+              surfaceElevationY: Math.max(-64, Math.min(560, cur + delta)),
             });
             soundFX.playEditorPop(delta > 0 ? 1.08 : 0.92);
           }}
@@ -283,12 +282,28 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             if (p) editorSession.triggerFx('TOSS', p.x, p.y, p.surfaceElevationY ?? 0, '#FB7185');
           }}
           onNudgeZoneElev={(zoneId, delta) => {
-            roomCustomization.handleNudgeFloorElevation(zoneId, delta);
-            soundFX.playEditorPop(delta > 0 ? 1.05 : 0.92);
+            editorSession.handleNudgeZoneElevWithRiders(zoneId, delta);
           }}
           onCycleZoneMaterial={(zoneId) => {
             roomCustomization.handleCycleElevationMaterial(zoneId);
             soundFX.playEditorPaint();
+          }}
+          onCycleZoneSupport={(zoneId) => {
+            roomCustomization.handleCycleDeckSupportStyle(zoneId);
+            const ez = roomCustomization.extraRef.current.elevationZones.find(
+              (z) => z.id === zoneId
+            );
+            const label =
+              ez?.supportStyle === 'SOLID'
+                ? 'Solid'
+                : ez?.supportStyle === 'SUPPORTS'
+                ? 'Pillars'
+                : 'Auto';
+            editorSession.showToast(`Supports · ${label}`);
+          }}
+          onCycleZoneFloorTheme={(zoneId) => {
+            roomCustomization.handleCycleElevationFloorTheme(zoneId);
+            editorSession.showToast('Cycled deck tile');
           }}
           onToggleZoneSteps={(zoneId) => {
             const ez = roomCustomization.extra.elevationZones.find((z) => z.id === zoneId);

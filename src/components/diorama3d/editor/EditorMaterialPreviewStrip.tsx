@@ -161,9 +161,13 @@ export const EditorMaterialPreviewStrip: React.FC<EditorMaterialPreviewStripProp
                 secondaryHex: sw.secondaryHex,
                 swatchId: sw.id,
               });
-              onApplyMaterialImmediate(sw.category, sw.id, sw.worldLabel, sw.primaryHex);
+              // FLOOR & WALL swatches act as click-to-paint brushes so you can paint individual decks,
+              // the main floor, or individual wall panels independently without overwriting others.
+              if (sw.category !== 'FLOOR' && sw.category !== 'WALL') {
+                onApplyMaterialImmediate(sw.category, sw.id, sw.worldLabel, sw.primaryHex);
+              }
             }}
-            className={`flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-[9.5px] font-bold transition-all ${
+            className={`flex shrink-0 flex-col items-center gap-1 rounded-xl p-1.5 text-[9.5px] font-bold transition-all active:scale-95 ${
               active
                 ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/75'
                 : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'

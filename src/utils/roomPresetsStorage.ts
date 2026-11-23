@@ -68,6 +68,9 @@ export function loadNamedRoomPresets(): NamedRoomPreset[] {
                 item.extra.tableStylesBySlot && typeof item.extra.tableStylesBySlot === 'object'
                   ? item.extra.tableStylesBySlot
                   : {},
+              wallPanels: Array.isArray(item.extra.wallPanels)
+                ? item.extra.wallPanels
+                : undefined,
             }
           : createDefaultRoomCustomizationExtra(),
       }));

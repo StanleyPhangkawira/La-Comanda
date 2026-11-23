@@ -41,6 +41,7 @@ export interface EditorTactileFx3DHandle {
       stationsGroup?: THREE.Group | null;
       archPropsGroup?: THREE.Group | null;
       floorZonesGroup?: THREE.Group | null;
+      wallPanelsGroup?: THREE.Group | null;
     }
   ) => void;
   dispose: () => void;
@@ -269,6 +270,7 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
       stationsGroup?: THREE.Group | null;
       archPropsGroup?: THREE.Group | null;
       floorZonesGroup?: THREE.Group | null;
+      wallPanelsGroup?: THREE.Group | null;
     }
   ) => {
     const hoveredKey = tableEditorMode ? guides?.hoveredTargetKey ?? null : null;
@@ -282,35 +284,31 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
     const applyEditableHoverAndBounce = (
       obj: THREE.Object3D,
       key: string,
-      opts: { liftY: number; useStoredBaseY?: boolean; allowToss?: boolean }
+      opts: { liftY: number; useStoredBaseY?: boolean; allowToss?: boolean; disableHoverBounce?: boolean }
     ) => {
       const bounce = getBounceScale(key, elapsedSec);
       const tossThis = Boolean(opts.allowToss && isTossReady && draggingKey === key);
       const hoverThis = hoveredKey === key && draggingKey !== key;
-      const hoverScale = computeHoverScale(hoverThis, elapsedSec);
+      const effectiveLiftY = opts.disableHoverBounce ? 0 : opts.liftY;
+      const hoverScale = opts.disableHoverBounce ? 1 : computeHoverScale(hoverThis, elapsedSec);
 
       if (opts.useStoredBaseY) {
-        if (typeof obj.userData._tactileBaseY !== 'number') {
-          obj.userData._tactileBaseY = obj.position.y;
-        }
+        if (typeof obj.userData.baseY === 'number') obj.userData._tactileBaseY = obj.userData.baseY;
+        else if (typeof obj.userData._tactileBaseY !== 'number') obj.userData._tactileBaseY = obj.position.y;
         const baseY = obj.userData._tactileBaseY as number;
         if (tossThis) {
           obj.position.y = baseY + 36;
           obj.rotation.z = 0.22;
         } else {
-          obj.position.y = baseY + (hoverThis ? opts.liftY : 0);
+          obj.position.y = baseY + (hoverThis ? effectiveLiftY : 0);
           obj.rotation.z = 0;
         }
+      } else if (tossThis) {
+        obj.position.y += 36;
+        obj.rotation.z = 0.22;
       } else {
-        if (tossThis) {
-          obj.position.y += 36;
-          obj.rotation.z = 0.22;
-        } else {
-          if (hoverThis && opts.liftY > 0) {
-            obj.position.y += opts.liftY;
-          }
-          obj.rotation.z = 0;
-        }
+        if (hoverThis && effectiveLiftY > 0) obj.position.y += effectiveLiftY;
+        obj.rotation.z = 0;
       }
 
       const baseScale = typeof obj.userData.baseScale === 'number' ? obj.userData.baseScale : 1;
@@ -329,32 +327,51 @@ export function createEditorTactileFx3D(): EditorTactileFx3DHandle {
       for (let i = 0; i < tablesGroup.children.length; i++) {
         const child = tablesGroup.children[i];
         if (!child.name.startsWith('table_3d_')) continue;
-        const slotIdx = child.name.slice('table_3d_'.length);
-        applyEditableHoverAndBounce(child, `table:${slotIdx}`, {
+        applyEditableHoverAndBounce(child, `table:${child.name.slice('table_3d_'.length)}`, {
           liftY: 7,
           allowToss: true,
         });
       }
     }
 
+    const applyWallPanelCalmFx = (child: THREE.Object3D) => {
+      const wallId = child.name.slice('wall_panel_3d_'.length);
+      const wallKey = springs.has(`wall_panel:${wallId}`) ? `wall_panel:${wallId}` : `wallpanel:${wallId}`;
+      applyEditableHoverAndBounce(child, wallKey, {
+        liftY: 0,
+        useStoredBaseY: true,
+        allowToss: false,
+        disableHoverBounce: true,
+      });
+    };
+
     if (extrasGroup) {
       for (let i = 0; i < extrasGroup.children.length; i++) {
         const child = extrasGroup.children[i];
-        let key: string | null = null;
         if (child.name.startsWith('prop_3d_')) {
-          key = `prop:${child.name.slice('prop_3d_'.length)}`;
+          applyEditableHoverAndBounce(child, `prop:${child.name.slice('prop_3d_'.length)}`, {
+            liftY: 7,
+            useStoredBaseY: true,
+            allowToss: true,
+          });
         } else if (child.name.startsWith('elev_3d_')) {
-          key = `elev:${child.name.slice('elev_3d_'.length)}`;
+          applyEditableHoverAndBounce(child, `elev:${child.name.slice('elev_3d_'.length)}`, {
+            liftY: 0,
+            useStoredBaseY: true,
+            allowToss: true,
+            disableHoverBounce: true,
+          });
+        } else if (child.name.startsWith('wall_panel_3d_')) {
+          applyWallPanelCalmFx(child);
         }
-        if (!key) continue;
-        if (typeof child.userData.baseY === 'number') {
-          child.userData._tactileBaseY = child.userData.baseY;
-        }
-        applyEditableHoverAndBounce(child, key, {
-          liftY: 7,
-          useStoredBaseY: true,
-          allowToss: true,
-        });
+      }
+    }
+
+    const wallPanelsGroup = extraGroups?.wallPanelsGroup;
+    if (wallPanelsGroup) {
+      for (let i = 0; i < wallPanelsGroup.children.length; i++) {
+        const child = wallPanelsGroup.children[i];
+        if (child.name.startsWith('wall_panel_3d_')) applyWallPanelCalmFx(child);
       }
     }
 

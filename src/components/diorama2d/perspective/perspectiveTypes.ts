@@ -97,6 +97,12 @@ export interface FloorProjectorDelegate {
     roomSize?: DioramaRoomSize
   ) => ProjectedPoint;
   unprojectFloor: (svgX: number, svgY: number, roomSize?: DioramaRoomSize) => { x: number; y: number };
+  unprojectFloorAtHeight?: (
+    svgX: number,
+    svgY: number,
+    elevY: number,
+    roomSize?: DioramaRoomSize
+  ) => { x: number; y: number };
 }
 
 let activeFloorProjector: FloorProjectorDelegate | null = null;

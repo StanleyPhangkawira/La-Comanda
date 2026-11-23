@@ -5,6 +5,7 @@ import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import type { FloorTopologyContext } from '../../engine/floorTopology';
 import type { FloorSimStore } from '../../state/floorSimStore';
+import type { RoomEditorInteractionStore } from '../../state/roomEditorInteractionStore';
 import {
   applyLockedViewBoxToCamera,
   applyOrbitPoseToCamera,
@@ -20,8 +21,13 @@ import {
   World1LiveSceneSnapshot,
   World1ThreeStageHandle,
 } from './stage/stageTypes';
-import { mountStageRendererAndControls } from './stage/stageRendererSetup';
+import {
+  mountStageRendererAndControls,
+  syncStageOrbitControlsMode,
+} from './stage/stageRendererSetup';
 import { startStageTickLoop } from './stage/stageTickLoop';
+import { useStageEditorRaycasters } from './stage/useStageEditorRaycasters';
+import { getCustomContourKey } from '../../utils/editor/freeformRoomGrid';
 import {
   applyStagePbrLighting,
   rebuildStageRoomAndArchProps,
@@ -34,6 +40,7 @@ export type { World1LiveSceneSnapshot, UseWorld1ThreeStageOptions, World1ThreeSt
 
 export function useWorld1ThreeStage({
   floorSimStore,
+  editorInteractionStore,
   worldNumber,
   bonusThemeId = null,
   roomSize = 'STANDARD',
@@ -46,6 +53,7 @@ export function useWorld1ThreeStage({
   sceneSnapshotRef,
   stageSize,
   allowOrbitInspect,
+  tableEditorMode = false,
   resetCameraSignal,
   isFloorUpgraded,
   isCarpetUpgraded,
@@ -53,6 +61,7 @@ export function useWorld1ThreeStage({
   waitingSlotY,
   onOrbitCameraChange,
   onOrbitDragStateChange,
+  onRequestEnableOrbit,
 }: UseWorld1ThreeStageOptions): World1ThreeStageHandle {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -79,17 +88,29 @@ export function useWorld1ThreeStage({
 
   const allowOrbitRef = useRef(allowOrbitInspect);
   allowOrbitRef.current = allowOrbitInspect;
+  const tableEditorModeRef = useRef(tableEditorMode);
+  tableEditorModeRef.current = tableEditorMode;
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;
   const onOrbitChangeRef = useRef(onOrbitCameraChange);
   onOrbitChangeRef.current = onOrbitCameraChange;
   const onOrbitDragStateChangeRef = useRef(onOrbitDragStateChange);
   onOrbitDragStateChangeRef.current = onOrbitDragStateChange;
+  const onRequestEnableOrbitRef = useRef(onRequestEnableOrbit);
+  onRequestEnableOrbitRef.current = onRequestEnableOrbit;
   const floorSimStoreRef = useRef<FloorSimStore | null>(floorSimStore ?? null);
   floorSimStoreRef.current = floorSimStore ?? null;
+  const editorInteractionStoreRef = useRef<RoomEditorInteractionStore | null>(
+    editorInteractionStore ?? null
+  );
+  editorInteractionStoreRef.current = editorInteractionStore ?? null;
 
   const isExperimental = isExperimental3DWorldId(bonusThemeId);
   const customShape = customizationExtra?.roomShape ?? null;
+  const customContour = customizationExtra?.customContour ?? null;
+  const customContourKey = getCustomContourKey(customContour);
+  const customContourRef = useRef<Array<[number, number]> | null>(customContour);
+  customContourRef.current = customContour;
   const lightingPreset = customizationExtra?.lighting.preset ?? 'DEFAULT';
   const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT';
 
@@ -125,8 +146,10 @@ export function useWorld1ThreeStage({
       stageWidth: stageSizeRef.current.width,
       stageHeight: stageSizeRef.current.height,
       allowOrbitRef,
+      tableEditorModeRef,
       onOrbitChangeRef,
       onOrbitDragStateChangeRef,
+      onRequestEnableOrbitRef,
       handlesRef,
       lastViewBox: lastViewBoxRef.current,
     });
@@ -148,6 +171,7 @@ export function useWorld1ThreeStage({
       onOrbitChangeRef,
       sceneSnapshotRef,
       floorSimStoreRef,
+      editorInteractionStoreRef,
       handlesRef,
       roomSizeRef,
       customRoomLayoutRef,
@@ -219,6 +243,7 @@ export function useWorld1ThreeStage({
       bonusThemeId,
       roomSize,
       customShape,
+      customContour: customContourRef.current,
       customLayout: customRoomLayoutRef.current,
       usePbrLighting,
       isExperimental,
@@ -232,6 +257,11 @@ export function useWorld1ThreeStage({
     isExperimental,
     forceRoomRebuildRev,
   ]);
+
+  // 3a. Zero-reload 60fps in-place floor contour sculpting (floor + fascia + plinth only; walls untouched)
+  useEffect(() => {
+    handlesRef.current.room?.updateFloorContourInPlace?.(customContourRef.current ?? null);
+  }, [customContourKey]);
 
   // 3b. Instant 60fps GPU sync for 3D Center Rug, Waiting Carpet, and Kitchen Floor (no debounce, no floor re-bake)
   useEffect(() => {
@@ -331,22 +361,29 @@ export function useWorld1ThreeStage({
     orbitCam.updateProjectionMatrix();
   }, [stageSize.width, stageSize.height, orbitCameraRef]);
 
+  const prevAllowOrbitRef = useRef(allowOrbitInspect);
+
   useEffect(() => {
     const controls = controlsRef.current;
-    if (controls) {
-      controls.enabled = allowOrbitInspect;
-      if (allowOrbitInspect) {
-        applyOrbitPoseToCamera(
-          orbitCameraRef.current,
-          stageSizeRef.current.width,
-          stageSizeRef.current.height
-        );
-        controls.target.copy(ORBIT_DEFAULT_TARGET);
-        controls.update();
-        onOrbitChangeRef.current();
-      }
+    const wasOrbit = prevAllowOrbitRef.current;
+    prevAllowOrbitRef.current = allowOrbitInspect;
+    if (!controls) return;
+    syncStageOrbitControlsMode(controls, allowOrbitInspect, tableEditorMode);
+    // Only reset to default orbit pose when toggling orbit ON outside an active right-drag
+    if (allowOrbitInspect && !wasOrbit && !tableEditorMode) {
+      applyOrbitPoseToCamera(
+        orbitCameraRef.current,
+        stageSizeRef.current.width,
+        stageSizeRef.current.height
+      );
+      controls.target.copy(ORBIT_DEFAULT_TARGET);
+      controls.update();
+      onOrbitChangeRef.current();
+    } else if (allowOrbitInspect) {
+      orbitCameraRef.current.updateMatrixWorld(true);
+      onOrbitChangeRef.current();
     }
-  }, [allowOrbitInspect, orbitCameraRef]);
+  }, [allowOrbitInspect, tableEditorMode, orbitCameraRef]);
 
   useEffect(() => {
     if (resetCameraSignal === 0) return;
@@ -373,5 +410,29 @@ export function useWorld1ThreeStage({
     []
   );
 
-  return { applyLockedViewBox };
+  const {
+    pickEditorTargetAtClient,
+    raycastSurfaceAtClient,
+    raycastWallAtClient,
+    raycastPlaneAtClient,
+  } = useStageEditorRaycasters({
+    canvasMountRef,
+    allowOrbitRef,
+    orbitCameraRef,
+    lockedRenderCamRef,
+    handlesRef,
+    sceneSnapshotRef,
+    roomSizeRef,
+    customRoomLayoutRef,
+    customShapeRef,
+    cachedTopologyRef,
+  });
+
+  return {
+    applyLockedViewBox,
+    pickEditorTargetAtClient,
+    raycastSurfaceAtClient,
+    raycastWallAtClient,
+    raycastPlaneAtClient,
+  };
 }

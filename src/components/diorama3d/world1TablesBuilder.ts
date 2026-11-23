@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { BistroColor, TableSlot } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
-import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
+import {
+  FloorTopologyContext,
+  resolveTableSurfaceElevationY,
+} from '../../engine/floorTopology';
 import { canonToWorld3D } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 import { createChairDecalPool } from './world1ChairDecals';
@@ -228,7 +231,7 @@ export function buildWorld1TablesManager(
         bundles.set(slot.slotIndex, bundle);
       }
 
-      const elevY = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
+      const elevY = resolveTableSurfaceElevationY(slot, topology);
       const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
       bundle.root.position.set(wx, elevY, wz);
 

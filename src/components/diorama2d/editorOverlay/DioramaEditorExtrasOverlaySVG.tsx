@@ -6,12 +6,21 @@ import {
   PLACEABLE_PROP_CATALOG,
   RoomCustomizationExtra,
 } from '../../../utils/roomCustomizationTypes';
-import { makeEditorTargetKey } from '../viewer/editor/editorToolTypes';
+import {
+  makeEditorTargetKey,
+  RoomEditorToolMode,
+} from '../viewer/editor/editorToolTypes';
+import type { DeckEdgeSide } from '../../../utils/editor/cozyContextRules';
+import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
+import { useWallHandleDrag } from '../../diorama3d/editor/useWallHandleDrag';
+import { DioramaDeckHandlesOverlaySVG } from './DioramaDeckHandlesOverlaySVG';
+import { DioramaWallHandlesOverlaySVG } from './DioramaWallHandlesOverlaySVG';
 
 interface DioramaEditorExtrasOverlaySVGProps {
   roomSize: DioramaRoomSize;
   extra: RoomCustomizationExtra | null;
   editorSelection: RoomEditorTarget | null;
+  editorToolMode?: RoomEditorToolMode;
   hoveredTargetKey?: string | null;
   cursorClass?: string;
   onEditorHoverTarget?: (
@@ -26,6 +35,8 @@ interface DioramaEditorExtrasOverlaySVGProps {
     originX: number,
     originY: number
   ) => void;
+  onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckEdgeSide) => void;
+  onDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
 }
 
 /**
@@ -36,18 +47,71 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
   roomSize,
   extra,
   editorSelection,
+  editorToolMode = 'MOVE',
   hoveredTargetKey = null,
   cursorClass = 'cursor-grab active:cursor-grabbing',
   onEditorHoverTarget,
   onEditorTargetPointerDown,
+  onDeckEdgeStart,
+  onDeckHeightStart,
 }) => {
   const proj = useRoomProjection();
+  const { draggingWallId, handleWallHandleStart } = useWallHandleDrag({
+    roomSize,
+    extra,
+    proj,
+  });
   if (!extra) return null;
 
   const selectedPropId =
     editorSelection?.kind === 'PROP' ? editorSelection.propId : null;
   const selectedZoneId =
     editorSelection?.kind === 'ELEVATION' ? editorSelection.zoneId : null;
+  const selectedWallId =
+    editorSelection?.kind === 'WALL_PANEL' ? editorSelection.wallId : null;
+
+  const b = proj.getRoomBounds(roomSize);
+  const wallPanels =
+    extra.wallPanels !== undefined
+      ? extra.wallPanels
+      : seedDefaultWallPanels({
+          leftX: b.canonLeftX,
+          rightX: b.canonRightX,
+          topY: b.canonTopY,
+          botY: b.canonBotY,
+        });
+
+  const projectElevatedQuad = (
+    corners: ReadonlyArray<readonly [number, number]>,
+    elevY: number
+  ): string => {
+    if (elevY === 0) {
+      return proj.projectQuadPoints(corners as Array<[number, number]>, roomSize);
+    }
+    return corners
+      .map(([cx, cy]) => {
+        const pt = proj.projectFloorAtHeight(cx, cy, elevY, roomSize);
+        return `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+      })
+      .join(' ');
+  };
+
+  const canShowDeckHandles = editorToolMode === 'MOVE' || editorToolMode === 'BUILD';
+  const activeHandleZone = canShowDeckHandles
+    ? extra.elevationZones.find(
+        (z) =>
+          z.id === selectedZoneId ||
+          hoveredTargetKey === makeEditorTargetKey({ kind: 'ELEVATION', zoneId: z.id })
+      ) ?? null
+    : null;
+  const activeWallPanel = canShowDeckHandles
+    ? wallPanels.find(
+        (w) =>
+          w.id === draggingWallId ||
+          w.id === selectedWallId ||
+          hoveredTargetKey === makeEditorTargetKey({ kind: 'WALL_PANEL', wallId: w.id })
+      ) ?? null
+    : null;
 
   return (
     <>
@@ -56,19 +120,21 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
         const key = makeEditorTargetKey(target);
         const isSel = selectedZoneId === zone.id;
         const isHov = hoveredTargetKey === key;
-        const pts = proj.projectQuadPoints(
+        const pts = projectElevatedQuad(
           [
             [zone.x - zone.w * 0.5, zone.y - zone.d * 0.5],
             [zone.x + zone.w * 0.5, zone.y - zone.d * 0.5],
             [zone.x + zone.w * 0.5, zone.y + zone.d * 0.5],
             [zone.x - zone.w * 0.5, zone.y + zone.d * 0.5],
           ],
-          roomSize
+          Math.max(0, zone.elevation)
         );
         const label =
-          zone.elevation >= 0
-            ? `Deck +${zone.elevation}`
-            : `Sunken Bay ${zone.elevation}`;
+          zone.elevation < 0
+            ? `Sunken Bay ${zone.elevation}`
+            : zone.elevation > 112
+            ? `Loft +${zone.elevation}`
+            : `Deck +${zone.elevation}`;
 
         return (
           <g
@@ -91,6 +157,15 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
           </g>
         );
       })}
+
+      {activeHandleZone && (
+        <DioramaDeckHandlesOverlaySVG
+          roomSize={roomSize}
+          zone={activeHandleZone}
+          onDeckEdgeStart={onDeckEdgeStart}
+          onDeckHeightStart={onDeckHeightStart}
+        />
+      )}
 
       {(extra.floorZones ?? [])
         .filter((fz) => fz.id !== 'ground')
@@ -147,14 +222,14 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
         const meta = PLACEABLE_PROP_CATALOG.find((c) => c.kind === prop.kind);
         const hw = (meta?.halfW ?? 38) * prop.scale;
         const hh = (meta?.halfH ?? 30) * prop.scale;
-        const pts = proj.projectQuadPoints(
+        const pts = projectElevatedQuad(
           [
             [prop.x - hw, prop.y - hh],
             [prop.x + hw, prop.y - hh],
             [prop.x + hw, prop.y + hh],
             [prop.x - hw, prop.y + hh],
           ],
-          roomSize
+          prop.surfaceElevationY ?? 0
         );
         return (
           <g
@@ -179,6 +254,14 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
           </g>
         );
       })}
+      {activeWallPanel && (
+        <DioramaWallHandlesOverlaySVG
+          roomSize={roomSize}
+          panel={activeWallPanel}
+          isSelected={selectedWallId === activeWallPanel.id}
+          onWallHandleStart={handleWallHandleStart}
+        />
+      )}
     </>
   );
 };

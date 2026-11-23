@@ -17,11 +17,15 @@ import {
 import {
   CustomRoomLayout,
   RoomEditorTarget,
-  createDefaultCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
 import { EditorCommand } from '../../../utils/editor/editorCommandStack';
-import { useEditorUndoHistory } from './editor/useEditorUndoHistory';
+import {
+  createRoomEditorStore,
+  RoomEditorStore,
+  useRoomEditorDocument,
+  useRoomEditorHistory,
+} from '../../../state/editor/roomEditorStore';
 import { useEditorTableActions } from './editor/useEditorTableActions';
 import { useEditorLayoutActions } from './editor/useEditorLayoutActions';
 import {
@@ -30,6 +34,7 @@ import {
 } from './editor/useEditorPresetJsonActions';
 
 interface UseDioramaRoomEditorParams {
+  editorStore?: RoomEditorStore;
   enabled: boolean;
   roomSize: DioramaRoomSize;
   stageInWorld: number;
@@ -51,6 +56,7 @@ interface UseDioramaRoomEditorParams {
 }
 
 export function useDioramaRoomEditor({
+  editorStore: externalStore,
   enabled,
   roomSize,
   stageInWorld,
@@ -62,26 +68,30 @@ export function useDioramaRoomEditor({
   isMobileViewportRef,
   floorStateSlots,
   floorStateRef,
-  customizationExtraRef,
-  onRestoreCustomizationExtra,
   commitFloorState,
   setSelectedSlotIndex,
   setIsPhoneMenuOpen,
   onDeleteCustomProp,
   onDeleteElevationZone,
 }: UseDioramaRoomEditorParams) {
+  const fallbackStore = useMemo(() => createRoomEditorStore('STANDARD'), []);
+  const store = externalStore ?? fallbackStore;
+  const doc = useRoomEditorDocument(store);
+  const history = useRoomEditorHistory(store);
+
+  // Keep unified store mirrored with live floor slots before any edit snapshot
+  store.syncExternalSlots(floorStateSlots);
+
   const enabledRef = useRef<boolean>(enabled);
   enabledRef.current = enabled;
 
   const [tableEditorMode, setTableEditorMode] = useState<boolean>(false);
   const [editorSelection, setEditorSelection] = useState<RoomEditorTarget | null>(null);
   const [editorSnapGrid, setEditorSnapGrid] = useState<boolean>(true);
-  const [customRoomLayout, setCustomRoomLayout] = useState<CustomRoomLayout>(() =>
-    createDefaultCustomRoomLayout('STANDARD')
-  );
+  const customRoomLayout = doc.customRoomLayout;
   const customRoomLayoutRef = useRef<CustomRoomLayout>(customRoomLayout);
   customRoomLayoutRef.current = customRoomLayout;
-  const [roomLayoutRev, setRoomLayoutRev] = useState<number>(0);
+  const roomLayoutRev = store.getLayoutRev();
 
   useEffect(() => {
     if (!enabled && tableEditorMode) {
@@ -91,21 +101,23 @@ export function useDioramaRoomEditor({
   }, [enabled, tableEditorMode]);
 
   const isTableEditorActive = enabled && tableEditorMode && !aiScreenshotMode;
+  const customContour = doc.customizationExtra.customContour;
   const editorValidation = useMemo(
     () =>
       isTableEditorActive
-        ? validateTableLayout(floorStateSlots, roomSize, true, customRoomLayout)
+        ? validateTableLayout(floorStateSlots, roomSize, true, customRoomLayout, customContour)
         : null,
-    [isTableEditorActive, floorStateSlots, roomSize, roomLayoutRev, customRoomLayout]
+    [isTableEditorActive, floorStateSlots, roomSize, roomLayoutRev, customRoomLayout, customContour]
   );
 
-  const resetRoomLayoutToDefault = useCallback((targetRoomSize: DioramaRoomSize) => {
-    const freshLayout = createDefaultCustomRoomLayout(targetRoomSize);
-    customRoomLayoutRef.current = freshLayout;
-    setCustomRoomLayout(freshLayout);
-    setRoomLayoutRev((r) => r + 1);
-    setEditorSelection(null);
-  }, []);
+  const resetRoomLayoutToDefault = useCallback(
+    (targetRoomSize: DioramaRoomSize) => {
+      const freshLayout = store.resetLayout(targetRoomSize);
+      customRoomLayoutRef.current = freshLayout;
+      setEditorSelection(null);
+    },
+    [store]
+  );
 
   const commitEditedSlots = useCallback(
     (nextSlotsRaw: TableSlot[], resetServerTasks = true) => {
@@ -124,7 +136,7 @@ export function useDioramaRoomEditor({
       if (resetServerTasks) {
         const topology = buildFloorTopologyContext(
           roomSize,
-          null,
+          store.getExtra(),
           null,
           null,
           activeCustomLayout
@@ -195,6 +207,7 @@ export function useDioramaRoomEditor({
       }
 
       setSelectedSlotIndex(null);
+      store.syncExternalSlots(nextSlots);
       commitFloorState({
         ...prev,
         slots: nextSlots,
@@ -204,17 +217,17 @@ export function useDioramaRoomEditor({
         passSlots: nextPassSlots,
       });
     },
-    [floorStateRef, roomSize, isMobileViewportRef, setSelectedSlotIndex, commitFloorState]
+    [floorStateRef, roomSize, isMobileViewportRef, setSelectedSlotIndex, commitFloorState, store]
   );
 
   const applyCustomRoomLayout = useCallback(
     (nextLayout: CustomRoomLayout, clampExistingTables = false) => {
       customRoomLayoutRef.current = nextLayout;
-      setCustomRoomLayout(nextLayout);
-      setRoomLayoutRev((r) => r + 1);
+      store.setLayout(nextLayout);
 
       if (clampExistingTables) {
         const prev = floorStateRef.current;
+        const activeContour = store.getExtra().customContour;
         let changed = false;
         const clampedSlots = prev.slots.map((slot) => {
           const clamped = clampTablePosition(
@@ -223,7 +236,8 @@ export function useDioramaRoomEditor({
             slot.capacity,
             roomSize,
             0,
-            nextLayout
+            nextLayout,
+            activeContour
           );
           if (clamped.x !== slot.x || clamped.y !== slot.y) {
             changed = true;
@@ -232,6 +246,7 @@ export function useDioramaRoomEditor({
           return slot;
         });
         if (changed) {
+          store.syncExternalSlots(clampedSlots);
           commitFloorState({
             ...prev,
             slots: clampedSlots,
@@ -239,17 +254,18 @@ export function useDioramaRoomEditor({
         }
       }
     },
-    [floorStateRef, roomSize, commitFloorState]
+    [floorStateRef, roomSize, commitFloorState, store]
   );
 
   const handleOpenTableEditor = useCallback(() => {
     soundFX.playUiClick();
+    store.syncExternalSlots(floorStateRef.current.slots);
     setAiScreenshotMode(false);
     setSelectedSlotIndex(null);
     setIsPhoneMenuOpen(false);
     setEditorSelection(null);
     setTableEditorMode(true);
-  }, [setAiScreenshotMode, setSelectedSlotIndex, setIsPhoneMenuOpen]);
+  }, [store, floorStateRef, setAiScreenshotMode, setSelectedSlotIndex, setIsPhoneMenuOpen]);
 
   const handleCloseTableEditor = useCallback(() => {
     soundFX.playUiClick();
@@ -258,21 +274,33 @@ export function useDioramaRoomEditor({
     setEditorSelection(null);
   }, [commitEditedSlots, floorStateRef]);
 
-  const {
-    pushUndoSnapshot,
-    handleEditorUndo,
-    handleEditorRedo,
-    canUndo,
-    canRedo,
-  } = useEditorUndoHistory({
-    floorStateRef,
-    customRoomLayoutRef,
-    customizationExtraRef,
-    commitFloorState,
-    applyCustomRoomLayout,
-    onRestoreCustomizationExtra,
-    setEditorSelection,
-  });
+  const pushUndoSnapshot = useCallback(
+    (coalesceMove = false) => {
+      store.syncExternalSlots(floorStateRef.current.slots);
+      store.pushUndoSnapshot(coalesceMove);
+    },
+    [store, floorStateRef]
+  );
+
+  const handleEditorUndo = useCallback(() => {
+    store.syncExternalSlots(floorStateRef.current.slots);
+    const restored = store.undo();
+    if (!restored) return;
+    soundFX.playUiBack();
+    customRoomLayoutRef.current = restored.customRoomLayout;
+    commitFloorState({ ...floorStateRef.current, slots: restored.slots });
+    setEditorSelection(null);
+  }, [store, floorStateRef, commitFloorState]);
+
+  const handleEditorRedo = useCallback(() => {
+    store.syncExternalSlots(floorStateRef.current.slots);
+    const restored = store.redo();
+    if (!restored) return;
+    soundFX.playUiNode();
+    customRoomLayoutRef.current = restored.customRoomLayout;
+    commitFloorState({ ...floorStateRef.current, slots: restored.slots });
+    setEditorSelection(null);
+  }, [store, floorStateRef, commitFloorState]);
 
   const executeEditorCommand = useCallback(
     (cmd: EditorCommand) => {
@@ -282,6 +310,42 @@ export function useDioramaRoomEditor({
     [pushUndoSnapshot]
   );
 
+  const deletePropViaStore = useCallback(
+    (propId: string) => {
+      if (onDeleteCustomProp) {
+        onDeleteCustomProp(propId);
+        return;
+      }
+      soundFX.playEditorToss();
+      store.setExtra((prev) => ({
+        ...prev,
+        customProps: prev.customProps.filter((p) => p.id !== propId),
+      }));
+    },
+    [onDeleteCustomProp, store]
+  );
+
+  const deleteZoneViaStore = useCallback(
+    (zoneId: string) => {
+      if (onDeleteElevationZone) {
+        onDeleteElevationZone(zoneId);
+        return;
+      }
+      soundFX.playEditorToss();
+      store.setExtra((prev) => ({
+        ...prev,
+        elevationZones: prev.elevationZones.filter((z) => z.id !== zoneId),
+        floorZones: (prev.floorZones ?? []).filter((z) => z.id !== zoneId),
+        zonePortals: (prev.zonePortals ?? []).filter(
+          (p) => p.fromZoneId !== zoneId && p.toZoneId !== zoneId
+        ),
+      }));
+    },
+    [onDeleteElevationZone, store]
+  );
+
+  const getCustomContour = useCallback(() => store.getExtra().customContour, [store]);
+
   const tableActions = useEditorTableActions({
     roomSize,
     stageInWorld,
@@ -290,6 +354,7 @@ export function useDioramaRoomEditor({
     levelNumber,
     floorStateRef,
     customRoomLayoutRef,
+    getCustomContour,
     commitFloorState,
     commitEditedSlots,
     pushUndoSnapshot,
@@ -301,6 +366,7 @@ export function useDioramaRoomEditor({
     editorSnapGrid,
     floorStateRef,
     customRoomLayoutRef,
+    getCustomContour,
     commitFloorState,
     applyCustomRoomLayout,
     pushUndoSnapshot,
@@ -334,11 +400,12 @@ export function useDioramaRoomEditor({
     handleEditorUndo,
     handleEditorRedo,
     pushUndoSnapshot,
-    onDeleteCustomProp,
-    onDeleteElevationZone,
+    onDeleteCustomProp: deletePropViaStore,
+    onDeleteElevationZone: deleteZoneViaStore,
   });
 
   return {
+    editorStore: store,
     roomSize,
     tableEditorMode,
     setTableEditorMode,
@@ -360,9 +427,9 @@ export function useDioramaRoomEditor({
     handleEditorUndo,
     handleEditorRedo,
     executeEditorCommand,
-    canUndo,
-    canRedo,
-    canUndoCommand: canUndo,
-    canRedoCommand: canRedo,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    canUndoCommand: history.canUndo,
+    canRedoCommand: history.canRedo,
   };
 }

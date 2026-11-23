@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { TableSlot } from '../../types/game';
 import { getFloorRoomLayoutCoords } from '../floor/floorCoords';
@@ -22,8 +16,8 @@ import {
 } from './useWorld1ThreeStage';
 import { useWorld1LockedPanLoop } from './useWorld1LockedPanLoop';
 import { useWorld1EditorDrag } from './useWorld1EditorDrag';
-import { resolveEditorTargetAnchor3D } from './editor/editorDragSnapMath';
-import { projectFloorAtHeight } from '../diorama2d/dioramaPerspective';
+import { useDeckHandleDrag } from './editor/useDeckHandleDrag';
+import { useWorld1EditorAnchorSync } from './useWorld1EditorAnchorSync';
 import { World1Hybrid3DFloorProps } from './Hybrid3DFloorProps';
 import {
   buildDioramaServerActor,
@@ -162,6 +156,32 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     stylistAvailable,
   });
 
+  const pickEditorTargetRef = useRef<
+    ((clientX: number, clientY: number) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['pickEditorTargetAtClient']>) | null
+  >(null);
+  const raycastSurfaceRef = useRef<
+    ((clientX: number, clientY: number, snapGrid: boolean, gameplayMode?: boolean) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['raycastSurfaceAtClient']>) | null
+  >(null);
+  const raycastGameplaySurfaceAtClient = useCallback(
+    (clientX: number, clientY: number) => raycastSurfaceRef.current?.(clientX, clientY, false, true) ?? null,
+    []
+  );
+  const clientToDragFloorCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const hit = raycastSurfaceRef.current?.(clientX, clientY, false, true);
+      if (hit) return { x: hit.canonX, y: hit.canonY, elevationY: hit.elevationY };
+      const c = clientToCanonCoords(clientX, clientY);
+      return { x: c.x, y: c.y, elevationY: 0 };
+    },
+    [clientToCanonCoords]
+  );
+  const raycastWallRef = useRef<
+    ((clientX: number, clientY: number) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['raycastWallAtClient']>) | null
+  >(null);
+  const raycastPlaneRef = useRef<
+    ((clientX: number, clientY: number, elevationY: number) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['raycastPlaneAtClient']>) | null
+  >(null);
+
   const editorDrag = useWorld1EditorDrag({
     tableEditorMode,
     allowOrbitInspect,
@@ -172,10 +192,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     editorToolMode: p.editorToolMode,
     activeBuildBrush: p.activeBuildBrush,
     projectorRef,
+    pickEditorTargetAtClientRef: pickEditorTargetRef,
+    raycastSurfaceAtClientRef: raycastSurfaceRef,
+    raycastWallAtClientRef: raycastWallRef,
+    raycastPlaneAtClientRef: raycastPlaneRef,
     clientToCanonCoords,
     clientToSvgCoords,
     onEditorSelectTarget,
     onEditorTargetTap: p.onEditorTargetTap,
+    onEditorHoverTarget: p.onEditorHoverTarget,
     onEditorMoveTarget,
     onEditorTossTarget: p.onEditorTossTarget,
     onEditorStretchTable: p.onEditorStretchTable,
@@ -184,8 +209,31 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     onEditorBrushTapFloor: p.onEditorBrushTapFloor,
     onEditorBrushTapTarget: p.onEditorBrushTapTarget,
     onEditorPaintDeckUpdate: p.onEditorPaintDeckUpdate,
+    onEditorLiveDeckStart: p.onEditorLiveDeckStart,
+    onEditorLiveDeckResize: p.onEditorLiveDeckResize,
+    onEditorSculptRoomCell: p.onEditorSculptRoomCell,
     onEditorDragGuidesChange: p.onEditorDragGuidesChange,
   });
+
+  const deckHandleDrag = useDeckHandleDrag({
+    tableEditorMode,
+    customizationExtra,
+    raycastPlaneAtClientRef: raycastPlaneRef,
+    clientToCanonCoords,
+    onEditorUpdateDeckGeom: p.onEditorUpdateDeckGeom,
+  });
+
+  const handleCombinedEditorMove = useCallback(
+    (e: React.PointerEvent): boolean =>
+      deckHandleDrag.handleDeckHandleMove(e) || editorDrag.handleSvgPointerMove(e),
+    [deckHandleDrag.handleDeckHandleMove, editorDrag.handleSvgPointerMove]
+  );
+
+  const handleCombinedEditorEnd = useCallback(
+    (e: React.PointerEvent): boolean =>
+      deckHandleDrag.handleDeckHandleEnd(e) || editorDrag.handleSvgPointerEnd(e),
+    [deckHandleDrag.handleDeckHandleEnd, editorDrag.handleSvgPointerEnd]
+  );
 
   const packagingHit = useMemo(
     () => ({ x: roomCoords.packagingX, y: roomCoords.packagingY, halfW: 82, halfH: 56 }),
@@ -200,7 +248,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     ...p,
     svgRef,
     suppressNextSvgClickRef,
-    clientToFloorCoords: clientToCanonCoords,
+    clientToFloorCoords: clientToDragFloorCoords,
     packagingHit,
     waitingHit,
     cancelDragWhen: electricityOutage || allowOrbitInspect || tableEditorMode,
@@ -233,28 +281,41 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
   const waitingSlotYKey = roomCoords.waitingSlotY.join(',');
   const stableWaitingSlotY = useMemo(() => roomCoords.waitingSlotY, [waitingSlotYKey]);
 
-  const { applyLockedViewBox } = useWorld1ThreeStage({
-    floorSimStore,
-    worldNumber,
-    bonusThemeId,
-    roomSize,
-    customRoomLayout,
-    roomLayoutRev,
-    customizationExtra,
-    customizationRev,
-    canvasMountRef,
-    orbitCameraRef: orbitCameraRef as React.RefObject<THREE.PerspectiveCamera>,
-    sceneSnapshotRef,
-    stageSize,
-    allowOrbitInspect,
-    resetCameraSignal,
-    isFloorUpgraded: upgradeFlags.isFloorUpgraded,
-    isCarpetUpgraded: upgradeFlags.isCarpetUpgraded,
-    isDecorUpgraded: upgradeFlags.isDecorUpgraded,
-    waitingSlotY: stableWaitingSlotY,
-    onOrbitCameraChange: handleOrbitCameraChange,
-    onOrbitDragStateChange: p.onOrbitDragStateChange,
-  });
+  const {
+    applyLockedViewBox,
+    pickEditorTargetAtClient,
+    raycastSurfaceAtClient,
+    raycastWallAtClient,
+    raycastPlaneAtClient,
+  } = useWorld1ThreeStage({
+      floorSimStore,
+      editorInteractionStore: p.editorInteractionStore,
+      worldNumber,
+      bonusThemeId,
+      roomSize,
+      customRoomLayout,
+      roomLayoutRev,
+      customizationExtra,
+      customizationRev,
+      canvasMountRef,
+      orbitCameraRef: orbitCameraRef as React.RefObject<THREE.PerspectiveCamera>,
+      sceneSnapshotRef,
+      stageSize,
+      allowOrbitInspect,
+      tableEditorMode,
+      resetCameraSignal,
+      isFloorUpgraded: upgradeFlags.isFloorUpgraded,
+      isCarpetUpgraded: upgradeFlags.isCarpetUpgraded,
+      isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+      waitingSlotY: stableWaitingSlotY,
+      onOrbitCameraChange: handleOrbitCameraChange,
+      onOrbitDragStateChange: p.onOrbitDragStateChange,
+      onRequestEnableOrbit: p.onRequestEnableOrbit,
+    });
+  pickEditorTargetRef.current = pickEditorTargetAtClient;
+  raycastSurfaceRef.current = raycastSurfaceAtClient;
+  raycastWallRef.current = raycastWallAtClient;
+  raycastPlaneRef.current = raycastPlaneAtClient;
 
   const viewBox = useWorld1LockedPanLoop({
     floorSimStore,
@@ -289,67 +350,34 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       customLayout: customRoomLayout ?? null,
       customizationExtra: customizationExtra ?? null,
       topologyMeta: { roomShape: effShape, experimentalWorldId: expId },
+      raycastPlaneAtClient: (cx: number, cy: number, ey: number) =>
+        raycastPlaneRef.current?.(cx, cy, ey) ?? null,
     }),
     [projectionRev, customRoomLayout, customizationExtra, effShape, expId]
   );
 
-  // Keep the diegetic Radial Petal Menu locked to its 3D target anchor as the camera orbits
-  const onAnchorUpdateRef = useRef(p.onEditorAnchorScreenUpdate);
-  onAnchorUpdateRef.current = p.onEditorAnchorScreenUpdate;
-  const displaySlotsRef = useRef(upgradeFlags.displaySlots);
-  displaySlotsRef.current = upgradeFlags.displaySlots;
-  const lastAnchorScreenRef = useRef<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    if (!tableEditorMode || !p.editorSelection) {
-      lastAnchorScreenRef.current = null;
-      return;
-    }
-    const onAnchorUpdate = onAnchorUpdateRef.current;
-    const svgEl = svgRef.current;
-    if (!onAnchorUpdate || !svgEl) return;
-    const anchor3D = resolveEditorTargetAnchor3D(
-      p.editorSelection,
-      displaySlotsRef.current,
-      customizationExtra ?? null,
-      roomSize,
-      customRoomLayout ?? null
-    );
-    if (!anchor3D) return;
-    const svgPt = projectFloorAtHeight(
-      anchor3D.canonX,
-      anchor3D.canonY,
-      anchor3D.height,
-      roomSize,
-      projectionEnv
-    );
-    const ctm = svgEl.getScreenCTM();
-    if (!ctm) return;
-    const screenX = svgPt.x * ctm.a + svgPt.y * ctm.c + ctm.e;
-    const screenY = svgPt.x * ctm.b + svgPt.y * ctm.d + ctm.f;
-    if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
-    const prev = lastAnchorScreenRef.current;
-    if (prev && Math.abs(prev.x - screenX) < 0.5 && Math.abs(prev.y - screenY) < 0.5) {
-      return;
-    }
-    lastAnchorScreenRef.current = { x: screenX, y: screenY };
-    onAnchorUpdate(screenX, screenY);
-  }, [
+  useWorld1EditorAnchorSync({
     tableEditorMode,
-    p.editorSelection,
+    editorSelection: p.editorSelection,
     slots,
-    projectionRev,
-    roomLayoutRev,
-    customizationRev,
+    displaySlots: upgradeFlags.displaySlots,
+    svgRef,
     roomSize,
     customRoomLayout,
     customizationExtra,
     projectionEnv,
-  ]);
+    projectionRev,
+    roomLayoutRev,
+    customizationRev,
+    onEditorAnchorScreenUpdate: p.onEditorAnchorScreenUpdate,
+  });
 
   return (
     <div
       ref={stageRef}
+      onContextMenu={(e) => {
+        if (tableEditorMode) e.preventDefault();
+      }}
       className="relative w-full h-full touch-none select-none overflow-hidden"
       style={{ backgroundColor: dioramaTheme.exterior.backdropTop }}
     >
@@ -381,16 +409,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           hoveredWaitingMember={hoveredWaitingMember}
           setHoveredWaitingMember={setHoveredWaitingMember}
           isDraggingEditorTarget={editorDrag.isDraggingEditorTarget}
-          handleEditorPointerMove={editorDrag.handleSvgPointerMove}
-          handleEditorPointerEnd={editorDrag.handleSvgPointerEnd}
+          handleEditorPointerMove={handleCombinedEditorMove}
+          handleEditorPointerEnd={handleCombinedEditorEnd}
           handleEditorPointerLeave={editorDrag.handleSvgPointerLeave}
           handleEditorFloorPointerDown={editorDrag.handleFloorPointerDown}
           handleEditorTargetPointerDown={editorDrag.handleTargetPointerDown}
           handleEditorStretchTableStart={editorDrag.handleStretchTableStart}
-          editorToolMode={p.editorToolMode}
-          activeBuildBrush={p.activeBuildBrush}
-          hoveredTargetKey={p.hoveredTargetKey}
-          onEditorHoverTarget={p.onEditorHoverTarget}
+          handleDeckEdgeStart={deckHandleDrag.handleDeckEdgeStart}
+          handleDeckHeightStart={deckHandleDrag.handleDeckHeightStart}
+          consumeEditorHandledClick={editorDrag.consumeHandledClick}
           handleDragMove={dragCtrl.handlePointerMoveEvent}
           handleDragEnd={dragCtrl.handlePointerEndEvent}
           startPartyPointerDown={dragCtrl.startPartyPointerDown}
@@ -411,6 +438,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           onClickStylist={p.onToggleStylistArmed}
           onClickBreakerPanel={p.onClickElectricityPanel}
           clientToCanonCoords={clientToCanonCoords}
+          raycastGameplaySurfaceAtClient={raycastGameplaySurfaceAtClient}
         />
       </RoomProjectionProvider>
     </div>

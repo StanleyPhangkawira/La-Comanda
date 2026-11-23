@@ -1,22 +1,17 @@
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import {
   Diorama2DThemeId,
   Diorama2DThemeSpec,
   getDioramaThemeForWorld,
 } from '../diorama2d/diorama2dThemes';
-import {
-  DioramaRoomSize,
-  FloorProjectorDelegate,
-} from '../diorama2d/dioramaPerspective';
-import { RoomProjectionProvider } from '../diorama2d/perspective/RoomProjectionContext';
+import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { CustomRoomLayout } from '../../utils/customRoomLayout';
+import { buildIndoorRoomShellWalls } from './world1RoomShellWalls';
 import {
-  buildIndoorRoomShellWalls,
   buildRoomContourShape,
   createShapedFloorGeometry,
-} from './world1RoomShellWalls';
+} from './world1FloorGeometry';
+import { getSeamlessFloorTileSpec } from './World1FloorAssetSvg';
 import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import {
   Active3DRoomDims,
@@ -28,12 +23,6 @@ import {
 } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
-import {
-  getSeamlessFloorTileSpec,
-  World1FlatFloorSvg,
-  World1SeamlessFloorTileSvg,
-} from './World1FloorAssetSvg';
-import { World1FlatBackWallSvg, World1FlatSideWallSvg } from './World1WallAssetSvgs';
 import { buildWorld1OpenAirPerimeter, World1OpenAirHandle } from './world1OpenAirBuilder';
 import {
   buildExperimentalWorld3D,
@@ -41,11 +30,14 @@ import {
 } from './experimental/buildExperimentalWorld3D';
 import { ExperimentalWorld3DHandle } from './experimental/experimentalPbrMaterials';
 
+export { bakeWorld1RoomTextures } from './world1RoomTextureBaker';
+
 export interface World1RoomMaterials {
   floorMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
   backWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
   leftWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
   rightWallMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  floorMesh?: THREE.Mesh;
   dispose: () => void;
 }
 
@@ -60,71 +52,17 @@ export interface World1RoomBuildResult {
     roomSize: DioramaRoomSize,
     customLayout?: CustomRoomLayout | null
   ) => boolean;
+  updateFloorContourInPlace?: (
+    contourPts: ReadonlyArray<readonly [number, number]> | null
+  ) => void;
   updateWallCutaways?: (camera: THREE.Camera, allowOrbit: boolean, dt: number) => void;
   dispose: () => void;
-}
-
-const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
-  projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
-  unprojectFloor: (x, y) => ({ x, y }),
-};
-
-function rasterizeSvgElementToTexture(
-  element: React.ReactElement,
-  width: number,
-  height: number,
-  maxAnisotropy: number,
-  onReady: (texture: THREE.CanvasTexture) => void,
-  signal: { cancelled: boolean },
-  useFlatProjector = false,
-  customLayout: CustomRoomLayout | null = null
-): void {
-  const wrapped = React.createElement(
-    RoomProjectionProvider,
-    {
-      env: {
-        projector: useFlatProjector ? FLAT_IDENTITY_PROJECTOR : null,
-        customLayout,
-      },
-      children: element,
-    },
-    element
-  );
-  const markup = renderToStaticMarkup(wrapped);
-
-  const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    if (signal.cancelled) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-    texture.needsUpdate = true;
-    onReady(texture);
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-  };
-  img.src = url;
 }
 
 export interface BuildWorld1RoomOptions {
   roomSize?: DioramaRoomSize;
   customShape?: CustomRoomShape | null;
+  customContour?: Array<[number, number]> | null;
   customLayout?: CustomRoomLayout | null;
   usePbrLighting?: boolean;
 }
@@ -141,6 +79,7 @@ export function buildWorld1RoomShell(
   const {
     roomSize = 'STANDARD',
     customShape = null,
+    customContour = null,
     customLayout = null,
     usePbrLighting = false,
   } = options;
@@ -185,46 +124,82 @@ export function buildWorld1RoomShell(
         });
 
   const floorMat = makeSurfaceMat(worldTheme.floorBase, theme.id === 'neon' ? 0.28 : 0.68, theme.id === 'neon' ? 0.32 : 0.08);
+  const initTileSpec = getSeamlessFloorTileSpec(theme, false);
+  floorMat.userData = {
+    ...floorMat.userData,
+    tileW: initTileSpec.tileW,
+    tileH: initTileSpec.tileH,
+    nonRepeating: Boolean(initTileSpec.nonRepeating),
+  };
   const backWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
   const leftWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
   const rightWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
 
-  // 1 & 2. Shaped Floor Slab + Plinth + Rim grouped for zero-flicker 60fps in-place morphing
+  // 1 & 2. Thick 3D Diorama Floor Slab + Fascia Lip + Plinth + Base Trim (zero-flicker 60fps morph)
   const floorTransformGroup = new THREE.Group();
   floorTransformGroup.name = 'room_floor_transform';
-  const roomShape2D = buildRoomContourShape(effectiveShape, dims);
-  const floorGeo = trackGeo(createShapedFloorGeometry(roomShape2D, dims));
+  const slabFasciaH = 12;
+
+  const buildSlabGeos = (shape2D: THREE.Shape) => {
+    const nextFasciaGeo = new THREE.ExtrudeGeometry(shape2D, {
+      depth: slabFasciaH,
+      bevelEnabled: false,
+    });
+    nextFasciaGeo.rotateX(-Math.PI / 2);
+    nextFasciaGeo.scale(1.003, 1, 1.004);
+    nextFasciaGeo.translate(0, -slabFasciaH - 0.3, 0);
+
+    const nextPlinthGeo = new THREE.ExtrudeGeometry(shape2D, {
+      depth: WORLD1_PLINTH_H - slabFasciaH,
+      bevelEnabled: false,
+    });
+    nextPlinthGeo.rotateX(-Math.PI / 2);
+    nextPlinthGeo.translate(0, -WORLD1_PLINTH_H - 0.4, 0);
+
+    const nextTrimGeo = new THREE.ExtrudeGeometry(shape2D, {
+      depth: 5.5,
+      bevelEnabled: false,
+    });
+    nextTrimGeo.rotateX(-Math.PI / 2);
+    nextTrimGeo.scale(1.005, 1, 1.007);
+    nextTrimGeo.translate(0, -slabFasciaH - 5.2, 0);
+
+    return { nextFasciaGeo, nextPlinthGeo, nextTrimGeo };
+  };
+
+  const roomShape2D = buildRoomContourShape(effectiveShape, dims, customContour);
+  const floorGeo = trackGeo(createShapedFloorGeometry(roomShape2D, dims, initTileSpec));
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.set(0, 0, 0);
   floorMesh.receiveShadow = usePbr;
   floorMesh.name = 'room_floor';
   floorTransformGroup.add(floorMesh);
 
+  // Chunky upper slab fascia band directly beneath y=0 so the floor reads as a solid 3D slab
+  const slabFasciaMat = trackMat(makeSurfaceMat(exterior.plinthTop, 0.58, 0.16));
+  const {
+    nextFasciaGeo: initFasciaGeo,
+    nextPlinthGeo: initPlinthGeo,
+    nextTrimGeo: initTrimGeo,
+  } = buildSlabGeos(roomShape2D);
+  const slabFasciaGeo = trackGeo(initFasciaGeo);
+  const slabFasciaMesh = new THREE.Mesh(slabFasciaGeo, slabFasciaMat);
+  slabFasciaMesh.receiveShadow = usePbr;
+  slabFasciaMesh.name = 'room_floor_fascia';
+  floorTransformGroup.add(slabFasciaMesh);
+
   const plinthMat = trackMat(makeSurfaceMat(exterior.plinthSide, 0.72, 0.14));
-  const plinthGeo = trackGeo(
-    new THREE.ExtrudeGeometry(roomShape2D, {
-      depth: WORLD1_PLINTH_H,
-      bevelEnabled: false,
-    })
-  );
-  plinthGeo.rotateX(-Math.PI / 2);
-  plinthGeo.translate(0, -WORLD1_PLINTH_H - 0.6, 0);
+  const plinthGeo = trackGeo(initPlinthGeo);
   const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
   plinthMesh.receiveShadow = usePbr;
   plinthMesh.name = 'room_plinth';
   floorTransformGroup.add(plinthMesh);
 
   const plinthTrimMat = trackMat(makeSurfaceMat(exterior.plinthTrim, 0.44, 0.35));
-  const plinthTrimGeo = trackGeo(
-    new THREE.ExtrudeGeometry(roomShape2D, {
-      depth: 4.5,
-      bevelEnabled: false,
-    })
-  );
-  plinthTrimGeo.rotateX(-Math.PI / 2);
-  plinthTrimGeo.scale(1.004, 1, 1.006);
-  plinthTrimGeo.translate(0, -5.0, 0);
-  floorTransformGroup.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
+  const plinthTrimGeo = trackGeo(initTrimGeo);
+  const plinthTrimMesh = new THREE.Mesh(plinthTrimGeo, plinthTrimMat);
+  plinthTrimMesh.name = 'room_plinth_trim';
+  floorTransformGroup.add(plinthTrimMesh);
   group.add(floorTransformGroup);
 
   // 3. Front Entrance Steps beneath active entrance door
@@ -234,8 +209,11 @@ export function buildWorld1RoomShell(
   const frontWz = dims.botY - WORLD1_CANON_CY;
   const centerWx = (leftWx + rightWx) * 0.5;
   const centerWz = (backWz + frontWz) * 0.5;
-  const initWidth = Math.max(1, dims.width);
-  const initDepth = Math.max(1, dims.depth);
+  let latestDims: Active3DRoomDims = dims;
+  let baseCenterWx = centerWx;
+  let baseCenterWz = centerWz;
+  let baseWidth = Math.max(1, dims.width);
+  let baseDepth = Math.max(1, dims.depth);
 
   const stationCoords = getDioramaStationCoords(roomSize, customLayout);
   const [doorWorldX] = canonToWorld3D(stationCoords.doorX, stationCoords.doorY, 0);
@@ -271,6 +249,7 @@ export function buildWorld1RoomShell(
       dims,
       worldTheme,
       effectiveShape,
+      customContour,
       usePbr,
       backWallMat,
       leftWallMat,
@@ -291,6 +270,7 @@ export function buildWorld1RoomShell(
     nextRoomSize: DioramaRoomSize,
     nextCustomLayout: CustomRoomLayout | null = null
   ): boolean => {
+    latestDims = nextDims;
     if (isExperimental) return false;
     if (indoorWallsHandle && !indoorWallsHandle.updateDimsInPlace(nextDims)) {
       return false;
@@ -303,18 +283,20 @@ export function buildWorld1RoomShell(
     const nCenterWx = (nLeftWx + nRightWx) * 0.5;
     const nCenterWz = (nBackWz + nFrontWz) * 0.5;
 
-    const sx = nextDims.width / initWidth;
-    const sz = nextDims.depth / initDepth;
+    const sx = nextDims.width / baseWidth;
+    const sz = nextDims.depth / baseDepth;
     floorTransformGroup.scale.set(sx, 1, sz);
     floorTransformGroup.position.set(
-      nCenterWx - centerWx * sx,
+      nCenterWx - baseCenterWx * sx,
       0,
-      nCenterWz - centerWz * sz
+      nCenterWz - baseCenterWz * sz
     );
     if (floorMat.map && floorMat.map.wrapS === THREE.RepeatWrapping) {
-      const tileW = (floorMat.userData.tileW as number) || 216;
-      const tileH = (floorMat.userData.tileH as number) || 192;
-      floorMat.map.repeat.set(nextDims.width / tileW, nextDims.depth / tileH);
+      const tileW = (floorMat.userData.tileW as number) || initTileSpec.tileW;
+      const tileH = (floorMat.userData.tileH as number) || initTileSpec.tileH;
+      const uvTileW = (floorMesh.geometry.userData.uvTileW as number) || tileW;
+      const uvTileH = (floorMesh.geometry.userData.uvTileH as number) || tileH;
+      floorMat.map.repeat.set((sx * uvTileW) / tileW, (sz * uvTileH) / tileH);
     }
     if (backWallMat.map && backWallMat.map.wrapS === THREE.RepeatWrapping) {
       backWallMat.map.repeat.x = sx;
@@ -338,6 +320,59 @@ export function buildWorld1RoomShell(
     return true;
   };
 
+  const replaceMeshGeometry = (mesh: THREE.Mesh, nextGeo: THREE.BufferGeometry) => {
+    const prevGeo = mesh.geometry;
+    mesh.geometry = nextGeo;
+    geometries.push(nextGeo);
+    if (prevGeo && prevGeo !== nextGeo) {
+      const idx = geometries.indexOf(prevGeo);
+      if (idx !== -1) geometries.splice(idx, 1);
+      prevGeo.dispose();
+    }
+  };
+
+  const updateFloorContourInPlace = (
+    contourPts: ReadonlyArray<readonly [number, number]> | null
+  ): void => {
+    floorTransformGroup.scale.set(1, 1, 1);
+    floorTransformGroup.position.set(0, 0, 0);
+    if (!contourPts || contourPts.length < 4) {
+      baseCenterWx =
+        ((latestDims.leftX - WORLD1_CANON_CX) + (latestDims.rightX - WORLD1_CANON_CX)) * 0.5;
+      baseCenterWz =
+        ((latestDims.topY - WORLD1_CANON_CY) + (latestDims.botY - WORLD1_CANON_CY)) * 0.5;
+      baseWidth = Math.max(1, latestDims.width);
+      baseDepth = Math.max(1, latestDims.depth);
+    }
+
+    const matTileW =
+      typeof floorMat.userData.tileW === 'number' && floorMat.userData.tileW > 0
+        ? floorMat.userData.tileW
+        : initTileSpec.tileW;
+    const matTileH =
+      typeof floorMat.userData.tileH === 'number' && floorMat.userData.tileH > 0
+        ? floorMat.userData.tileH
+        : initTileSpec.tileH;
+    const nonRepeating = Boolean(floorMat.userData.nonRepeating ?? initTileSpec.nonRepeating);
+
+    const nextShape2D = buildRoomContourShape(effectiveShape, latestDims, contourPts);
+    const nextFloorGeo = createShapedFloorGeometry(nextShape2D, latestDims, {
+      tileW: matTileW,
+      tileH: matTileH,
+      nonRepeating,
+    });
+    const { nextFasciaGeo, nextPlinthGeo, nextTrimGeo } = buildSlabGeos(nextShape2D);
+
+    replaceMeshGeometry(floorMesh, nextFloorGeo);
+    replaceMeshGeometry(slabFasciaMesh, nextFasciaGeo);
+    replaceMeshGeometry(plinthMesh, nextPlinthGeo);
+    replaceMeshGeometry(plinthTrimMesh, nextTrimGeo);
+
+    if (floorMat.map && floorMat.map.wrapS === THREE.RepeatWrapping && !nonRepeating) {
+      floorMat.map.repeat.set(1, 1);
+    }
+  };
+
   const disposeMaterials = () => {
     for (const mat of [floorMat, backWallMat, leftWallMat, rightWallMat]) {
       mat.map?.dispose();
@@ -352,6 +387,7 @@ export function buildWorld1RoomShell(
       backWallMat,
       leftWallMat,
       rightWallMat,
+      floorMesh,
       dispose: disposeMaterials,
     },
     dims,
@@ -364,6 +400,7 @@ export function buildWorld1RoomShell(
           }
         : undefined,
     updateDimsInPlace,
+    updateFloorContourInPlace,
     updateWallCutaways: indoorWallsHandle
       ? (camera, allowOrbit, dt) => indoorWallsHandle?.updateWallCutaways(camera, allowOrbit, dt)
       : undefined,
@@ -374,167 +411,5 @@ export function buildWorld1RoomShell(
       staticMaterials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());
     },
-  };
-}
-
-export function bakeWorld1RoomTextures(options: {
-  theme?: Diorama2DThemeSpec;
-  floorThemeOverride?: Diorama2DThemeSpec | null;
-  wallThemeOverride?: Diorama2DThemeSpec | null;
-  roomSize?: DioramaRoomSize;
-  customLayout?: CustomRoomLayout | null;
-  materials: World1RoomMaterials;
-  isFloorUpgraded: boolean;
-  isCarpetUpgraded: boolean;
-  isDecorUpgraded: boolean;
-  waitingSlotY?: readonly number[];
-  maxAnisotropy: number;
-  onTextureApplied: () => void;
-}): () => void {
-  const {
-    theme = getDioramaThemeForWorld(1),
-    floorThemeOverride = null,
-    wallThemeOverride = null,
-    roomSize = 'STANDARD',
-    customLayout = null,
-    materials,
-    isFloorUpgraded,
-    isCarpetUpgraded,
-    isDecorUpgraded,
-    waitingSlotY,
-    maxAnisotropy,
-    onTextureApplied,
-  } = options;
-  const effectiveFloorTheme = floorThemeOverride ?? theme;
-  const effectiveWallTheme = wallThemeOverride ?? theme;
-  const signal = { cancelled: false };
-
-  const assignTexture = (
-    mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial,
-    tex: THREE.CanvasTexture
-  ) => {
-    if (signal.cancelled) {
-      tex.dispose();
-      return;
-    }
-    const prev = mat.map;
-    mat.map = tex;
-    mat.color.setHex(0xffffff);
-    mat.needsUpdate = true;
-    prev?.dispose();
-    onTextureApplied();
-  };
-
-  const dims = getActive3DRoomDims(roomSize, customLayout);
-  const tileSpec = getSeamlessFloorTileSpec(effectiveFloorTheme, isFloorUpgraded);
-  if (tileSpec.nonRepeating) {
-    rasterizeSvgElementToTexture(
-      React.createElement(World1FlatFloorSvg, {
-        theme: effectiveFloorTheme,
-        roomSize,
-        isFloorUpgraded,
-        isCarpetUpgraded,
-        waitingSlotY,
-      }),
-      1024,
-      512,
-      maxAnisotropy,
-      (tex) => assignTexture(materials.floorMat, tex),
-      signal,
-      true,
-      customLayout
-    );
-  } else {
-    rasterizeSvgElementToTexture(
-      React.createElement(World1SeamlessFloorTileSvg, {
-        theme: effectiveFloorTheme,
-        roomSize,
-        isFloorUpgraded,
-        isCarpetUpgraded,
-        waitingSlotY,
-      }),
-      512,
-      512,
-      maxAnisotropy,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(dims.width / tileSpec.tileW, dims.depth / tileSpec.tileH);
-        tex.needsUpdate = true;
-        materials.floorMat.userData.tileW = tileSpec.tileW;
-        materials.floorMat.userData.tileH = tileSpec.tileH;
-        assignTexture(materials.floorMat, tex);
-      },
-      signal,
-      true,
-      customLayout
-    );
-  }
-
-  // Skip baking flat indoor wall SVG textures for OPEN_AIR worlds and all 5 bespoke 3D Experimental worlds
-  if (theme.layoutMode !== 'OPEN_AIR' && !isExperimental3DWorldId(theme.id)) {
-    rasterizeSvgElementToTexture(
-      React.createElement(World1FlatBackWallSvg, {
-        theme: effectiveWallTheme,
-        roomSize,
-        isDecorUpgraded,
-        hide3DReplacedFixtures: true,
-      }),
-      2048,
-      1024,
-      maxAnisotropy,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.needsUpdate = true;
-        assignTexture(materials.backWallMat, tex);
-      },
-      signal,
-      false,
-      customLayout
-    );
-
-    rasterizeSvgElementToTexture(
-      React.createElement(World1FlatSideWallSvg, {
-        theme: effectiveWallTheme,
-        roomSize,
-        side: 'left',
-        hide3DReplacedFixtures: true,
-      }),
-      1024,
-      1024,
-      maxAnisotropy,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.needsUpdate = true;
-        assignTexture(materials.leftWallMat, tex);
-      },
-      signal,
-      false,
-      customLayout
-    );
-
-    rasterizeSvgElementToTexture(
-      React.createElement(World1FlatSideWallSvg, {
-        theme: effectiveWallTheme,
-        roomSize,
-        side: 'right',
-        hide3DReplacedFixtures: true,
-      }),
-      1024,
-      1024,
-      maxAnisotropy,
-      (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.needsUpdate = true;
-        assignTexture(materials.rightWallMat, tex);
-      },
-      signal,
-      false,
-      customLayout
-    );
-  }
-
-  return () => {
-    signal.cancelled = true;
   };
 }

@@ -14,7 +14,7 @@ import type { Diorama2DThemeId, Diorama2DThemeSpec } from '../diorama2d/diorama2
 import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { RoomEditorTarget, SerializedCustomLevelTable } from '../../utils/customRoomLayout';
 import { buildFloorTopologyContext } from '../../engine/floorTopology';
-import { snapCanonPointToEditorSurface } from '../diorama3d/editor/surfaceRaycastSnap';
+import { resolveCozyPropPlacement } from '../../utils/editor/cozyContextRules';
 import type { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSession';
 
 /** Serializes live floor table slots into compact JSON-ready preset descriptors. */
@@ -35,12 +35,13 @@ export function dispatchCombinedEditorMoveTarget(
   rawCanonY: number,
   roomEditor: ReturnType<typeof useDioramaRoomEditor>,
   roomCustomization: ReturnType<typeof useRoomCustomizationState>,
-  opts?: { freeform?: boolean; isInitialDrag?: boolean }
+  opts?: { freeform?: boolean; isInitialDrag?: boolean; surfaceElevationY?: number }
 ): void {
   const useSnap = roomEditor.editorSnapGrid && !opts?.freeform;
   const snap = useSnap ? 16 : 1;
   const coalesceUndo = !opts?.isInitialDrag;
   if (target.kind === 'PROP') {
+    const existingProp = roomCustomization.extra.customProps.find((p) => p.id === target.propId);
     const topo = buildFloorTopologyContext(
       roomEditor.roomSize ?? 'STANDARD',
       roomCustomization.extra,
@@ -48,18 +49,22 @@ export function dispatchCombinedEditorMoveTarget(
       null,
       roomEditor.customRoomLayout
     );
-    const snapped = snapCanonPointToEditorSurface({
-      rawCanonX,
-      rawCanonY,
+    const cozy = resolveCozyPropPlacement({
+      kind: existingProp?.kind ?? 'PLANTER',
+      rawX: rawCanonX,
+      rawY: rawCanonY,
+      baseRotation: existingProp?.rotation ?? 0,
       topology: topo,
       snapGrid: useSnap,
+      freeform: Boolean(opts?.freeform),
     });
     roomCustomization.handleUpdateCustomProp(
       target.propId,
       {
-        x: snapped.canonX,
-        y: snapped.canonY,
-        surfaceElevationY: snapped.elevationY,
+        x: cozy.x,
+        y: cozy.y,
+        surfaceElevationY: cozy.elevationY,
+        ...(cozy.snappedWall ? { rotation: cozy.rotation } : {}),
       },
       coalesceUndo
     );
@@ -75,12 +80,28 @@ export function dispatchCombinedEditorMoveTarget(
     }
     return;
   }
-  roomEditor.handleEditorMoveTarget(
-    target,
-    rawCanonX,
-    rawCanonY,
-    opts?.freeform ? 0 : undefined
-  );
+  if (target.kind === 'WALL_PANEL') {
+    const nx = Math.round(rawCanonX / snap) * snap;
+    const ny = Math.round(rawCanonY / snap) * snap;
+    roomCustomization.handleMoveWallPanel(target.wallId, nx, ny, coalesceUndo);
+    return;
+  }
+  if (opts?.surfaceElevationY !== undefined) {
+    roomEditor.handleEditorMoveTarget(
+      target,
+      rawCanonX,
+      rawCanonY,
+      opts?.freeform ? 0 : undefined,
+      opts.surfaceElevationY
+    );
+  } else {
+    roomEditor.handleEditorMoveTarget(
+      target,
+      rawCanonX,
+      rawCanonY,
+      opts?.freeform ? 0 : undefined
+    );
+  }
 }
 
 const NOOP = () => {};
@@ -184,6 +205,7 @@ export interface PlaytestFloorBuildArgs {
   bonusThemeId: Diorama2DThemeId | null;
   forceStylizedTables: boolean;
   allowOrbitInspect: boolean;
+  onRequestEnableOrbit?: () => void;
   resetCamSignal: number;
   showAllStations: boolean;
   peopleMode: '2D' | '3D';
@@ -197,7 +219,7 @@ export interface PlaytestFloorBuildArgs {
     target: RoomEditorTarget,
     x: number,
     y: number,
-    opts?: { freeform?: boolean; isInitialDrag?: boolean }
+    opts?: { freeform?: boolean; isInitialDrag?: boolean; surfaceElevationY?: number }
   ) => void;
 }
 
@@ -289,16 +311,14 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     showAllStations: args.showAllStations,
     peopleMode: args.peopleMode,
     tableEditorMode: args.isTableEditorActive,
+    editorInteractionStore: args.editorSession?.interactionStore,
     editorSelection: roomEditor.editorSelection,
     editorValidationBySlot: roomEditor.editorValidation?.bySlotIndex,
     editorSnapGrid: roomEditor.editorSnapGrid,
     editorToolMode: args.editorSession?.toolMode,
     activeBuildBrush: args.editorSession?.buildBrush,
-    hoveredTargetKey: args.editorSession?.hoveredTargetKey,
-    editorGhostOverride: args.editorSession?.liveGhost,
-    editorTactileFx: args.editorSession?.tactileFx,
-    editorDragGuides: args.editorSession?.activeDragGuides,
     onOrbitDragStateChange: args.editorSession?.setIsOrbiting,
+    onRequestEnableOrbit: args.onRequestEnableOrbit,
     onEditorSelectTarget: roomEditor.setEditorSelection,
     onEditorTargetTap: args.editorSession?.handleTargetTap,
     onEditorHoverTarget: args.editorSession?.handleHoverTarget,
@@ -310,6 +330,10 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     onEditorBrushTapFloor: args.editorSession?.handleBrushTapFloor,
     onEditorBrushTapTarget: args.editorSession?.handleBrushTapTarget,
     onEditorPaintDeckUpdate: args.editorSession?.handlePaintDeckUpdate,
+    onEditorLiveDeckStart: args.editorSession?.handleLiveDeckStart,
+    onEditorLiveDeckResize: args.editorSession?.handleLiveDeckResize,
+    onEditorUpdateDeckGeom: args.editorSession?.handleUpdateDeckGeom,
+    onEditorSculptRoomCell: args.editorSession?.handleSculptRoomBrush,
     onEditorDragGuidesChange: args.editorSession?.setDragGuides,
     onEditorAnchorScreenUpdate: args.editorSession?.handleAnchorScreenUpdate,
     onStepRoomEdge: roomEditor.handleEditorStepEdge,

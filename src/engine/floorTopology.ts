@@ -19,6 +19,7 @@ export { getExperimentalWorldTopology } from './topology/experimentalWorldTopolo
 export {
   buildFloorTopologyContext,
   getFloorElevationAt,
+  resolveTableSurfaceElevationY,
 } from './topology/topologyElevationAndBuild';
 
 export type {

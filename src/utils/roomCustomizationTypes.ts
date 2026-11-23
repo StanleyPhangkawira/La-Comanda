@@ -16,6 +16,12 @@ export type LightingMoodPreset =
 
 export type ElevationMaterialStyle = 'WOOD_DECK' | 'STONE_TERRACE' | 'BRASS_MEZZANINE' | 'GLASS_SKY';
 
+export type DeckSupportStyle = 'AUTO' | 'SOLID' | 'SUPPORTS';
+
+/** Vertical elevation bounds: -64 deep sunken bay up to +560 loft above back windows (top Y=456). */
+export const DECK_ELEVATION_MIN = -64;
+export const DECK_ELEVATION_MAX = 560;
+
 export type PlaceablePropKind =
   | 'AQUARIUM_TANK'
   | 'PLANTER'
@@ -39,10 +45,14 @@ export interface RoomElevationZone {
   y: number;
   w: number;
   d: number;
-  elevation: number; // -26..+56 world units (0 = flush)
+  elevation: number; // -64..+560 world units (0 = flush)
   hasSteps: boolean;
   hasRailing: boolean;
   materialStyle: ElevationMaterialStyle;
+  /** Solid plinth vs open architectural columns/beams (AUTO switches to SUPPORTS above Y=112). */
+  supportStyle?: DeckSupportStyle;
+  /** Optional cross-world floor swatch ID (renders seamless repeating world floor texture). */
+  floorMaterialId?: string;
 }
 
 export interface RoomCustomProp {
@@ -58,6 +68,18 @@ export interface RoomCustomProp {
   tintHex?: string;
   /** Optional resting Y elevation when snapped onto an elevated deck/terrace. */
   surfaceElevationY?: number;
+}
+
+export interface RoomWallPanel {
+  id: string;
+  x: number;
+  y: number;
+  length: number;
+  bottomY: number;
+  height: number;
+  thickness: number;
+  rotationY: number;
+  wallMaterialId?: string;
 }
 
 export interface RoomCustomizationExtra {
@@ -79,6 +101,12 @@ export interface RoomCustomizationExtra {
   floorZones?: FloorZoneNode[];
   /** Stair, ramp, and archway portals connecting `floorZones`. */
   zonePortals?: ZonePortal[];
+  /** Coarse 128x128 grid cells for freeform Add/Carve Room sculpting ("col,row"). */
+  roomCells?: string[];
+  /** Derived simplified clockwise canonical polygon from `roomCells` (overrides preset shape when >=4 verts). */
+  customContour?: Array<[number, number]>;
+  /** Independent 3D thick wall panels (seeded from initial room bounds when absent). */
+  wallPanels?: RoomWallPanel[];
 }
 
 export interface NamedRoomPreset {
@@ -265,6 +293,14 @@ export function cloneRoomCustomizationExtra(
     elevationZones: extra.elevationZones.map((z) => ({ ...z })),
     customProps: extra.customProps.map((p) => ({ ...p })),
     tableStylesBySlot: { ...extra.tableStylesBySlot },
+    ...(extra.activeMaterials ? { activeMaterials: { ...extra.activeMaterials } } : {}),
+    ...(extra.floorZones ? { floorZones: extra.floorZones.map((z) => ({ ...z })) } : {}),
+    ...(extra.zonePortals ? { zonePortals: extra.zonePortals.map((p) => ({ ...p })) } : {}),
+    ...(extra.roomCells ? { roomCells: [...extra.roomCells] } : {}),
+    ...(extra.customContour
+      ? { customContour: extra.customContour.map(([x, y]) => [x, y] as [number, number]) }
+      : {}),
+    ...(extra.wallPanels ? { wallPanels: extra.wallPanels.map((w) => ({ ...w })) } : {}),
   };
 }
 

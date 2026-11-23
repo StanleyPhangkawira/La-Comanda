@@ -1,72 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { CookingTicket, CustomerParty, SeatedCustomer, TableSlot } from '../types/game';
+import { DragState, DrinkTarget, DropHitTarget } from '../components/floor/floorCoords';
+import { findFloorDropTarget, getDragStateElevationY, setDragStateElevationY } from './dragFeedbackHelpers';
+import { playPartyGrabSfx } from '../utils/dragFeedbackSfx';
 import {
-  CookingTicket,
-  CustomerParty,
-  SeatedCustomer,
-  TableSlot,
-} from '../types/game';
-import {
-  createInitialSeatedSlots,
-  rotateSeatedSlotsClockwise,
-  rotateSeatedSlotsCounterClockwise,
-  snapPartyToClosestChair,
-} from '../engine/tableProgression';
-import {
-  DragState,
-  DrinkTarget,
-  DropHitTarget,
-} from '../components/floor/floorCoords';
-import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
-import {
-  findCounterBarSeatRun,
-  getBarGroupId,
-  isCounterBarSlot,
-  resolveBarLeadSlotIndex,
-} from '../engine/counterBarLogic';
-import {
-  buildHoverSeatSparkles,
-  buildWrongTableHintForParty,
-  findFloorDropTarget,
-  getMatchedSeatIndicesForPreview,
-  getPreviewSlotSignature,
-  HOVER_SPARKLE_LIFETIME_MS,
-  HoverSeatSparkle,
-  WRONG_TABLE_HINT_LIFETIME_MS,
-  WrongTableHint,
-} from './dragFeedbackHelpers';
-import {
-  playHoverSeatMatchSfx,
-  playPartyGrabSfx,
-  playSeatRotateSfx,
-  playWrongTableDropSfx,
-} from '../utils/dragFeedbackSfx';
-
-type PendingDrag =
-  | {
-      pointerId: number;
-      startX: number;
-      startY: number;
-      kind: 'PARTY';
-      party: CustomerParty;
-    }
-  | {
-      pointerId: number;
-      startX: number;
-      startY: number;
-      kind: 'DRINK' | 'DESSERT' | 'TAPAS' | 'STYLIST';
-    }
-  | {
-      pointerId: number;
-      startX: number;
-      startY: number;
-      kind: 'TRAY';
-      ticket: CookingTicket;
-    };
+  computePartyDragSnapshotHelper,
+  executeFloorDropAction,
+  PendingDrag,
+  useDragWindowListeners,
+  useFloorDragHoverFeedback,
+} from './useFloorDragHoverAndDrop';
 
 export interface UseFloorDragControllerParams {
   svgRef: React.MutableRefObject<SVGSVGElement | null>;
   suppressNextSvgClickRef: React.MutableRefObject<boolean>;
-  clientToFloorCoords: (clientX: number, clientY: number) => { x: number; y: number };
+  clientToFloorCoords: (clientX: number, clientY: number) => { x: number; y: number; elevationY?: number };
   packagingHit: { x: number; y: number; halfW: number; halfH: number };
   waitingHit: { x: number; slotY: readonly number[]; halfW: number; halfH: number };
   /** True when gameplay dragging should be forcefully cancelled/suppressed (e.g., outage, AI screenshot, room editor). */
@@ -83,11 +31,7 @@ export interface UseFloorDragControllerParams {
   hasTapasStand: boolean;
   stylistAvailable: boolean;
   selectedTrayId: string | null;
-  onSeatPartyImmediate: (
-    partyId: string,
-    slotIndex: number,
-    overrideSlots?: Array<SeatedCustomer | null>
-  ) => void;
+  onSeatPartyImmediate: (partyId: string, slotIndex: number, overrideSlots?: Array<SeatedCustomer | null>) => void;
   onSelectReadyTray: (ticketId: string | null) => void;
   onToggleDrinkArmed: () => void;
   onClickCoolerStation?: () => void;
@@ -143,88 +87,15 @@ export function useFloorDragController({
   const dragStateRef = useRef<DragState | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const pendingDragRef = useRef<PendingDrag | null>(null);
-  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{
-    partyId: string;
-    memberIdx: number;
-  } | null>(null);
-  const [hoverSeatSparkles, setHoverSeatSparkles] = useState<HoverSeatSparkle[]>([]);
-  const [wrongTableHints, setWrongTableHints] = useState<WrongTableHint[]>([]);
-  const lastPreviewSigRef = useRef<string | null>(null);
-  const lastMatchedSeatKeyRef = useRef<string | null>(null);
-  const fxTimersRef = useRef<number[]>([]);
+  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{ partyId: string; memberIdx: number } | null>(null);
 
-  const scheduleFxCleanup = useCallback((fn: () => void, delayMs: number) => {
-    const id = window.setTimeout(() => {
-      fxTimersRef.current = fxTimersRef.current.filter((t) => t !== id);
-      fn();
-    }, delayMs);
-    fxTimersRef.current.push(id);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      for (const id of fxTimersRef.current) {
-        window.clearTimeout(id);
-      }
-      fxTimersRef.current = [];
-    };
-  }, []);
-
-  const inspectPartyHoverFeedback = useCallback(
-    (nextDrag: DragState | null, isWheelRotate: boolean) => {
-      if (
-        !nextDrag ||
-        nextDrag.type !== 'PARTY' ||
-        nextDrag.hoveredTableIdx === null ||
-        !nextDrag.previewSlots
-      ) {
-        lastPreviewSigRef.current = null;
-        lastMatchedSeatKeyRef.current = null;
-        return;
-      }
-
-      const sig = getPreviewSlotSignature(nextDrag.hoveredTableIdx, nextDrag.previewSlots);
-      if (!sig || sig === lastPreviewSigRef.current) return;
-
-      const prevSig = lastPreviewSigRef.current;
-      const sameTableShift = Boolean(
-        prevSig && prevSig.startsWith(`${nextDrag.hoveredTableIdx}:`)
-      );
-      if (isWheelRotate || sameTableShift) {
-        playSeatRotateSfx();
-      }
-      lastPreviewSigRef.current = sig;
-
-      const slot = slots.find((s) => s.slotIndex === nextDrag.hoveredTableIdx);
-      if (!slot) return;
-      const matched = getMatchedSeatIndicesForPreview(
-        slot,
-        nextDrag.party,
-        nextDrag.previewSlots,
-        slots
-      );
-      const matchKey = `${nextDrag.hoveredTableIdx}:${matched.join(',')}`;
-      if (matched.length > 0 && matchKey !== lastMatchedSeatKeyRef.current) {
-        playHoverSeatMatchSfx(matched.length);
-        const sparkles = buildHoverSeatSparkles(
-          slot,
-          nextDrag.previewSlots,
-          matched,
-          Date.now(),
-          slots
-        );
-        if (sparkles.length > 0) {
-          const ids = new Set(sparkles.map((sp) => sp.id));
-          setHoverSeatSparkles((prev) => [...prev.slice(-14), ...sparkles]);
-          scheduleFxCleanup(() => {
-            setHoverSeatSparkles((prev) => prev.filter((sp) => !ids.has(sp.id)));
-          }, HOVER_SPARKLE_LIFETIME_MS);
-        }
-      }
-      lastMatchedSeatKeyRef.current = matchKey;
-    },
-    [scheduleFxCleanup, slots]
-  );
+  const {
+    hoverSeatSparkles,
+    wrongTableHints,
+    resetHoverFeedback,
+    inspectPartyHoverFeedback,
+    pushWrongTableHint,
+  } = useFloorDragHoverFeedback(slots);
 
   const commitDragState = useCallback((next: DragState | null) => {
     dragStateRef.current = next;
@@ -235,100 +106,20 @@ export function useFloorDragController({
     if (cancelDragWhen) {
       pendingDragRef.current = null;
       activePointerIdRef.current = null;
-      lastPreviewSigRef.current = null;
-      lastMatchedSeatKeyRef.current = null;
+      resetHoverFeedback();
       commitDragState(null);
     }
-  }, [cancelDragWhen, commitDragState]);
+  }, [cancelDragWhen, commitDragState, resetHoverFeedback]);
 
   const getDropTargetAt = useCallback(
-    (floorX: number, floorY: number): DropHitTarget =>
-      findFloorDropTarget(
-        floorX,
-        floorY,
-        slots,
-        waitingQueue,
-        hasPhoneOrders,
-        packagingHit,
-        waitingHit
-      ),
+    (floorX: number, floorY: number, floorElevationY?: number): DropHitTarget =>
+      findFloorDropTarget(floorX, floorY, slots, waitingQueue, hasPhoneOrders, packagingHit, waitingHit, floorElevationY),
     [hasPhoneOrders, packagingHit, slots, waitingQueue, waitingHit]
   );
 
   const computePartyDragSnapshot = useCallback(
-    (party: CustomerParty, floorX: number, floorY: number): DragState => {
-      const hit = getDropTargetAt(floorX, floorY);
-
-      if (hit?.kind === 'TABLE' && isCounterBarSlot(hit.slot)) {
-        const barRun = findCounterBarSeatRun(
-          slots,
-          party.size,
-          floorX,
-          floorY,
-          getBarGroupId(hit.slot)
-        );
-        if (barRun) {
-          return {
-            type: 'PARTY',
-            party,
-            svgX: floorX,
-            svgY: floorY,
-            hoveredTableIdx: barRun.leadSlotIndex,
-            spinAnchorX: floorX,
-            // Strictly left-to-right matching waiting-line order
-            previewSlots: [...party.customers],
-          };
-        }
-        return {
-          type: 'PARTY',
-          party,
-          svgX: floorX,
-          svgY: floorY,
-          hoveredTableIdx: null,
-          spinAnchorX: null,
-          previewSlots: null,
-        };
-      }
-
-      const hoveredSlot =
-        hit?.kind === 'TABLE' &&
-        hit.slot.state === 'EMPTY' &&
-        !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0) &&
-        hit.slot.capacity >= party.size
-          ? hit.slot
-          : null;
-      const hoveredValidTable = hoveredSlot ? hoveredSlot.slotIndex : null;
-
-      if (hoveredSlot && hoveredValidTable !== null) {
-        const seatOffsets = getSeatOffsetsForTableSlot(hoveredSlot);
-        const snapped = snapPartyToClosestChair(
-          party.customers,
-          hoveredSlot.capacity,
-          seatOffsets,
-          floorX - hoveredSlot.x,
-          floorY - hoveredSlot.y
-        );
-        return {
-          type: 'PARTY',
-          party,
-          svgX: floorX,
-          svgY: floorY,
-          hoveredTableIdx: hoveredValidTable,
-          spinAnchorX: floorX,
-          previewSlots: snapped,
-        };
-      }
-
-      return {
-        type: 'PARTY',
-        party,
-        svgX: floorX,
-        svgY: floorY,
-        hoveredTableIdx: null,
-        spinAnchorX: null,
-        previewSlots: null,
-      };
-    },
+    (party: CustomerParty, floorX: number, floorY: number, floorElevationY?: number): DragState =>
+      computePartyDragSnapshotHelper(party, floorX, floorY, floorElevationY, slots, getDropTargetAt(floorX, floorY, floorElevationY)),
     [getDropTargetAt, slots]
   );
 
@@ -348,51 +139,31 @@ export function useFloorDragController({
             // Ignore synthetic pointers that cannot be captured
           }
           if (pending.kind === 'PARTY') {
-            lastPreviewSigRef.current = null;
-            lastMatchedSeatKeyRef.current = null;
+            resetHoverFeedback();
             playPartyGrabSfx();
-            const snap = computePartyDragSnapshot(pending.party, coords.x, coords.y);
+            const snap = computePartyDragSnapshot(pending.party, coords.x, coords.y, coords.elevationY);
             commitDragState(snap);
             inspectPartyHoverFeedback(snap, false);
           } else if (pending.kind === 'TRAY') {
-            commitDragState({
-              type: 'TRAY',
-              ticket: pending.ticket,
-              svgX: coords.x,
-              svgY: coords.y,
-            });
+            commitDragState(setDragStateElevationY({ type: 'TRAY', ticket: pending.ticket, svgX: coords.x, svgY: coords.y }, coords.elevationY ?? 0));
           } else {
-            commitDragState({
-              type: pending.kind,
-              svgX: coords.x,
-              svgY: coords.y,
-            });
+            commitDragState(setDragStateElevationY({ type: pending.kind, svgX: coords.x, svgY: coords.y }, coords.elevationY ?? 0));
           }
         }
         return;
       }
-
       const active = dragStateRef.current;
       if (!active || activePointerIdRef.current !== pointerId) return;
-
       const coords = clientToFloorCoords(clientX, clientY);
       if (active.type !== 'PARTY') {
-        commitDragState({ ...active, svgX: coords.x, svgY: coords.y });
+        commitDragState(setDragStateElevationY({ ...active, svgX: coords.x, svgY: coords.y }, coords.elevationY ?? 0));
         return;
       }
-      const snap = computePartyDragSnapshot(active.party, coords.x, coords.y);
+      const snap = computePartyDragSnapshot(active.party, coords.x, coords.y, coords.elevationY);
       commitDragState(snap);
       inspectPartyHoverFeedback(snap, false);
     },
-    [
-      clientToFloorCoords,
-      commitDragState,
-      computePartyDragSnapshot,
-      coolerReady,
-      inspectPartyHoverFeedback,
-      suppressNextSvgClickRef,
-      svgRef,
-    ]
+    [clientToFloorCoords, commitDragState, computePartyDragSnapshot, coolerReady, inspectPartyHoverFeedback, resetHoverFeedback, suppressNextSvgClickRef, svgRef]
   );
 
   const handlePointerEndEvent = useCallback(
@@ -402,13 +173,9 @@ export function useFloorDragController({
         pendingDragRef.current = null;
         if (!isCancel) {
           if (pending.kind === 'PARTY') {
-            if (isDrinkArmed) {
-              onGiveDrink({ kind: 'WAITING', partyId: pending.party.id });
-            }
+            if (isDrinkArmed) onGiveDrink({ kind: 'WAITING', partyId: pending.party.id });
           } else if (pending.kind === 'DRINK') {
-            if (coolerReady) {
-              onToggleDrinkArmed();
-            }
+            if (coolerReady) onToggleDrinkArmed();
             onClickCoolerStation?.();
           } else if (pending.kind === 'DESSERT') {
             onToggleDessertArmed?.();
@@ -419,178 +186,47 @@ export function useFloorDragController({
           } else if (pending.kind === 'STYLIST') {
             onToggleStylistArmed?.();
           } else if (pending.kind === 'TRAY') {
-            onSelectReadyTray(
-              selectedTrayId === pending.ticket.id ? null : pending.ticket.id
-            );
+            onSelectReadyTray(selectedTrayId === pending.ticket.id ? null : pending.ticket.id);
           }
         }
         return;
       }
-
       const active = dragStateRef.current;
       if (!active || activePointerIdRef.current !== pointerId) return;
-
       activePointerIdRef.current = null;
-      lastPreviewSigRef.current = null;
-      lastMatchedSeatKeyRef.current = null;
+      resetHoverFeedback();
       commitDragState(null);
       try {
-        if (svgRef.current?.hasPointerCapture?.(pointerId)) {
-          svgRef.current.releasePointerCapture(pointerId);
-        }
+        if (svgRef.current?.hasPointerCapture?.(pointerId)) svgRef.current.releasePointerCapture(pointerId);
       } catch {
         // Ignore if capture already released
       }
-
-      window.requestAnimationFrame(() => {
-        suppressNextSvgClickRef.current = false;
-      });
-
+      window.requestAnimationFrame(() => { suppressNextSvgClickRef.current = false; });
       if (isCancel) return;
 
       const coords = clientToFloorCoords(clientX, clientY);
-      const hit = getDropTargetAt(coords.x, coords.y);
-
-      if (active.type === 'PARTY' && hit?.kind === 'TABLE') {
-        const targetSlot = hit.slot;
-        if (isCounterBarSlot(targetSlot)) {
-          const barRun = findCounterBarSeatRun(
-            slots,
-            active.party.size,
-            coords.x,
-            coords.y,
-            getBarGroupId(targetSlot)
-          );
-          if (barRun) {
-            onSeatPartyImmediate(active.party.id, barRun.leadSlotIndex, [
-              ...active.party.customers,
-            ]);
-          } else {
-            playWrongTableDropSfx();
-            const hint = buildWrongTableHintForParty(
-              targetSlot,
-              active.party,
-              Date.now(),
-              slots
-            );
-            if (hint) {
-              setWrongTableHints((prev) => [...prev.slice(-6), hint]);
-              scheduleFxCleanup(() => {
-                setWrongTableHints((prev) => prev.filter((h) => h.id !== hint.id));
-              }, WRONG_TABLE_HINT_LIFETIME_MS);
-            }
-          }
-        } else if (
-          targetSlot.state === 'EMPTY' &&
-          !(targetSlot.decorSetupTimerSec && targetSlot.decorSetupTimerSec > 0) &&
-          targetSlot.capacity >= active.party.size
-        ) {
-          const snappedSlots =
-            active.hoveredTableIdx === targetSlot.slotIndex && active.previewSlots
-              ? active.previewSlots
-              : snapPartyToClosestChair(
-                  active.party.customers,
-                  targetSlot.capacity,
-                  getSeatOffsetsForTableSlot(targetSlot),
-                  coords.x - targetSlot.x,
-                  coords.y - targetSlot.y
-                );
-          onSeatPartyImmediate(
-            active.party.id,
-            targetSlot.slotIndex,
-            snappedSlots ?? createInitialSeatedSlots(active.party.customers, targetSlot.capacity)
-          );
-        } else {
-          playWrongTableDropSfx();
-          const hint = buildWrongTableHintForParty(targetSlot, active.party);
-          if (hint) {
-            setWrongTableHints((prev) => [...prev.slice(-6), hint]);
-            scheduleFxCleanup(() => {
-              setWrongTableHints((prev) => prev.filter((h) => h.id !== hint.id));
-            }, WRONG_TABLE_HINT_LIFETIME_MS);
-          }
-        }
-      } else if (active.type === 'DRINK' && hit) {
-        if (hit.kind === 'WAITING') {
-          onGiveDrink({ kind: 'WAITING', partyId: hit.party.id });
-        } else if (hit.kind === 'TABLE') {
-          const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
-          const leadSlot = slots[leadIdx];
-          if (
-            leadSlot &&
-            leadSlot.state === 'OCCUPIED' &&
-            leadSlot.party &&
-            leadSlot.party.phase !== 'CELEBRATING_PAYMENT'
-          ) {
-            onGiveDrink({ kind: 'TABLE', slotIndex: leadIdx });
-          }
-        }
-      } else if (active.type === 'DESSERT' && hit?.kind === 'TABLE') {
-        const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
-        const leadSlot = slots[leadIdx];
-        if (leadSlot && leadSlot.state === 'OCCUPIED' && leadSlot.party?.phase === 'WAITING_DESSERT') {
-          onGiveDessert?.(leadIdx);
-        }
-      } else if (active.type === 'TAPAS' && hit?.kind === 'TABLE') {
-        const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
-        const leadSlot = slots[leadIdx];
-        const tp = leadSlot?.party;
-        if (
-          leadSlot &&
-          leadSlot.state === 'OCCUPIED' &&
-          tp &&
-          tp.wantsTapas &&
-          !tp.tapasServed &&
-          (tp.phase === 'READING_MENU' || tp.phase === 'READY_TO_ORDER') &&
-          tp.orderStatus !== 'SERVED'
-        ) {
-          onGiveTapas?.(leadIdx);
-        }
-      } else if (active.type === 'STYLIST' && hit?.kind === 'TABLE') {
-        if (
-          !isCounterBarSlot(hit.slot) &&
-          hit.slot.state === 'EMPTY' &&
-          !hit.slot.isDecorated &&
-          !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0)
-        ) {
-          onAssignStylist?.(hit.slot.slotIndex);
-        }
-      } else if (active.type === 'TRAY' && hit?.kind === 'TABLE') {
-        if (active.ticket.targetType !== 'PACKAGING') {
-          const leadIdx = resolveBarLeadSlotIndex(slots, hit.slot.slotIndex);
-          onDragServeTray(active.ticket.id, leadIdx);
-        }
-      } else if (active.type === 'TRAY' && hit?.kind === 'PACKAGING') {
-        if (active.ticket.targetType === 'PACKAGING') {
-          onDragServePackaging?.(active.ticket.id);
-        }
-      }
+      executeFloorDropAction({
+        active,
+        hit: getDropTargetAt(coords.x, coords.y, coords.elevationY),
+        coords,
+        slots,
+        onSeatPartyImmediate,
+        pushWrongTableHint,
+        onGiveDrink,
+        onGiveDessert,
+        onGiveTapas,
+        onAssignStylist,
+        onDragServeTray,
+        onDragServePackaging,
+      });
     },
     [
-      clientToFloorCoords,
-      commitDragState,
-      coolerReady,
-      getDropTargetAt,
-      isDrinkArmed,
-      onAssignStylist,
-      onClickCoolerStation,
-      onClickDessertStation,
-      onClickTapasStation,
-      onDragServePackaging,
-      onDragServeTray,
-      onGiveDessert,
-      onGiveDrink,
-      onGiveTapas,
-      onSeatPartyImmediate,
-      onSelectReadyTray,
-      onToggleDessertArmed,
-      onToggleDrinkArmed,
-      onToggleStylistArmed,
-      onToggleTapasArmed,
-      scheduleFxCleanup,
-      selectedTrayId,
-      suppressNextSvgClickRef,
-      svgRef,
+      clientToFloorCoords, commitDragState, coolerReady, getDropTargetAt, isDrinkArmed,
+      onAssignStylist, onClickCoolerStation, onClickDessertStation, onClickTapasStation,
+      onDragServePackaging, onDragServeTray, onGiveDessert, onGiveDrink, onGiveTapas,
+      onSeatPartyImmediate, onSelectReadyTray, onToggleDessertArmed, onToggleDrinkArmed,
+      onToggleStylistArmed, onToggleTapasArmed, pushWrongTableHint, resetHoverFeedback,
+      selectedTrayId, slots, suppressNextSvgClickRef, svgRef,
     ]
   );
 
@@ -609,52 +245,7 @@ export function useFloorDragController({
     slots,
   };
 
-  useEffect(() => {
-    const onWindowPointerMove = (e: PointerEvent) => {
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.move(e.pointerId, e.clientX, e.clientY);
-    };
-    const onWindowPointerUp = (e: PointerEvent) => {
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, false);
-    };
-    const onWindowPointerCancel = (e: PointerEvent) => {
-      if (!pendingDragRef.current && !dragStateRef.current) return;
-      latestPointerHandlersRef.current.end(e.pointerId, e.clientX, e.clientY, true);
-    };
-    const onWindowWheel = (e: WheelEvent) => {
-      const current = dragStateRef.current;
-      if (current?.type === 'PARTY' && current.previewSlots) {
-        const hoveredSlot =
-          current.hoveredTableIdx !== null
-            ? latestPointerHandlersRef.current.slots[current.hoveredTableIdx]
-            : null;
-        // Preserve strict left-to-right waiting-line order on Counter Bar
-        if (isCounterBarSlot(hoveredSlot)) return;
-        e.preventDefault();
-        const nextDrag: DragState = {
-          ...current,
-          previewSlots:
-            e.deltaY >= 0
-              ? rotateSeatedSlotsClockwise(current.previewSlots)
-              : rotateSeatedSlotsCounterClockwise(current.previewSlots),
-        };
-        latestPointerHandlersRef.current.commitDragState(nextDrag);
-        latestPointerHandlersRef.current.inspectPartyHoverFeedback(nextDrag, true);
-      }
-    };
-
-    window.addEventListener('pointermove', onWindowPointerMove);
-    window.addEventListener('pointerup', onWindowPointerUp);
-    window.addEventListener('pointercancel', onWindowPointerCancel);
-    window.addEventListener('wheel', onWindowWheel, { passive: false });
-    return () => {
-      window.removeEventListener('pointermove', onWindowPointerMove);
-      window.removeEventListener('pointerup', onWindowPointerUp);
-      window.removeEventListener('pointercancel', onWindowPointerCancel);
-      window.removeEventListener('wheel', onWindowWheel);
-    };
-  }, []);
+  useDragWindowListeners({ pendingDragRef, dragStateRef, latestPointerHandlersRef });
 
   const startPartyPointerDown = useCallback(
     (e: React.PointerEvent, party: CustomerParty) => {
@@ -663,31 +254,38 @@ export function useFloorDragController({
       e.preventDefault();
       e.stopPropagation();
       setHoveredWaitingMember(null);
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'PARTY',
-        party,
-      };
+      pendingDragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, kind: 'PARTY', party };
     },
     [isStartingPeriod, electricityOutage]
   );
 
+  const startStationDragPointerDown = useCallback(
+    (enabled: boolean, kind: 'DRINK' | 'DESSERT' | 'TAPAS' | 'STYLIST') =>
+      (e: React.PointerEvent) => {
+        if (!enabled || isStartingPeriod || electricityOutage) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pendingDragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, kind };
+      },
+    [isStartingPeriod, electricityOutage]
+  );
+
   const startDrinkPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (!hasDrinkCooler || isStartingPeriod || electricityOutage) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'DRINK',
-      };
-    },
-    [hasDrinkCooler, isStartingPeriod, electricityOutage]
+    (e: React.PointerEvent) => startStationDragPointerDown(hasDrinkCooler, 'DRINK')(e),
+    [hasDrinkCooler, startStationDragPointerDown]
+  );
+  const startDessertPointerDown = useCallback(
+    (e: React.PointerEvent) => startStationDragPointerDown(hasDessertStand, 'DESSERT')(e),
+    [hasDessertStand, startStationDragPointerDown]
+  );
+  const startTapasPointerDown = useCallback(
+    (e: React.PointerEvent) => startStationDragPointerDown(hasTapasStand, 'TAPAS')(e),
+    [hasTapasStand, startStationDragPointerDown]
+  );
+  const startStylistPointerDown = useCallback(
+    (e: React.PointerEvent) => startStationDragPointerDown(stylistAvailable, 'STYLIST')(e),
+    [stylistAvailable, startStationDragPointerDown]
   );
 
   const startTrayPointerDown = useCallback(
@@ -696,66 +294,14 @@ export function useFloorDragController({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'TRAY',
-        ticket,
-      };
+      pendingDragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, kind: 'TRAY', ticket };
     },
     [electricityOutage]
   );
 
-  const startDessertPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (!hasDessertStand || isStartingPeriod || electricityOutage) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'DESSERT',
-      };
-    },
-    [hasDessertStand, isStartingPeriod, electricityOutage]
-  );
-
-  const startTapasPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (!hasTapasStand || isStartingPeriod || electricityOutage) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'TAPAS',
-      };
-    },
-    [hasTapasStand, isStartingPeriod, electricityOutage]
-  );
-
-  const startStylistPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (!stylistAvailable || isStartingPeriod || electricityOutage) return;
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pendingDragRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        kind: 'STYLIST',
-      };
-    },
-    [stylistAvailable, isStartingPeriod, electricityOutage]
-  );
-
-  const hoveredHit = dragState ? getDropTargetAt(dragState.svgX, dragState.svgY) : null;
+  const hoveredHit = dragState
+    ? getDropTargetAt(dragState.svgX, dragState.svgY, getDragStateElevationY(dragState))
+    : null;
 
   return {
     dragState,

@@ -99,6 +99,20 @@ export function unprojectFloor(
   return { x, y };
 }
 
+export function unprojectFloorAtHeight(
+  svgX: number,
+  svgY: number,
+  elevY: number,
+  roomSize: DioramaRoomSize = 'STANDARD',
+  env?: ProjectionOverrides
+): { x: number; y: number } {
+  const proj = resolveProjector(env);
+  if (proj?.unprojectFloorAtHeight) {
+    return proj.unprojectFloorAtHeight(svgX, svgY, elevY, roomSize);
+  }
+  return unprojectFloor(svgX, svgY, roomSize, env);
+}
+
 export function projectQuadPoints(
   corners: Array<[number, number]>,
   roomSize: DioramaRoomSize = 'STANDARD',

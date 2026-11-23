@@ -1,0 +1,297 @@
+import React, { useCallback, useRef } from 'react';
+import { CustomRoomLayout } from '../../../utils/customRoomLayout';
+import {
+  DioramaRoomSize,
+  getRoomBounds,
+} from '../../diorama2d/dioramaPerspective';
+import type {
+  BuildBrushKind,
+  EditorPaintDeckRect,
+} from '../../diorama2d/viewer/editor/editorToolTypes';
+import type { ThreeEditorWallHit } from './threeEditorRaycaster';
+import {
+  computeLiveDeckDragRect,
+  LiveDeckResizePayload,
+  LiveDeckStartPayload,
+  PaintDeckSession,
+} from './editorDragSessionTypes';
+
+interface SculptRoomSession {
+  kind: 'SCULPT_ROOM';
+  pointerId: number;
+  mode: 'ADD' | 'CARVE';
+  didMutate: boolean;
+}
+
+interface PaintWallSession {
+  kind: 'PAINT_WALL';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  currX: number;
+  currY: number;
+}
+
+type BuildBrushSession = PaintDeckSession | SculptRoomSession | PaintWallSession;
+
+export interface UseBuildBrushDragParams {
+  tableEditorMode: boolean;
+  roomSize: DioramaRoomSize;
+  customLayout: CustomRoomLayout | null;
+  activeBuildBrush: BuildBrushKind;
+  raycastWallAtClientRef?: React.RefObject<
+    ((clientX: number, clientY: number) => ThreeEditorWallHit | null) | null
+  >;
+  raycastPlaneAtClientRef?: React.RefObject<
+    ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null
+  >;
+  clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
+  onEditorPaintDeckUpdate?: (rect: EditorPaintDeckRect | null, commit: boolean) => void;
+  onEditorLiveDeckStart?: (payload: LiveDeckStartPayload) => string | null;
+  onEditorLiveDeckResize?: (payload: LiveDeckResizePayload) => void;
+  onEditorSculptRoomCell?: (
+    canonX: number,
+    canonY: number,
+    mode: 'ADD' | 'CARVE',
+    coalesceUndo: boolean
+  ) => boolean;
+}
+
+/**
+ * Dedicated pointer controller for BUILD mode brushes:
+ * - Zero-hologram live press-drag sculpting for RAISED_DECK & SUNKEN_BAY (plus wall-click lofts)
+ * - Press-drag wing painting for MEZZ_WING & ARCH_WING
+ * - Smooth press-drag tile painting for ADD_ROOM & CARVE_ROOM freeform room shaping
+ */
+export function useBuildBrushDrag({
+  tableEditorMode,
+  roomSize,
+  customLayout,
+  activeBuildBrush,
+  raycastWallAtClientRef,
+  raycastPlaneAtClientRef,
+  clientToCanonCoords,
+  onEditorPaintDeckUpdate,
+  onEditorLiveDeckStart,
+  onEditorLiveDeckResize,
+  onEditorSculptRoomCell,
+}: UseBuildBrushDragParams) {
+  const sessionRef = useRef<BuildBrushSession | null>(null);
+
+  const startBuildPointerDown = useCallback(
+    (e: React.PointerEvent): boolean => {
+      if (!tableEditorMode || e.button !== 0) {
+        return false;
+      }
+      e.stopPropagation();
+      e.preventDefault();
+
+      if (activeBuildBrush === 'ADD_ROOM' || activeBuildBrush === 'CARVE_ROOM') {
+        const mode: 'ADD' | 'CARVE' = activeBuildBrush === 'ADD_ROOM' ? 'ADD' : 'CARVE';
+        const ptr = clientToCanonCoords(e.clientX, e.clientY);
+        const changed = Boolean(onEditorSculptRoomCell?.(ptr.x, ptr.y, mode, false));
+        sessionRef.current = {
+          kind: 'SCULPT_ROOM',
+          pointerId: e.pointerId,
+          mode,
+          didMutate: changed,
+        };
+        try {
+          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore capture errors on SVG nodes
+        }
+        return true;
+      }
+
+      if (activeBuildBrush === 'WALL') {
+        const ptr = clientToCanonCoords(e.clientX, e.clientY);
+        sessionRef.current = {
+          kind: 'PAINT_WALL',
+          pointerId: e.pointerId,
+          startX: ptr.x,
+          startY: ptr.y,
+          currX: ptr.x,
+          currY: ptr.y,
+        };
+        try {
+          (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignore capture errors on SVG nodes
+        }
+        onEditorPaintDeckUpdate?.(
+          { startX: ptr.x, startY: ptr.y, currX: ptr.x, currY: ptr.y, brush: 'WALL' },
+          false
+        );
+        return true;
+      }
+
+      const b = getRoomBounds(roomSize, customLayout);
+      const isLiveSculptBrush =
+        activeBuildBrush === 'RAISED_DECK' || activeBuildBrush === 'SUNKEN_BAY';
+      const wallHit =
+        activeBuildBrush === 'RAISED_DECK'
+          ? raycastWallAtClientRef?.current?.(e.clientX, e.clientY) ?? null
+          : null;
+      const ptr = wallHit
+        ? { x: wallHit.canonX, y: wallHit.canonY }
+        : clientToCanonCoords(e.clientX, e.clientY);
+      const elevY = wallHit
+        ? wallHit.elevationY
+        : activeBuildBrush === 'SUNKEN_BAY'
+        ? -24
+        : 28;
+
+      const initSession: PaintDeckSession = {
+        kind: 'PAINT_DECK',
+        pointerId: e.pointerId,
+        startX: ptr.x,
+        startY: ptr.y,
+        currX: ptr.x,
+        currY: ptr.y,
+        liveZoneId: null,
+        anchorWall: wallHit?.wall ?? null,
+        elevationY: wallHit ? wallHit.elevationY : 0,
+        roomLeftX: b.canonLeftX,
+        roomRightX: b.canonRightX,
+        roomTopY: b.canonTopY,
+        roomBotY: b.canonBotY,
+      };
+
+      if (isLiveSculptBrush && onEditorLiveDeckStart) {
+        const initRect = computeLiveDeckDragRect(initSession);
+        initSession.liveZoneId = onEditorLiveDeckStart({
+          x: initRect.x,
+          y: initRect.y,
+          w: initRect.w,
+          d: initRect.d,
+          elevationOverride: elevY,
+          anchorWall: wallHit?.wall ?? null,
+        });
+      }
+
+      sessionRef.current = initSession;
+      try {
+        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore capture errors on SVG nodes
+      }
+      if (!initSession.liveZoneId) {
+        onEditorPaintDeckUpdate?.(
+          { startX: ptr.x, startY: ptr.y, currX: ptr.x, currY: ptr.y },
+          false
+        );
+      }
+      return true;
+    },
+    [
+      tableEditorMode,
+      activeBuildBrush,
+      roomSize,
+      customLayout,
+      clientToCanonCoords,
+      raycastWallAtClientRef,
+      onEditorSculptRoomCell,
+      onEditorLiveDeckStart,
+      onEditorPaintDeckUpdate,
+    ]
+  );
+
+  const finalizeBuildSession = useCallback(
+    (s: BuildBrushSession) => {
+      if (s.kind === 'SCULPT_ROOM') return;
+      if (s.kind === 'PAINT_WALL') {
+        onEditorPaintDeckUpdate?.(
+          { startX: s.startX, startY: s.startY, currX: s.currX, currY: s.currY, brush: 'WALL' },
+          true
+        );
+        return;
+      }
+      if (s.liveZoneId && onEditorLiveDeckResize) {
+        const rect = computeLiveDeckDragRect(s);
+        onEditorLiveDeckResize({ zoneId: s.liveZoneId, ...rect, commit: true });
+      } else {
+        onEditorPaintDeckUpdate?.(
+          { startX: s.startX, startY: s.startY, currX: s.currX, currY: s.currY },
+          true
+        );
+      }
+    },
+    [onEditorLiveDeckResize, onEditorPaintDeckUpdate]
+  );
+
+  const handleBuildPointerMove = useCallback(
+    (e: React.PointerEvent): boolean => {
+      const s = sessionRef.current;
+      if (!s || s.pointerId !== e.pointerId) return false;
+
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        sessionRef.current = null;
+        finalizeBuildSession(s);
+        return true;
+      }
+
+      if (s.kind === 'SCULPT_ROOM') {
+        const ptr = clientToCanonCoords(e.clientX, e.clientY);
+        const changed = Boolean(onEditorSculptRoomCell?.(ptr.x, ptr.y, s.mode, s.didMutate));
+        if (changed) s.didMutate = true;
+        return true;
+      }
+
+      if (s.kind === 'PAINT_WALL') {
+        const ptr = clientToCanonCoords(e.clientX, e.clientY);
+        s.currX = ptr.x;
+        s.currY = ptr.y;
+        onEditorPaintDeckUpdate?.(
+          { startX: s.startX, startY: s.startY, currX: ptr.x, currY: ptr.y, brush: 'WALL' },
+          false
+        );
+        return true;
+      }
+
+      const ptr =
+        s.elevationY > 0
+          ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, s.elevationY) ??
+            clientToCanonCoords(e.clientX, e.clientY)
+          : clientToCanonCoords(e.clientX, e.clientY);
+      s.currX = ptr.x;
+      s.currY = ptr.y;
+      if (s.liveZoneId && onEditorLiveDeckResize) {
+        const rect = computeLiveDeckDragRect(s);
+        onEditorLiveDeckResize({ zoneId: s.liveZoneId, ...rect, commit: false });
+      } else {
+        onEditorPaintDeckUpdate?.(
+          { startX: s.startX, startY: s.startY, currX: ptr.x, currY: ptr.y },
+          false
+        );
+      }
+      return true;
+    },
+    [
+      clientToCanonCoords,
+      raycastPlaneAtClientRef,
+      onEditorSculptRoomCell,
+      onEditorLiveDeckResize,
+      onEditorPaintDeckUpdate,
+      finalizeBuildSession,
+    ]
+  );
+
+  const handleBuildPointerEnd = useCallback(
+    (e: React.PointerEvent): boolean => {
+      const s = sessionRef.current;
+      if (!s || s.pointerId !== e.pointerId) return false;
+      sessionRef.current = null;
+      finalizeBuildSession(s);
+      return true;
+    },
+    [finalizeBuildSession]
+  );
+
+  return {
+    isActiveBuildDrag: () => sessionRef.current !== null,
+    startBuildPointerDown,
+    handleBuildPointerMove,
+    handleBuildPointerEnd,
+  };
+}

@@ -18,6 +18,7 @@ import {
   projectRoundedRectPathD,
   ProjectionOverrides,
   unprojectFloor,
+  unprojectFloorAtHeight,
 } from './perspectiveMath';
 import { CanonicalTransform, projectSvgPathD } from './perspectiveSvgPathProjector';
 import { buildUnifiedFloorPaths } from './perspectiveRoomGeometry';
@@ -31,6 +32,7 @@ export interface RoomProjectionEnv {
   customLayout: CustomRoomLayout | null;
   customizationExtra: RoomCustomizationExtra | null;
   topologyMeta: ActiveTopologyMeta | null;
+  raycastPlaneAtClient?: ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null;
 }
 
 export const DEFAULT_ROOM_PROJECTION_ENV: RoomProjectionEnv = {
@@ -39,6 +41,7 @@ export const DEFAULT_ROOM_PROJECTION_ENV: RoomProjectionEnv = {
   customLayout: null,
   customizationExtra: null,
   topologyMeta: { ...DEFAULT_TOPOLOGY_META },
+  raycastPlaneAtClient: null,
 };
 
 export function createRoomProjectionApi(
@@ -51,6 +54,7 @@ export function createRoomProjectionApi(
     customLayout: partialEnv.customLayout ?? null,
     customizationExtra: partialEnv.customizationExtra ?? null,
     topologyMeta: partialEnv.topologyMeta ?? DEFAULT_TOPOLOGY_META,
+    raycastPlaneAtClient: partialEnv.raycastPlaneAtClient ?? null,
   };
   const overrides: ProjectionOverrides | undefined = hasProvider
     ? {
@@ -75,6 +79,14 @@ export function createRoomProjectionApi(
     ) => projectFloorAtHeight(x, y, elevY, roomSize, overrides),
     unprojectFloor: (svgX: number, svgY: number, roomSize: DioramaRoomSize = 'STANDARD') =>
       unprojectFloor(svgX, svgY, roomSize, overrides),
+    unprojectFloorAtHeight: (
+      svgX: number,
+      svgY: number,
+      elevY: number,
+      roomSize: DioramaRoomSize = 'STANDARD'
+    ) => unprojectFloorAtHeight(svgX, svgY, elevY, roomSize, overrides),
+    raycastPlaneAtClient: (clientX: number, clientY: number, elevationY: number) =>
+      env.raycastPlaneAtClient?.(clientX, clientY, elevationY) ?? null,
     projectQuadPoints: (
       corners: Array<[number, number]>,
       roomSize: DioramaRoomSize = 'STANDARD'

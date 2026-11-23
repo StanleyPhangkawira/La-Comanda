@@ -11,7 +11,12 @@ import {
   WallItemTransform,
   WallSide,
 } from '../../utils/customRoomLayout';
-import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
+import { CustomRoomShape, RoomWallPanel } from '../../utils/roomCustomizationTypes';
+import {
+  getCocinaHoodCanonPose,
+  getWallSpecCanonPose,
+  isFixtureSupportedByWallPanels,
+} from '../../utils/editor/wallFixtureAttachment';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import {
   canonToWorld3D,
@@ -293,7 +298,8 @@ export function syncArchPropsDecorZones(
   customShape: CustomRoomShape | null,
   isDecorUpgraded: boolean,
   isExperimental: boolean,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  wallPanels?: readonly RoomWallPanel[]
 ): void {
   if (!archPropsGroup) return;
   const specs = getWorldWallItemSpecs(
@@ -336,12 +342,20 @@ export function syncArchPropsDecorZones(
       obj.visible = false;
       continue;
     }
-    obj.visible = true;
 
     const rawAlong = override ? override.along : spec.defaultAlong;
     const rawHeight = override ? override.height : spec.defaultHeight;
     const along = Math.max(spec.minAlong, Math.min(spec.maxAlong, rawAlong));
     const height = Math.max(spec.minHeight, Math.min(spec.maxHeight, rawHeight));
+
+    if (wallPanels !== undefined) {
+      const pose = getWallSpecCanonPose(spec, bounds, wallItems);
+      if (!isFixtureSupportedByWallPanels(pose, spec.halfW, spec.halfH, wallPanels)) {
+        obj.visible = false;
+        continue;
+      }
+    }
+    obj.visible = true;
 
     if (spec.wall === 'back') {
       const [wx] = canonToWorld3D(along, bounds.canonTopY, 0);
@@ -361,12 +375,20 @@ export function syncArchPropsDecorZones(
     }
   }
 
-  // Keep back-wall COCINA range hood attached to the back wall
+  // Keep back-wall COCINA range hood attached to the back wall and hide if its backing wall breaks
   const hoodObj = archPropsGroup.getObjectByName('cocina_range_hood');
   if (hoodObj) {
-    const kitchenBackWx = rightWx - 154;
-    const hoodX = Math.max(leftWx + 180, Math.min(rightWx - 140, kitchenBackWx));
-    hoodObj.position.set(hoodX, 0, backWz + 2);
+    const hoodPose = getCocinaHoodCanonPose(bounds);
+    if (
+      wallPanels !== undefined &&
+      !isFixtureSupportedByWallPanels(hoodPose, hoodPose.halfW, hoodPose.halfH, wallPanels)
+    ) {
+      hoodObj.visible = false;
+    } else {
+      hoodObj.visible = true;
+      const [hoodWx] = canonToWorld3D(hoodPose.x, bounds.canonTopY, 0);
+      hoodObj.position.set(hoodWx, 0, backWz + 2);
+    }
   }
 
   // Keep corner planters & entrance threshold aligned to active room walls (indoor & open-air)

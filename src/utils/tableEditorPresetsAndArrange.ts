@@ -8,12 +8,15 @@ import { getTableObstacleRect } from '../engine/floorPathfinding';
 import { buildInitialTableSlots } from '../engine/tableProgression';
 import {
   clampTablePosition,
+  ContourPolygon,
   createBlankTableSlot,
   getEditorStationObstacles,
+  getEffectiveWalkBounds,
   getTablePlacementBounds,
   rectsOverlap,
   reindexTableSlots,
 } from './tableEditorBounds';
+import { isPointInsidePolygon } from '../engine/floorTopology';
 
 export type TableEditorPresetId = 'DEFAULT' | 'DENSE' | 'MAX_PACK';
 
@@ -25,11 +28,13 @@ export function findOpenSpotForNewTable(
   capacity: TableCapacity,
   roomSize: FloorRoomSize,
   hasTakeoutStations = true,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): { x: number; y: number } {
-  const bounds = getTablePlacementBounds(capacity, roomSize, customLayout);
+  const bounds = getTablePlacementBounds(capacity, roomSize, customLayout, customContour);
   const stationObstacles = getEditorStationObstacles(roomSize, hasTakeoutStations, customLayout);
   const existingRects = existingSlots.map((sl) => getTableObstacleRect(sl));
+  const hasContour = Boolean(customContour && customContour.length >= 4);
 
   const stepX = 32;
   const stepY = 24;
@@ -41,6 +46,7 @@ export function findOpenSpotForNewTable(
 
   for (let y = bounds.minY; y <= bounds.maxY; y += stepY) {
     for (let x = bounds.minX; x <= bounds.maxX; x += stepX) {
+      if (hasContour && !isPointInsidePolygon(x, y, customContour!)) continue;
       const probe = createBlankTableSlot(existingSlots.length, capacity, x, y);
       const probeRect = getTableObstacleRect(probe);
 
@@ -92,14 +98,16 @@ export function autoArrangeTables(
   slots: TableSlot[],
   roomSize: FloorRoomSize,
   hasTakeoutStations = true,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null
 ): TableSlot[] {
   const count = slots.length;
   if (count === 0) return [];
 
   const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
+  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour);
 
-  if (room.customObstacles && room.customObstacles.length > 0) {
+  if ((room.customObstacles && room.customObstacles.length > 0) || (customContour && customContour.length >= 4)) {
     const placed: TableSlot[] = [];
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
@@ -108,7 +116,8 @@ export function autoArrangeTables(
         slot.capacity,
         roomSize,
         hasTakeoutStations,
-        customLayout
+        customLayout,
+        customContour
       );
       placed.push({
         ...slot,
@@ -126,8 +135,8 @@ export function autoArrangeTables(
   const maxHalfW = Math.max(
     ...slots.map((s) => (s.capacity === 6 ? 146 : s.capacity === 4 ? 143 : 134))
   );
-  const leftCenter = room.walkMinX + maxHalfW + 8;
-  const rightCenter = room.walkMaxX - maxHalfW - 8;
+  const leftCenter = walk.walkMinX + maxHalfW + 8;
+  const rightCenter = walk.walkMaxX - maxHalfW - 8;
   const colXs: number[] =
     cols === 1
       ? [Math.round((leftCenter + rightCenter) * 0.5)]

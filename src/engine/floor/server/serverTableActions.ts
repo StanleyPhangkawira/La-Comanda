@@ -238,7 +238,9 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           extraObstacles,
           roomSize,
           compactTableFront,
-          ctx.topology
+          ctx.topology,
+          server.elevationY ?? 0,
+          dest.elevationY
         );
       } else {
         server.carryingDrink = false;
@@ -287,7 +289,9 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           extraObstacles,
           roomSize,
           compactTableFront,
-          ctx.topology
+          ctx.topology,
+          server.elevationY ?? 0,
+          dest.elevationY
         );
       } else {
         server.carryingDessert = false;
@@ -337,7 +341,9 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           extraObstacles,
           roomSize,
           compactTableFront,
-          ctx.topology
+          ctx.topology,
+          server.elevationY ?? 0,
+          dest.elevationY
         );
       } else {
         server.carryingTapas = false;

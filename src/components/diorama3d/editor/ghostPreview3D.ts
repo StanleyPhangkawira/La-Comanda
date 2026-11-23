@@ -12,7 +12,7 @@ export interface EditorGhostPreviewOptions {
   d: number;
   valid: boolean;
   rotation?: number;
-  kind?: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING';
+  kind?: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL';
   tableCapacity?: TableCapacity;
   tableSeatingStyle?: TableSeatingStyle;
   propKind?: PlaceablePropKind;
@@ -173,6 +173,13 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
       return;
     }
 
+    if (kind === 'WALL' || (kind === 'DECK' && opts.tintHex === '#F59E0B')) {
+      const wallH = Math.max(120, opts.deckElevation ?? 360);
+      addBox(w, wallH, d, 0, wallH * 0.5, 0, false, true);
+      addBox(w + 6, 18, d + 4, 0, wallH + 9, 0, true, false);
+      return;
+    }
+
     if (kind === 'DECK' || kind === 'WING') {
       const elev = opts.deckElevation ?? 24;
       const h = Math.max(8, Math.abs(elev));
@@ -205,7 +212,7 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     const kind = opts.kind ?? 'RING';
     const quantW = Math.round(opts.w / 4) * 4;
     const quantD = Math.round(opts.d / 4) * 4;
-    const key = `${kind}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.tableSeatingStyle ?? ''}|${opts.propKind ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
+    const key = `${kind}|${opts.tintHex ?? ''}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.tableSeatingStyle ?? ''}|${opts.propKind ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
     if (key !== lastBuildKey) {
       lastBuildKey = key;
       rebuildSilhouette(opts);

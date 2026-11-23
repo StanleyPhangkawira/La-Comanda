@@ -5,11 +5,18 @@ import {
 } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import type { FloorTopologyContext } from './floorTopology';
+import {
+  computeMultiLevelPath,
+  getFloorElevationAt,
+} from './floorTopology';
+import {
+  filterSlotsForElevation,
+  getTableServiceAnchorAtElevation,
+} from './topology/stairPortalRouting';
 import { FloatingTipPopup, SmokePuffParticle } from './floatingPopups';
 import {
   ObstacleRect,
   computeOrthogonalPath,
-  getTableServiceAnchor,
 } from './tableProgression';
 import {
   ActivePhoneCall,
@@ -24,6 +31,7 @@ import {
   PatioWeatherState,
   ServerDirection,
   ServerTask,
+  ServerWaypoint,
   ServerWorkerState,
   StationWalkKind,
   TableSlot,
@@ -144,6 +152,7 @@ export function createInitialServer(
   return {
     x: room.serverSpawnX,
     y: room.serverSpawnY,
+    elevationY: 0,
     facing: 'left',
     direction: 'left',
     heldTrays: [],
@@ -182,7 +191,12 @@ export function isSameServerTask(a: ServerTask, b: ServerTask): boolean {
     case 'ANSWER_PHONE':
       return b.type === 'ANSWER_PHONE' && a.phoneOrderId === b.phoneOrderId;
     case 'MOVE_TO':
-      return b.type === 'MOVE_TO' && a.x === b.x && a.y === b.y;
+      return (
+        b.type === 'MOVE_TO' &&
+        a.x === b.x &&
+        a.y === b.y &&
+        (a.targetElevationY ?? 0) === (b.targetElevationY ?? 0)
+      );
     case 'WALK_STATION':
       return (
         b.type === 'WALK_STATION' &&
@@ -242,7 +256,7 @@ export function resolveStationWalkDestination(
     case 'TABLE': {
       const targetSlot = typeof slotIndex === 'number' ? slots[slotIndex] : undefined;
       if (!targetSlot) return { x: fromX, y: fromY };
-      return getTableServiceAnchor(
+      return getTableServiceAnchorAtElevation(
         fromX,
         fromY,
         targetSlot,
@@ -296,42 +310,66 @@ export function computeServerWaypoints(
   extraObstacles: ObstacleRect[] = [],
   roomSize: FloorRoomSize = 'STANDARD',
   compactFront = false,
-  topologyOverride?: FloorTopologyContext
-) {
+  topologyOverride?: FloorTopologyContext,
+  fromElevationY = 0,
+  destElevationY = 0
+): ServerWaypoint[] {
   const room = getFloorRoomLayoutCoords(roomSize, false, topologyOverride?.customLayout);
-  const prefix: Array<{ x: number; y: number }> = [];
+  const prefix: ServerWaypoint[] = [];
   let startX = fromX;
   const startY = fromY;
-  if (fromX > room.walkMaxX) {
+  if (fromX > room.walkMaxX && Math.abs(fromElevationY) <= 4) {
     startX = room.passWalkX;
-    prefix.push({ x: startX, y: startY });
+    prefix.push({ x: startX, y: startY, elevationY: fromElevationY });
   }
 
-  if (destX > room.walkMaxX) {
-    const core = computeOrthogonalPath(
-      startX,
-      startY,
-      room.passWalkX,
-      destY,
+  const effectiveDestX = destX > room.walkMaxX ? room.passWalkX : destX;
+  const hasMultiZones = Boolean(
+    topologyOverride?.zoneGraph && topologyOverride.zoneGraph.zones.length > 1
+  );
+  const needsMultiLevel =
+    hasMultiZones &&
+    (Math.abs(fromElevationY - destElevationY) > 2 ||
+      Math.abs(fromElevationY) > 2 ||
+      Math.abs(destElevationY) > 2);
+
+  let core: ServerWaypoint[];
+  if (needsMultiLevel && topologyOverride?.zoneGraph) {
+    core = computeMultiLevelPath({
+      fromX: startX,
+      fromY: startY,
+      toX: effectiveDestX,
+      toY: destY,
+      graph: topologyOverride.zoneGraph,
       slots,
       extraObstacles,
       roomSize,
       compactFront,
+      topology: topologyOverride,
+      fromElevationY,
+      toElevationY: destElevationY,
+    }).map((wp) => ({ x: wp.x, y: wp.y, elevationY: wp.elevationY }));
+  } else {
+    const groundSlots = filterSlotsForElevation(slots, 0, topologyOverride);
+    core = computeOrthogonalPath(
+      startX,
+      startY,
+      effectiveDestX,
+      destY,
+      groundSlots,
+      extraObstacles,
+      roomSize,
+      compactFront,
       topologyOverride
-    );
-    return [...prefix, ...core, { x: destX, y: destY }];
+    ).map((wp) => ({
+      x: wp.x,
+      y: wp.y,
+      elevationY: topologyOverride ? getFloorElevationAt(wp.x, wp.y, topologyOverride, false) : 0,
+    }));
   }
 
-  const core = computeOrthogonalPath(
-    startX,
-    startY,
-    destX,
-    destY,
-    slots,
-    extraObstacles,
-    roomSize,
-    compactFront,
-    topologyOverride
-  );
+  if (destX > room.walkMaxX) {
+    return [...prefix, ...core, { x: destX, y: destY, elevationY: destElevationY }];
+  }
   return [...prefix, ...core];
 }

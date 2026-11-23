@@ -40,6 +40,7 @@ export type RoomEditorTarget =
   | { kind: 'DECOR_ZONE'; decorId: EditableDecorId }
   | { kind: 'WALL_ITEM'; itemId: string; wall: WallSide }
   | { kind: 'ROOM_EDGE'; edge: RoomEdge }
+  | { kind: 'WALL_PANEL'; wallId: string }
   | { kind: 'PROP'; propId: string }
   | { kind: 'ELEVATION'; zoneId: string };
 
@@ -148,5 +149,6 @@ export function isSameRoomEditorTarget(
   if (a.kind === 'DECOR_ZONE' && b.kind === 'DECOR_ZONE') return a.decorId === b.decorId;
   if (a.kind === 'WALL_ITEM' && b.kind === 'WALL_ITEM') return a.itemId === b.itemId;
   if (a.kind === 'ROOM_EDGE' && b.kind === 'ROOM_EDGE') return a.edge === b.edge;
+  if (a.kind === 'WALL_PANEL' && b.kind === 'WALL_PANEL') return a.wallId === b.wallId;
   return true;
 }

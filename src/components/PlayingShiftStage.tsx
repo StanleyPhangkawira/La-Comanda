@@ -90,7 +90,7 @@ export interface PlayingShiftStageProps {
     overrideSlots?: Array<SeatedCustomer | null>
   ) => void;
   onClickTable?: (slotIndex: number) => void;
-  onClickFloor?: (svgX: number, svgY: number) => void;
+  onClickFloor?: (svgX: number, svgY: number, targetElevationY?: number) => void;
   onDragServeTray?: (ticketId: string, slotIndex: number) => void;
   onGiveDrink?: (target: DrinkTarget) => void;
   onUsePodium?: () => void;

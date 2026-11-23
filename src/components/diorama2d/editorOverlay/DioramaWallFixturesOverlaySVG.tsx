@@ -2,6 +2,10 @@ import React from 'react';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import { useRoomProjection, RoomProjectionApi } from '../perspective/RoomProjectionContext';
 import { RoomEditorTarget, WallItemTransform } from '../../../utils/customRoomLayout';
+import {
+  getWallSpecCanonPose,
+  isFixtureSupportedByWallPanels,
+} from '../../../utils/editor/wallFixtureAttachment';
 import { WallItemSpec } from '../../diorama3d/world1DecorZoneSync';
 
 function projectWallQuad(
@@ -87,12 +91,20 @@ export const DioramaWallFixturesOverlaySVG: React.FC<DioramaWallFixturesOverlayS
   onEditorTargetPointerDown,
 }) => {
   const proj = useRoomProjection();
+  const wallPanels = proj.env.customizationExtra?.wallPanels;
+  const bounds = proj.getRoomBounds(roomSize);
 
   return (
     <>
       {wallSpecs.map((spec) => {
         const override = wallItemsMap?.[spec.id];
         if (override?.hidden) return null;
+        if (wallPanels !== undefined) {
+          const pose = getWallSpecCanonPose(spec, bounds, wallItemsMap);
+          if (!isFixtureSupportedByWallPanels(pose, spec.halfW, spec.halfH, wallPanels)) {
+            return null;
+          }
+        }
         const along = override
           ? Math.max(spec.minAlong, Math.min(spec.maxAlong, override.along))
           : spec.defaultAlong;

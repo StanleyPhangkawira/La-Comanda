@@ -38,10 +38,12 @@ export function buildDioramaServerActor(server: ServerWorkerState): DioramaServe
   return {
     x: server.x,
     y: server.y,
+    elevationY: server.elevationY ?? 0,
     direction: server.direction,
     isMoving: serverIsMoving,
     targetX: serverLastWp?.x ?? null,
     targetY: serverLastWp?.y ?? null,
+    targetElevationY: serverLastWp?.elevationY ?? null,
     waypoints: server.waypoints,
     heldTrays: server.heldTrays,
     carryingDrink: server.carryingDrink,

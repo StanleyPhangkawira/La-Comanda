@@ -68,11 +68,10 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   const proj = useRoomProjection();
   const serverActor = buildDioramaServerActor(live.server);
 
-  const serverElevY = getFloorElevationAt(
-    live.server.x,
-    live.server.y,
-    proj.buildTopologyContext(roomSize)
-  );
+  const serverElevY =
+    typeof live.server.elevationY === 'number' && Number.isFinite(live.server.elevationY)
+      ? live.server.elevationY
+      : getFloorElevationAt(live.server.x, live.server.y, proj.buildTopologyContext(roomSize));
   const serverBasePt =
     serverElevY !== 0
       ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY, roomSize)

@@ -22,7 +22,7 @@ export const WORLD1_CANON_CY = (WORLD1_CANON_TOP + WORLD1_CANON_BOT) * 0.5; // 4
 export const WORLD1_ROOM_W = WORLD1_CANON_RIGHT - WORLD1_CANON_LEFT; // 1416
 export const WORLD1_ROOM_D = WORLD1_CANON_BOT - WORLD1_CANON_TOP; // 724
 export const WORLD1_WALL_H = 1120;
-export const WORLD1_PLINTH_H = 30;
+export const WORLD1_PLINTH_H = 54;
 
 // Exact analytical 1-point perspective calibration matching World 1 SVG Diorama
 const BACK_RATIO = STANDARD_ROOM_BOUNDS.backScaleX / STANDARD_ROOM_BOUNDS.frontScaleX; // 0.68
@@ -80,7 +80,7 @@ const _camSpaceVec = new THREE.Vector3();
 const _hitVec = new THREE.Vector3();
 const _ndcVec = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
-const _floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const _heightPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 export interface LockedCameraMetrics {
   vbW: number;
@@ -293,10 +293,14 @@ export function createThreeFloorProjector(
     roomSize: DioramaRoomSize = 'STANDARD'
   ): ProjectedPoint => projectPoint3D(x, y, 0, roomSize);
 
-  const unprojectFloor = (
+  const unprojectAtHeight = (
     svgX: number,
     svgY: number,
-    roomSize: DioramaRoomSize = 'STANDARD'
+    elevY: number,
+    roomSize: DioramaRoomSize,
+    marginX: number,
+    marginTop: number,
+    marginBot: number
   ): { x: number; y: number } => {
     const cam = getOrbitActive() ? orbitCamera : lockedFullCamera;
     if (!getOrbitActive()) {
@@ -312,16 +316,30 @@ export function createThreeFloorProjector(
       );
     }
     _raycaster.setFromCamera(_ndcVec, cam);
-    const hit = _raycaster.ray.intersectPlane(_floorPlane, _hitVec);
+    _heightPlane.constant = -elevY;
+    const hit = _raycaster.ray.intersectPlane(_heightPlane, _hitVec);
     const dims = getActive3DRoomDims(roomSize, getCustomLayout?.());
     if (!hit) {
       return { x: dims.centerX, y: dims.centerY };
     }
     return {
-      x: clamp(hit.x + WORLD1_CANON_CX, dims.leftX - 160, dims.rightX + 160),
-      y: clamp(hit.z + WORLD1_CANON_CY, dims.topY - 120, dims.botY + 160),
+      x: clamp(hit.x + WORLD1_CANON_CX, dims.leftX - marginX, dims.rightX + marginX),
+      y: clamp(hit.z + WORLD1_CANON_CY, dims.topY - marginTop, dims.botY + marginBot),
     };
   };
 
-  return { projectFloor, projectPoint3D, unprojectFloor };
+  const unprojectFloor = (
+    svgX: number,
+    svgY: number,
+    roomSize: DioramaRoomSize = 'STANDARD'
+  ): { x: number; y: number } => unprojectAtHeight(svgX, svgY, 0, roomSize, 160, 120, 160);
+
+  const unprojectFloorAtHeight = (
+    svgX: number,
+    svgY: number,
+    elevY: number,
+    roomSize: DioramaRoomSize = 'STANDARD'
+  ): { x: number; y: number } => unprojectAtHeight(svgX, svgY, elevY, roomSize, 1200, 1200, 1200);
+
+  return { projectFloor, projectPoint3D, unprojectFloor, unprojectFloorAtHeight };
 }

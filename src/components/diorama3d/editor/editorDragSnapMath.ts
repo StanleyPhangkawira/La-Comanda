@@ -6,6 +6,9 @@ import {
   isSameBarGroup,
 } from '../../../engine/counterBarLogic';
 import { countDistinctTableUnits } from '../../../utils/editor/counterBarEditorOps';
+import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
+import { isPointInsidePolygon } from '../../../engine/floorTopology';
+import { getContourBoundingBox } from '../../../utils/tableEditorBounds';
 import {
   CustomRoomLayout,
   RoomEditorTarget,
@@ -31,6 +34,46 @@ const ALIGN_THRESHOLD = 14;
 const TOSS_MARGIN = 46;
 const PINCH_DIST = 114;
 
+function isWithinExpandedFloor(
+  x: number,
+  y: number,
+  b: { canonLeftX: number; canonRightX: number; canonTopY: number; canonBotY: number },
+  contour?: ReadonlyArray<readonly [number, number]> | null
+): boolean {
+  if (!contour || contour.length < 4) {
+    return (
+      x >= b.canonLeftX - TOSS_MARGIN &&
+      x <= b.canonRightX + TOSS_MARGIN &&
+      y >= b.canonTopY - TOSS_MARGIN &&
+      y <= b.canonBotY + TOSS_MARGIN
+    );
+  }
+  if (isPointInsidePolygon(x, y, contour)) return true;
+  const box = getContourBoundingBox(contour);
+  if (
+    x < box.leftX - TOSS_MARGIN ||
+    x > box.rightX + TOSS_MARGIN ||
+    y < box.topY - TOSS_MARGIN ||
+    y > box.botY + TOSS_MARGIN
+  ) {
+    return false;
+  }
+  // Check distance to any polygon edge so expanded non-rectangular rooms still have a clean 46px perimeter margin
+  const maxDistSq = TOSS_MARGIN * TOSS_MARGIN;
+  for (let i = 0; i < contour.length; i++) {
+    const [ax, ay] = contour[i];
+    const [bx, by] = contour[(i + 1) % contour.length];
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * abx + (y - ay) * aby) / lenSq)) : 0;
+    const dx = x - (ax + abx * t);
+    const dy = y - (ay + aby * t);
+    if (dx * dx + dy * dy <= maxDistSq) return true;
+  }
+  return false;
+}
+
 /**
  * Evaluates soft magnetic X/Z chalk alignment lines, walkway pinch warning ring,
  * and toss-off-floor deletion zone while dragging a room editor target.
@@ -52,14 +95,11 @@ export function evaluateEditorDragGuides(params: {
   const canToss =
     target.kind === 'PROP' ||
     target.kind === 'ELEVATION' ||
+    target.kind === 'WALL_PANEL' ||
     (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1);
 
   const isTossReady =
-    canToss &&
-    (rawX < b.canonLeftX - TOSS_MARGIN ||
-      rawX > b.canonRightX + TOSS_MARGIN ||
-      rawY < b.canonTopY - TOSS_MARGIN ||
-      rawY > b.canonBotY + TOSS_MARGIN);
+    canToss && !isWithinExpandedFloor(rawX, rawY, b, extra?.customContour);
 
   let snappedX = rawX;
   let snappedY = rawY;
@@ -149,12 +189,13 @@ export function resolveEditorTargetAnchor3D(
   if (target.kind === 'TABLE') {
     const slot = slots[target.slotIndex];
     if (!slot) return null;
+    const baseH = (slot.surfaceElevationY ?? 0) + 48;
     const gid = getBarGroupId(slot);
     if (gid) {
       const bounds = getBarGroupBounds(slots, gid);
-      if (bounds) return { canonX: bounds.centerX, canonY: bounds.centerY, height: 48 };
+      if (bounds) return { canonX: bounds.centerX, canonY: bounds.centerY, height: baseH };
     }
-    return { canonX: slot.x, canonY: slot.y, height: 48 };
+    return { canonX: slot.x, canonY: slot.y, height: baseH };
   }
   if (target.kind === 'PROP') {
     const prop = extra?.customProps.find((p) => p.id === target.propId);
@@ -216,6 +257,22 @@ export function resolveEditorTargetAnchor3D(
       canonX: target.wall === 'left' ? b.canonLeftX : b.canonRightX,
       canonY: along,
       height: h,
+    };
+  }
+  if (target.kind === 'WALL_PANEL') {
+    const panel =
+      extra?.wallPanels?.find((w) => w.id === target.wallId) ??
+      seedDefaultWallPanels({
+        leftX: b.canonLeftX,
+        rightX: b.canonRightX,
+        topY: b.canonTopY,
+        botY: b.canonBotY,
+      }).find((w) => w.id === target.wallId);
+    if (!panel) return null;
+    return {
+      canonX: panel.x,
+      canonY: panel.y,
+      height: panel.bottomY + Math.min(220, panel.height * 0.5),
     };
   }
   return null;

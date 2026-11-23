@@ -12,6 +12,7 @@ import { createWorld1MaterialPool } from '../world1LightingAndMats';
 import { bakeWorld1RoomTextures, buildWorld1RoomShell } from '../world1RoomBuilder';
 import { buildWorld1FloorZones3D } from '../world1FloorZones3D';
 import { buildWorld1ArchProps } from '../world1ArchPropsBuilder';
+import { createWorld1WallPanelsManager, World1WallPanelsHandle } from '../world1WallPanelsBuilder';
 import { buildWorld1TablesManager } from '../world1TablesBuilder';
 import { buildWorld1Stations } from '../world1StationsBuilder';
 import { buildWorld1People3D } from '../world1People3DSync';
@@ -143,6 +144,7 @@ export function rebuildStageRoomAndArchProps(params: {
   bonusThemeId: Diorama2DThemeId | null;
   roomSize: DioramaRoomSize;
   customShape: CustomRoomShape | null;
+  customContour?: Array<[number, number]> | null;
   customLayout?: CustomRoomLayout | null;
   usePbrLighting: boolean;
   isExperimental: boolean;
@@ -155,6 +157,7 @@ export function rebuildStageRoomAndArchProps(params: {
     bonusThemeId,
     roomSize,
     customShape,
+    customContour = null,
     customLayout = null,
     usePbrLighting,
     isExperimental,
@@ -168,6 +171,7 @@ export function rebuildStageRoomAndArchProps(params: {
     : getDioramaThemeForWorld(worldNumber);
 
   if (h.room) {
+    (h.room.group.userData.wallPanelsMgr as World1WallPanelsHandle | undefined)?.dispose();
     scene.remove(h.room.group);
     h.room.dispose();
   }
@@ -183,9 +187,16 @@ export function rebuildStageRoomAndArchProps(params: {
   const room = buildWorld1RoomShell(mats, theme, {
     roomSize,
     customShape,
+    customContour,
     customLayout,
     usePbrLighting,
   });
+  if (!room.group.userData.wallPanelsMgr) {
+    const extraPanelsMgr = createWorld1WallPanelsManager();
+    room.group.add(extraPanelsMgr.group);
+    room.group.userData.wallPanelsMgr = extraPanelsMgr;
+  }
+  room.group.userData.wallTheme = theme;
   scene.add(room.group);
   h.room = room;
 
@@ -209,6 +220,7 @@ export function rebuildStageRoomAndArchProps(params: {
 
   return () => {
     if (h.room === room) {
+      (room.group.userData.wallPanelsMgr as World1WallPanelsHandle | undefined)?.dispose();
       scene.remove(room.group);
       room.dispose();
       h.room = null;

@@ -262,6 +262,98 @@ export function buildWorld1ArchProps(
     pan2.position.set(10, -38, 3);
     rackGrp.add(pan2);
     hoodGrp.add(rackGrp);
+
+    // 5b. DETACHED 3D COCINA TILED BACKSPLASH & AWNING ARCH
+    const backsplashGrp = new THREE.Group();
+    backsplashGrp.name = 'cocina_backsplash';
+    const tileBgMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(worldTheme.kitchenTileB),
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+      })
+    );
+    const tilePanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(204, 240, 4)), tileBgMat);
+    tilePanel.position.set(0, 260, 2);
+    backsplashGrp.add(tilePanel);
+
+    const tileLineMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(worldTheme.kitchenBorder),
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      })
+    );
+    const vStripGeo = trackGeo(new THREE.BoxGeometry(2, 236, 1));
+    [-76, -38, 0, 38, 76].forEach((tx) => {
+      const strip = new THREE.Mesh(vStripGeo, tileLineMat);
+      strip.position.set(tx, 260, 4.5);
+      backsplashGrp.add(strip);
+    });
+    const hStripGeo = trackGeo(new THREE.BoxGeometry(200, 2, 1));
+    [196, 260, 324].forEach((ty) => {
+      const strip = new THREE.Mesh(hStripGeo, tileLineMat);
+      strip.position.set(0, ty, 4.5);
+      backsplashGrp.add(strip);
+    });
+    hoodGrp.add(backsplashGrp);
+
+    const awningArchGrp = new THREE.Group();
+    awningArchGrp.name = 'cocina_awning_arch';
+    awningArchGrp.position.set(0, 330, 5);
+    const alcoveOuterMesh = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(184, 72, 8, 10)),
+      mats.getSolid(worldTheme.alcoveOuter)
+    );
+    awningArchGrp.add(alcoveOuterMesh);
+
+    const alcoveInnerMesh = new THREE.Mesh(
+      trackGeo(createRoundedBlockGeo(168, 56, 10, 8)),
+      mats.getSolid(worldTheme.alcoveInner)
+    );
+    alcoveInnerMesh.position.z = 1;
+    awningArchGrp.add(alcoveInnerMesh);
+
+    const awningTabGeo = trackGeo(new THREE.BoxGeometry(26, 14, 12));
+    for (let i = 0; i < 6; i++) {
+      const tab = new THREE.Mesh(awningTabGeo, i % 2 === 0 ? awningAMat : awningBMat);
+      tab.position.set(-70 + i * 28, 21, 2);
+      awningArchGrp.add(tab);
+    }
+
+    const signMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        depthWrite: false,
+      })
+    );
+    if (typeof document !== 'undefined') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 64;
+      const c2d = canvas.getContext('2d');
+      if (c2d) {
+        c2d.clearRect(0, 0, 256, 64);
+        c2d.fillStyle = '#FDE68A';
+        c2d.font = '900 38px Fredoka, sans-serif';
+        c2d.textAlign = 'center';
+        c2d.textBaseline = 'middle';
+        c2d.fillText('COCINA', 128, 34);
+        const signTex = trackTex(new THREE.CanvasTexture(canvas));
+        signTex.colorSpace = THREE.SRGBColorSpace;
+        signTex.needsUpdate = true;
+        signMat.map = signTex;
+      }
+    }
+    const signMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(144, 36)), signMat);
+    signMesh.name = 'cocina_sign_label';
+    signMesh.position.set(0, -6, 7);
+    awningArchGrp.add(signMesh);
+    hoodGrp.add(awningArchGrp);
+
     group.add(hoodGrp);
   }
 

@@ -3,13 +3,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getDioramaThemeForWorld } from '../../components/diorama2d/diorama2dThemes';
-import { RoomProjectionProvider } from '../../components/diorama2d/perspective/RoomProjectionContext';
 import { canonToWorld3D } from '../../components/diorama3d/world1CameraMath';
+import { buildWorld1ArchProps } from '../../components/diorama3d/world1ArchPropsBuilder';
+import { createWorld1MaterialPool } from '../../components/diorama3d/world1LightingAndMats';
 import {
   getWorldWallItemSpecs,
   syncArchPropsDecorZones,
 } from '../../components/diorama3d/world1DecorZoneSync';
-import { World1FlatBackWallSvg } from '../../components/diorama3d/World1WallAssetSvgs';
+import { World1SeamlessWallTileSvg } from '../../components/diorama3d/World1WallAssetSvgs';
 import {
   createDefaultCustomRoomLayout,
   getCustomRoomCanonicalExtents,
@@ -165,23 +166,47 @@ describe('wall decorations & fixtures stay attached on room resize', () => {
     expect(shrunk.wallItems!.window_3d_0.along).toBeLessThanOrEqual(shrunkExt.canonRightX - 103);
     expect(shrunk.wallItems!.right_plaque_0.along).toBeLessThanOrEqual(shrunkExt.canonBotY - 95);
 
-    // Baked flat back wall SVG positions the COCINA arch cleanly at the resized right wall
-    const expectedArchX = Math.max(
-      expExt.canonLeftX + 180,
-      Math.min(expExt.canonRightX - 140, expExt.canonRightX - 154)
+    // Seamless repeating wall tile has NO hardcoded COCINA sign; COCINA awning & backsplash live on 3D cocina_range_hood
+    const tileMarkup = renderToStaticMarkup(
+      React.createElement(World1SeamlessWallTileSvg, {
+        theme: getDioramaThemeForWorld(1),
+      })
     );
-    const markup = renderToStaticMarkup(
-      React.createElement(
-        RoomProjectionProvider,
-        { env: { customLayout: expanded }, children: null },
-        React.createElement(World1FlatBackWallSvg, {
-          theme: getDioramaThemeForWorld(1),
-          roomSize: 'STANDARD',
-          isDecorUpgraded: true,
-          hide3DReplacedFixtures: true,
-        })
-      )
-    );
-    expect(markup).toContain(`translate(${expectedArchX}, -56)`);
+    expect(tileMarkup).toContain('viewBox="0 0 280 560"');
+    expect(tileMarkup).not.toContain('COCINA');
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    if (!prevDoc) {
+      (globalThis as { document: unknown }).document = {
+        createElement: () => ({
+          width: 0,
+          height: 0,
+          getContext: () => null,
+        }),
+      };
+    }
+    try {
+      const mats = createWorld1MaterialPool(getDioramaThemeForWorld(1));
+      const archProps = buildWorld1ArchProps(mats, getDioramaThemeForWorld(1), {
+        roomSize: 'STANDARD',
+        customLayout: expanded,
+      });
+      const hood = archProps.group.getObjectByName('cocina_range_hood')!;
+      expect(hood).toBeTruthy();
+      expect(hood.getObjectByName('cocina_backsplash')).toBeTruthy();
+      expect(hood.getObjectByName('cocina_awning_arch')).toBeTruthy();
+      expect(hood.getObjectByName('cocina_sign_label')).toBeTruthy();
+      const expectedArchWx = Math.max(
+        expExt.canonLeftX - 720 + 180,
+        Math.min(expExt.canonRightX - 720 - 140, expExt.canonRightX - 720 - 154)
+      );
+      expect(hood.position.x).toBe(expectedArchWx);
+      archProps.dispose();
+      mats.dispose();
+    } finally {
+      if (!prevDoc) {
+        delete (globalThis as { document?: unknown }).document;
+      }
+    }
   });
 });

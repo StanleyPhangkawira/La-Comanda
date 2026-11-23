@@ -276,7 +276,12 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
 
     // 1. Server
-    const svElev = topology ? getFloorElevationAt(server.x, server.y, topology) : 0;
+    const svElev =
+      typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
+        ? server.elevationY
+        : topology
+        ? getFloorElevationAt(server.x, server.y, topology)
+        : 0;
     const [svX, , svZ] = canonToWorld3D(server.x, server.y, 0);
     serverRoot.position.set(svX, svElev, svZ);
     serverBody.rotation.y = directionToYaw(server.direction);

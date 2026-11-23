@@ -22,11 +22,13 @@ import { getFloorRoomLayoutCoords } from '../../floor/floorCoords';
 export interface DioramaServerActorState {
   x: number;
   y: number;
+  elevationY?: number;
   direction: ServerDirection;
   isMoving: boolean;
   targetX: number | null;
   targetY: number | null;
-  waypoints?: Array<{ x: number; y: number }>;
+  targetElevationY?: number | null;
+  waypoints?: Array<{ x: number; y: number; elevationY?: number }>;
   heldTrays?: CookingTicket[];
   carryingDrink?: boolean;
   carryingDessert?: boolean;

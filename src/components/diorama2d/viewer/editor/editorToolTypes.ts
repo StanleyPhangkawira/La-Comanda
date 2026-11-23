@@ -18,7 +18,9 @@ export type RoomEditorToolMode =
   | 'ERASE';
 
 export type BuildBrushKind =
-  | 'WALL_PULL'
+  | 'ADD_ROOM'
+  | 'CARVE_ROOM'
+  | 'WALL'
   | 'RAISED_DECK'
   | 'SUNKEN_BAY'
   | 'MEZZ_WING'
@@ -140,6 +142,7 @@ export function makeEditorTargetKey(target: RoomEditorTarget | null): string | n
   if (target.kind === 'WALL_ITEM') return `wall:${target.itemId}`;
   if (target.kind === 'DECOR_ZONE') return `decor:${target.decorId}`;
   if (target.kind === 'ROOM_EDGE') return `edge:${target.edge}`;
+  if (target.kind === 'WALL_PANEL') return `wall_panel:${target.wallId}`;
   return target.kind.toLowerCase();
 }
 

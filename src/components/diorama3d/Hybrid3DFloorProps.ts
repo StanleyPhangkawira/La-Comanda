@@ -20,9 +20,13 @@ import type { Diorama2DThemeId } from '../diorama2d/diorama2dThemes';
 import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { CustomRoomLayout, RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
 import type { TableSlotValidation } from '../../utils/tableEditorLayout';
-import type { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
+import type {
+  RoomCustomizationExtra,
+  RoomElevationZone,
+} from '../../utils/roomCustomizationTypes';
 import type { TableStretchTarget } from '../../utils/editor/counterBarEditorOps';
 import type { FloorSimStore } from '../../state/floorSimStore';
+import type { RoomEditorInteractionStore } from '../../state/roomEditorInteractionStore';
 import type {
   BuildBrushKind,
   EditorDragGuides,
@@ -31,6 +35,10 @@ import type {
   RoomEditorToolMode,
 } from '../diorama2d/viewer/editor/editorToolTypes';
 import type { EditorGhostPreviewOptions } from './editor/ghostPreview3D';
+import type {
+  LiveDeckResizePayload,
+  LiveDeckStartPayload,
+} from './editor/editorDragSessionTypes';
 
 /**
  * Standalone 3D-first shift floor contract (decoupled from retired `BistroFloorProps`).
@@ -61,7 +69,7 @@ export interface FloorShiftBaseProps {
     overrideSlots?: Array<SeatedCustomer | null>
   ) => void;
   onClickTable: (slotIndex: number) => void;
-  onClickFloor?: (svgX: number, svgY: number) => void;
+  onClickFloor?: (svgX: number, svgY: number, targetElevationY?: number) => void;
   onDragServeTray: (ticketId: string, slotIndex: number) => void;
   hasDrinkCooler: boolean;
   coolerReady: boolean;
@@ -129,6 +137,7 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   peopleMode?: '2D' | '3D';
   // Room Editor props (live 3D Tiny Glade editing)
   tableEditorMode?: boolean;
+  editorInteractionStore?: RoomEditorInteractionStore;
   editorSelection?: RoomEditorTarget | null;
   editorValidationBySlot?: Record<number, TableSlotValidation>;
   editorSnapGrid?: boolean;
@@ -139,6 +148,7 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   editorTactileFx?: EditorTactileFxEvent | null;
   editorDragGuides?: EditorDragGuides | null;
   onOrbitDragStateChange?: (isOrbiting: boolean) => void;
+  onRequestEnableOrbit?: () => void;
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
   onEditorTargetTap?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
   onEditorHoverTarget?: (
@@ -151,15 +161,34 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
     target: RoomEditorTarget,
     x: number,
     y: number,
-    opts?: { freeform?: boolean; isInitialDrag?: boolean }
+    opts?: { freeform?: boolean; isInitialDrag?: boolean; surfaceElevationY?: number }
   ) => void;
   onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
   onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => void;
-  onEditorFloorHover?: (canonX: number, canonY: number, clientX: number, clientY: number) => void;
+  onEditorFloorHover?: (
+    canonX: number,
+    canonY: number,
+    clientX: number,
+    clientY: number,
+    surfaceElevY?: number
+  ) => void;
   onEditorFloorLeave?: () => void;
-  onEditorBrushTapFloor?: (canonX: number, canonY: number) => void;
+  onEditorBrushTapFloor?: (canonX: number, canonY: number, surfaceElevY?: number) => void;
   onEditorBrushTapTarget?: (target: RoomEditorTarget, canonX: number, canonY: number) => void;
   onEditorPaintDeckUpdate?: (rect: EditorPaintDeckRect | null, commit: boolean) => void;
+  onEditorLiveDeckStart?: (payload: LiveDeckStartPayload) => string | null;
+  onEditorLiveDeckResize?: (payload: LiveDeckResizePayload) => void;
+  onEditorUpdateDeckGeom?: (
+    zoneId: string,
+    patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
+    opts?: { coalesceUndo?: boolean; prevElevation?: number }
+  ) => void;
+  onEditorSculptRoomCell?: (
+    canonX: number,
+    canonY: number,
+    mode: 'ADD' | 'CARVE',
+    coalesceUndo: boolean
+  ) => boolean;
   onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
   onEditorAnchorScreenUpdate?: (screenX: number, screenY: number) => void;
   onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;

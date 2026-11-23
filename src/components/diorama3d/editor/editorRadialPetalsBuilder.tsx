@@ -1,0 +1,376 @@
+import React from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Columns3,
+  Copy,
+  EyeOff,
+  FlipHorizontal,
+  Grid2x2,
+  Layers,
+  Minus,
+  Paintbrush,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { BistroColor, TableCapacity, TableSlot } from '../../../types/game';
+import {
+  COUNTER_BAR_MAX_SEATS,
+  getBarGroupId,
+  getBarSlotsInGroup,
+  isCounterBarSlot,
+} from '../../../engine/counterBarLogic';
+import {
+  countDistinctTableUnits,
+  TableStretchTarget,
+} from '../../../utils/editor/counterBarEditorOps';
+import { RoomEditorTarget, WallSide } from '../../../utils/customRoomLayout';
+import {
+  RoomCustomizationExtra,
+  TableSeatingStyle,
+} from '../../../utils/roomCustomizationTypes';
+import type { EditorRadialAnchor } from '../../diorama2d/viewer/editor/editorToolTypes';
+import { getActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
+
+export interface PetalAction {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  active?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+export interface RadialPetalsBuilderInput {
+  anchor: EditorRadialAnchor;
+  slots: TableSlot[];
+  extra: RoomCustomizationExtra;
+  onClose: () => void;
+  onUpdateCapacity: (slotIdx: number, cap: TableCapacity) => void;
+  onStretchTable?: (slotIdx: number, target: TableStretchTarget) => void;
+  onSetTableSeatingStyle: (slotIdx: number, style: TableSeatingStyle) => void;
+  onSetSeatColor: (slotIdx: number, color: BistroColor | null) => void;
+  onToggleDecorated: (slotIdx: number) => void;
+  onDuplicateTable: (slotIdx: number) => void;
+  onDeleteTable: (slotIdx: number) => void;
+  onRotateProp: (propId: string) => void;
+  onScaleProp: (propId: string, delta: number) => void;
+  onNudgePropElev: (propId: string, delta: number) => void;
+  onCloneProp: (propId: string) => void;
+  onDeleteProp: (propId: string) => void;
+  onNudgeZoneElev: (zoneId: string, delta: number) => void;
+  onCycleZoneMaterial: (zoneId: string) => void;
+  onCycleZoneSupport?: (zoneId: string) => void;
+  onCycleZoneFloorTheme?: (zoneId: string) => void;
+  onToggleZoneSteps: (zoneId: string) => void;
+  onToggleZoneRail: (zoneId: string) => void;
+  onCloneZone: (zoneId: string) => void;
+  onDeleteZone: (zoneId: string) => void;
+  onFlipKitchenPass: () => void;
+  onStepWaitingSpacing: (delta: number) => void;
+  onHideWallItem: (itemId: string, wall: WallSide) => void;
+  onResetTarget: (target: RoomEditorTarget) => void;
+  onRotateWallPanel?: (wallId: string) => void;
+  onCycleWallMaterial?: (wallId: string) => void;
+  onCloneWallPanel?: (wallId: string) => void;
+  onDeleteWallPanel?: (wallId: string) => void;
+}
+
+const SEAT_CYCLE: Array<BistroColor | null> = [null, 'CORAL', 'TEAL', 'GOLD', 'PLUM', 'GREEN'];
+
+export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
+  title: string;
+  actions: PetalAction[];
+} {
+  const {
+    anchor,
+    slots,
+    extra,
+    onClose,
+    onUpdateCapacity,
+    onStretchTable,
+    onSetSeatColor,
+    onToggleDecorated,
+    onDuplicateTable,
+    onDeleteTable,
+    onRotateProp,
+    onScaleProp,
+    onNudgePropElev,
+    onCloneProp,
+    onDeleteProp,
+    onNudgeZoneElev,
+    onCycleZoneMaterial,
+    onCycleZoneSupport,
+    onCycleZoneFloorTheme,
+    onToggleZoneSteps,
+    onToggleZoneRail,
+    onCloneZone,
+    onDeleteZone,
+    onFlipKitchenPass,
+    onStepWaitingSpacing,
+    onHideWallItem,
+    onResetTarget,
+    onRotateWallPanel,
+    onCycleWallMaterial,
+    onCloneWallPanel,
+    onDeleteWallPanel,
+  } = input;
+
+  const actions: PetalAction[] = [];
+  let title = 'Object';
+  const t = anchor.target;
+
+  if (t.kind === 'TABLE') {
+    const slot = slots[t.slotIndex];
+    if (slot) {
+      const isBar = isCounterBarSlot(slot);
+      const barGid = isBar ? getBarGroupId(slot) : null;
+      const barCount = barGid ? getBarSlotsInGroup(slots, barGid).length : slot.capacity;
+      const curSeatColor = slot.seatColors[0] ?? null;
+      const canDelete = countDistinctTableUnits(slots) > 1;
+      title = isBar ? `Bar · ${barCount}p` : `Table #${slot.slotIndex + 1}`;
+
+      const nextBarSeats = Math.max(4, Math.min(8, barCount + 1)) as 4 | 5 | 6 | 7 | 8;
+      const nextSeatsTarget: TableStretchTarget = isBar
+        ? barCount >= COUNTER_BAR_MAX_SEATS
+          ? { variant: 'STANDARD', capacity: 2 }
+          : { variant: 'COUNTER_BAR', seats: nextBarSeats }
+        : slot.capacity === 2
+        ? { variant: 'STANDARD', capacity: 4 }
+        : slot.capacity === 4
+        ? { variant: 'STANDARD', capacity: 6 }
+        : { variant: 'COUNTER_BAR', seats: 7 };
+
+      actions.push(
+        {
+          id: 'cap',
+          label: isBar ? `${barCount}p Bar` : `${slot.capacity}p`,
+          active: true,
+          icon: <Plus className="h-3.5 w-3.5" />,
+          onClick: () => {
+            if (onStretchTable) {
+              onStretchTable(slot.slotIndex, nextSeatsTarget);
+            } else {
+              onUpdateCapacity(
+                slot.slotIndex,
+                nextSeatsTarget.variant === 'COUNTER_BAR' ? 8 : nextSeatsTarget.capacity
+              );
+            }
+          },
+        },
+        {
+          id: 'color',
+          label: curSeatColor ?? 'Color',
+          active: Boolean(curSeatColor),
+          icon: <Paintbrush className="h-3.5 w-3.5" />,
+          onClick: () => {
+            const next = SEAT_CYCLE[(SEAT_CYCLE.indexOf(curSeatColor) + 1) % SEAT_CYCLE.length];
+            onSetSeatColor(slot.slotIndex, next);
+          },
+        },
+        ...(!isBar
+          ? [
+              {
+                id: 'decor',
+                label: 'Candle',
+                active: Boolean(slot.isDecorated),
+                icon: <Sparkles className="h-3.5 w-3.5" />,
+                onClick: () => onToggleDecorated(slot.slotIndex),
+              },
+            ]
+          : []),
+        {
+          id: 'clone',
+          label: 'Clone',
+          icon: <Copy className="h-3.5 w-3.5" />,
+          onClick: () => onDuplicateTable(slot.slotIndex),
+        },
+        {
+          id: 'delete',
+          label: 'Delete',
+          danger: true,
+          disabled: !canDelete,
+          icon: <Trash2 className="h-3.5 w-3.5" />,
+          onClick: () => {
+            onDeleteTable(slot.slotIndex);
+            onClose();
+          },
+        }
+      );
+    }
+  } else if (t.kind === 'PROP') {
+    title = 'Prop';
+    actions.push(
+      { id: 'rot', label: 'Rotate', icon: <RotateCw className="h-3.5 w-3.5" />, onClick: () => onRotateProp(t.propId) },
+      { id: 'sm', label: 'Smaller', icon: <Minus className="h-3.5 w-3.5" />, onClick: () => onScaleProp(t.propId, -0.1) },
+      { id: 'lg', label: 'Larger', icon: <Plus className="h-3.5 w-3.5" />, onClick: () => onScaleProp(t.propId, 0.1) },
+      { id: 'up', label: 'Lift', icon: <ArrowUp className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, 16) },
+      { id: 'dn', label: 'Lower', icon: <ArrowDown className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, -16) },
+      { id: 'clone', label: 'Clone', icon: <Copy className="h-3.5 w-3.5" />, onClick: () => onCloneProp(t.propId) },
+      {
+        id: 'del',
+        label: 'Delete',
+        danger: true,
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        onClick: () => {
+          onDeleteProp(t.propId);
+          onClose();
+        },
+      }
+    );
+  } else if (t.kind === 'ELEVATION') {
+    const ez = extra.elevationZones.find((z) => z.id === t.zoneId);
+    title = ez
+      ? ez.elevation < 0
+        ? `Bay ${ez.elevation}`
+        : ez.elevation > 112
+        ? `Loft +${ez.elevation}`
+        : `Deck +${ez.elevation}`
+      : 'Wing';
+    actions.push(
+      { id: 'up', label: '+32 Up', icon: <ArrowUp className="h-3.5 w-3.5" />, onClick: () => onNudgeZoneElev(t.zoneId, 32) },
+      { id: 'dn', label: '-32 Dn', icon: <ArrowDown className="h-3.5 w-3.5" />, onClick: () => onNudgeZoneElev(t.zoneId, -32) }
+    );
+    if (ez) {
+      const supLabel =
+        ez.supportStyle === 'SOLID'
+          ? 'Solid'
+          : ez.supportStyle === 'SUPPORTS'
+          ? 'Pillars'
+          : 'Auto';
+      if (onCycleZoneSupport) {
+        actions.push({
+          id: 'support',
+          label: supLabel,
+          active: ez.supportStyle === 'SUPPORTS' || (ez.supportStyle !== 'SOLID' && ez.elevation > 112),
+          icon: <Columns3 className="h-3.5 w-3.5" />,
+          onClick: () => onCycleZoneSupport(t.zoneId),
+        });
+      }
+      if (onCycleZoneFloorTheme) {
+        actions.push({
+          id: 'tile',
+          label: 'Tile',
+          active: Boolean(ez.floorMaterialId),
+          icon: <Grid2x2 className="h-3.5 w-3.5" />,
+          onClick: () => onCycleZoneFloorTheme(t.zoneId),
+        });
+      }
+      actions.push(
+        { id: 'mat', label: 'Trim', icon: <Paintbrush className="h-3.5 w-3.5" />, onClick: () => onCycleZoneMaterial(t.zoneId) },
+        { id: 'steps', label: 'Steps', active: ez.hasSteps, icon: <Layers className="h-3.5 w-3.5" />, onClick: () => onToggleZoneSteps(t.zoneId) },
+        { id: 'rail', label: 'Rail', active: ez.hasRailing, icon: <Sparkles className="h-3.5 w-3.5" />, onClick: () => onToggleZoneRail(t.zoneId) },
+        { id: 'clone', label: 'Clone', icon: <Copy className="h-3.5 w-3.5" />, onClick: () => onCloneZone(t.zoneId) }
+      );
+    }
+    actions.push({
+      id: 'del',
+      label: 'Delete',
+      danger: true,
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      onClick: () => {
+        onDeleteZone(t.zoneId);
+        onClose();
+      },
+    });
+  } else if (t.kind === 'KITCHEN') {
+    title = 'Kitchen';
+    actions.push(
+      { id: 'flip', label: 'Flip Pass', icon: <FlipHorizontal className="h-3.5 w-3.5" />, onClick: onFlipKitchenPass },
+      { id: 'reset', label: 'Reset', icon: <RotateCcw className="h-3.5 w-3.5" />, onClick: () => onResetTarget(t) }
+    );
+  } else if (t.kind === 'WAITING_LINE') {
+    title = 'Waiting Line';
+    actions.push(
+      { id: 'tight', label: 'Tighter', icon: <Minus className="h-3.5 w-3.5" />, onClick: () => onStepWaitingSpacing(-8) },
+      { id: 'wide', label: 'Wider', icon: <Plus className="h-3.5 w-3.5" />, onClick: () => onStepWaitingSpacing(8) },
+      { id: 'reset', label: 'Reset', icon: <RotateCcw className="h-3.5 w-3.5" />, onClick: () => onResetTarget(t) }
+    );
+  } else if (t.kind === 'WALL_ITEM') {
+    title = 'Wall Fixture';
+    actions.push(
+      {
+        id: 'hide',
+        label: 'Hide',
+        danger: true,
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        onClick: () => {
+          onHideWallItem(t.itemId, t.wall);
+          onClose();
+        },
+      },
+      { id: 'reset', label: 'Reset', icon: <RotateCcw className="h-3.5 w-3.5" />, onClick: () => onResetTarget(t) }
+    );
+  } else if (t.kind === 'WALL_PANEL') {
+    title = 'Wall';
+    const bridge = getActiveWallPanelBridge();
+    actions.push(
+      {
+        id: 'rot',
+        label: 'Rotate 90°',
+        icon: <RotateCw className="h-3.5 w-3.5" />,
+        onClick: () => (onRotateWallPanel ?? bridge?.rotateWallPanel)?.(t.wallId),
+      },
+      {
+        id: 'paint',
+        label: 'Paint Tile',
+        icon: <Paintbrush className="h-3.5 w-3.5" />,
+        onClick: () => (onCycleWallMaterial ?? bridge?.cycleWallMaterial)?.(t.wallId),
+      },
+      {
+        id: 'taller',
+        label: 'Taller',
+        icon: <Plus className="h-3.5 w-3.5" />,
+        onClick: () => bridge?.resizeWallPanel(t.wallId, 'top', 64, { snapStep: 16 }),
+      },
+      {
+        id: 'shorter',
+        label: 'Shorter',
+        icon: <Minus className="h-3.5 w-3.5" />,
+        onClick: () => bridge?.resizeWallPanel(t.wallId, 'top', -64, { snapStep: 16 }),
+      },
+      {
+        id: 'up',
+        label: 'Lift',
+        icon: <ArrowUp className="h-3.5 w-3.5" />,
+        onClick: () => bridge?.resizeWallPanel(t.wallId, 'bottom', 32, { snapStep: 16 }),
+      },
+      {
+        id: 'dn',
+        label: 'Lower',
+        icon: <ArrowDown className="h-3.5 w-3.5" />,
+        onClick: () => bridge?.resizeWallPanel(t.wallId, 'bottom', -32, { snapStep: 16 }),
+      },
+      {
+        id: 'clone',
+        label: 'Clone',
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onClick: () => (onCloneWallPanel ?? bridge?.cloneWallPanel)?.(t.wallId),
+      },
+      {
+        id: 'del',
+        label: 'Delete',
+        danger: true,
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        onClick: () => {
+          (onDeleteWallPanel ?? bridge?.deleteWallPanel)?.(t.wallId);
+          onClose();
+        },
+      }
+    );
+  } else if (t.kind === 'STATION' || t.kind === 'DECOR_ZONE') {
+    title = t.kind === 'STATION' ? 'Station' : 'Floor Zone';
+    actions.push({
+      id: 'reset',
+      label: 'Reset',
+      icon: <RotateCcw className="h-3.5 w-3.5" />,
+      onClick: () => onResetTarget(t),
+    });
+  }
+
+  return { title, actions };
+}

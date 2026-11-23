@@ -2,8 +2,8 @@ import { ServerWorkerState } from '../../../types/game';
 import { SERVER_SPEED_PX_PER_SEC } from '../../floorSimHelpers';
 
 /**
- * Advances the server orthogonally along active waypoints and updates
- * facing/direction smoothly without overshooting corners.
+ * Advances the server orthogonally along active waypoints and smoothly interpolates
+ * `server.elevationY` along each segment without overshooting or vertical teleporting.
  */
 export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: number): boolean {
   let remainingStep = SERVER_SPEED_PX_PER_SEC * serverDt;
@@ -12,6 +12,8 @@ export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: nu
     const dx = wp.x - server.x;
     const dy = wp.y - server.y;
     const segDist = Math.abs(dx) + Math.abs(dy);
+    const curElev = server.elevationY ?? 0;
+    const targetElev = wp.elevationY ?? curElev;
 
     if (Math.abs(dx) >= Math.abs(dy)) {
       if (Math.abs(dx) > 0.5) {
@@ -23,17 +25,28 @@ export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: nu
       server.direction = dy < 0 ? 'up' : 'down';
     }
 
+    if (segDist <= 1e-4) {
+      server.x = wp.x;
+      server.y = wp.y;
+      server.elevationY = targetElev;
+      server.waypoints.shift();
+      continue;
+    }
+
     if (segDist <= remainingStep) {
       server.x = wp.x;
       server.y = wp.y;
+      server.elevationY = targetElev;
       server.waypoints.shift();
       remainingStep -= segDist;
     } else {
+      const fraction = remainingStep / segDist;
       if (Math.abs(dx) >= Math.abs(dy)) {
         server.x += Math.sign(dx) * remainingStep;
       } else {
         server.y += Math.sign(dy) * remainingStep;
       }
+      server.elevationY = curElev + (targetElev - curElev) * fraction;
       remainingStep = 0;
     }
   }

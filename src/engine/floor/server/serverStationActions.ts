@@ -178,7 +178,9 @@ export function handleDirectStationTaskArrival(ctx: FloorTickContext, task: Serv
           extraObstacles,
           roomSize,
           compactTableFront,
-          ctx.topology
+          ctx.topology,
+          server.elevationY ?? 0,
+          dest.elevationY
         );
       } else {
         server.carryingDrink = false;

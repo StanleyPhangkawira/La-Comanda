@@ -13,6 +13,26 @@ import {
   RoomPoint,
 } from '../customRoomCore';
 import { ALL_EDITABLE_STATIONS, STATION_META } from './stationMeta';
+import {
+  ContourPolygon,
+  getContourBoundingBox,
+} from '../tableEditorBounds';
+
+function getContourAwareExtents(
+  layout: CustomRoomLayout,
+  customContour?: ContourPolygon | null
+) {
+  const ext = getCustomRoomCanonicalExtents(layout);
+  if (!customContour || customContour.length < 4) return ext;
+  const box = getContourBoundingBox(customContour);
+  return {
+    ...ext,
+    canonLeftX: Math.min(ext.canonLeftX, box.leftX),
+    canonRightX: Math.max(ext.canonRightX, box.rightX),
+    canonTopY: Math.min(ext.canonTopY, box.topY),
+    canonBotY: Math.max(ext.canonBotY, box.botY),
+  };
+}
 
 function clampVal(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -26,9 +46,10 @@ export function clampWaitingZonePosition(
   layout: CustomRoomLayout,
   x: number,
   topY: number,
-  snapStep = 0
+  snapStep = 0,
+  customContour?: ContourPolygon | null
 ): { x: number; topY: number } {
-  const ext = getCustomRoomCanonicalExtents(layout);
+  const ext = getContourAwareExtents(layout, customContour);
   const queueSpanY = layout.waitingZone.spacingY * 5;
   const minX = ext.canonLeftX + 76;
   const maxX = ext.canonRightX - 76;
@@ -45,9 +66,10 @@ export function clampKitchenZonePosition(
   x: number,
   y: number,
   passSide: KitchenPassSide = layout.kitchenZone.passSide,
-  snapStep = 0
+  snapStep = 0,
+  customContour?: ContourPolygon | null
 ): { x: number; y: number } {
-  const ext = getCustomRoomCanonicalExtents(layout);
+  const ext = getContourAwareExtents(layout, customContour);
   const minX = passSide === 'left' ? ext.canonLeftX + 120 : ext.canonLeftX + 204;
   const maxX = passSide === 'left' ? ext.canonRightX - 204 : ext.canonRightX - 120;
   const minY = ext.canonTopY + 266;
@@ -63,9 +85,10 @@ export function clampStationPosition(
   stationId: EditableStationId,
   x: number,
   y: number,
-  snapStep = 0
+  snapStep = 0,
+  customContour?: ContourPolygon | null
 ): RoomPoint {
-  const ext = getCustomRoomCanonicalExtents(layout);
+  const ext = getContourAwareExtents(layout, customContour);
   const meta = STATION_META[stationId];
   const padX = stationId === 'panel' ? 28 : Math.max(40, meta.halfW + 6);
   const padTopY = stationId === 'door' ? 40 : Math.max(36, meta.halfH + 8);
@@ -79,7 +102,8 @@ export function clampStationPosition(
 export function resizeCustomRoomLayout(
   layout: CustomRoomLayout,
   nextWidth: number,
-  nextHeight: number
+  nextHeight: number,
+  nextOffsets?: { offsetX?: number; offsetY?: number }
 ): CustomRoomLayout {
   const prevExt = getCustomRoomCanonicalExtents(layout);
   const clampedW = clampVal(Math.round(nextWidth), ROOM_WIDTH_MIN, ROOM_WIDTH_MAX);
@@ -88,6 +112,8 @@ export function resizeCustomRoomLayout(
     ...layout,
     roomWidth: clampedW,
     roomHeight: clampedH,
+    ...(nextOffsets?.offsetX !== undefined ? { offsetX: nextOffsets.offsetX } : {}),
+    ...(nextOffsets?.offsetY !== undefined ? { offsetY: nextOffsets.offsetY } : {}),
   };
   const nextExt = getCustomRoomCanonicalExtents(draft);
 
@@ -215,13 +241,8 @@ export function resizeCustomRoomEdge(
     nextOffsetY = Math.round((fixedTop + nextBot) * 0.5 - getBaseRoomCenterY(nextH));
   }
 
-  return resizeCustomRoomLayout(
-    {
-      ...layout,
-      offsetX: nextOffsetX,
-      offsetY: nextOffsetY,
-    },
-    nextW,
-    nextH
-  );
+  return resizeCustomRoomLayout(layout, nextW, nextH, {
+    offsetX: nextOffsetX,
+    offsetY: nextOffsetY,
+  });
 }

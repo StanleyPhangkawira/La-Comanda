@@ -1,10 +1,12 @@
 import React from 'react';
 import { FloorTapRing, TableSlot } from '../../../types/game';
 import { STYLIST_SETUP_SEC } from '../../../engine/floorSimHelpers';
+import { resolveTableSurfaceElevationY } from '../../../engine/floorTopology';
 import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import { DIORAMA_3D_ELEVATIONS, DioramaRoomSize } from '../dioramaPerspective';
 import { useRoomProjection } from '../perspective/RoomProjectionContext';
 import { DragState } from '../../floor/floorCoords';
+import { getDragStateElevationY } from '../../../hooks/dragFeedbackHelpers';
 import { WaitingPartyFrontClusterSVG } from '../../floor/FloorSharedWidgetsSVGs';
 import { BistroStylistSVG } from '../../VoxelCustomerSVG';
 import { ChilledDrinkSVG, DessertPlateSVG, TapasPlateSVG } from '../../WorldDecorSVGs';
@@ -26,13 +28,16 @@ export const DioramaFloorRingsSVG: React.FC<DioramaFloorRingsSVGProps> = ({
   floorTapRing,
 }) => {
   const proj = useRoomProjection();
+  const targetElevY = server.targetElevationY ?? 0;
   const serverWalkTargetPt =
     !aiScreenshotMode &&
     !isBaseGameInteractive &&
     server.isMoving &&
     server.targetX !== null &&
     server.targetY !== null
-      ? proj.projectFloor(server.targetX, server.targetY, roomSize)
+      ? targetElevY !== 0
+        ? proj.projectFloorAtHeight(server.targetX, server.targetY, targetElevY, roomSize)
+        : proj.projectFloor(server.targetX, server.targetY, roomSize)
       : null;
 
   return (
@@ -69,7 +74,11 @@ export const DioramaFloorRingsSVG: React.FC<DioramaFloorRingsSVGProps> = ({
           const outerRy = 7 + ease * 14;
           const outerOpacity = Math.max(0, (1 - prog) * 0.72);
           const innerOpacity = Math.max(0, (1 - prog) * 0.45);
-          const ringPt = proj.projectFloor(floorTapRing.x, floorTapRing.y + 24, roomSize);
+          const ringElevY = floorTapRing.elevationY ?? 0;
+          const ringPt =
+            ringElevY !== 0
+              ? proj.projectFloorAtHeight(floorTapRing.x, floorTapRing.y + 24, ringElevY, roomSize)
+              : proj.projectFloor(floorTapRing.x, floorTapRing.y + 24, roomSize);
           return (
             <g
               transform={`translate(${ringPt.x.toFixed(1)}, ${ringPt.y.toFixed(1)}) scale(${ringPt.scale.toFixed(3)})`}
@@ -104,10 +113,15 @@ export const DioramaDragGhostSVG: React.FC<{
   roomSize: DioramaRoomSize;
   aiScreenshotMode: boolean;
   dragState: DragState | null;
-}> = ({ roomSize, aiScreenshotMode, dragState }) => {
+  elevationY?: number;
+}> = ({ roomSize, aiScreenshotMode, dragState, elevationY = 0 }) => {
   const proj = useRoomProjection();
   if (aiScreenshotMode || !dragState) return null;
-  const dragGhostPt = proj.projectFloor(dragState.svgX, dragState.svgY, roomSize);
+  const ghostElevY = getDragStateElevationY(dragState) || elevationY;
+  const dragGhostPt =
+    ghostElevY !== 0
+      ? proj.projectFloorAtHeight(dragState.svgX, dragState.svgY, ghostElevY, roomSize)
+      : proj.projectFloor(dragState.svgX, dragState.svgY, roomSize);
 
   return (
     <g
@@ -177,10 +191,14 @@ export const DioramaStylistTimerBadgesSVG: React.FC<{
         const progress = Math.max(0, Math.min(1, 1 - setupTimerSec / STYLIST_SETUP_SEC));
         const ringR = 17;
         const ringCirc = 2 * Math.PI * ringR;
+        const tableElevY = resolveTableSurfaceElevationY(
+          slot,
+          proj.buildTopologyContext(roomSize)
+        );
         const tp = proj.projectFloorAtHeight(
           slot.x,
           slot.y - 16,
-          DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+          tableElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
           roomSize
         );
         return (
