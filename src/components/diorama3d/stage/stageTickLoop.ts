@@ -74,6 +74,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   let disposed = false;
   let timerId = 0;
   const startMs = performance.now();
+  let prevElapsedSec = 0;
 
   const afterDraw = (done: () => void) => {
     if (disposed) return;
@@ -99,6 +100,8 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   const tick = () => {
     if (disposed) return;
     const elapsedSec = (performance.now() - startMs) * 0.001;
+    const dt = Math.min(0.05, Math.max(0.001, elapsedSec - prevElapsedSec));
+    prevElapsedSec = elapsedSec;
     const snap = sceneSnapshotRef.current;
     const cam = allowOrbitRef.current ? orbitCameraRef.current : lockedRenderCam;
     const h = handlesRef.current;
@@ -135,6 +138,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       const activeCustomLayout = customRoomLayoutRef.current;
       pbrRig.update(elapsedSec, liveOutage);
       h.room?.updateOpenAir?.(elapsedSec, liveOutage);
+      h.room?.updateWallCutaways?.(cam, allowOrbitRef.current, dt);
 
       if (!isExperimentalRef.current) {
         h.archProps?.update({
@@ -229,7 +233,18 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
           w: 60,
           d: 60,
           valid: true,
-        }
+        },
+        elapsedSec
+      );
+
+      h.tactileFxMgr?.ingestEvent(snap.editorTactileFx, elapsedSec);
+      h.tactileFxMgr?.update(dt, elapsedSec, snap.editorDragGuides, h.room?.dims ?? null);
+      h.tactileFxMgr?.applyTargetTransforms(
+        h.tablesMgr?.group,
+        h.customExtrasMgr?.group,
+        elapsedSec,
+        snap.editorDragGuides,
+        Boolean(snap.tableEditorMode)
       );
 
       h.stationsMgr?.sync({

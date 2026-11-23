@@ -470,6 +470,19 @@ class SoundEngine {
     this.playTone(155, 0.12, { type: 'triangle', gain: 0.15, freqEnd: 58 });
     this.playFilteredNoise(0.06, 1300, 0.11, 0);
   }
+
+  public playEditorPop(pitchScale = 1.0) {
+    this.playSfx('seatPop', this.jitterRate(pitchScale, 0.04), 0.78);
+  }
+
+  public playEditorPaint() {
+    this.playSfx('seasoning', this.jitterRate(1.12, 0.06), 0.52);
+  }
+
+  public playEditorToss() {
+    this.playSfx('uiBack', this.jitterRate(0.92, 0.05), 0.78);
+    this.playFilteredNoise(0.14, 980, 0.09, 0.01);
+  }
 }
 
 export const soundFX = new SoundEngine();

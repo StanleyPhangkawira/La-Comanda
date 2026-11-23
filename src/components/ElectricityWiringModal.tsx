@@ -146,7 +146,32 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
         };
       }
     }
-    setNodeCenters({ left, right });
+    setNodeCenters((prev) => {
+      const sameMap = (
+        a: Record<string, { x: number; y: number }>,
+        b: Record<string, { x: number; y: number }>
+      ) => {
+        const aKeys = Object.keys(a);
+        const bKeys = Object.keys(b);
+        if (aKeys.length !== bKeys.length) return false;
+        for (const k of aKeys) {
+          const av = a[k];
+          const bv = b[k];
+          if (
+            !bv ||
+            !Number.isFinite(bv.x) ||
+            !Number.isFinite(bv.y) ||
+            Math.abs(av.x - bv.x) >= 0.5 ||
+            Math.abs(av.y - bv.y) >= 0.5
+          ) {
+            return false;
+          }
+        }
+        return true;
+      };
+      if (sameMap(prev.left, left) && sameMap(prev.right, right)) return prev;
+      return { left, right };
+    });
   }, [leftPairs, rightItems]);
 
   useEffect(() => {

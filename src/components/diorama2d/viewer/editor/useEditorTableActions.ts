@@ -7,6 +7,7 @@ import {
   TableEditorPresetId,
   autoArrangeTables,
   buildTableEditorPreset,
+  clampTablePosition,
   createBlankTableSlot,
   findOpenSpotForNewTable,
   resizeTableSlot,
@@ -50,7 +51,7 @@ export function useEditorTableActions(params: {
       if (barSlots.length === 0) return;
       if (delta === 1 && barSlots.length >= 10) return;
       if (delta === -1 && barSlots.length <= 3) return;
-      soundFX.playUiNode();
+      soundFX.playEditorPop(delta === 1 ? 1.12 : 0.92);
       pushUndoSnapshot(false);
 
       let nextSlots: TableSlot[];
@@ -81,8 +82,9 @@ export function useEditorTableActions(params: {
   );
 
   const handleEditorAddTable = useCallback(
-    (capacity: TableCapacity) => {
-      soundFX.playUiClick();
+    (capacity: TableCapacity): number => {
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(capacity === 2 ? 1.0 : capacity === 4 ? 1.08 : 1.16);
       const prevSlots = floorStateRef.current.slots;
       const spot = findOpenSpotForNewTable(
         prevSlots,
@@ -93,16 +95,51 @@ export function useEditorTableActions(params: {
       );
       const newSlot = createBlankTableSlot(prevSlots.length, capacity, spot.x, spot.y);
       const nextSlots = [...prevSlots, newSlot];
+      const newIdx = nextSlots.length - 1;
       commitEditedSlots(nextSlots, true);
-      setEditorSelection({ kind: 'TABLE', slotIndex: nextSlots.length - 1 });
+      setEditorSelection({ kind: 'TABLE', slotIndex: newIdx });
+      return newIdx;
     },
-    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots]
+    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot, setEditorSelection]
+  );
+
+  const handleEditorStampTableAt = useCallback(
+    (
+      rawX: number,
+      rawY: number,
+      capacity: TableCapacity,
+      snapStep = 16,
+      seatColor: BistroColor | null = null
+    ): number => {
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(capacity === 2 ? 1.0 : capacity === 4 ? 1.08 : 1.16);
+      const prevSlots = floorStateRef.current.slots;
+      const clamped = clampTablePosition(
+        rawX,
+        rawY,
+        capacity,
+        roomSize,
+        snapStep,
+        customRoomLayoutRef.current
+      );
+      const newSlot = createBlankTableSlot(prevSlots.length, capacity, clamped.x, clamped.y, {
+        seatColors: Array.from({ length: capacity }, () => seatColor),
+      });
+      const nextSlots = [...prevSlots, newSlot];
+      const newIdx = nextSlots.length - 1;
+      commitEditedSlots(nextSlots, true);
+      return newIdx;
+    },
+    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot]
   );
 
   const handleEditorUpdateCapacity = useCallback(
     (slotIndex: number, capacity: TableCapacity) => {
-      soundFX.playUiClick();
       const prevSlots = floorStateRef.current.slots;
+      const cur = prevSlots[slotIndex];
+      if (!cur || cur.capacity === capacity) return;
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(capacity === 2 ? 0.96 : capacity === 4 ? 1.1 : 1.24);
       const nextSlots = prevSlots.map((s) =>
         s.slotIndex === slotIndex
           ? resizeTableSlot(s, capacity, roomSize, customRoomLayoutRef.current)
@@ -110,12 +147,13 @@ export function useEditorTableActions(params: {
       );
       commitEditedSlots(nextSlots, true);
     },
-    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots]
+    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot]
   );
 
   const handleEditorToggleDecorated = useCallback(
     (slotIndex: number) => {
-      soundFX.playUiClick();
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(1.18);
       const prevSlots = floorStateRef.current.slots;
       const nextSlots = prevSlots.map((s) =>
         s.slotIndex === slotIndex
@@ -129,12 +167,13 @@ export function useEditorTableActions(params: {
       );
       commitEditedSlots(nextSlots, false);
     },
-    [floorStateRef, commitEditedSlots]
+    [floorStateRef, commitEditedSlots, pushUndoSnapshot]
   );
 
   const handleEditorSetSeatColor = useCallback(
     (slotIndex: number, color: BistroColor | null) => {
-      soundFX.playUiClick();
+      pushUndoSnapshot(false);
+      soundFX.playEditorPaint();
       const prevSlots = floorStateRef.current.slots;
       const nextSlots = prevSlots.map((s) =>
         s.slotIndex === slotIndex
@@ -146,15 +185,16 @@ export function useEditorTableActions(params: {
       );
       commitEditedSlots(nextSlots, false);
     },
-    [floorStateRef, commitEditedSlots]
+    [floorStateRef, commitEditedSlots, pushUndoSnapshot]
   );
 
   const handleEditorDuplicateTable = useCallback(
-    (slotIndex: number) => {
-      soundFX.playUiClick();
+    (slotIndex: number): number | null => {
       const prevSlots = floorStateRef.current.slots;
       const source = prevSlots[slotIndex];
-      if (!source) return;
+      if (!source) return null;
+      pushUndoSnapshot(false);
+      soundFX.playEditorPop(1.12);
       const spot = findOpenSpotForNewTable(
         prevSlots,
         source.capacity,
@@ -167,30 +207,35 @@ export function useEditorTableActions(params: {
         seatColors: [...source.seatColors],
       });
       const nextSlots = [...prevSlots, copy];
+      const newIdx = nextSlots.length - 1;
       commitEditedSlots(nextSlots, true);
-      setEditorSelection({ kind: 'TABLE', slotIndex: nextSlots.length - 1 });
+      setEditorSelection({ kind: 'TABLE', slotIndex: newIdx });
+      return newIdx;
     },
-    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots]
+    [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot, setEditorSelection]
   );
 
   const handleEditorDeleteTable = useCallback(
-    (slotIndex: number) => {
+    (slotIndex: number): boolean => {
       const prevSlots = floorStateRef.current.slots;
-      if (prevSlots.length <= 1) return;
-      soundFX.playUiClick();
+      if (prevSlots.length <= 1) return false;
+      pushUndoSnapshot(false);
+      soundFX.playEditorToss();
       const filtered = prevSlots.filter((s) => s.slotIndex !== slotIndex);
       commitEditedSlots(filtered, true);
       setEditorSelection((prevSel) => {
         if (!prevSel || prevSel.kind !== 'TABLE') return prevSel;
         if (filtered.length === 0) return null;
-        return { kind: 'TABLE', slotIndex: Math.min(prevSel.slotIndex, filtered.length - 1) };
+        return null;
       });
+      return true;
     },
-    [floorStateRef, commitEditedSlots]
+    [floorStateRef, commitEditedSlots, pushUndoSnapshot, setEditorSelection]
   );
 
   const handleEditorAutoArrange = useCallback(() => {
-    soundFX.playUiClick();
+    pushUndoSnapshot(false);
+    soundFX.playEditorPop(1.1);
     const arranged = autoArrangeTables(
       floorStateRef.current.slots,
       roomSize,
@@ -198,10 +243,11 @@ export function useEditorTableActions(params: {
       customRoomLayoutRef.current
     );
     commitEditedSlots(arranged, true);
-  }, [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots]);
+  }, [floorStateRef, customRoomLayoutRef, roomSize, commitEditedSlots, pushUndoSnapshot]);
 
   const handleEditorApplyPreset = useCallback(
     (preset: TableEditorPresetId) => {
+      pushUndoSnapshot(false);
       soundFX.playUiClick();
       const defaultCaps = getPlaytestCapacities(
         roomSize,
@@ -213,12 +259,22 @@ export function useEditorTableActions(params: {
       commitEditedSlots(presetSlots, true);
       setEditorSelection(null);
     },
-    [roomSize, stageInWorld, worldNumber, isExperimental, levelNumber, commitEditedSlots]
+    [
+      roomSize,
+      stageInWorld,
+      worldNumber,
+      isExperimental,
+      levelNumber,
+      commitEditedSlots,
+      pushUndoSnapshot,
+      setEditorSelection,
+    ]
   );
 
   return {
     handleEditorExpandCounterBar,
     handleEditorAddTable,
+    handleEditorStampTableAt,
     handleEditorUpdateCapacity,
     handleEditorToggleDecorated,
     handleEditorSetSeatColor,

@@ -8,6 +8,7 @@ import type { FloorSimStore } from '../../state/floorSimStore';
 import {
   applyLockedViewBoxToCamera,
   applyOrbitPoseToCamera,
+  getActive3DRoomDims,
   ORBIT_DEFAULT_TARGET,
 } from './world1CameraMath';
 import { getFloorTextureBakeKey } from './world1DecorZoneSync';
@@ -50,6 +51,7 @@ export function useWorld1ThreeStage({
   isDecorUpgraded,
   waitingSlotY,
   onOrbitCameraChange,
+  onOrbitDragStateChange,
 }: UseWorld1ThreeStageOptions): World1ThreeStageHandle {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -66,6 +68,7 @@ export function useWorld1ThreeStage({
     seatingStylesMgr: null,
     customExtrasMgr: null,
     ghostPreviewMgr: null,
+    tactileFxMgr: null,
     stationsMgr: null,
     patioAwningMgr: null,
     people3DMgr: null,
@@ -78,6 +81,8 @@ export function useWorld1ThreeStage({
   stageSizeRef.current = stageSize;
   const onOrbitChangeRef = useRef(onOrbitCameraChange);
   onOrbitChangeRef.current = onOrbitCameraChange;
+  const onOrbitDragStateChangeRef = useRef(onOrbitDragStateChange);
+  onOrbitDragStateChangeRef.current = onOrbitDragStateChange;
   const floorSimStoreRef = useRef<FloorSimStore | null>(floorSimStore ?? null);
   floorSimStoreRef.current = floorSimStore ?? null;
 
@@ -119,6 +124,7 @@ export function useWorld1ThreeStage({
       stageHeight: stageSizeRef.current.height,
       allowOrbitRef,
       onOrbitChangeRef,
+      onOrbitDragStateChangeRef,
       handlesRef,
       lastViewBox: lastViewBoxRef.current,
     });
@@ -178,14 +184,22 @@ export function useWorld1ThreeStage({
     });
   }, [worldNumber, bonusThemeId]);
 
-  // 3. Granular Room Shell & Arch Props Rebuild (NO WebGLRenderer or PMREM teardown)
+  // 3. Butter-smooth 60fps In-Place Room Expansion + Granular Shell Rebuild Fallback
   const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY, customRoomLayout);
   const liveRoomDimsKey = liveFloorBakeKey.split('|')[0] ?? '';
-  const [debouncedRoomDimsKey, setDebouncedRoomDimsKey] = useState(liveRoomDimsKey);
+  const [forceRoomRebuildRev, setForceRoomRebuildRev] = useState(0);
+
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedRoomDimsKey(liveRoomDimsKey), 80);
-    return () => window.clearTimeout(t);
-  }, [liveRoomDimsKey]);
+    const room = handlesRef.current.room;
+    if (!room) return;
+    const nextDims = getActive3DRoomDims(roomSize, customRoomLayoutRef.current);
+    const updatedInPlace = room.updateDimsInPlace
+      ? room.updateDimsInPlace(nextDims, roomSize, customRoomLayoutRef.current)
+      : false;
+    if (!updatedInPlace) {
+      setForceRoomRebuildRev((r) => r + 1);
+    }
+  }, [liveRoomDimsKey, roomSize]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -208,7 +222,7 @@ export function useWorld1ThreeStage({
     customShape,
     usePbrLighting,
     isExperimental,
-    debouncedRoomDimsKey,
+    forceRoomRebuildRev,
   ]);
 
   // 4. Apply PBR lighting config live whenever lighting mood/sliders/shadows change
@@ -233,7 +247,7 @@ export function useWorld1ThreeStage({
     sceneSnapshotRef,
   ]);
 
-  // 5. Re-bake SVG floor/carpet/wall textures when world, roomSize, upgrade tier, or floor-baked decor zones change
+  // 5. Debounced atomic SVG floor/wall texture re-bake after wall-pulling settles
   const [debouncedFloorBakeKey, setDebouncedFloorBakeKey] = useState(() =>
     getFloorTextureBakeKey(waitingSlotY, customRoomLayout)
   );
@@ -242,7 +256,7 @@ export function useWorld1ThreeStage({
     const t = window.setTimeout(() => {
       setDebouncedWaitingSlotY(waitingSlotY);
       setDebouncedFloorBakeKey(liveFloorBakeKey);
-    }, 120);
+    }, 240);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveFloorBakeKey, roomLayoutRev]);

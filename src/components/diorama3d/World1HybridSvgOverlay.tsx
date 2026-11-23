@@ -26,6 +26,10 @@ import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOve
 import { DioramaHighFreqOverlaySVG } from './DioramaHighFreqOverlaySVG';
 import type { FloorSimStore } from '../../state/floorSimStore';
 import type { DragState } from '../floor/floorCoords';
+import type {
+  BuildBrushKind,
+  RoomEditorToolMode,
+} from '../diorama2d/viewer/editor/editorToolTypes';
 
 export interface World1HybridSvgOverlayProps {
   floorSimStore?: FloorSimStore;
@@ -90,11 +94,29 @@ export interface World1HybridSvgOverlayProps {
   isDraggingEditorTarget: boolean;
   handleEditorPointerMove: (e: React.PointerEvent) => boolean;
   handleEditorPointerEnd: (e: React.PointerEvent) => boolean;
+  handleEditorPointerLeave?: () => void;
+  handleEditorFloorPointerDown?: (e: React.PointerEvent) => boolean;
   handleEditorTargetPointerDown: (
     e: React.PointerEvent,
     target: RoomEditorTarget,
     originX: number,
     originY: number
+  ) => void;
+  handleEditorStretchTableStart?: (
+    e: React.PointerEvent,
+    slotIndex: number,
+    originX: number,
+    originY: number,
+    currentCapacity: number
+  ) => void;
+  editorToolMode?: RoomEditorToolMode;
+  activeBuildBrush?: BuildBrushKind;
+  hoveredTargetKey?: string | null;
+  onEditorHoverTarget?: (
+    target: RoomEditorTarget | null,
+    label: string | null,
+    clientX?: number,
+    clientY?: number
   ) => void;
   handleDragMove: (pointerId: number, clientX: number, clientY: number) => void;
   handleDragEnd: (pointerId: number, clientX: number, clientY: number, cancelled: boolean) => void;
@@ -189,7 +211,14 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   isDraggingEditorTarget,
   handleEditorPointerMove,
   handleEditorPointerEnd,
+  handleEditorPointerLeave,
+  handleEditorFloorPointerDown,
   handleEditorTargetPointerDown,
+  handleEditorStretchTableStart,
+  editorToolMode = 'MOVE',
+  activeBuildBrush = 'WALL_PULL',
+  hoveredTargetKey = null,
+  onEditorHoverTarget,
   handleDragMove,
   handleDragEnd,
   startPartyPointerDown,
@@ -221,11 +250,23 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
 }) => {
   const worldTheme = dioramaTheme.worldTheme;
 
+  // In Free Orbit + Move/Wall-Pull mode, empty space passes through to OrbitControls while
+  // interactive editor targets remain directly grabbable.
+  const orbitPassthroughEditor =
+    allowOrbitInspect &&
+    tableEditorMode &&
+    !isDraggingEditorTarget &&
+    (editorToolMode === 'MOVE' ||
+      (editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL'));
+
   return (
     <svg
       ref={svgRef}
       viewBox={viewBox}
       preserveAspectRatio="none"
+      onPointerDown={(e) => {
+        if (tableEditorMode && handleEditorFloorPointerDown?.(e)) return;
+      }}
       onPointerMove={(e) => {
         if (handleEditorPointerMove(e)) return;
         if (allowOrbitInspect || tableEditorMode || (!pendingDragRef.current && !dragStateRef.current)) return;
@@ -241,8 +282,11 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         if (allowOrbitInspect || tableEditorMode || (!pendingDragRef.current && !dragStateRef.current)) return;
         handleDragEnd(e.pointerId, e.clientX, e.clientY, true);
       }}
+      onPointerLeave={() => {
+        handleEditorPointerLeave?.();
+      }}
       onClick={(e) => {
-        if (allowOrbitInspect) return;
+        if (allowOrbitInspect && !tableEditorMode) return;
         if (tableEditorMode) {
           onEditorSelectTarget?.(null);
           return;
@@ -261,10 +305,16 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         }
       }}
       className={`absolute inset-0 w-full h-full touch-none select-none ${
-        allowOrbitInspect && !tableEditorMode ? 'pointer-events-none' : 'pointer-events-auto'
+        allowOrbitInspect && !tableEditorMode
+          ? 'pointer-events-none'
+          : orbitPassthroughEditor
+          ? 'pointer-events-none [&_[data-diorama-interactive=true]]:pointer-events-auto'
+          : 'pointer-events-auto'
       } ${
         dragState || isDraggingEditorTarget
           ? 'cursor-grabbing'
+          : tableEditorMode && (editorToolMode === 'TABLES' || editorToolMode === 'PROPS' || editorToolMode === 'BUILD')
+          ? 'cursor-crosshair'
           : allowOrbitInspect && tableEditorMode
           ? 'cursor-grab'
           : isStartingPeriod
@@ -400,8 +450,13 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
           editorSelection={editorSelection}
           validationBySlot={editorValidationBySlot}
           snapGrid={editorSnapGrid}
+          editorToolMode={editorToolMode}
+          activeBuildBrush={activeBuildBrush}
+          hoveredTargetKey={hoveredTargetKey}
           onStepRoomEdge={onStepRoomEdge}
+          onEditorHoverTarget={onEditorHoverTarget}
           onEditorTargetPointerDown={handleEditorTargetPointerDown}
+          onEditorStretchTableStart={handleEditorStretchTableStart}
         />
       )}
     </svg>

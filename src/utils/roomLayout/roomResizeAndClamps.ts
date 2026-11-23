@@ -81,6 +81,7 @@ export function resizeCustomRoomLayout(
   nextWidth: number,
   nextHeight: number
 ): CustomRoomLayout {
+  const prevExt = getCustomRoomCanonicalExtents(layout);
   const clampedW = clampVal(Math.round(nextWidth), ROOM_WIDTH_MIN, ROOM_WIDTH_MAX);
   const clampedH = clampVal(Math.round(nextHeight), ROOM_HEIGHT_MIN, ROOM_HEIGHT_MAX);
   const draft: CustomRoomLayout = {
@@ -88,6 +89,8 @@ export function resizeCustomRoomLayout(
     roomWidth: clampedW,
     roomHeight: clampedH,
   };
+  const nextExt = getCustomRoomCanonicalExtents(draft);
+
   const nextWaiting = clampWaitingZonePosition(
     draft,
     draft.waitingZone.x,
@@ -102,20 +105,73 @@ export function resizeCustomRoomLayout(
     0
   );
   const nextStations = { ...draft.stations };
+
+  // Keep wall-mounted breaker panel attached if it sits flush along right or left wall
+  const prevPanel = draft.stations.panel;
+  if (prevExt.canonRightX - prevPanel.x <= 44) {
+    nextStations.panel = {
+      ...prevPanel,
+      x: nextExt.canonRightX - (prevExt.canonRightX - prevPanel.x),
+    };
+  } else if (prevPanel.x - prevExt.canonLeftX <= 44) {
+    nextStations.panel = {
+      ...prevPanel,
+      x: nextExt.canonLeftX + (prevPanel.x - prevExt.canonLeftX),
+    };
+  }
+
+  // Keep entrance door attached to the front threshold if it sits along the front edge
+  const prevDoor = draft.stations.door;
+  if (prevExt.canonBotY - prevDoor.y <= 44) {
+    nextStations.door = {
+      ...prevDoor,
+      y: nextExt.canonBotY - (prevExt.canonBotY - prevDoor.y),
+    };
+  }
+
   for (const id of ALL_EDITABLE_STATIONS) {
     nextStations[id] = clampStationPosition(
       draft,
       id,
-      draft.stations[id].x,
-      draft.stations[id].y,
+      nextStations[id].x,
+      nextStations[id].y,
       0
     );
   }
+
+  let nextWallItems = draft.wallItems;
+  if (draft.wallItems) {
+    nextWallItems = {};
+    for (const [itemId, item] of Object.entries(draft.wallItems)) {
+      const clampedHeight = clampVal(Math.round(item.height), 155, 385);
+      if (item.wall === 'back') {
+        const pad = itemId.startsWith('window_3d_') ? 103 : 40;
+        const minAlong = nextExt.canonLeftX + pad;
+        const maxAlong = Math.max(minAlong, nextExt.canonRightX - pad);
+        nextWallItems[itemId] = {
+          ...item,
+          along: clampVal(Math.round(item.along), minAlong, maxAlong),
+          height: clampedHeight,
+        };
+      } else {
+        const pad = itemId.includes('_plaque_') ? 95 : 60;
+        const minAlong = nextExt.canonTopY + pad;
+        const maxAlong = Math.max(minAlong, nextExt.canonBotY - pad);
+        nextWallItems[itemId] = {
+          ...item,
+          along: clampVal(Math.round(item.along), minAlong, maxAlong),
+          height: clampedHeight,
+        };
+      }
+    }
+  }
+
   return {
     ...draft,
     waitingZone: { ...draft.waitingZone, x: nextWaiting.x, topY: nextWaiting.topY },
     kitchenZone: { ...draft.kitchenZone, x: nextKitchen.x, y: nextKitchen.y },
     stations: nextStations,
+    ...(nextWallItems ? { wallItems: nextWallItems } : {}),
   };
 }
 

@@ -1,12 +1,15 @@
 import React from 'react';
-import { DioramaTableEditorBar } from '../diorama2d/DioramaTableEditorBar';
 import { PlaytestStudioBottomDock } from '../diorama2d/viewer/PlaytestStudioBottomDock';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
 import { useDioramaRoomEditor } from '../diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from '../diorama2d/viewer/useRoomCustomizationState';
-import { PlaceablePropKind, cloneRoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
-import { EditorFloatingRadialGizmo } from '../diorama3d/editor/EditorFloatingRadialGizmo';
+import { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSession';
+import { EditorTopCornerPills } from '../diorama3d/editor/EditorTopCornerPills';
+import { EditorBottomToolDock } from '../diorama3d/editor/EditorBottomToolDock';
+import { EditorVisualPreviewCards } from '../diorama3d/editor/EditorVisualPreviewCards';
+import { EditorRadialPetalMenu } from '../diorama3d/editor/EditorRadialPetalMenu';
+import { EditorPresetsSlideDrawer } from '../diorama3d/editor/EditorPresetsSlideDrawer';
 import { TableSlot } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 
@@ -16,6 +19,7 @@ export interface PlaytestStudioEditorAndDockProps {
   slots: TableSlot[];
   roomEditor: ReturnType<typeof useDioramaRoomEditor>;
   roomCustomization: ReturnType<typeof useRoomCustomizationState>;
+  editorSession: RoomEditorSessionHandle;
   allowOrbitInspect: boolean;
   setAllowOrbitInspect: React.Dispatch<React.SetStateAction<boolean>>;
   setResetCamSignal: React.Dispatch<React.SetStateAction<number>>;
@@ -57,12 +61,17 @@ export interface PlaytestStudioEditorAndDockProps {
   onEnterAiScreenshot: () => void;
 }
 
+/**
+ * Hosts the reworked Tiny Glade-inspired Room Editor HUD (Top Corner Pills,
+ * Centered 6-Tool Dock, Visual SVG Preview Card Fan, Diegetic Radial Petal Menu,
+ * and Compact Presets Slide-Over Drawer) with zero Lights UI and zero duplicate Undo/Redo.
+ */
 export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockProps> = ({
   renderer,
-  effectiveRoomSize,
   slots,
   roomEditor,
   roomCustomization,
+  editorSession,
   allowOrbitInspect,
   setAllowOrbitInspect,
   setResetCamSignal,
@@ -102,224 +111,263 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
   onEnterAiScreenshot,
 }) => (
   <>
-    {isTableEditorActive && roomEditor.editorValidation && (
-      <DioramaTableEditorBar
-        roomSize={effectiveRoomSize}
-        customRoomLayout={roomEditor.customRoomLayout}
-        customizationExtra={roomCustomization.extra}
-        savedPresets={roomCustomization.presets}
-        activePresetId={roomCustomization.activePresetId}
-        slots={slots}
-        selection={roomEditor.editorSelection}
-        validation={roomEditor.editorValidation}
-        snapGrid={roomEditor.editorSnapGrid}
-        onToggleSnapGrid={() => {
-          soundFX.playUiClick();
-          roomEditor.setEditorSnapGrid((v) => !v);
-        }}
-        allowOrbitInspect={renderer === 'THREE_D' ? allowOrbitInspect : undefined}
-        onToggleAllowOrbitInspect={
-          renderer === 'THREE_D'
-            ? () => {
-                soundFX.playUiClick();
-                setAllowOrbitInspect((v) => !v);
-              }
-            : undefined
-        }
-        onReset3DCamera={
-          renderer === 'THREE_D'
-            ? () => {
-                soundFX.playUiClick();
-                setResetCamSignal((n) => n + 1);
-              }
-            : undefined
-        }
-        onResizeRoom={roomEditor.handleEditorResizeRoom}
-        onApplyRoomTemplate={(tpl) => {
-          roomEditor.handleEditorApplyRoomTemplate(tpl);
-          if (tpl === 'DEFAULT') roomCustomization.handleResetExtra();
-        }}
-        onFlipKitchenPassSide={roomEditor.handleEditorFlipKitchenPassSide}
-        onSetWaitingSpacing={roomEditor.handleEditorSetWaitingSpacing}
-        onResetTargetPosition={roomEditor.handleEditorResetTargetPosition}
-        onHideWallItem={roomEditor.handleEditorHideWallItem}
-        onExpandCounterBar={roomEditor.handleEditorExpandCounterBar}
-        onUndo={roomEditor.handleEditorUndo}
-        onRedo={roomEditor.handleEditorRedo}
-        onResetRoom={() => {
-          roomEditor.handleEditorApplyRoomTemplate('DEFAULT');
-          roomCustomization.handleResetExtra();
-        }}
-        onAddTable={roomEditor.handleEditorAddTable}
-        onAutoArrange={roomEditor.handleEditorAutoArrange}
-        onApplyPreset={roomEditor.handleEditorApplyPreset}
-        onUpdateCapacity={roomEditor.handleEditorUpdateCapacity}
-        onSetTableSeatingStyle={roomCustomization.handleSetTableSeatingStyle}
-        onToggleDecorated={roomEditor.handleEditorToggleDecorated}
-        onSetSeatColor={roomEditor.handleEditorSetSeatColor}
-        onDuplicateTable={roomEditor.handleEditorDuplicateTable}
-        onDeleteTable={roomEditor.handleEditorDeleteTable}
-        onSetRoomShape={roomCustomization.handleSetRoomShape}
-        onAddElevationZone={(kind) => {
-          const zone = roomCustomization.handleAddElevationZone(kind);
-          roomEditor.setEditorSelection({ kind: 'ELEVATION', zoneId: zone.id });
-        }}
-        onUpdateElevationZone={roomCustomization.handleUpdateElevationZone}
-        onCycleElevationMaterial={roomCustomization.handleCycleElevationMaterial}
-        onDeleteElevationZone={(zoneId) => {
-          roomCustomization.handleDeleteElevationZone(zoneId);
-          if (
-            roomEditor.editorSelection?.kind === 'ELEVATION' &&
-            roomEditor.editorSelection.zoneId === zoneId
-          ) {
-            roomEditor.setEditorSelection(null);
-          }
-        }}
-        onAddCustomProp={(kind: PlaceablePropKind) => {
-          const prop = roomCustomization.handleAddCustomProp(kind);
-          roomEditor.setEditorSelection({ kind: 'PROP', propId: prop.id });
-        }}
-        onUpdateCustomProp={roomCustomization.handleUpdateCustomProp}
-        onDeleteCustomProp={(propId) => {
-          roomCustomization.handleDeleteCustomProp(propId);
-          if (
-            roomEditor.editorSelection?.kind === 'PROP' &&
-            roomEditor.editorSelection.propId === propId
-          ) {
-            roomEditor.setEditorSelection(null);
-          }
-        }}
-        onClearPropsAndZones={roomCustomization.handleClearCustomPropsAndZones}
-        onSetLightingPreset={roomCustomization.handleSetLightingPreset}
-        onUpdateLighting={roomCustomization.handleUpdateLighting}
-        onSaveNamedPreset={roomCustomization.handleSavePreset}
-        onLoadNamedPreset={roomCustomization.handleLoadPreset}
-        onDuplicateNamedPreset={roomCustomization.handleDuplicatePreset}
-        onDeleteNamedPreset={roomCustomization.handleDeletePreset}
-        onImportJson={roomEditor.handleEditorImportJson}
-        onDone={roomEditor.handleCloseTableEditor}
-      />
-    )}
-
     {isTableEditorActive && (
-      <EditorFloatingRadialGizmo
-        selection={roomEditor.editorSelection}
-        customizationExtra={roomCustomization.extra}
-        canUndo={roomEditor.canUndoCommand}
-        canRedo={roomEditor.canRedoCommand}
-        onUndo={roomEditor.handleEditorUndo}
-        onRedo={roomEditor.handleEditorRedo}
-        onSelectCrossWorldMaterial={(cat, swatchId) => {
-          const before = cloneRoomCustomizationExtra(roomCustomization.extra);
-          let afterSnapshot: typeof before | null = null;
-          roomEditor.executeEditorCommand({
-            id: `mat-${Date.now()}`,
-            label: `Material ${cat}`,
-            execute: () => {
-              if (afterSnapshot) {
-                roomCustomization.handleRestoreExtraSnapshot(afterSnapshot);
-              } else {
-                roomCustomization.handleSetCrossWorldMaterial(cat, swatchId);
-              }
-            },
-            undo: () => {
-              afterSnapshot = cloneRoomCustomizationExtra(roomCustomization.extra);
-              roomCustomization.handleRestoreExtraSnapshot(before);
-            },
-          });
-        }}
-        onPlaceCrossWorldProp={(entry) => {
-          const prop = roomCustomization.handleAddCrossWorldProp(entry);
-          roomEditor.setEditorSelection({ kind: 'PROP', propId: prop.id });
-          const createdId = prop.id;
-          let initialized = false;
-          roomEditor.executeEditorCommand({
-            id: `prop-${createdId}`,
-            label: `Place ${entry.originLabel}`,
-            execute: () => {
-              if (!initialized) {
-                initialized = true;
-                return;
-              }
-              const restored = roomCustomization.handleAddCrossWorldProp(entry);
-              roomEditor.setEditorSelection({ kind: 'PROP', propId: restored.id });
-            },
-            undo: () => {
-              roomCustomization.handleDeleteCustomProp(createdId);
-              roomEditor.setEditorSelection(null);
-            },
-          });
-        }}
-        onPaintConnectedZone={(kind) => {
-          const zone = roomCustomization.handlePaintMultiFloorZone(kind);
-          const before = cloneRoomCustomizationExtra(roomCustomization.extra);
-          let initialized = false;
-          roomEditor.executeEditorCommand({
-            id: `zone-${zone.id}`,
-            label: `+${kind}`,
-            execute: () => {
-              if (!initialized) {
-                initialized = true;
-                return;
-              }
-              roomCustomization.handlePaintMultiFloorZone(kind);
-            },
-            undo: () => roomCustomization.handleRestoreExtraSnapshot(before),
-          });
-        }}
-        onRotateSelectedProp={(propId, deltaRad) => {
-          const target = roomCustomization.extra.customProps.find((p) => p.id === propId);
-          if (!target) return;
-          const prevRot = target.rotation;
-          const nextRot = prevRot + deltaRad;
-          roomEditor.executeEditorCommand({
-            id: `rot-${propId}-${Date.now()}`,
-            label: 'Rotate Prop',
-            execute: () => roomCustomization.handleUpdateCustomProp(propId, { rotation: nextRot }),
-            undo: () => roomCustomization.handleUpdateCustomProp(propId, { rotation: prevRot }),
-          });
-        }}
-        onScaleSelectedProp={(propId, deltaScale) => {
-          const target = roomCustomization.extra.customProps.find((p) => p.id === propId);
-          if (!target) return;
-          const prevScale = target.scale;
-          const nextScale = Math.max(0.7, Math.min(1.45, +(prevScale + deltaScale).toFixed(2)));
-          roomEditor.executeEditorCommand({
-            id: `scl-${propId}-${Date.now()}`,
-            label: 'Scale Prop',
-            execute: () => roomCustomization.handleUpdateCustomProp(propId, { scale: nextScale }),
-            undo: () => roomCustomization.handleUpdateCustomProp(propId, { scale: prevScale }),
-          });
-        }}
-        onNudgeSelectedElevation={(deltaY) => {
-          const sel = roomEditor.editorSelection;
-          if (sel?.kind === 'PROP') {
-            const p = roomCustomization.extra.customProps.find((cp) => cp.id === sel.propId);
-            const cur = p?.surfaceElevationY ?? 0;
-            roomCustomization.handleUpdateCustomProp(sel.propId, {
-              surfaceElevationY: Math.max(-24, Math.min(96, cur + deltaY)),
+      <>
+        <EditorTopCornerPills
+          canUndo={roomEditor.canUndo}
+          canRedo={roomEditor.canRedo}
+          onUndo={() => {
+            roomEditor.handleEditorUndo();
+            editorSession.showToast('Undone');
+          }}
+          onRedo={() => {
+            roomEditor.handleEditorRedo();
+            editorSession.showToast('Redone');
+          }}
+          snapGrid={roomEditor.editorSnapGrid}
+          onToggleSnapGrid={() => {
+            soundFX.playUiClick();
+            roomEditor.setEditorSnapGrid((v) => {
+              editorSession.showToast(!v ? 'Grid Snap On' : 'Freeform Snap');
+              return !v;
             });
-            return;
+          }}
+          allowOrbitInspect={renderer === 'THREE_D' ? allowOrbitInspect : undefined}
+          onToggleAllowOrbitInspect={
+            renderer === 'THREE_D'
+              ? () => {
+                  soundFX.playUiClick();
+                  setAllowOrbitInspect((v) => !v);
+                }
+              : undefined
           }
-          roomCustomization.handleNudgeFloorElevation(
-            sel?.kind === 'ELEVATION' ? sel.zoneId : null,
-            deltaY
-          );
-        }}
-        onDeleteSelected={() => {
-          const sel = roomEditor.editorSelection;
-          if (!sel) return;
-          if (sel.kind === 'PROP') {
-            roomCustomization.handleDeleteCustomProp(sel.propId);
-            roomEditor.setEditorSelection(null);
-          } else if (sel.kind === 'ELEVATION') {
-            roomCustomization.handleDeleteElevationZone(sel.zoneId);
-            roomEditor.setEditorSelection(null);
-          } else if (sel.kind === 'TABLE') {
-            roomEditor.handleEditorDeleteTable(sel.slotIndex);
+          onReset3DCamera={
+            renderer === 'THREE_D'
+              ? () => {
+                  soundFX.playUiClick();
+                  setResetCamSignal((n) => n + 1);
+                }
+              : undefined
           }
-        }}
-      />
+          presetsOpen={editorSession.presetsDrawerOpen}
+          onTogglePresetsOpen={() => editorSession.setPresetsDrawerOpen((v) => !v)}
+          toastWhisper={editorSession.toastWhisper}
+          invalidCount={roomEditor.editorValidation?.invalidCount ?? 0}
+          isOrbiting={editorSession.isOrbiting}
+          onDone={roomEditor.handleCloseTableEditor}
+        />
+
+        <EditorVisualPreviewCards
+          toolMode={editorSession.toolMode}
+          buildBrush={editorSession.buildBrush}
+          onSelectBuildBrush={editorSession.setBuildBrush}
+          activeRoomShape={roomCustomization.extra.roomShape ?? 'RECT'}
+          onSelectRoomShape={(sh) => {
+            roomCustomization.handleSetRoomShape(sh);
+            editorSession.showToast(`Shape · ${sh.replace('_', ' ')}`);
+          }}
+          tableBrush={editorSession.tableBrush}
+          onSelectTableBrush={editorSession.setTableBrush}
+          propEntry={editorSession.propEntry}
+          onSelectPropEntry={editorSession.setPropEntry}
+          ghostRotation={editorSession.ghostRotation}
+          onRotateGhost={() => {
+            editorSession.setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
+            soundFX.playEditorPop(1.1);
+          }}
+          paintBrush={editorSession.paintBrush}
+          onSelectPaintBrush={editorSession.setPaintBrush}
+          onApplyMaterialImmediate={(cat, swatchId, label, hex) => {
+            roomCustomization.handleSetCrossWorldMaterial(cat, swatchId);
+            soundFX.playEditorPaint();
+            editorSession.triggerFx('PAINT', 640, 400, 12, hex);
+            editorSession.showToast(`Painted ${cat.toLowerCase()} · ${label}`);
+          }}
+          onSelectToolMode={editorSession.setToolMode}
+          isOrbiting={editorSession.isOrbiting}
+        />
+
+        <EditorBottomToolDock
+          toolMode={editorSession.toolMode}
+          onSelectTool={editorSession.setToolMode}
+          paintSwatchHex={editorSession.paintBrush.hex}
+          isOrbiting={editorSession.isOrbiting}
+        />
+
+        <EditorRadialPetalMenu
+          anchor={editorSession.radialAnchor}
+          hoverWhisper={editorSession.hoverWhisper}
+          isTossReady={Boolean(editorSession.activeDragGuides?.isTossReady)}
+          isOrbiting={editorSession.isOrbiting}
+          slots={slots}
+          extra={roomCustomization.extra}
+          onClose={() => {
+            editorSession.setRadialAnchor(null);
+            roomEditor.setEditorSelection(null);
+          }}
+          onUpdateCapacity={(slotIdx, cap) => {
+            editorSession.handleStretchTable(slotIdx, cap);
+          }}
+          onSetTableSeatingStyle={(slotIdx, style) => {
+            roomCustomization.handleSetTableSeatingStyle(slotIdx, style);
+            soundFX.playEditorPop(1.04);
+            const s = slots[slotIdx];
+            if (s) editorSession.triggerFx('STRETCH', s.x, s.y, 0, '#FDE68A', `table:${slotIdx}`);
+          }}
+          onSetSeatColor={(slotIdx, color) => {
+            roomEditor.handleEditorSetSeatColor(slotIdx, color);
+            const s = slots[slotIdx];
+            if (s) editorSession.triggerFx('PAINT', s.x, s.y, 0, '#F59E0B', `table:${slotIdx}`);
+          }}
+          onToggleDecorated={(slotIdx) => {
+            roomEditor.handleEditorToggleDecorated(slotIdx);
+            const s = slots[slotIdx];
+            if (s) editorSession.triggerFx('PAINT', s.x, s.y, 0, '#FDE68A', `table:${slotIdx}`);
+          }}
+          onDuplicateTable={(slotIdx) => {
+            roomEditor.handleEditorDuplicateTable(slotIdx);
+            const s = slots[slotIdx];
+            if (s) editorSession.triggerFx('STAMP', s.x + 32, s.y + 20, 0, '#34D399');
+          }}
+          onDeleteTable={(slotIdx) => {
+            const s = slots[slotIdx];
+            roomEditor.handleEditorDeleteTable(slotIdx);
+            if (s) editorSession.triggerFx('TOSS', s.x, s.y, 0, '#FB7185');
+          }}
+          onRotateProp={(propId) => {
+            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
+            if (!p) return;
+            roomCustomization.handleUpdateCustomProp(propId, {
+              rotation: +(p.rotation + Math.PI / 4).toFixed(3),
+            });
+            soundFX.playEditorPop(1.1);
+            editorSession.triggerFx('STRETCH', p.x, p.y, p.surfaceElevationY ?? 0, '#38BDF8', `prop:${propId}`);
+          }}
+          onScaleProp={(propId, delta) => {
+            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
+            if (!p) return;
+            const nextScale = Math.max(0.7, Math.min(1.45, +(p.scale + delta).toFixed(2)));
+            roomCustomization.handleUpdateCustomProp(propId, { scale: nextScale });
+            soundFX.playEditorPop(delta > 0 ? 1.12 : 0.9);
+            editorSession.triggerFx('STRETCH', p.x, p.y, p.surfaceElevationY ?? 0, '#38BDF8', `prop:${propId}`);
+          }}
+          onNudgePropElev={(propId, delta) => {
+            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
+            if (!p) return;
+            const cur = p.surfaceElevationY ?? 0;
+            roomCustomization.handleUpdateCustomProp(propId, {
+              surfaceElevationY: Math.max(-24, Math.min(96, cur + delta)),
+            });
+            soundFX.playEditorPop(delta > 0 ? 1.08 : 0.92);
+          }}
+          onCloneProp={(propId) => {
+            const cloned = roomCustomization.handleCloneProp(propId);
+            if (cloned) {
+              soundFX.playEditorPop(1.06);
+              editorSession.triggerFx('STAMP', cloned.x, cloned.y, cloned.surfaceElevationY ?? 0, '#38BDF8', `prop:${cloned.id}`);
+            }
+          }}
+          onDeleteProp={(propId) => {
+            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
+            roomCustomization.handleDeleteCustomProp(propId);
+            roomEditor.setEditorSelection(null);
+            soundFX.playEditorToss();
+            if (p) editorSession.triggerFx('TOSS', p.x, p.y, p.surfaceElevationY ?? 0, '#FB7185');
+          }}
+          onNudgeZoneElev={(zoneId, delta) => {
+            roomCustomization.handleNudgeFloorElevation(zoneId, delta);
+            soundFX.playEditorPop(delta > 0 ? 1.05 : 0.92);
+          }}
+          onCycleZoneMaterial={(zoneId) => {
+            roomCustomization.handleCycleElevationMaterial(zoneId);
+            soundFX.playEditorPaint();
+          }}
+          onToggleZoneSteps={(zoneId) => {
+            const ez = roomCustomization.extra.elevationZones.find((z) => z.id === zoneId);
+            if (!ez) return;
+            roomCustomization.handleUpdateElevationZone(zoneId, { hasSteps: !ez.hasSteps });
+            soundFX.playEditorPop(1);
+          }}
+          onToggleZoneRail={(zoneId) => {
+            const ez = roomCustomization.extra.elevationZones.find((z) => z.id === zoneId);
+            if (!ez) return;
+            roomCustomization.handleUpdateElevationZone(zoneId, { hasRailing: !ez.hasRailing });
+            soundFX.playEditorPop(1);
+          }}
+          onCloneZone={(zoneId) => {
+            const cloned = roomCustomization.handleCloneElevationZone(zoneId);
+            if (cloned) {
+              soundFX.playEditorPop(0.95);
+              editorSession.triggerFx('STAMP', cloned.x, cloned.y, Math.max(0, cloned.elevation), '#C084FC', `elev:${cloned.id}`);
+            }
+          }}
+          onDeleteZone={(zoneId) => {
+            roomCustomization.handleDeleteElevationZone(zoneId);
+            roomEditor.setEditorSelection(null);
+            soundFX.playEditorToss();
+          }}
+          onFlipKitchenPass={() => {
+            const curSide = roomEditor.customRoomLayout.kitchenZone.passSide;
+            roomEditor.handleEditorFlipKitchenPassSide(curSide === 'left' ? 'right' : 'left');
+          }}
+          onStepWaitingSpacing={(delta) => {
+            const cur = roomEditor.customRoomLayout.waitingZone.spacingY;
+            roomEditor.handleEditorSetWaitingSpacing(Math.max(54, Math.min(110, cur + delta)));
+          }}
+          onHideWallItem={(itemId, wall) => {
+            roomEditor.handleEditorHideWallItem(itemId, wall);
+            soundFX.playEditorToss();
+          }}
+          onResetTarget={(target) => {
+            roomEditor.handleEditorResetTargetPosition(target);
+            soundFX.playEditorPop(1);
+          }}
+        />
+
+        <EditorPresetsSlideDrawer
+          open={editorSession.presetsDrawerOpen}
+          onClose={() => editorSession.setPresetsDrawerOpen(false)}
+          customRoomLayout={roomEditor.customRoomLayout}
+          slots={slots}
+          savedPresets={roomCustomization.presets}
+          activePresetId={roomCustomization.activePresetId}
+          onSaveNamedPreset={(name) => {
+            roomCustomization.handleSavePreset(name);
+            editorSession.showToast(`Saved "${name}"`);
+          }}
+          onLoadNamedPreset={(id) => {
+            const found = roomCustomization.presets.find((p) => p.id === id);
+            if (!found) return;
+            roomCustomization.handleLoadPreset(found);
+            editorSession.showToast(`Loaded "${found.name}"`);
+          }}
+          onDuplicateNamedPreset={roomCustomization.handleDuplicatePreset}
+          onDeleteNamedPreset={roomCustomization.handleDeletePreset}
+          onApplyRoomTemplate={(tpl) => {
+            roomEditor.handleEditorApplyRoomTemplate(tpl);
+            if (tpl === 'DEFAULT') roomCustomization.handleResetExtra();
+            editorSession.showToast('Applied template');
+          }}
+          onAutoArrange={() => {
+            roomEditor.handleEditorAutoArrange();
+            editorSession.showToast('Auto-tidied tables');
+          }}
+          onApplyTablePreset={(presetId) => {
+            roomEditor.handleEditorApplyPreset(presetId);
+            editorSession.showToast('Updated seating');
+          }}
+          onClearPropsAndZones={() => {
+            roomCustomization.handleClearCustomPropsAndZones();
+            editorSession.showToast('Cleared props & decks');
+          }}
+          onResetRoom={() => {
+            roomEditor.handleEditorApplyRoomTemplate('DEFAULT');
+            roomCustomization.handleResetExtra();
+            editorSession.showToast('Room reset');
+          }}
+          onImportJson={roomEditor.handleEditorImportJson}
+        />
+      </>
     )}
 
     {!controlsCollapsed &&

@@ -32,6 +32,14 @@ export const World1FlatBackWallSvg: React.FC<{
   for (let px = Math.ceil((b.canonLeftX + 80) / 280) * 280; px <= b.canonRightX - 80; px += 280) {
     pilasterXs.push(px);
   }
+  const futSeamXs: number[] = [];
+  for (let px = Math.ceil((b.canonLeftX + 90) / 290) * 290; px <= b.canonRightX - 90; px += 290) {
+    futSeamXs.push(px);
+  }
+  const cocinaArchX = Math.max(
+    b.canonLeftX + 180,
+    Math.min(b.canonRightX - 140, b.canonRightX - 154)
+  );
 
   return (
     <svg
@@ -72,7 +80,7 @@ export const World1FlatBackWallSvg: React.FC<{
       {isFuturistic && (
         <g>
           <rect x={b.canonLeftX} y="-202" width={wallW} height="6" fill="#38BDF8" fillOpacity="0.7" />
-          {[220, 510, 800, 1090].map((px) => (
+          {futSeamXs.map((px) => (
             <rect
               key={`fut-seam-${px}`}
               x={px - 3}
@@ -170,7 +178,7 @@ export const World1FlatBackWallSvg: React.FC<{
         ))}
 
       {/* COCINA Kitchen Arch & Tiled Backsplash */}
-      <g transform="translate(1278, -56)">
+      <g transform={`translate(${cocinaArchX}, -56)`}>
         <rect
           x="-102"
           y="-110"

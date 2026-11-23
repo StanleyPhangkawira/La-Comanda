@@ -57,6 +57,12 @@ interface DioramaWallFixturesOverlaySVGProps {
   editorSelection: RoomEditorTarget | null;
   hoveredId: string | null;
   setHoveredId: React.Dispatch<React.SetStateAction<string | null>>;
+  onEditorHoverTarget?: (
+    target: RoomEditorTarget | null,
+    label: string | null,
+    clientX?: number,
+    clientY?: number
+  ) => void;
   onEditorTargetPointerDown?: (
     e: React.PointerEvent<SVGElement>,
     target: RoomEditorTarget,
@@ -66,8 +72,8 @@ interface DioramaWallFixturesOverlaySVGProps {
 }
 
 /**
- * Interactive drag handles for wall-mounted fixtures (windows, sconces, porcelain plates, signage)
- * with overlap warning highlighting.
+ * Zero-resting-outline hit handles for wall-mounted fixtures.
+ * Highlights ONLY on hover, selection, or overlap conflict.
  */
 export const DioramaWallFixturesOverlaySVG: React.FC<DioramaWallFixturesOverlaySVGProps> = ({
   roomSize,
@@ -77,6 +83,7 @@ export const DioramaWallFixturesOverlaySVG: React.FC<DioramaWallFixturesOverlayS
   editorSelection,
   hoveredId,
   setHoveredId,
+  onEditorHoverTarget,
   onEditorTargetPointerDown,
 }) => {
   const proj = useRoomProjection();
@@ -86,12 +93,22 @@ export const DioramaWallFixturesOverlaySVG: React.FC<DioramaWallFixturesOverlayS
       {wallSpecs.map((spec) => {
         const override = wallItemsMap?.[spec.id];
         if (override?.hidden) return null;
-        const along = override ? override.along : spec.defaultAlong;
-        const height = override ? override.height : spec.defaultHeight;
+        const along = override
+          ? Math.max(spec.minAlong, Math.min(spec.maxAlong, override.along))
+          : spec.defaultAlong;
+        const height = override
+          ? Math.max(spec.minHeight, Math.min(spec.maxHeight, override.height))
+          : spec.defaultHeight;
+        const target: RoomEditorTarget = {
+          kind: 'WALL_ITEM',
+          itemId: spec.id,
+          wall: spec.wall,
+        };
         const isSel =
           editorSelection?.kind === 'WALL_ITEM' && editorSelection.itemId === spec.id;
         const isHov = hoveredId === `wall_${spec.id}`;
         const isOverlapping = overlappingWallIds.has(spec.id);
+        const show = isOverlapping || isSel || isHov;
         const { pts, centerX, centerY } = projectWallQuad(proj, spec, along, height, roomSize);
 
         const fillHex = isOverlapping ? '#F43F5E' : '#A855F7';
@@ -106,55 +123,53 @@ export const DioramaWallFixturesOverlaySVG: React.FC<DioramaWallFixturesOverlayS
             key={`wall-item-${spec.id}`}
             data-diorama-interactive="true"
             className="cursor-grab active:cursor-grabbing"
-            onPointerEnter={() => setHoveredId(`wall_${spec.id}`)}
-            onPointerLeave={() =>
-              setHoveredId((prev) => (prev === `wall_${spec.id}` ? null : prev))
-            }
-            onPointerDown={(e) =>
-              onEditorTargetPointerDown?.(
-                e,
-                { kind: 'WALL_ITEM', itemId: spec.id, wall: spec.wall },
-                along,
-                height
-              )
-            }
+            onPointerEnter={(e) => {
+              setHoveredId(`wall_${spec.id}`);
+              onEditorHoverTarget?.(
+                target,
+                isOverlapping ? `${spec.label} (Overlapping)` : spec.label,
+                e.clientX,
+                e.clientY
+              );
+            }}
+            onPointerLeave={() => {
+              setHoveredId((prev) => (prev === `wall_${spec.id}` ? null : prev));
+              onEditorHoverTarget?.(null, null);
+            }}
+            onPointerDown={(e) => onEditorTargetPointerDown?.(e, target, along, height)}
             onClick={(e) => e.stopPropagation()}
           >
             <polygon
               points={pts}
               fill={fillHex}
-              fillOpacity={isOverlapping ? 0.36 : isSel ? 0.28 : isHov ? 0.18 : 0.05}
-              stroke={strokeHex}
-              strokeOpacity={isOverlapping || isSel || isHov ? 0.98 : 0.5}
-              strokeWidth={isOverlapping || isSel ? 3.2 : 1.6}
-              strokeDasharray={isOverlapping || isSel ? 'none' : '5 4'}
+              fillOpacity={isOverlapping ? 0.3 : isSel ? 0.2 : isHov ? 0.12 : 0.001}
+              stroke={show ? strokeHex : 'transparent'}
+              strokeOpacity={isOverlapping || isSel ? 0.95 : 0.75}
+              strokeWidth={isOverlapping || isSel ? 2.6 : 1.6}
             />
-            {(isSel || isHov || isOverlapping) && (
+            {isOverlapping && (
               <g
                 transform={`translate(${centerX.toFixed(1)}, ${centerY.toFixed(1)})`}
                 pointerEvents="none"
               >
-                <rect
-                  x="-48"
-                  y="-9"
-                  width="96"
-                  height="18"
-                  rx="5"
-                  fill={isOverlapping ? '#4C0519' : '#120D14'}
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="9"
+                  fill="#4C0519"
                   fillOpacity="0.94"
-                  stroke={strokeHex}
-                  strokeWidth="1.2"
+                  stroke="#FDA4AF"
+                  strokeWidth="1.5"
                 />
                 <text
                   x="0"
                   y="3.5"
                   textAnchor="middle"
-                  fill={isOverlapping ? '#FECDD3' : '#F3E8FF'}
-                  fontSize="8.5"
-                  fontWeight="800"
-                  fontFamily="JetBrains Mono, monospace"
+                  fill="#FECDD3"
+                  fontSize="10"
+                  fontWeight="900"
                 >
-                  {isOverlapping ? `${spec.label.toUpperCase()} !` : spec.label.toUpperCase()}
+                  !
                 </text>
               </g>
             )}

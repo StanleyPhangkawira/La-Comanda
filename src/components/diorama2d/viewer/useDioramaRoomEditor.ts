@@ -19,10 +19,8 @@ import {
   RoomEditorTarget,
   createDefaultCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
-import {
-  createEditorCommandStack,
-  EditorCommand,
-} from '../../../utils/editor/editorCommandStack';
+import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
+import { EditorCommand } from '../../../utils/editor/editorCommandStack';
 import { useEditorUndoHistory } from './editor/useEditorUndoHistory';
 import { useEditorTableActions } from './editor/useEditorTableActions';
 import { useEditorLayoutActions } from './editor/useEditorLayoutActions';
@@ -43,6 +41,8 @@ interface UseDioramaRoomEditorParams {
   isMobileViewportRef: React.MutableRefObject<boolean>;
   floorStateSlots: TableSlot[];
   floorStateRef: React.MutableRefObject<FloorSimState>;
+  customizationExtraRef?: React.MutableRefObject<RoomCustomizationExtra | null>;
+  onRestoreCustomizationExtra?: (extra: RoomCustomizationExtra) => void;
   commitFloorState: (next: FloorSimState) => void;
   setSelectedSlotIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setIsPhoneMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -62,6 +62,8 @@ export function useDioramaRoomEditor({
   isMobileViewportRef,
   floorStateSlots,
   floorStateRef,
+  customizationExtraRef,
+  onRestoreCustomizationExtra,
   commitFloorState,
   setSelectedSlotIndex,
   setIsPhoneMenuOpen,
@@ -256,41 +258,29 @@ export function useDioramaRoomEditor({
     setEditorSelection(null);
   }, [commitEditedSlots, floorStateRef]);
 
+  const {
+    pushUndoSnapshot,
+    handleEditorUndo,
+    handleEditorRedo,
+    canUndo,
+    canRedo,
+  } = useEditorUndoHistory({
+    floorStateRef,
+    customRoomLayoutRef,
+    customizationExtraRef,
+    commitFloorState,
+    applyCustomRoomLayout,
+    onRestoreCustomizationExtra,
+    setEditorSelection,
+  });
 
-  const commandStackRef = useRef(createEditorCommandStack(64));
-  const [, setCommandRev] = useState(0);
-
-  const { pushUndoSnapshot, handleEditorUndo: rawHistoryUndo, handleEditorRedo: rawHistoryRedo } =
-    useEditorUndoHistory({
-      floorStateRef,
-      customRoomLayoutRef,
-      commitFloorState,
-      applyCustomRoomLayout,
-      setEditorSelection,
-    });
-
-  const executeEditorCommand = useCallback((cmd: EditorCommand) => {
-    commandStackRef.current.execute(cmd);
-    setCommandRev((n) => n + 1);
-  }, []);
-
-  const handleEditorUndo = useCallback(() => {
-    if (commandStackRef.current.undo()) {
-      soundFX.playUiBack();
-      setCommandRev((n) => n + 1);
-      return;
-    }
-    rawHistoryUndo();
-  }, [rawHistoryUndo]);
-
-  const handleEditorRedo = useCallback(() => {
-    if (commandStackRef.current.redo()) {
-      soundFX.playUiNode();
-      setCommandRev((n) => n + 1);
-      return;
-    }
-    rawHistoryRedo();
-  }, [rawHistoryRedo]);
+  const executeEditorCommand = useCallback(
+    (cmd: EditorCommand) => {
+      pushUndoSnapshot(false);
+      cmd.execute();
+    },
+    [pushUndoSnapshot]
+  );
 
   const tableActions = useEditorTableActions({
     roomSize,
@@ -366,10 +356,13 @@ export function useDioramaRoomEditor({
     ...layoutActions,
     ...presetJsonActions,
     ...tableActions,
+    pushUndoSnapshot,
     handleEditorUndo,
     handleEditorRedo,
     executeEditorCommand,
-    canUndoCommand: commandStackRef.current.canUndo(),
-    canRedoCommand: commandStackRef.current.canRedo(),
+    canUndo,
+    canRedo,
+    canUndoCommand: canUndo,
+    canRedoCommand: canRedo,
   };
 }

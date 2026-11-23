@@ -16,12 +16,13 @@ import { DioramaServerActorState } from '../diorama2d/DioramaPerspectiveSceneSVG
 import { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
 import type { RoomEditorTarget, CustomRoomLayout } from '../../utils/customRoomLayout';
 import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
-import { buildFloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
-import { findCrossWorldProp } from '../../utils/editor/crossWorldPropRegistry';
-import { snapCanonPointToEditorSurface } from './editor/surfaceRaycastSnap';
 import { TableDropHighlightInfo } from './world1TablesBuilder';
 import type { World1LiveSceneSnapshot } from './useWorld1ThreeStage';
 import type { EditorGhostPreviewOptions } from './editor/ghostPreview3D';
+import type {
+  EditorDragGuides,
+  EditorTactileFxEvent,
+} from '../diorama2d/viewer/editor/editorToolTypes';
 
 /**
  * Derive the compact 2D/3D actor projection payload for the server worker.
@@ -94,70 +95,9 @@ export interface SnapshotBuildInput {
   editorSelection?: RoomEditorTarget | null;
   roomSize?: DioramaRoomSize;
   customRoomLayout?: CustomRoomLayout | null;
-}
-
-function buildEditorGhostPreview(input: SnapshotBuildInput): EditorGhostPreviewOptions | null {
-  const { tableEditorMode, editorSelection, slots, customizationExtra, roomSize = 'STANDARD', customRoomLayout = null } = input;
-  if (!tableEditorMode || !editorSelection) return null;
-
-  const topo = buildFloorTopologyContext(roomSize, customizationExtra, null, null, customRoomLayout);
-
-  if (editorSelection.kind === 'PROP') {
-    const prop = customizationExtra?.customProps.find((p) => p.id === editorSelection.propId);
-    if (!prop) return null;
-    const spec = findCrossWorldProp(prop.variantId);
-    const w = (spec?.footprintW ?? 64) * prop.scale;
-    const d = (spec?.footprintD ?? 56) * prop.scale;
-    const snap = snapCanonPointToEditorSurface({
-      rawCanonX: prop.x,
-      rawCanonY: prop.y,
-      topology: topo,
-      snapGrid: false,
-      footprintHalfW: w * 0.5,
-      footprintHalfD: d * 0.5,
-    });
-    return {
-      visible: true,
-      x: prop.x,
-      y: prop.y,
-      elevationY: prop.surfaceElevationY ?? snap.elevationY,
-      w,
-      d,
-      valid: snap.valid,
-      rotation: prop.rotation,
-    };
-  }
-
-  if (editorSelection.kind === 'ELEVATION') {
-    const zone = customizationExtra?.elevationZones.find((z) => z.id === editorSelection.zoneId);
-    if (!zone) return null;
-    return {
-      visible: true,
-      x: zone.x,
-      y: zone.y,
-      elevationY: Math.max(0, zone.elevation),
-      w: zone.w,
-      d: zone.d,
-      valid: true,
-    };
-  }
-
-  if (editorSelection.kind === 'TABLE') {
-    const slot = slots[editorSelection.slotIndex];
-    if (!slot) return null;
-    const elevY = getFloorElevationAt(slot.x, slot.y, topo);
-    return {
-      visible: true,
-      x: slot.x,
-      y: slot.y,
-      elevationY: elevY,
-      w: slot.capacity >= 6 ? 124 : slot.capacity === 4 ? 104 : 84,
-      d: 72,
-      valid: true,
-    };
-  }
-
-  return null;
+  editorGhostOverride?: EditorGhostPreviewOptions | null;
+  editorTactileFx?: EditorTactileFxEvent | null;
+  editorDragGuides?: EditorDragGuides | null;
 }
 
 /**
@@ -274,6 +214,11 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     isStartingPeriod,
     hoveredWaitingMember: input.hoveredWaitingMember,
     hideActors: false,
-    editorGhost: buildEditorGhostPreview(input),
+    editorGhost: input.tableEditorMode
+      ? input.editorGhostOverride ?? null
+      : null,
+    editorTactileFx: input.editorTactileFx ?? null,
+    editorDragGuides: input.editorDragGuides ?? null,
+    tableEditorMode: input.tableEditorMode,
   };
 }

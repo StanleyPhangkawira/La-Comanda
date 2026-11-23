@@ -125,10 +125,11 @@ export function useEditorLayoutActions(params: {
       }
 
       if (target.kind === 'DECOR_ZONE') {
+        const ext = getCustomRoomCanonicalExtents(cur);
         const nx = snapStep > 0 ? Math.round(rawX / snapStep) * snapStep : Math.round(rawX);
         const ny = snapStep > 0 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY);
-        const clampedX = Math.max(80, Math.min(cur.roomWidth - 80, nx));
-        const clampedY = Math.max(120, Math.min(cur.roomHeight - 60, ny));
+        const clampedX = Math.max(ext.canonLeftX + 80, Math.min(ext.canonRightX - 80, nx));
+        const clampedY = Math.max(ext.canonTopY + 120, Math.min(ext.canonBotY - 60, ny));
         const existing = cur.decorZones?.[target.decorId];
         if (existing && existing.x === clampedX && existing.y === clampedY) return;
         pushUndoSnapshot(true);
@@ -147,9 +148,19 @@ export function useEditorLayoutActions(params: {
         const heightStep = snapStep > 0 ? 8 : 1;
         const rawAlong = Math.round(rawX / alongStep) * alongStep;
         const rawHeight = Math.round(rawY / heightStep) * heightStep;
-        const minAlong = target.wall === 'back' ? 110 : 140;
+        const ext = getCustomRoomCanonicalExtents(cur);
+        const padAlong =
+          target.wall === 'back'
+            ? target.itemId.startsWith('window_3d_')
+              ? 103
+              : 40
+            : target.itemId.includes('_plaque_')
+            ? 95
+            : 60;
+        const minAlong =
+          target.wall === 'back' ? ext.canonLeftX + padAlong : ext.canonTopY + padAlong;
         const maxAlong =
-          target.wall === 'back' ? cur.roomWidth - 110 : cur.roomHeight - 100;
+          target.wall === 'back' ? ext.canonRightX - padAlong : ext.canonBotY - padAlong;
         const clampedAlong = Math.max(minAlong, Math.min(maxAlong, rawAlong));
         // Strictly constrain wall fixtures to wall height range (never draggable to floor)
         const clampedHeight = Math.max(155, Math.min(375, rawHeight));
@@ -360,14 +371,19 @@ export function useEditorLayoutActions(params: {
       pushUndoSnapshot(false);
       soundFX.playUiBack();
       const cur = customRoomLayoutRef.current;
+      const ext = getCustomRoomCanonicalExtents(cur);
       const existing = cur.wallItems?.[itemId];
+      const fallbackAlong =
+        wall === 'back'
+          ? Math.round(ext.canonLeftX + ext.roomWidth * 0.5)
+          : Math.round(ext.canonTopY + ext.roomHeight * 0.5);
       applyCustomRoomLayout({
         ...cur,
         wallItems: {
           ...(cur.wallItems ?? {}),
           [itemId]: {
             wall,
-            along: existing?.along ?? cur.roomWidth * 0.5,
+            along: existing?.along ?? fallbackAlong,
             height: existing?.height ?? 280,
             hidden: true,
           },

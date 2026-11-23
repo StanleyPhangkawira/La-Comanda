@@ -10,6 +10,7 @@ import { createPbrLightingRig, PbrLightingRigHandle } from '../pbrLightingRig';
 import { createWorld1SeatingStyleOverlay } from '../world1SeatingStyleBuilder';
 import { createWorld1CustomPropsAndElevations } from '../world1CustomPropsAndElevations';
 import { createEditorGhostPreview3D } from '../editor/ghostPreview3D';
+import { createEditorTactileFx3D } from '../editor/editorTactileFx3D';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 
 export interface StageRendererContext {
@@ -32,6 +33,7 @@ export function mountStageRendererAndControls(params: {
   stageHeight: number;
   allowOrbitRef: React.RefObject<boolean>;
   onOrbitChangeRef: React.RefObject<() => void>;
+  onOrbitDragStateChangeRef?: React.RefObject<((orbiting: boolean) => void) | undefined>;
   handlesRef: React.RefObject<ActiveStageHandles>;
   lastViewBox: { vx: number; vy: number; vbW: number; vbH: number } | null;
 }): StageRendererContext {
@@ -42,6 +44,7 @@ export function mountStageRendererAndControls(params: {
     stageHeight,
     allowOrbitRef,
     onOrbitChangeRef,
+    onOrbitDragStateChangeRef,
     handlesRef,
     lastViewBox,
   } = params;
@@ -90,6 +93,10 @@ export function mountStageRendererAndControls(params: {
   scene.add(ghostPreviewMgr.group);
   handlesRef.current.ghostPreviewMgr = ghostPreviewMgr;
 
+  const tactileFxMgr = createEditorTactileFx3D();
+  scene.add(tactileFxMgr.group);
+  handlesRef.current.tactileFxMgr = tactileFxMgr;
+
   applyOrbitPoseToCamera(orbitCam, stageWidth, stageHeight);
   const controls = new OrbitControls(orbitCam, container.parentElement ?? renderer.domElement);
   controls.target.copy(ORBIT_DEFAULT_TARGET);
@@ -113,10 +120,20 @@ export function mountStageRendererAndControls(params: {
     orbitCam.updateMatrixWorld(true);
     onOrbitChangeRef.current();
   };
+  const handleControlStart = () => {
+    if (allowOrbitRef.current) onOrbitDragStateChangeRef?.current?.(true);
+  };
+  const handleControlEnd = () => {
+    onOrbitDragStateChangeRef?.current?.(false);
+  };
   controls.addEventListener('change', handleControlChange);
+  controls.addEventListener('start', handleControlStart);
+  controls.addEventListener('end', handleControlEnd);
 
   const disposeRendererAndScene = () => {
     controls.removeEventListener('change', handleControlChange);
+    controls.removeEventListener('start', handleControlStart);
+    controls.removeEventListener('end', handleControlEnd);
     controls.dispose();
     const h = handlesRef.current;
     h.people2DMgr?.dispose();
@@ -125,6 +142,7 @@ export function mountStageRendererAndControls(params: {
     h.stationsMgr?.dispose();
     h.customExtrasMgr?.dispose();
     h.ghostPreviewMgr?.dispose();
+    h.tactileFxMgr?.dispose();
     h.seatingStylesMgr?.dispose();
     h.tablesMgr?.dispose();
     h.archProps?.dispose();
@@ -138,6 +156,7 @@ export function mountStageRendererAndControls(params: {
       seatingStylesMgr: null,
       customExtrasMgr: null,
       ghostPreviewMgr: null,
+      tactileFxMgr: null,
       stationsMgr: null,
       patioAwningMgr: null,
       people3DMgr: null,

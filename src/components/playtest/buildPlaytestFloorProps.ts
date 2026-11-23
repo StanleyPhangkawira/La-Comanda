@@ -15,6 +15,7 @@ import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { RoomEditorTarget, SerializedCustomLevelTable } from '../../utils/customRoomLayout';
 import { buildFloorTopologyContext } from '../../engine/floorTopology';
 import { snapCanonPointToEditorSurface } from '../diorama3d/editor/surfaceRaycastSnap';
+import type { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSession';
 
 /** Serializes live floor table slots into compact JSON-ready preset descriptors. */
 export function snapshotPlaytestTables(slots: TableSlot[]): SerializedCustomLevelTable[] {
@@ -33,9 +34,11 @@ export function dispatchCombinedEditorMoveTarget(
   rawCanonX: number,
   rawCanonY: number,
   roomEditor: ReturnType<typeof useDioramaRoomEditor>,
-  roomCustomization: ReturnType<typeof useRoomCustomizationState>
+  roomCustomization: ReturnType<typeof useRoomCustomizationState>,
+  opts?: { freeform?: boolean; isInitialDrag?: boolean }
 ): void {
-  const snap = roomEditor.editorSnapGrid ? 16 : 1;
+  const useSnap = roomEditor.editorSnapGrid && !opts?.freeform;
+  const snap = useSnap ? 16 : 1;
   if (target.kind === 'PROP') {
     const topo = buildFloorTopologyContext(
       roomEditor.roomSize ?? 'STANDARD',
@@ -48,7 +51,7 @@ export function dispatchCombinedEditorMoveTarget(
       rawCanonX,
       rawCanonY,
       topology: topo,
-      snapGrid: roomEditor.editorSnapGrid,
+      snapGrid: useSnap,
     });
     roomCustomization.handleUpdateCustomProp(target.propId, {
       x: snapped.canonX,
@@ -179,7 +182,13 @@ export interface PlaytestFloorBuildArgs {
   sandbox: ReturnType<typeof usePlaytestSandbox>;
   roomEditor: ReturnType<typeof useDioramaRoomEditor>;
   roomCustomization: ReturnType<typeof useRoomCustomizationState>;
-  handleCombinedEditorMoveTarget: (target: RoomEditorTarget, x: number, y: number) => void;
+  editorSession?: RoomEditorSessionHandle;
+  handleCombinedEditorMoveTarget: (
+    target: RoomEditorTarget,
+    x: number,
+    y: number,
+    opts?: { freeform?: boolean; isInitialDrag?: boolean }
+  ) => void;
 }
 
 export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hybrid3DFloorProps {
@@ -273,8 +282,26 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     editorSelection: roomEditor.editorSelection,
     editorValidationBySlot: roomEditor.editorValidation?.bySlotIndex,
     editorSnapGrid: roomEditor.editorSnapGrid,
+    editorToolMode: args.editorSession?.toolMode,
+    activeBuildBrush: args.editorSession?.buildBrush,
+    hoveredTargetKey: args.editorSession?.hoveredTargetKey,
+    editorGhostOverride: args.editorSession?.liveGhost,
+    editorTactileFx: args.editorSession?.tactileFx,
+    editorDragGuides: args.editorSession?.activeDragGuides,
+    onOrbitDragStateChange: args.editorSession?.setIsOrbiting,
     onEditorSelectTarget: roomEditor.setEditorSelection,
+    onEditorTargetTap: args.editorSession?.handleTargetTap,
+    onEditorHoverTarget: args.editorSession?.handleHoverTarget,
     onEditorMoveTarget: args.handleCombinedEditorMoveTarget,
+    onEditorTossTarget: args.editorSession?.handleTossTarget,
+    onEditorStretchTable: args.editorSession?.handleStretchTable,
+    onEditorFloorHover: args.editorSession?.handleFloorHover,
+    onEditorFloorLeave: args.editorSession?.handleFloorLeave,
+    onEditorBrushTapFloor: args.editorSession?.handleBrushTapFloor,
+    onEditorBrushTapTarget: args.editorSession?.handleBrushTapTarget,
+    onEditorPaintDeckUpdate: args.editorSession?.handlePaintDeckUpdate,
+    onEditorDragGuidesChange: args.editorSession?.setDragGuides,
+    onEditorAnchorScreenUpdate: args.editorSession?.handleAnchorScreenUpdate,
     onStepRoomEdge: roomEditor.handleEditorStepEdge,
   };
 }

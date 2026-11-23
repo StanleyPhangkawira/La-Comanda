@@ -1,5 +1,6 @@
 import React, {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -21,6 +22,8 @@ import {
 } from './useWorld1ThreeStage';
 import { useWorld1LockedPanLoop } from './useWorld1LockedPanLoop';
 import { useWorld1EditorDrag } from './useWorld1EditorDrag';
+import { resolveEditorTargetAnchor3D } from './editor/editorDragSnapMath';
+import { projectFloorAtHeight } from '../diorama2d/dioramaPerspective';
 import { World1Hybrid3DFloorProps } from './Hybrid3DFloorProps';
 import {
   buildDioramaServerActor,
@@ -164,11 +167,24 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     allowOrbitInspect,
     roomSize,
     customLayout: customRoomLayout,
+    slots: upgradeFlags.displaySlots,
+    customizationExtra,
+    editorToolMode: p.editorToolMode,
+    activeBuildBrush: p.activeBuildBrush,
     projectorRef,
     clientToCanonCoords,
     clientToSvgCoords,
     onEditorSelectTarget,
+    onEditorTargetTap: p.onEditorTargetTap,
     onEditorMoveTarget,
+    onEditorTossTarget: p.onEditorTossTarget,
+    onEditorStretchTable: p.onEditorStretchTable,
+    onEditorFloorHover: p.onEditorFloorHover,
+    onEditorFloorLeave: p.onEditorFloorLeave,
+    onEditorBrushTapFloor: p.onEditorBrushTapFloor,
+    onEditorBrushTapTarget: p.onEditorBrushTapTarget,
+    onEditorPaintDeckUpdate: p.onEditorPaintDeckUpdate,
+    onEditorDragGuidesChange: p.onEditorDragGuidesChange,
   });
 
   const packagingHit = useMemo(
@@ -206,6 +222,9 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     hoveredHit: dragCtrl.hoveredHit,
     upgradeFlags,
     hoveredWaitingMember,
+    editorGhostOverride: p.editorGhostOverride,
+    editorTactileFx: p.editorTactileFx,
+    editorDragGuides: p.editorDragGuides,
   });
 
   const sceneSnapshotRef = useRef<World1LiveSceneSnapshot>(liveSnapshot);
@@ -234,6 +253,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     isDecorUpgraded: upgradeFlags.isDecorUpgraded,
     waitingSlotY: stableWaitingSlotY,
     onOrbitCameraChange: handleOrbitCameraChange,
+    onOrbitDragStateChange: p.onOrbitDragStateChange,
   });
 
   const viewBox = useWorld1LockedPanLoop({
@@ -273,6 +293,60 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     [projectionRev, customRoomLayout, customizationExtra, effShape, expId]
   );
 
+  // Keep the diegetic Radial Petal Menu locked to its 3D target anchor as the camera orbits
+  const onAnchorUpdateRef = useRef(p.onEditorAnchorScreenUpdate);
+  onAnchorUpdateRef.current = p.onEditorAnchorScreenUpdate;
+  const displaySlotsRef = useRef(upgradeFlags.displaySlots);
+  displaySlotsRef.current = upgradeFlags.displaySlots;
+  const lastAnchorScreenRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!tableEditorMode || !p.editorSelection) {
+      lastAnchorScreenRef.current = null;
+      return;
+    }
+    const onAnchorUpdate = onAnchorUpdateRef.current;
+    const svgEl = svgRef.current;
+    if (!onAnchorUpdate || !svgEl) return;
+    const anchor3D = resolveEditorTargetAnchor3D(
+      p.editorSelection,
+      displaySlotsRef.current,
+      customizationExtra ?? null,
+      roomSize,
+      customRoomLayout ?? null
+    );
+    if (!anchor3D) return;
+    const svgPt = projectFloorAtHeight(
+      anchor3D.canonX,
+      anchor3D.canonY,
+      anchor3D.height,
+      roomSize,
+      projectionEnv
+    );
+    const ctm = svgEl.getScreenCTM();
+    if (!ctm) return;
+    const screenX = svgPt.x * ctm.a + svgPt.y * ctm.c + ctm.e;
+    const screenY = svgPt.x * ctm.b + svgPt.y * ctm.d + ctm.f;
+    if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return;
+    const prev = lastAnchorScreenRef.current;
+    if (prev && Math.abs(prev.x - screenX) < 0.5 && Math.abs(prev.y - screenY) < 0.5) {
+      return;
+    }
+    lastAnchorScreenRef.current = { x: screenX, y: screenY };
+    onAnchorUpdate(screenX, screenY);
+  }, [
+    tableEditorMode,
+    p.editorSelection,
+    slots,
+    projectionRev,
+    roomLayoutRev,
+    customizationRev,
+    roomSize,
+    customRoomLayout,
+    customizationExtra,
+    projectionEnv,
+  ]);
+
   return (
     <div
       ref={stageRef}
@@ -309,7 +383,14 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           isDraggingEditorTarget={editorDrag.isDraggingEditorTarget}
           handleEditorPointerMove={editorDrag.handleSvgPointerMove}
           handleEditorPointerEnd={editorDrag.handleSvgPointerEnd}
+          handleEditorPointerLeave={editorDrag.handleSvgPointerLeave}
+          handleEditorFloorPointerDown={editorDrag.handleFloorPointerDown}
           handleEditorTargetPointerDown={editorDrag.handleTargetPointerDown}
+          handleEditorStretchTableStart={editorDrag.handleStretchTableStart}
+          editorToolMode={p.editorToolMode}
+          activeBuildBrush={p.activeBuildBrush}
+          hoveredTargetKey={p.hoveredTargetKey}
+          onEditorHoverTarget={p.onEditorHoverTarget}
           handleDragMove={dragCtrl.handlePointerMoveEvent}
           handleDragEnd={dragCtrl.handlePointerEndEvent}
           startPartyPointerDown={dragCtrl.startPartyPointerDown}

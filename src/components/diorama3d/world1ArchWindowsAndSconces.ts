@@ -114,6 +114,7 @@ export function buildArchWindowsAndSconces(ctx: ArchPropsBuildContext): ArchWind
   const kitchenBackWx = rightX - 154;
   const winSpanLeft = leftX + backChamfer + 150;
   const winSpanRight = Math.min(rightX - backChamfer - 150, kitchenBackWx - 190);
+  const MAX_BACK_WINDOWS = 3;
   const winCount = winSpanRight - winSpanLeft >= 780 ? 3 : winSpanRight - winSpanLeft >= 450 ? 2 : 1;
   const winWorldXs: number[] = [];
   for (let i = 0; i < winCount; i++) {
@@ -121,9 +122,11 @@ export function buildArchWindowsAndSconces(ctx: ArchPropsBuildContext): ArchWind
     winWorldXs.push(winSpanLeft + t * Math.max(0, winSpanRight - winSpanLeft));
   }
 
-  winWorldXs.forEach((winWorldX, idx) => {
+  for (let idx = 0; idx < MAX_BACK_WINDOWS; idx++) {
+    const winWorldX = winWorldXs[idx] ?? winWorldXs[winWorldXs.length - 1] ?? 0;
     const winGrp = new THREE.Group();
     winGrp.name = `window_3d_${idx}`;
+    winGrp.visible = idx < winWorldXs.length;
     winGrp.position.set(winWorldX, winCenterY, backZ + 2);
 
     if (winStyle === 'porthole') {
@@ -258,7 +261,7 @@ export function buildArchWindowsAndSconces(ctx: ArchPropsBuildContext): ArchWind
     winGrp.add(beamMesh);
 
     group.add(winGrp);
-  });
+  }
 
   // 2. EIGHT COMPACT GLOWING WALL SCONCES (4 Back Wall + 4 Side Walls)
   const sconceMountGeo = trackGeo(new THREE.BoxGeometry(10, 18, 8));
@@ -307,12 +310,15 @@ export function buildArchWindowsAndSconces(ctx: ArchPropsBuildContext): ArchWind
     }
     backSconceXs.push(Math.min(backSconceRight, winWorldXs[winWorldXs.length - 1] + winW * 0.5 + 52));
   }
-  backSconceXs.forEach((sx, idx) => {
+  const MAX_BACK_SCONCES = 4;
+  for (let idx = 0; idx < MAX_BACK_SCONCES; idx++) {
+    const sx = backSconceXs[idx] ?? backSconceXs[backSconceXs.length - 1] ?? 0;
     const sconce = createSconce(false);
     sconce.name = `back_sconce_${idx}`;
+    sconce.visible = idx < backSconceXs.length;
     sconce.position.set(sx, 280, backZ + 2);
     group.add(sconce);
-  });
+  }
 
   const isChamfered = roomShape !== 'RECT';
   const sideSconceUs = isChamfered ? [0.22, 0.5] : [0.16, 0.52];

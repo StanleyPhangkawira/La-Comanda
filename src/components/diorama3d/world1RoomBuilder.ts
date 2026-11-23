@@ -51,6 +51,12 @@ export interface World1RoomBuildResult {
   dims: Active3DRoomDims;
   isExperimental3D: boolean;
   updateOpenAir?: (elapsedSec: number, isOutage: boolean) => void;
+  updateDimsInPlace?: (
+    nextDims: Active3DRoomDims,
+    roomSize: DioramaRoomSize,
+    customLayout?: CustomRoomLayout | null
+  ) => boolean;
+  updateWallCutaways?: (camera: THREE.Camera, allowOrbit: boolean, dt: number) => void;
   dispose: () => void;
 }
 
@@ -179,16 +185,17 @@ export function buildWorld1RoomShell(
   const leftWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
   const rightWallMat = makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false);
 
-  // 1. Shaped Floor Slab (receives soft shadows in PBR mode)
+  // 1 & 2. Shaped Floor Slab + Plinth + Rim grouped for zero-flicker 60fps in-place morphing
+  const floorTransformGroup = new THREE.Group();
+  floorTransformGroup.name = 'room_floor_transform';
   const roomShape2D = buildRoomContourShape(effectiveShape, dims);
   const floorGeo = trackGeo(createShapedFloorGeometry(roomShape2D, dims));
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.set(0, 0, 0);
   floorMesh.receiveShadow = usePbr;
   floorMesh.name = 'room_floor';
-  group.add(floorMesh);
+  floorTransformGroup.add(floorMesh);
 
-  // 2. Extruded Shaped Plinth & Perimeter Rim Trim
   const plinthMat = trackMat(makeSurfaceMat(exterior.plinthSide, 0.72, 0.14));
   const plinthGeo = trackGeo(
     new THREE.ExtrudeGeometry(roomShape2D, {
@@ -201,7 +208,7 @@ export function buildWorld1RoomShell(
   const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
   plinthMesh.receiveShadow = usePbr;
   plinthMesh.name = 'room_plinth';
-  group.add(plinthMesh);
+  floorTransformGroup.add(plinthMesh);
 
   const plinthTrimMat = trackMat(makeSurfaceMat(exterior.plinthTrim, 0.44, 0.35));
   const plinthTrimGeo = trackGeo(
@@ -213,7 +220,8 @@ export function buildWorld1RoomShell(
   plinthTrimGeo.rotateX(-Math.PI / 2);
   plinthTrimGeo.scale(1.004, 1, 1.006);
   plinthTrimGeo.translate(0, -5.0, 0);
-  group.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
+  floorTransformGroup.add(new THREE.Mesh(plinthTrimGeo, plinthTrimMat));
+  group.add(floorTransformGroup);
 
   // 3. Front Entrance Steps beneath active entrance door
   const leftWx = dims.leftX - WORLD1_CANON_CX;
@@ -221,6 +229,9 @@ export function buildWorld1RoomShell(
   const backWz = dims.topY - WORLD1_CANON_CY;
   const frontWz = dims.botY - WORLD1_CANON_CY;
   const centerWx = (leftWx + rightWx) * 0.5;
+  const centerWz = (backWz + frontWz) * 0.5;
+  const initWidth = Math.max(1, dims.width);
+  const initDepth = Math.max(1, dims.depth);
 
   const stationCoords = getDioramaStationCoords(roomSize, customLayout);
   const [doorWorldX] = canonToWorld3D(stationCoords.doorX, stationCoords.doorY, 0);
@@ -237,6 +248,7 @@ export function buildWorld1RoomShell(
   // 4. Bespoke 3D Experimental Architecture OR Open-Air Perimeter OR Classic Indoor Walls
   let openAirHandle: World1OpenAirHandle | null = null;
   let experimentalHandle: ExperimentalWorld3DHandle | null = null;
+  let indoorWallsHandle: ReturnType<typeof buildIndoorRoomShellWalls> | null = null;
 
   if (isExperimental) {
     experimentalHandle = buildExperimentalWorld3D(theme.id as Diorama2DThemeId, dims);
@@ -250,7 +262,7 @@ export function buildWorld1RoomShell(
     }
     group.add(openAirHandle.group);
   } else {
-    buildIndoorRoomShellWalls({
+    indoorWallsHandle = buildIndoorRoomShellWalls({
       group,
       dims,
       worldTheme,
@@ -269,6 +281,44 @@ export function buildWorld1RoomShell(
       trackMat,
     });
   }
+
+  const updateDimsInPlace = (
+    nextDims: Active3DRoomDims,
+    nextRoomSize: DioramaRoomSize,
+    nextCustomLayout: CustomRoomLayout | null = null
+  ): boolean => {
+    if (isExperimental) return false;
+    if (indoorWallsHandle && !indoorWallsHandle.updateDimsInPlace(nextDims)) {
+      return false;
+    }
+
+    const nLeftWx = nextDims.leftX - WORLD1_CANON_CX;
+    const nRightWx = nextDims.rightX - WORLD1_CANON_CX;
+    const nBackWz = nextDims.topY - WORLD1_CANON_CY;
+    const nFrontWz = nextDims.botY - WORLD1_CANON_CY;
+    const nCenterWx = (nLeftWx + nRightWx) * 0.5;
+    const nCenterWz = (nBackWz + nFrontWz) * 0.5;
+
+    const sx = nextDims.width / initWidth;
+    const sz = nextDims.depth / initDepth;
+    floorTransformGroup.scale.set(sx, 1, sz);
+    floorTransformGroup.position.set(
+      nCenterWx - centerWx * sx,
+      0,
+      nCenterWz - centerWz * sz
+    );
+
+    if (openAirHandle) {
+      openAirHandle.group.scale.set(nextDims.width / 1416, 1, nextDims.depth / 724);
+      openAirHandle.group.position.set(nCenterWx, 0, nCenterWz);
+    }
+
+    const nextStations = getDioramaStationCoords(nextRoomSize, nextCustomLayout);
+    const [nextDoorWorldX] = canonToWorld3D(nextStations.doorX, nextStations.doorY, 0);
+    step1.position.set(nextDoorWorldX, -7, nFrontWz + 10);
+    step2.position.set(nextDoorWorldX, -20, nFrontWz + 16);
+    return true;
+  };
 
   const disposeMaterials = () => {
     for (const mat of [floorMat, backWallMat, leftWallMat, rightWallMat]) {
@@ -295,6 +345,10 @@ export function buildWorld1RoomShell(
             experimentalHandle?.update(elapsedSec, isOutage);
           }
         : undefined,
+    updateDimsInPlace,
+    updateWallCutaways: indoorWallsHandle
+      ? (camera, allowOrbit, dt) => indoorWallsHandle?.updateWallCutaways(camera, allowOrbit, dt)
+      : undefined,
     dispose: () => {
       openAirHandle?.dispose();
       experimentalHandle?.dispose();

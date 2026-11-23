@@ -15,6 +15,11 @@ import {
   getWorldWallItemSpecs,
 } from '../diorama3d/world1DecorZoneSync';
 import { DioramaWallFixturesOverlaySVG } from './editorOverlay/DioramaWallFixturesOverlaySVG';
+import {
+  BuildBrushKind,
+  makeEditorTargetKey,
+  RoomEditorToolMode,
+} from './viewer/editor/editorToolTypes';
 
 interface DioramaDecorZonesOverlaySVGProps {
   theme?: Diorama2DThemeSpec;
@@ -24,7 +29,16 @@ interface DioramaDecorZonesOverlaySVGProps {
   isDecorUpgraded?: boolean;
   isExperimental?: boolean;
   editorSelection: RoomEditorTarget | null;
+  editorToolMode?: RoomEditorToolMode;
+  activeBuildBrush?: BuildBrushKind;
+  hoveredTargetKey?: string | null;
   onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
+  onEditorHoverTarget?: (
+    target: RoomEditorTarget | null,
+    label: string | null,
+    clientX?: number,
+    clientY?: number
+  ) => void;
   onEditorTargetPointerDown?: (
     e: React.PointerEvent<SVGElement>,
     target: RoomEditorTarget,
@@ -41,23 +55,38 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
   isDecorUpgraded = false,
   isExperimental = false,
   editorSelection,
-  onStepRoomEdge,
+  editorToolMode = 'MOVE',
+  activeBuildBrush = 'WALL_PULL',
+  hoveredTargetKey = null,
+  onEditorHoverTarget,
   onEditorTargetPointerDown,
 }) => {
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [hoveredEdge, setHoveredEdge] = useState<RoomEdge | null>(null);
+  const [hoveredWallId, setHoveredWallId] = useState<string | null>(null);
   const proj = useRoomProjection();
   const customLayout = proj.hasProvider ? proj.env.customLayout : getActiveCustomRoomLayout();
   const dzMap = customLayout?.decorZones;
   const wallItemsMap = customLayout?.wallItems;
   const b = proj.getRoomBounds(roomSize);
 
-  // 0. Four Interactive Room Edge Handles (hover & drag to expand/shrink from any side)
-  const edgeBand = 24;
+  const showWallPullHandles =
+    editorToolMode === 'MOVE' ||
+    (editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL');
+  const alwaysRevealWallPills =
+    editorToolMode === 'BUILD' && activeBuildBrush === 'WALL_PULL';
+  const passThroughZones =
+    editorToolMode === 'TABLES' ||
+    editorToolMode === 'PROPS' ||
+    editorToolMode === 'BUILD';
+
+  // 0. Four Smooth Continuous 60fps Draggable Outer Wall Pull Handles
+  const edgeBand = 28;
   const midX = (b.canonLeftX + b.canonRightX) * 0.5;
   const midY = (b.canonTopY + b.canonBotY) * 0.5;
   const edgeSpecs: Array<{
     edge: RoomEdge;
     label: string;
+    glyph: string;
     cursor: string;
     originX: number;
     originY: number;
@@ -65,64 +94,66 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
   }> = [
     {
       edge: 'left',
-      label: '◄ DRAG LEFT EDGE',
+      label: 'Pull Left Wall',
+      glyph: '◄ ►',
       cursor: 'cursor-ew-resize',
       originX: b.canonLeftX,
       originY: midY,
       quad: [
-        [b.canonLeftX - edgeBand, b.canonTopY + 30],
-        [b.canonLeftX + edgeBand, b.canonTopY + 30],
-        [b.canonLeftX + edgeBand, b.canonBotY - 30],
-        [b.canonLeftX - edgeBand, b.canonBotY - 30],
+        [b.canonLeftX - edgeBand, b.canonTopY + 34],
+        [b.canonLeftX + edgeBand, b.canonTopY + 34],
+        [b.canonLeftX + edgeBand, b.canonBotY - 34],
+        [b.canonLeftX - edgeBand, b.canonBotY - 34],
       ],
     },
     {
       edge: 'right',
-      label: 'DRAG RIGHT EDGE ►',
+      label: 'Pull Right Wall',
+      glyph: '◄ ►',
       cursor: 'cursor-ew-resize',
       originX: b.canonRightX,
       originY: midY,
       quad: [
-        [b.canonRightX - edgeBand, b.canonTopY + 30],
-        [b.canonRightX + edgeBand, b.canonTopY + 30],
-        [b.canonRightX + edgeBand, b.canonBotY - 30],
-        [b.canonRightX - edgeBand, b.canonBotY - 30],
+        [b.canonRightX - edgeBand, b.canonTopY + 34],
+        [b.canonRightX + edgeBand, b.canonTopY + 34],
+        [b.canonRightX + edgeBand, b.canonBotY - 34],
+        [b.canonRightX - edgeBand, b.canonBotY - 34],
       ],
     },
     {
       edge: 'back',
-      label: '▲ DRAG TOP EDGE',
+      label: 'Pull Back Wall',
+      glyph: '▲ ▼',
       cursor: 'cursor-ns-resize',
       originX: midX,
       originY: b.canonTopY,
       quad: [
-        [b.canonLeftX + 50, b.canonTopY - edgeBand],
-        [b.canonRightX - 50, b.canonTopY - edgeBand],
-        [b.canonRightX - 50, b.canonTopY + edgeBand],
-        [b.canonLeftX + 50, b.canonTopY + edgeBand],
+        [b.canonLeftX + 52, b.canonTopY - edgeBand],
+        [b.canonRightX - 52, b.canonTopY - edgeBand],
+        [b.canonRightX - 52, b.canonTopY + edgeBand],
+        [b.canonLeftX + 52, b.canonTopY + edgeBand],
       ],
     },
     {
       edge: 'front',
-      label: '▼ DRAG BOTTOM EDGE',
+      label: 'Pull Front Edge',
+      glyph: '▲ ▼',
       cursor: 'cursor-ns-resize',
       originX: midX,
       originY: b.canonBotY,
       quad: [
-        [b.canonLeftX + 50, b.canonBotY - edgeBand],
-        [b.canonRightX - 50, b.canonBotY - edgeBand],
-        [b.canonRightX - 50, b.canonBotY + edgeBand],
-        [b.canonLeftX + 50, b.canonBotY + edgeBand],
+        [b.canonLeftX + 52, b.canonBotY - edgeBand],
+        [b.canonRightX - 52, b.canonBotY - edgeBand],
+        [b.canonRightX - 52, b.canonBotY + edgeBand],
+        [b.canonLeftX + 52, b.canonBotY + edgeBand],
       ],
     },
   ];
 
-  // 1. Floor Decor Zones (decoupled from Chef's Table; carpet only when floor upgraded)
+  // 1. Floor Decor Zones (zero resting outlines)
   const defLayout = createDefaultCustomRoomLayout(roomSize);
   const kTop = b.kitchenTopY ?? b.canonTopY;
   const kBot = b.kitchenBotY ?? b.canonBotY;
-  const kHalfW = Math.max(48, (b.kitchenRightX - b.kitchenLeftX) * 0.5);
-  const kHalfH = Math.max(48, (kBot - kTop) * 0.5);
   const kfX = dzMap?.kitchenFloor?.x ?? defLayout.kitchenZone.x + (customLayout?.offsetX ?? 0);
   const kfY = dzMap?.kitchenFloor?.y ?? defLayout.kitchenZone.y + (customLayout?.offsetY ?? 0);
 
@@ -131,17 +162,13 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
     label: string;
     x: number;
     y: number;
-    hw: number;
-    hh: number;
     quadPts: string;
   }> = [
     {
       id: 'kitchenFloor',
-      label: 'KITCHEN FLOOR',
+      label: 'Kitchen Floor',
       x: kfX,
       y: kfY,
-      hw: kHalfW,
-      hh: kHalfH,
       quadPts: proj.projectQuadPoints(
         [
           [b.kitchenLeftX, kTop],
@@ -159,11 +186,9 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
     const cy = dzMap?.middleCarpet?.y ?? (roomSize === 'EXPANDED' ? 425 : 405);
     floorDecorSpecs.push({
       id: 'middleCarpet',
-      label: 'CENTER RUG',
+      label: 'Center Rug',
       x: cx,
       y: cy,
-      hw: 185,
-      hh: 120,
       quadPts: proj.projectQuadPoints(
         [
           [cx - 185, cy - 120],
@@ -176,7 +201,7 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
     });
   }
 
-  // 2. Per-world individual wall fixtures + overlap detection (red highlight on overlap)
+  // 2. Per-world individual wall fixtures + overlap detection
   const wallSpecs = theme
     ? getWorldWallItemSpecs(
         theme,
@@ -191,181 +216,121 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
 
   return (
     <>
-      {/* 4 Hover-Revealed Tap-to-Expand / Shrink Room Edge Controls */}
-      {edgeSpecs.map((es) => {
-        const isHov = hoveredId === `edge_${es.edge}`;
-        const pts = proj.projectQuadPoints(es.quad, roomSize);
-        const labelPt = proj.projectFloor(es.originX, es.originY, roomSize);
-        const step = es.edge === 'left' || es.edge === 'right' ? 80 : 60;
-        const expandArrow =
-          es.edge === 'left' ? '◄ +' : es.edge === 'right' ? '+ ►' : es.edge === 'back' ? '▲ +' : '+ ▼';
-        const shrinkArrow =
-          es.edge === 'left' ? '► -' : es.edge === 'right' ? '- ◄' : es.edge === 'back' ? '▼ -' : '- ▲';
+      {/* 4 Smooth Continuous Drag Outer Wall Pull Handles */}
+      {showWallPullHandles &&
+        edgeSpecs.map((es) => {
+          const target: RoomEditorTarget = { kind: 'ROOM_EDGE', edge: es.edge };
+          const isHov = hoveredEdge === es.edge;
+          const showPill = isHov || alwaysRevealWallPills;
+          const pts = proj.projectQuadPoints(es.quad, roomSize);
+          const handlePt = proj.projectFloor(es.originX, es.originY, roomSize);
 
-        return (
-          <g
-            key={`room-edge-${es.edge}`}
-            data-diorama-interactive="true"
-            onPointerEnter={() => setHoveredId(`edge_${es.edge}`)}
-            onPointerLeave={() =>
-              setHoveredId((prev) => (prev === `edge_${es.edge}` ? null : prev))
-            }
-          >
-            <polygon
-              points={pts}
-              fill="#22D3EE"
-              fillOpacity={isHov ? 0.14 : 0.005}
-              stroke={isHov ? '#67E8F9' : 'transparent'}
-              strokeWidth={1.8}
-              strokeDasharray="6 4"
-            />
-            {isHov && onStepRoomEdge && (
-              <g transform={`translate(${labelPt.x.toFixed(1)}, ${labelPt.y.toFixed(1)})`}>
+          return (
+            <g
+              key={`room-edge-${es.edge}`}
+              data-diorama-interactive="true"
+              className={es.cursor}
+              onPointerEnter={(e) => {
+                setHoveredEdge(es.edge);
+                onEditorHoverTarget?.(target, es.label, e.clientX, e.clientY);
+              }}
+              onPointerLeave={() => {
+                setHoveredEdge((prev) => (prev === es.edge ? null : prev));
+                onEditorHoverTarget?.(null, null);
+              }}
+              onPointerDown={(e) =>
+                onEditorTargetPointerDown?.(e, target, es.originX, es.originY)
+              }
+              onClick={(e) => e.stopPropagation()}
+            >
+              <polygon
+                points={pts}
+                fill="#FBBF24"
+                fillOpacity={isHov ? 0.14 : 0.001}
+                stroke={isHov ? '#FDE68A' : alwaysRevealWallPills ? '#FBBF24' : 'transparent'}
+                strokeOpacity={isHov ? 0.9 : 0.45}
+                strokeWidth={isHov ? 2.2 : 1.4}
+              />
+              {showPill && (
                 <g
-                  className="cursor-pointer"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    onStepRoomEdge(es.edge, step);
-                  }}
+                  transform={`translate(${handlePt.x.toFixed(1)}, ${handlePt.y.toFixed(1)})`}
+                  pointerEvents="none"
                 >
                   <rect
-                    x="-44"
-                    y="-13"
-                    width="42"
-                    height="26"
-                    rx="7"
-                    fill="#0284C7"
-                    stroke="#7DD3FC"
-                    strokeWidth="1.5"
+                    x="-22"
+                    y="-12"
+                    width="44"
+                    height="24"
+                    rx="12"
+                    fill="#18111C"
+                    fillOpacity="0.94"
+                    stroke={isHov ? '#FEF08A' : '#F59E0B'}
+                    strokeWidth={isHov ? 2 : 1.5}
                   />
                   <text
-                    x="-23"
+                    x="0"
                     y="4"
                     textAnchor="middle"
-                    fill="#FFFFFF"
-                    fontSize="11"
+                    fill="#FEF08A"
+                    fontSize="10"
                     fontWeight="900"
                     fontFamily="JetBrains Mono, monospace"
                   >
-                    {expandArrow}
+                    {es.glyph}
                   </text>
                 </g>
-                <g
-                  className="cursor-pointer"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    onStepRoomEdge(es.edge, -step);
-                  }}
-                >
-                  <rect
-                    x="2"
-                    y="-13"
-                    width="42"
-                    height="26"
-                    rx="7"
-                    fill="#1E1B2E"
-                    stroke="#94A3B8"
-                    strokeWidth="1.4"
-                  />
-                  <text
-                    x="23"
-                    y="4"
-                    textAnchor="middle"
-                    fill="#E2E8F0"
-                    fontSize="11"
-                    fontWeight="900"
-                    fontFamily="JetBrains Mono, monospace"
-                  >
-                    {shrinkArrow}
-                  </text>
-                </g>
-              </g>
-            )}
-          </g>
-        );
-      })}
+              )}
+            </g>
+          );
+        })}
 
-      {/* Floor Decor Zones */}
-      {floorDecorSpecs.map((spec) => {
-        const isSel =
-          editorSelection?.kind === 'DECOR_ZONE' && editorSelection.decorId === spec.id;
-        const isHov = hoveredId === `floor_${spec.id}`;
-        const labelPt = proj.projectFloor(spec.x, spec.y, roomSize);
+      {/* Floor Decor Zones (zero resting outline) */}
+      {!passThroughZones &&
+        floorDecorSpecs.map((spec) => {
+          const target: RoomEditorTarget = { kind: 'DECOR_ZONE', decorId: spec.id };
+          const key = makeEditorTargetKey(target);
+          const isSel =
+            editorSelection?.kind === 'DECOR_ZONE' && editorSelection.decorId === spec.id;
+          const isHov = hoveredTargetKey === key;
 
-        return (
-          <g
-            key={`decor-zone-${spec.id}`}
-            data-diorama-interactive="true"
-            className="cursor-grab active:cursor-grabbing"
-            onPointerEnter={() => setHoveredId(`floor_${spec.id}`)}
-            onPointerLeave={() =>
-              setHoveredId((prev) => (prev === `floor_${spec.id}` ? null : prev))
-            }
-            onPointerDown={(e) =>
-              onEditorTargetPointerDown?.(
-                e,
-                { kind: 'DECOR_ZONE', decorId: spec.id },
-                spec.x,
-                spec.y
-              )
-            }
-            onClick={(e) => e.stopPropagation()}
-          >
-            <polygon
-              points={spec.quadPts}
-              fill="#F59E0B"
-              fillOpacity={isSel ? 0.22 : isHov ? 0.14 : 0.04}
-              stroke={isSel ? '#FDE68A' : '#F59E0B'}
-              strokeOpacity={isSel || isHov ? 0.95 : 0.45}
-              strokeWidth={isSel ? 3 : 1.6}
-              strokeDasharray={isSel ? 'none' : '8 5'}
-            />
-            {(isSel || isHov) && (
-              <g
-                transform={`translate(${labelPt.x.toFixed(1)}, ${labelPt.y.toFixed(1)})`}
-                pointerEvents="none"
-              >
-                <rect
-                  x="-46"
-                  y="-9"
-                  width="92"
-                  height="18"
-                  rx="5"
-                  fill="#120D14"
-                  fillOpacity="0.9"
-                  stroke="#F59E0B"
-                  strokeWidth="1.2"
-                />
-                <text
-                  x="0"
-                  y="3.5"
-                  textAnchor="middle"
-                  fill="#FDE68A"
-                  fontSize="8.8"
-                  fontWeight="800"
-                  fontFamily="JetBrains Mono, monospace"
-                >
-                  {spec.label}
-                </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
+          return (
+            <g
+              key={`decor-zone-${spec.id}`}
+              data-diorama-interactive="true"
+              className="cursor-grab active:cursor-grabbing"
+              onPointerEnter={(e) =>
+                onEditorHoverTarget?.(target, spec.label, e.clientX, e.clientY)
+              }
+              onPointerLeave={() => onEditorHoverTarget?.(null, null)}
+              onPointerDown={(e) => onEditorTargetPointerDown?.(e, target, spec.x, spec.y)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <polygon
+                points={spec.quadPts}
+                fill="#F59E0B"
+                fillOpacity={isSel ? 0.18 : isHov ? 0.1 : 0.001}
+                stroke={isSel || isHov ? '#FDE68A' : 'transparent'}
+                strokeOpacity={isSel ? 0.92 : 0.7}
+                strokeWidth={isSel ? 2.4 : 1.6}
+              />
+            </g>
+          );
+        })}
 
-      {/* Individual Wall Fixtures (red when overlapping!) */}
-      <DioramaWallFixturesOverlaySVG
-        roomSize={roomSize}
-        wallSpecs={wallSpecs}
-        wallItemsMap={wallItemsMap}
-        overlappingWallIds={overlappingWallIds}
-        editorSelection={editorSelection}
-        hoveredId={hoveredId}
-        setHoveredId={setHoveredId}
-        onEditorTargetPointerDown={onEditorTargetPointerDown}
-      />
+      {/* Individual Wall Fixtures (zero resting outline; coral on overlap) */}
+      {!passThroughZones && (
+        <DioramaWallFixturesOverlaySVG
+          roomSize={roomSize}
+          wallSpecs={wallSpecs}
+          wallItemsMap={wallItemsMap}
+          overlappingWallIds={overlappingWallIds}
+          editorSelection={editorSelection}
+          hoveredId={hoveredWallId}
+          setHoveredId={setHoveredWallId}
+          onEditorHoverTarget={onEditorHoverTarget}
+          onEditorTargetPointerDown={onEditorTargetPointerDown}
+        />
+      )}
     </>
   );
 };

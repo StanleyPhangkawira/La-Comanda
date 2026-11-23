@@ -1,55 +1,129 @@
 import React, { useCallback, useRef, useState } from 'react';
+import { TableSlot } from '../../types/game';
 import { CustomRoomLayout, RoomEditorTarget } from '../../utils/customRoomLayout';
+import { RoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
 import {
   DioramaRoomSize,
   FloorProjectorDelegate,
   getRoomBounds,
   projectFloorAtHeight,
 } from '../diorama2d/dioramaPerspective';
+import {
+  BuildBrushKind,
+  EditorDragGuides,
+  EditorPaintDeckRect,
+  RoomEditorToolMode,
+} from '../diorama2d/viewer/editor/editorToolTypes';
 import { unprojectSvgToWallCoords } from './world1DecorZoneSync';
+import { evaluateEditorDragGuides } from './editor/editorDragSnapMath';
 
 export interface UseWorld1EditorDragOptions {
   tableEditorMode: boolean;
   allowOrbitInspect: boolean;
   roomSize?: DioramaRoomSize;
   customLayout?: CustomRoomLayout | null;
+  slots?: TableSlot[];
+  customizationExtra?: RoomCustomizationExtra | null;
+  editorToolMode?: RoomEditorToolMode;
+  activeBuildBrush?: BuildBrushKind;
   projectorRef?: React.RefObject<FloorProjectorDelegate | null>;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   clientToSvgCoords?: (clientX: number, clientY: number) => { x: number; y: number };
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
-  onEditorMoveTarget?: (target: RoomEditorTarget, nextX: number, nextY: number) => void;
+  onEditorTargetTap?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
+  onEditorMoveTarget?: (
+    target: RoomEditorTarget,
+    nextX: number,
+    nextY: number,
+    opts?: { freeform?: boolean; isInitialDrag?: boolean }
+  ) => void;
+  onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
+  onEditorStretchTable?: (slotIndex: number, nextCapacity: 2 | 4 | 6) => void;
+  onEditorFloorHover?: (canonX: number, canonY: number, clientX: number, clientY: number) => void;
+  onEditorFloorLeave?: () => void;
+  onEditorBrushTapFloor?: (canonX: number, canonY: number) => void;
+  onEditorBrushTapTarget?: (
+    target: RoomEditorTarget,
+    canonX: number,
+    canonY: number
+  ) => void;
+  onEditorPaintDeckUpdate?: (rect: EditorPaintDeckRect | null, commit: boolean) => void;
+  onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
 }
 
 interface EditorDragSession {
+  kind: 'TARGET';
   pointerId: number;
   target: RoomEditorTarget;
   offsetX: number;
   offsetY: number;
+  startClientX: number;
+  startClientY: number;
   startSvgX: number;
   startSvgY: number;
   originWallSvgX: number;
   originWallSvgY: number;
   lastAlong: number;
   lastHeight: number;
+  lastRawX: number;
+  lastRawY: number;
+  didDrag: boolean;
+  isTossReady: boolean;
 }
 
+interface StretchTableSession {
+  kind: 'STRETCH_TABLE';
+  pointerId: number;
+  slotIndex: number;
+  startClientX: number;
+  startCapacity: number;
+  lastCapacity: number;
+}
+
+interface PaintDeckSession {
+  kind: 'PAINT_DECK';
+  pointerId: number;
+  startX: number;
+  startY: number;
+  currX: number;
+  currY: number;
+}
+
+type ActivePointerSession = EditorDragSession | StretchTableSession | PaintDeckSession;
+
 /**
- * Extracted pointer-drag controller enabling direct drag-and-drop editing of
- * Tables, Stations, Waiting Line, Kitchen, Elevation Zones, Custom Props,
- * Wall Fixtures (via 1:1 3D wall-plane unprojection), and Room Edges
- * in both Locked Camera and Free Orbit 3D Camera modes.
+ * Unified Tiny Glade-inspired direct-manipulation controller for the 3D Room Editor:
+ * - Tap (<6px travel) opens the diegetic radial petal menu; drag moves smoothly at 60fps
+ * - Hold Shift during drag for freeform placement (disables grid & alignment snap)
+ * - Soft chalk alignment snap lines + coral walkway pinch warning
+ * - Drag any prop, deck, or non-final table past the perimeter to toss-delete
+ * - Hover-only seat-stretch orb drags smoothly between 2p <-> 4p <-> 6p
+ * - Floor brush painting for Decks/Wings, Tables, Props, Paint, Clone, and Erase
  */
 export function useWorld1EditorDrag({
   tableEditorMode,
   roomSize = 'STANDARD',
   customLayout = null,
+  slots = [],
+  customizationExtra = null,
+  editorToolMode = 'MOVE',
+  activeBuildBrush = 'WALL_PULL',
   projectorRef,
   clientToCanonCoords,
   clientToSvgCoords,
   onEditorSelectTarget,
+  onEditorTargetTap,
   onEditorMoveTarget,
+  onEditorTossTarget,
+  onEditorStretchTable,
+  onEditorFloorHover,
+  onEditorFloorLeave,
+  onEditorBrushTapFloor,
+  onEditorBrushTapTarget,
+  onEditorPaintDeckUpdate,
+  onEditorDragGuidesChange,
 }: UseWorld1EditorDragOptions) {
-  const dragRef = useRef<EditorDragSession | null>(null);
+  const sessionRef = useRef<ActivePointerSession | null>(null);
   const [isDraggingEditorTarget, setIsDraggingEditorTarget] = useState(false);
 
   const handleTargetPointerDown = useCallback(
@@ -62,7 +136,17 @@ export function useWorld1EditorDrag({
       if (!tableEditorMode) return;
       e.stopPropagation();
       e.preventDefault();
-      onEditorSelectTarget?.(target);
+
+      // In PAINT, CLONE, or ERASE mode, tapping an object applies the brush directly
+      if (
+        editorToolMode === 'PAINT' ||
+        editorToolMode === 'CLONE' ||
+        editorToolMode === 'ERASE'
+      ) {
+        onEditorBrushTapTarget?.(target, originX, originY);
+        return;
+      }
+
       const ptr = clientToCanonCoords(e.clientX, e.clientY);
       const svgPt = clientToSvgCoords
         ? clientToSvgCoords(e.clientX, e.clientY)
@@ -72,10 +156,7 @@ export function useWorld1EditorDrag({
       let originWallSvgY = svgPt.y;
       if (target.kind === 'WALL_ITEM') {
         const b = getRoomBounds(roomSize, customLayout);
-        const env = {
-          projector: projectorRef?.current ?? undefined,
-          customLayout,
-        };
+        const env = { projector: projectorRef?.current ?? undefined, customLayout };
         const wallProj =
           target.wall === 'back'
             ? projectFloorAtHeight(originX, b.canonTopY, originY, roomSize, env)
@@ -90,17 +171,24 @@ export function useWorld1EditorDrag({
         originWallSvgY = wallProj.y;
       }
 
-      dragRef.current = {
+      sessionRef.current = {
+        kind: 'TARGET',
         pointerId: e.pointerId,
         target,
         offsetX: originX - ptr.x,
         offsetY: originY - ptr.y,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
         startSvgX: svgPt.x,
         startSvgY: svgPt.y,
         originWallSvgX,
         originWallSvgY,
         lastAlong: originX,
         lastHeight: originY,
+        lastRawX: originX,
+        lastRawY: originY,
+        didDrag: false,
+        isTossReady: false,
       };
       setIsDraggingEditorTarget(true);
       try {
@@ -111,19 +199,143 @@ export function useWorld1EditorDrag({
     },
     [
       tableEditorMode,
+      editorToolMode,
       roomSize,
       customLayout,
       projectorRef,
       clientToCanonCoords,
       clientToSvgCoords,
-      onEditorSelectTarget,
+      onEditorBrushTapTarget,
+    ]
+  );
+
+  const handleStretchTableStart = useCallback(
+    (
+      e: React.PointerEvent,
+      slotIndex: number,
+      _originX: number,
+      _originY: number,
+      currentCapacity: number
+    ) => {
+      if (!tableEditorMode) return;
+      e.stopPropagation();
+      e.preventDefault();
+      sessionRef.current = {
+        kind: 'STRETCH_TABLE',
+        pointerId: e.pointerId,
+        slotIndex,
+        startClientX: e.clientX,
+        startCapacity: currentCapacity,
+        lastCapacity: currentCapacity,
+      };
+      setIsDraggingEditorTarget(true);
+      try {
+        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore capture errors
+      }
+    },
+    [tableEditorMode]
+  );
+
+  const handleFloorPointerDown = useCallback(
+    (e: React.PointerEvent): boolean => {
+      if (!tableEditorMode || e.button !== 0) return false;
+      const ptr = clientToCanonCoords(e.clientX, e.clientY);
+
+      if (editorToolMode === 'TABLES' || editorToolMode === 'PROPS' || editorToolMode === 'PAINT') {
+        e.stopPropagation();
+        onEditorBrushTapFloor?.(ptr.x, ptr.y);
+        return true;
+      }
+
+      if (editorToolMode === 'BUILD' && activeBuildBrush !== 'WALL_PULL') {
+        e.stopPropagation();
+        sessionRef.current = {
+          kind: 'PAINT_DECK',
+          pointerId: e.pointerId,
+          startX: ptr.x,
+          startY: ptr.y,
+          currX: ptr.x,
+          currY: ptr.y,
+        };
+        setIsDraggingEditorTarget(true);
+        onEditorPaintDeckUpdate?.(
+          { startX: ptr.x, startY: ptr.y, currX: ptr.x, currY: ptr.y },
+          false
+        );
+        return true;
+      }
+
+      return false;
+    },
+    [
+      tableEditorMode,
+      editorToolMode,
+      activeBuildBrush,
+      clientToCanonCoords,
+      onEditorBrushTapFloor,
+      onEditorPaintDeckUpdate,
     ]
   );
 
   const handleSvgPointerMove = useCallback(
     (e: React.PointerEvent): boolean => {
-      const session = dragRef.current;
-      if (!session || session.pointerId !== e.pointerId) return false;
+      const session = sessionRef.current;
+
+      if (!session) {
+        if (tableEditorMode) {
+          const ptr = clientToCanonCoords(e.clientX, e.clientY);
+          onEditorFloorHover?.(ptr.x, ptr.y, e.clientX, e.clientY);
+        }
+        return false;
+      }
+
+      if (session.pointerId !== e.pointerId) return false;
+
+      if (session.kind === 'STRETCH_TABLE') {
+        const dx = e.clientX - session.startClientX;
+        const baseStep = session.startCapacity >= 6 ? 2 : session.startCapacity >= 4 ? 1 : 0;
+        const deltaSteps = Math.round(dx / 34);
+        const nextStep = Math.max(0, Math.min(2, baseStep + deltaSteps));
+        const nextCap: 2 | 4 | 6 = nextStep === 2 ? 6 : nextStep === 1 ? 4 : 2;
+        if (nextCap !== session.lastCapacity) {
+          session.lastCapacity = nextCap;
+          onEditorStretchTable?.(session.slotIndex, nextCap);
+        }
+        return true;
+      }
+
+      if (session.kind === 'PAINT_DECK') {
+        const ptr = clientToCanonCoords(e.clientX, e.clientY);
+        session.currX = ptr.x;
+        session.currY = ptr.y;
+        onEditorPaintDeckUpdate?.(
+          {
+            startX: session.startX,
+            startY: session.startY,
+            currX: ptr.x,
+            currY: ptr.y,
+          },
+          false
+        );
+        return true;
+      }
+
+      // TARGET drag
+      const travel = Math.hypot(
+        e.clientX - session.startClientX,
+        e.clientY - session.startClientY
+      );
+      if (!session.didDrag && travel < 6) {
+        return true;
+      }
+      const isInitialDrag = !session.didDrag;
+      if (isInitialDrag) {
+        session.didDrag = true;
+        onEditorSelectTarget?.(null); // hide radial petals cleanly while dragging
+      }
+
       if (session.target.kind === 'WALL_ITEM') {
         const svgPt = clientToSvgCoords
           ? clientToSvgCoords(e.clientX, e.clientY)
@@ -141,39 +353,111 @@ export function useWorld1EditorDrag({
         );
         session.lastAlong = along;
         session.lastHeight = height;
-        onEditorMoveTarget?.(session.target, along, height);
+        onEditorMoveTarget?.(session.target, along, height, {
+          freeform: e.shiftKey,
+          isInitialDrag,
+        });
         return true;
       }
+
       const ptr = clientToCanonCoords(e.clientX, e.clientY);
-      onEditorMoveTarget?.(
-        session.target,
-        ptr.x + session.offsetX,
-        ptr.y + session.offsetY
-      );
+      const rawX = ptr.x + session.offsetX;
+      const rawY = ptr.y + session.offsetY;
+      session.lastRawX = rawX;
+      session.lastRawY = rawY;
+
+      const evalRes = evaluateEditorDragGuides({
+        target: session.target,
+        rawX,
+        rawY,
+        slots,
+        extra: customizationExtra,
+        roomSize,
+        customLayout,
+        freeform: e.shiftKey,
+      });
+      session.isTossReady = evalRes.isTossReady;
+      onEditorDragGuidesChange?.(evalRes.guides);
+
+      onEditorMoveTarget?.(session.target, evalRes.snappedX, evalRes.snappedY, {
+        freeform: e.shiftKey,
+        isInitialDrag,
+      });
       return true;
     },
     [
+      tableEditorMode,
       roomSize,
       customLayout,
+      slots,
+      customizationExtra,
       projectorRef,
       clientToCanonCoords,
       clientToSvgCoords,
+      onEditorFloorHover,
+      onEditorStretchTable,
+      onEditorPaintDeckUpdate,
+      onEditorSelectTarget,
+      onEditorDragGuidesChange,
       onEditorMoveTarget,
     ]
   );
 
-  const handleSvgPointerEnd = useCallback((e: React.PointerEvent): boolean => {
-    const session = dragRef.current;
-    if (!session || session.pointerId !== e.pointerId) return false;
-    dragRef.current = null;
-    setIsDraggingEditorTarget(false);
-    return true;
-  }, []);
+  const handleSvgPointerEnd = useCallback(
+    (e: React.PointerEvent): boolean => {
+      const session = sessionRef.current;
+      if (!session || session.pointerId !== e.pointerId) return false;
+      sessionRef.current = null;
+      setIsDraggingEditorTarget(false);
+      onEditorDragGuidesChange?.(null);
+
+      if (session.kind === 'PAINT_DECK') {
+        onEditorPaintDeckUpdate?.(
+          {
+            startX: session.startX,
+            startY: session.startY,
+            currX: session.currX,
+            currY: session.currY,
+          },
+          true
+        );
+        return true;
+      }
+
+      if (session.kind === 'TARGET') {
+        if (!session.didDrag) {
+          onEditorSelectTarget?.(session.target);
+          onEditorTargetTap?.(session.target, e.clientX, e.clientY);
+        } else if (session.isTossReady) {
+          onEditorTossTarget?.(session.target, session.lastRawX, session.lastRawY);
+        }
+        return true;
+      }
+
+      return true;
+    },
+    [
+      onEditorDragGuidesChange,
+      onEditorPaintDeckUpdate,
+      onEditorSelectTarget,
+      onEditorTargetTap,
+      onEditorTossTarget,
+    ]
+  );
+
+  const handleSvgPointerLeave = useCallback(() => {
+    if (!sessionRef.current) {
+      onEditorFloorLeave?.();
+    }
+  }, [onEditorFloorLeave]);
 
   return {
     isDraggingEditorTarget,
     handleTargetPointerDown,
+    handleStretchTableStart,
+    handleFloorPointerDown,
     handleSvgPointerMove,
     handleSvgPointerEnd,
+    handleSvgPointerLeave,
   };
 }

@@ -69,11 +69,17 @@ export interface RoomWallsBuildContext {
   trackMat: <T extends THREE.Material>(m: T) => T;
 }
 
+export interface IndoorRoomWallsHandle {
+  updateDimsInPlace: (nextDims: Active3DRoomDims) => boolean;
+  updateWallCutaways: (camera: THREE.Camera, allowOrbit: boolean, dt: number) => void;
+}
+
 /**
  * Builds indoor back walls, side walls, chamfer walls (OCTAGON/TERRACE),
  * L-LOUNGE / COURTYARD perimeter contours, and upper wall rims.
+ * Returns a live handle for zero-flicker 60fps edge resizing and orbit cutaway walls.
  */
-export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
+export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): IndoorRoomWallsHandle {
   const {
     group,
     dims,
@@ -103,6 +109,7 @@ export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
     );
     const rimThick = 24;
     const rimMat = trackMat(makeSurfaceMat(worldTheme.wallOuterRim, 0.6, 0.15));
+    const wallPivots: Array<{ pivot: THREE.Group; rim: THREE.Mesh; nx: number; nz: number }> = [];
     for (let i = 0; i < contourPts.length; i++) {
       const [ax, ay] = contourPts[i];
       const [bx, by] = contourPts[(i + 1) % contourPts.length];
@@ -124,15 +131,18 @@ export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
           : dz > 0
           ? rightWallMat
           : leftWallMat;
+      const pivot = new THREE.Group();
+      pivot.position.set(midX, 0, midZ);
+      pivot.rotation.y = rotY;
       const segGeo = trackGeo(new THREE.PlaneGeometry(segLen + 2, WORLD1_WALL_H));
       const segMesh = new THREE.Mesh(segGeo, segMat);
-      segMesh.position.set(midX, WORLD1_WALL_H * 0.5, midZ);
-      segMesh.rotation.y = rotY;
+      segMesh.position.set(0, WORLD1_WALL_H * 0.5, 0);
       segMesh.receiveShadow = usePbr;
       if (Math.abs(dx) >= Math.abs(dz) && Math.abs(midZ - -dims.halfD) < 20) {
         segMesh.name = 'room_back_wall';
       }
-      group.add(segMesh);
+      pivot.add(segMesh);
+      group.add(pivot);
 
       const nx = dz / segLen;
       const nz = -dx / segLen;
@@ -147,51 +157,81 @@ export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
       );
       rimMesh.rotation.y = rotY;
       group.add(rimMesh);
+      wallPivots.push({ pivot, rim: rimMesh, nx, nz });
     }
-    return;
+    return {
+      updateDimsInPlace: () => false,
+      updateWallCutaways: (camera, allowOrbit, dt) => {
+        const lerpAmt = Math.min(1, dt * 11);
+        const camX = camera.position.x;
+        const camZ = camera.position.z;
+        for (const wp of wallPivots) {
+          const toCamX = camX - wp.pivot.position.x;
+          const toCamZ = camZ - wp.pivot.position.z;
+          const dot = toCamX * wp.nx + toCamZ * wp.nz;
+          const duck = allowOrbit && dot > 140;
+          const targetY = duck ? 0.14 : 1.0;
+          wp.pivot.scale.y += (targetY - wp.pivot.scale.y) * lerpAmt;
+          wp.rim.visible = wp.pivot.scale.y > 0.72;
+        }
+      },
+    };
   }
 
   const backInset = effectiveShape === 'OCTAGON' ? 76 : effectiveShape === 'TERRACE' ? 42 : 0;
   const sideDrop = effectiveShape === 'OCTAGON' ? 64 : effectiveShape === 'TERRACE' ? 38 : 0;
   const frontInset = effectiveShape === 'OCTAGON' ? 78 : effectiveShape === 'TERRACE' ? 44 : 0;
+  const initWidth = Math.max(1, dims.width);
+  const initSideSpanD = Math.max(1, dims.depth - sideDrop - frontInset * 0.6);
 
-  const backWallGeo = trackGeo(new THREE.PlaneGeometry(dims.width, WORLD1_WALL_H));
+  // Ground-anchored pivots so wall cutaways smoothly duck from the bottom edge
+  const backPivot = new THREE.Group();
+  backPivot.position.set(centerWx, 0, backWz);
+  const backWallGeo = trackGeo(new THREE.PlaneGeometry(initWidth, WORLD1_WALL_H));
   const backWallMesh = new THREE.Mesh(backWallGeo, backWallMat);
-  backWallMesh.position.set(centerWx, WORLD1_WALL_H * 0.5, backWz);
+  backWallMesh.position.set(0, WORLD1_WALL_H * 0.5, 0);
   backWallMesh.receiveShadow = usePbr;
   backWallMesh.name = 'room_back_wall';
-  group.add(backWallMesh);
+  backPivot.add(backWallMesh);
+  group.add(backPivot);
 
-  const sideSpanD = dims.depth - sideDrop - frontInset * 0.6;
   const sideCenterZ = (backWz + sideDrop + (frontWz - frontInset * 0.6)) * 0.5;
-  const sideWallGeo = trackGeo(new THREE.PlaneGeometry(sideSpanD, WORLD1_WALL_H));
+  const sideWallGeo = trackGeo(new THREE.PlaneGeometry(initSideSpanD, WORLD1_WALL_H));
 
+  const leftPivot = new THREE.Group();
+  leftPivot.position.set(leftWx, 0, sideCenterZ);
   const leftWallMesh = new THREE.Mesh(sideWallGeo, leftWallMat);
   leftWallMesh.rotation.y = Math.PI / 2;
-  leftWallMesh.position.set(leftWx, WORLD1_WALL_H * 0.5, sideCenterZ);
+  leftWallMesh.position.set(0, WORLD1_WALL_H * 0.5, 0);
   leftWallMesh.receiveShadow = usePbr;
   leftWallMesh.name = 'room_left_wall';
-  group.add(leftWallMesh);
+  leftPivot.add(leftWallMesh);
+  group.add(leftPivot);
 
+  const rightPivot = new THREE.Group();
+  rightPivot.position.set(rightWx, 0, sideCenterZ);
   const rightWallMesh = new THREE.Mesh(sideWallGeo, rightWallMat);
   rightWallMesh.rotation.y = -Math.PI / 2;
-  rightWallMesh.position.set(rightWx, WORLD1_WALL_H * 0.5, sideCenterZ);
+  rightWallMesh.position.set(0, WORLD1_WALL_H * 0.5, 0);
   rightWallMesh.receiveShadow = usePbr;
   rightWallMesh.name = 'room_right_wall';
-  group.add(rightWallMesh);
+  rightPivot.add(rightWallMesh);
+  group.add(rightPivot);
 
+  let leftChamfer: THREE.Mesh | null = null;
+  let rightChamfer: THREE.Mesh | null = null;
   if (backInset > 0 && sideDrop > 0) {
     const chamferLen = Math.hypot(backInset, sideDrop) + 8;
     const chamferGeo = trackGeo(new THREE.PlaneGeometry(chamferLen, WORLD1_WALL_H));
     const chamferMat = trackMat(makeSurfaceMat(worldTheme.wallBg, 0.78, 0.05, false));
     const ang = Math.atan2(sideDrop, backInset);
 
-    const leftChamfer = new THREE.Mesh(chamferGeo, chamferMat);
+    leftChamfer = new THREE.Mesh(chamferGeo, chamferMat);
     leftChamfer.position.set(leftWx + backInset * 0.5, WORLD1_WALL_H * 0.5, backWz + sideDrop * 0.5);
     leftChamfer.rotation.y = ang;
     group.add(leftChamfer);
 
-    const rightChamfer = new THREE.Mesh(chamferGeo, chamferMat);
+    rightChamfer = new THREE.Mesh(chamferGeo, chamferMat);
     rightChamfer.position.set(rightWx - backInset * 0.5, WORLD1_WALL_H * 0.5, backWz + sideDrop * 0.5);
     rightChamfer.rotation.y = -ang;
     group.add(rightChamfer);
@@ -199,14 +239,16 @@ export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
 
   const rimThick = 24;
   const rimMat = trackMat(makeSurfaceMat(worldTheme.wallOuterRim, 0.6, 0.15));
+  const initBackRimW = initWidth + rimThick * 2;
   const backRimMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(dims.width + rimThick * 2, rimThick, rimThick)),
+    trackGeo(new THREE.BoxGeometry(initBackRimW, rimThick, rimThick)),
     rimMat
   );
   backRimMesh.position.set(centerWx, WORLD1_WALL_H + rimThick * 0.5, backWz - rimThick * 0.5);
   group.add(backRimMesh);
 
-  const sideRimGeo = trackGeo(new THREE.BoxGeometry(rimThick, rimThick, sideSpanD + rimThick));
+  const initSideRimD = initSideSpanD + rimThick;
+  const sideRimGeo = trackGeo(new THREE.BoxGeometry(rimThick, rimThick, initSideRimD));
   const leftRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
   leftRimMesh.position.set(leftWx - rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
   group.add(leftRimMesh);
@@ -214,4 +256,74 @@ export function buildIndoorRoomShellWalls(ctx: RoomWallsBuildContext): void {
   const rightRimMesh = new THREE.Mesh(sideRimGeo, rimMat);
   rightRimMesh.position.set(rightWx + rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, sideCenterZ - rimThick * 0.5);
   group.add(rightRimMesh);
+
+  let curLeftWx = leftWx;
+  let curRightWx = rightWx;
+  let curBackWz = backWz;
+
+  const updateDimsInPlace = (nextDims: Active3DRoomDims): boolean => {
+    const nLeftWx = nextDims.leftX - WORLD1_CANON_CX;
+    const nRightWx = nextDims.rightX - WORLD1_CANON_CX;
+    const nBackWz = nextDims.topY - WORLD1_CANON_CY;
+    const nFrontWz = nextDims.botY - WORLD1_CANON_CY;
+    const nCenterWx = (nLeftWx + nRightWx) * 0.5;
+    const nSideSpanD = Math.max(40, nextDims.depth - sideDrop - frontInset * 0.6);
+    const nSideCenterZ = (nBackWz + sideDrop + (nFrontWz - frontInset * 0.6)) * 0.5;
+
+    curLeftWx = nLeftWx;
+    curRightWx = nRightWx;
+    curBackWz = nBackWz;
+
+    const sx = nextDims.width / initWidth;
+    const sz = nSideSpanD / initSideSpanD;
+
+    backPivot.position.set(nCenterWx, 0, nBackWz);
+    backWallMesh.scale.x = sx;
+
+    leftPivot.position.set(nLeftWx, 0, nSideCenterZ);
+    leftWallMesh.scale.x = sz;
+
+    rightPivot.position.set(nRightWx, 0, nSideCenterZ);
+    rightWallMesh.scale.x = sz;
+
+    if (leftChamfer && rightChamfer) {
+      leftChamfer.position.set(nLeftWx + backInset * 0.5, WORLD1_WALL_H * 0.5, nBackWz + sideDrop * 0.5);
+      rightChamfer.position.set(nRightWx - backInset * 0.5, WORLD1_WALL_H * 0.5, nBackWz + sideDrop * 0.5);
+    }
+
+    backRimMesh.position.set(nCenterWx, WORLD1_WALL_H + rimThick * 0.5, nBackWz - rimThick * 0.5);
+    backRimMesh.scale.x = (nextDims.width + rimThick * 2) / initBackRimW;
+
+    const rimScaleZ = (nSideSpanD + rimThick) / initSideRimD;
+    leftRimMesh.position.set(nLeftWx - rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, nSideCenterZ - rimThick * 0.5);
+    leftRimMesh.scale.z = rimScaleZ;
+
+    rightRimMesh.position.set(nRightWx + rimThick * 0.5, WORLD1_WALL_H + rimThick * 0.5, nSideCenterZ - rimThick * 0.5);
+    rightRimMesh.scale.z = rimScaleZ;
+
+    return true;
+  };
+
+  const updateWallCutaways = (camera: THREE.Camera, allowOrbit: boolean, dt: number) => {
+    const lerpAmt = Math.min(1, Math.max(0.05, dt * 11));
+    const camX = camera.position.x;
+    const camZ = camera.position.z;
+    const duckLeft = allowOrbit && camX < curLeftWx - 110;
+    const duckRight = allowOrbit && camX > curRightWx + 110;
+    const duckBack = allowOrbit && camZ < curBackWz + 60;
+
+    const tLeft = duckLeft ? 0.14 : 1.0;
+    const tRight = duckRight ? 0.14 : 1.0;
+    const tBack = duckBack ? 0.14 : 1.0;
+
+    leftPivot.scale.y += (tLeft - leftPivot.scale.y) * lerpAmt;
+    rightPivot.scale.y += (tRight - rightPivot.scale.y) * lerpAmt;
+    backPivot.scale.y += (tBack - backPivot.scale.y) * lerpAmt;
+
+    leftRimMesh.visible = leftPivot.scale.y > 0.72;
+    rightRimMesh.visible = rightPivot.scale.y > 0.72;
+    backRimMesh.visible = backPivot.scale.y > 0.72;
+  };
+
+  return { updateDimsInPlace, updateWallCutaways };
 }

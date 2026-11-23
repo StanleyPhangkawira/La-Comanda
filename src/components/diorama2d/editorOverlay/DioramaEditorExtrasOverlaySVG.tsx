@@ -6,11 +6,20 @@ import {
   PLACEABLE_PROP_CATALOG,
   RoomCustomizationExtra,
 } from '../../../utils/roomCustomizationTypes';
+import { makeEditorTargetKey } from '../viewer/editor/editorToolTypes';
 
 interface DioramaEditorExtrasOverlaySVGProps {
   roomSize: DioramaRoomSize;
   extra: RoomCustomizationExtra | null;
   editorSelection: RoomEditorTarget | null;
+  hoveredTargetKey?: string | null;
+  cursorClass?: string;
+  onEditorHoverTarget?: (
+    target: RoomEditorTarget | null,
+    label: string | null,
+    clientX?: number,
+    clientY?: number
+  ) => void;
   onEditorTargetPointerDown?: (
     e: React.PointerEvent,
     target: RoomEditorTarget,
@@ -20,13 +29,16 @@ interface DioramaEditorExtrasOverlaySVGProps {
 }
 
 /**
- * Draggable Elevation Zones (raised decks / sunken pits) and Custom Prop
- * footprint handles inside the 3D/2D Room Editor overlay.
+ * Zero-resting-outline hit layer for Elevation Decks, Multi-Floor Wings, and Custom Props.
+ * Highlights reveal cleanly ONLY on hover or selection.
  */
 export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlaySVGProps> = ({
   roomSize,
   extra,
   editorSelection,
+  hoveredTargetKey = null,
+  cursorClass = 'cursor-grab active:cursor-grabbing',
+  onEditorHoverTarget,
   onEditorTargetPointerDown,
 }) => {
   const proj = useRoomProjection();
@@ -40,7 +52,10 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
   return (
     <>
       {extra.elevationZones.map((zone) => {
+        const target: RoomEditorTarget = { kind: 'ELEVATION', zoneId: zone.id };
+        const key = makeEditorTargetKey(target);
         const isSel = selectedZoneId === zone.id;
+        const isHov = hoveredTargetKey === key;
         const pts = proj.projectQuadPoints(
           [
             [zone.x - zone.w * 0.5, zone.y - zone.d * 0.5],
@@ -50,57 +65,29 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
           ],
           roomSize
         );
-        const centerPt = proj.projectFloor(zone.x, zone.y, roomSize);
+        const label =
+          zone.elevation >= 0
+            ? `Deck +${zone.elevation}`
+            : `Sunken Bay ${zone.elevation}`;
+
         return (
           <g
             key={`ez-ed-${zone.id}`}
             data-diorama-interactive="true"
-            className="cursor-grab active:cursor-grabbing"
-            onPointerDown={(e) =>
-              onEditorTargetPointerDown?.(
-                e,
-                { kind: 'ELEVATION', zoneId: zone.id },
-                zone.x,
-                zone.y
-              )
-            }
+            className={cursorClass}
+            onPointerEnter={(e) => onEditorHoverTarget?.(target, label, e.clientX, e.clientY)}
+            onPointerLeave={() => onEditorHoverTarget?.(null, null)}
+            onPointerDown={(e) => onEditorTargetPointerDown?.(e, target, zone.x, zone.y)}
             onClick={(e) => e.stopPropagation()}
           >
             <polygon
               points={pts}
               fill="#A855F7"
-              fillOpacity={isSel ? 0.24 : 0.1}
-              stroke={isSel ? '#E9D5FF' : '#C084FC'}
-              strokeWidth={isSel ? 3.2 : 2}
-              strokeDasharray={isSel ? 'none' : '7 4'}
+              fillOpacity={isSel ? 0.2 : isHov ? 0.11 : 0.001}
+              stroke={isSel || isHov ? '#E9D5FF' : 'transparent'}
+              strokeOpacity={isSel ? 0.95 : 0.72}
+              strokeWidth={isSel ? 2.6 : 1.7}
             />
-            <g
-              transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)})`}
-              pointerEvents="none"
-            >
-              <rect
-                x="-46"
-                y="-10"
-                width="92"
-                height="19"
-                rx="5"
-                fill="#120D14"
-                fillOpacity="0.88"
-                stroke="#C084FC"
-                strokeWidth="1.3"
-              />
-              <text
-                x="0"
-                y="3"
-                textAnchor="middle"
-                fill="#E9D5FF"
-                fontSize="9.5"
-                fontWeight="800"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {zone.elevation >= 0 ? `DECK +${zone.elevation}` : `PIT ${zone.elevation}`}
-              </text>
-            </g>
           </g>
         );
       })}
@@ -108,7 +95,10 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
       {(extra.floorZones ?? [])
         .filter((fz) => fz.id !== 'ground')
         .map((fz) => {
+          const target: RoomEditorTarget = { kind: 'ELEVATION', zoneId: fz.id };
+          const key = makeEditorTargetKey(target);
           const isSel = selectedZoneId === fz.id;
+          const isHov = hoveredTargetKey === key;
           const cx = (fz.bounds.left + fz.bounds.right) * 0.5;
           const cy = (fz.bounds.top + fz.bounds.bottom) * 0.5;
           const pts = proj.projectQuadPoints(
@@ -120,62 +110,40 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
             ],
             roomSize
           );
-          const centerPt = proj.projectFloor(cx, cy, roomSize);
           return (
             <g
               key={`fz-ed-${fz.id}`}
               data-diorama-interactive="true"
-              className="cursor-grab active:cursor-grabbing"
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(
-                  e,
-                  { kind: 'ELEVATION', zoneId: fz.id },
-                  cx,
-                  cy
+              className={cursorClass}
+              onPointerEnter={(e) =>
+                onEditorHoverTarget?.(
+                  target,
+                  `${fz.label} (${fz.elevationY >= 0 ? '+' : ''}${fz.elevationY})`,
+                  e.clientX,
+                  e.clientY
                 )
               }
+              onPointerLeave={() => onEditorHoverTarget?.(null, null)}
+              onPointerDown={(e) => onEditorTargetPointerDown?.(e, target, cx, cy)}
               onClick={(e) => e.stopPropagation()}
             >
               <polygon
                 points={pts}
                 fill="#10B981"
-                fillOpacity={isSel ? 0.28 : 0.12}
-                stroke={isSel ? '#A7F3D0' : '#34D399'}
-                strokeWidth={isSel ? 3.2 : 2}
-                strokeDasharray={isSel ? 'none' : '7 4'}
+                fillOpacity={isSel ? 0.2 : isHov ? 0.11 : 0.001}
+                stroke={isSel || isHov ? '#A7F3D0' : 'transparent'}
+                strokeOpacity={isSel ? 0.95 : 0.72}
+                strokeWidth={isSel ? 2.6 : 1.7}
               />
-              <g
-                transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)})`}
-                pointerEvents="none"
-              >
-                <rect
-                  x="-46"
-                  y="-10"
-                  width="92"
-                  height="19"
-                  rx="5"
-                  fill="#0F172A"
-                  fillOpacity="0.88"
-                  stroke="#34D399"
-                  strokeWidth="1.3"
-                />
-                <text
-                  x="0"
-                  y="3"
-                  textAnchor="middle"
-                  fill="#D1FAE5"
-                  fontSize="9.5"
-                  fontWeight="800"
-                >
-                  {fz.label} ({fz.elevationY}y)
-                </text>
-              </g>
             </g>
           );
         })}
 
       {extra.customProps.map((prop) => {
+        const target: RoomEditorTarget = { kind: 'PROP', propId: prop.id };
+        const key = makeEditorTargetKey(target);
         const isSel = selectedPropId === prop.id;
+        const isHov = hoveredTargetKey === key;
         const meta = PLACEABLE_PROP_CATALOG.find((c) => c.kind === prop.kind);
         const hw = (meta?.halfW ?? 38) * prop.scale;
         const hh = (meta?.halfH ?? 30) * prop.scale;
@@ -188,129 +156,29 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
           ],
           roomSize
         );
-        const labelPt = proj.projectFloor(prop.x, prop.y, roomSize);
         return (
           <g
             key={`prop-ed-${prop.id}`}
             data-diorama-interactive="true"
-            className="cursor-grab active:cursor-grabbing"
-            onPointerDown={(e) =>
-              onEditorTargetPointerDown?.(
-                e,
-                { kind: 'PROP', propId: prop.id },
-                prop.x,
-                prop.y
-              )
+            className={cursorClass}
+            onPointerEnter={(e) =>
+              onEditorHoverTarget?.(target, meta?.label ?? prop.kind, e.clientX, e.clientY)
             }
+            onPointerLeave={() => onEditorHoverTarget?.(null, null)}
+            onPointerDown={(e) => onEditorTargetPointerDown?.(e, target, prop.x, prop.y)}
             onClick={(e) => e.stopPropagation()}
           >
             <polygon
               points={pts}
               fill="#22D3EE"
-              fillOpacity={isSel ? 0.28 : 0.14}
-              stroke={isSel ? '#A5F3FC' : '#22D3EE'}
-              strokeWidth={isSel ? 3.2 : 1.8}
-              strokeDasharray={isSel ? 'none' : '5 3'}
+              fillOpacity={isSel ? 0.2 : isHov ? 0.12 : 0.001}
+              stroke={isSel || isHov ? '#A5F3FC' : 'transparent'}
+              strokeOpacity={isSel ? 0.95 : 0.75}
+              strokeWidth={isSel ? 2.6 : 1.7}
             />
-            <g
-              transform={`translate(${labelPt.x.toFixed(1)}, ${labelPt.y.toFixed(1)})`}
-              pointerEvents="none"
-            >
-              <rect
-                x="-34"
-                y="-9"
-                width="68"
-                height="17"
-                rx="5"
-                fill="#120D14"
-                fillOpacity="0.88"
-                stroke="#22D3EE"
-                strokeWidth="1.2"
-              />
-              <text
-                x="0"
-                y="3"
-                textAnchor="middle"
-                fill="#A5F3FC"
-                fontSize="9.5"
-                fontWeight="800"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {(meta?.label ?? prop.kind).toUpperCase()}
-              </text>
-            </g>
           </g>
         );
       })}
-
-      {(extra.floorZones ?? [])
-        .filter((fz) => fz.id !== 'ground')
-        .map((fz) => {
-          const isSel = selectedZoneId === fz.id;
-          const cx = (fz.bounds.left + fz.bounds.right) * 0.5;
-          const cy = (fz.bounds.top + fz.bounds.bottom) * 0.5;
-          const pts = proj.projectQuadPoints(
-            [
-              [fz.bounds.left, fz.bounds.top],
-              [fz.bounds.right, fz.bounds.top],
-              [fz.bounds.right, fz.bounds.bottom],
-              [fz.bounds.left, fz.bounds.bottom],
-            ],
-            roomSize
-          );
-          const centerPt = proj.projectFloor(cx, cy, roomSize);
-          return (
-            <g
-              key={`fz-ed-${fz.id}`}
-              data-diorama-interactive="true"
-              className="cursor-grab active:cursor-grabbing"
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(
-                  e,
-                  { kind: 'ELEVATION', zoneId: fz.id },
-                  cx,
-                  cy
-                )
-              }
-              onClick={(e) => e.stopPropagation()}
-            >
-              <polygon
-                points={pts}
-                fill="#10B981"
-                fillOpacity={isSel ? 0.28 : 0.12}
-                stroke={isSel ? '#A7F3D0' : '#34D399'}
-                strokeWidth={isSel ? 3.2 : 2}
-                strokeDasharray={isSel ? 'none' : '7 4'}
-              />
-              <g
-                transform={`translate(${centerPt.x.toFixed(1)}, ${centerPt.y.toFixed(1)})`}
-                pointerEvents="none"
-              >
-                <rect
-                  x="-46"
-                  y="-10"
-                  width="92"
-                  height="19"
-                  rx="5"
-                  fill="#0F172A"
-                  fillOpacity="0.88"
-                  stroke="#34D399"
-                  strokeWidth="1.3"
-                />
-                <text
-                  x="0"
-                  y="3"
-                  textAnchor="middle"
-                  fill="#D1FAE5"
-                  fontSize="9.5"
-                  fontWeight="800"
-                >
-                  {fz.label} ({fz.elevationY}y)
-                </text>
-              </g>
-            </g>
-          );
-        })}
     </>
   );
 };

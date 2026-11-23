@@ -105,7 +105,10 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
       const railMat = makeMat(activeTrimSw?.primaryHex ?? pal.rail, { roughness: 0.28, metalness: 0.78 });
 
       const zoneGrp = new THREE.Group();
+      zoneGrp.name = `elev_3d_${z.id}`;
       zoneGrp.position.set(wx, 0, wz);
+      zoneGrp.userData.baseY = 0;
+      zoneGrp.userData.baseScale = 1;
 
       if (z.elevation >= 0) {
         const h = Math.max(6, z.elevation);
@@ -158,9 +161,13 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
       const primaryColor = p.tintHex ?? variant?.accentHex;
       const secondaryColor = variant?.secondaryHex;
       const propGrp = new THREE.Group();
-      propGrp.position.set(wx, p.surfaceElevationY ?? 0, wz);
+      propGrp.name = `prop_3d_${p.id}`;
+      const baseY = p.surfaceElevationY ?? 0;
+      propGrp.position.set(wx, baseY, wz);
       propGrp.rotation.y = p.rotation;
       propGrp.scale.setScalar(p.scale);
+      propGrp.userData.baseY = baseY;
+      propGrp.userData.baseScale = p.scale;
 
       if (p.kind === 'AQUARIUM_TANK') {
         const brass = makeMat(secondaryColor ?? '#C89A48', { roughness: 0.3, metalness: 0.8 });

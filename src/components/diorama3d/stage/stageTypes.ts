@@ -25,6 +25,11 @@ import type { World1CustomPropsAndElevationsHandle } from '../world1CustomPropsA
 import type { World1SeatingStyleOverlayHandle } from '../world1SeatingStyleBuilder';
 import type { World11PatioAndAwningHandle } from '../world11PatioAndAwning3D';
 import type { EditorGhostPreview3DHandle, EditorGhostPreviewOptions } from '../editor/ghostPreview3D';
+import type { EditorTactileFx3DHandle } from '../editor/editorTactileFx3D';
+import type {
+  EditorDragGuides,
+  EditorTactileFxEvent,
+} from '../../diorama2d/viewer/editor/editorToolTypes';
 
 export interface World1LiveSceneSnapshot {
   slots: TableSlot[];
@@ -72,6 +77,9 @@ export interface World1LiveSceneSnapshot {
   hoveredWaitingMember?: { partyId: string; memberIdx: number } | null;
   hideActors?: boolean;
   editorGhost?: EditorGhostPreviewOptions | null;
+  editorTactileFx?: EditorTactileFxEvent | null;
+  editorDragGuides?: EditorDragGuides | null;
+  tableEditorMode?: boolean;
 }
 
 export interface UseWorld1ThreeStageOptions {
@@ -94,6 +102,7 @@ export interface UseWorld1ThreeStageOptions {
   isDecorUpgraded: boolean;
   waitingSlotY?: readonly number[];
   onOrbitCameraChange: () => void;
+  onOrbitDragStateChange?: (orbiting: boolean) => void;
 }
 
 export interface World1ThreeStageHandle {
@@ -112,6 +121,7 @@ export interface ActiveStageHandles {
   people3DMgr: World1People3DHandle | null;
   people2DMgr: World1People2DBillboardsHandle | null;
   ghostPreviewMgr?: EditorGhostPreview3DHandle | null;
+  tactileFxMgr?: EditorTactileFx3DHandle | null;
 }
 
 export const IS_SOFTWARE_GL = (() => {

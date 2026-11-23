@@ -1,0 +1,2829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tiny Bistro 3D — Smart Procedural Map Editor</title>
+  <!-- Tailwind CSS for minimal floating diegetic UI pills -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Tone.js for procedural tactile wooden/ceramic/fabric sound effects (no external URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Nunito', sans-serif;
+      background: #67e6f5;
+      touch-action: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas.cursor-grabbing { cursor: grabbing; }
+    canvas.cursor-pointer  { cursor: pointer; }
+    canvas.cursor-move     { cursor: move; }
+    canvas.cursor-ew       { cursor: ew-resize; }
+    canvas.cursor-ns       { cursor: ns-resize; }
+    canvas.cursor-paint    { cursor: crosshair; }
+
+    /* Tactile glass bubbles — Tiny Glade minimalist style */
+    .glass-bubble {
+      background: rgba(255, 252, 246, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 8px 24px rgba(58, 30, 44, 0.18), 0 2px 6px rgba(58, 30, 44, 0.1), inset 0 1px 0 rgba(255,255,255,0.9);
+      transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease, opacity 0.25s ease;
+    }
+
+    .glass-bubble:hover {
+      transform: translateY(-3px) scale(1.06);
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 12px 28px rgba(58, 30, 44, 0.22), 0 3px 8px rgba(58, 30, 44, 0.12);
+    }
+
+    .glass-bubble:active {
+      transform: translateY(0px) scale(0.95);
+    }
+
+    .glass-bubble.active {
+      background: #4d2c3d;
+      color: #fff8ec;
+      border-color: #f7c96e;
+      box-shadow: 0 8px 24px rgba(77, 44, 61, 0.35), 0 0 0 3px rgba(247, 201, 110, 0.45);
+    }
+
+    /* Floating dock gently dims while orbiting camera */
+    .dock-wrapper {
+      transition: opacity 0.35s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .dock-wrapper.dimmed {
+      opacity: 0.32;
+      transform: translateX(-50%) translateY(6px);
+    }
+
+    /* Sub-fan popups above bottom dock */
+    .fan-tray {
+      transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transform-origin: bottom center;
+    }
+    .fan-tray.hidden-tray {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px) scale(0.86);
+    }
+
+    /* Diegetic Radial Petal Menu anchored in 3D screen space */
+    #radial-menu {
+      position: fixed;
+      z-index: 25;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.18s ease, transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #radial-menu.hidden-radial {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.65);
+    }
+    .radial-petal {
+      position: absolute;
+      pointer-events: auto;
+      width: 42px;
+      height: 42px;
+      margin-left: -21px;
+      margin-top: -21px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    /* Subtle hover tooltip whisper */
+    #hover-pill {
+      position: fixed;
+      z-index: 20;
+      pointer-events: none;
+      transform: translate(-50%, -140%);
+      transition: opacity 0.18s ease;
+    }
+
+    /* Sun arc container */
+    .sun-arc-svg {
+      overflow: visible;
+      filter: drop-shadow(0 4px 12px rgba(45, 24, 38, 0.16));
+    }
+
+    /* Toast whisper */
+    #toast-whisper {
+      transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    #toast-whisper.hidden-toast {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-10px);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport Three.js 3D canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Whisper-quiet top-left ambient hint (fades away after first interaction, toggleable via '?' dot) -->
+  <div id="hint-pill" class="fixed top-4 left-4 z-20 flex items-center gap-2 transition-opacity duration-500">
+    <button id="btn-help-toggle" title="Tips" class="glass-bubble w-9 h-9 rounded-full flex items-center justify-center text-[#4d2c3d] font-extrabold text-sm">?</button>
+    <div id="hint-text" class="glass-bubble px-3.5 py-2 rounded-full text-xs font-bold text-[#4d2c3d] flex items-center gap-2.5 max-w-[78vw] sm:max-w-none">
+      <span>Drag edges, tables, rugs &amp; queue</span>
+      <span class="opacity-40">•</span>
+      <span class="hidden sm:inline">Right-drag or sky-drag to orbit</span>
+      <span class="sm:hidden">Sky-drag to orbit</span>
+      <span class="opacity-40">•</span>
+      <span>Flick off floor to toss</span>
+    </div>
+  </div>
+
+  <!-- Top-Right Ambient Sun / Moon Arc (Drag directly to shift atmosphere) -->
+  <div id="sun-arc-wrap" class="fixed top-3 right-3 sm:top-4 sm:right-5 z-20 flex flex-col items-end">
+    <div class="relative w-32 h-16 sm:w-36 sm:h-20 select-none">
+      <svg id="sun-arc-svg" class="sun-arc-svg w-full h-full" viewBox="0 0 150 76">
+        <defs>
+          <linearGradient id="skyArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#fff4c4" />
+            <stop offset="50%" stop-color="#ffd166" />
+            <stop offset="80%" stop-color="#ff8c6b" />
+            <stop offset="100%" stop-color="#6b5ca5" />
+          </linearGradient>
+        </defs>
+        <!-- Soft translucent arc track -->
+        <path id="sun-track" d="M 16 58 Q 75 8 134 58" fill="none" stroke="rgba(255,255,255,0.55)" stroke-width="6" stroke-linecap="round" />
+        <path d="M 16 58 Q 75 8 134 58" fill="none" stroke="url(#skyArcGrad)" stroke-width="3" stroke-linecap="round" />
+        <!-- Interactive glowing Sun/Moon orb -->
+        <g id="sun-orb-handle" class="cursor-pointer">
+          <circle id="sun-orb-halo" cx="50" cy="36" r="15" fill="rgba(255, 224, 128, 0.35)" />
+          <circle id="sun-orb" cx="50" cy="36" r="10" fill="#ffe17d" stroke="#ffffff" stroke-width="2.5" />
+          <circle id="moon-cut" cx="54" cy="33" r="0" fill="#463a75" />
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Subtle floating toast whisper for undo / mode cues (never uses alert) -->
+  <div id="toast-whisper" class="hidden-toast fixed top-16 left-1/2 -translate-x-1/2 z-30 glass-bubble px-4 py-1.5 rounded-full text-xs font-extrabold text-[#4d2c3d] tracking-wide pointer-events-none">
+    Whisper
+  </div>
+
+  <!-- Subtle in-world hover label whisper -->
+  <div id="hover-pill" class="opacity-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-[#4d2c3d] bg-white/85 backdrop-blur-md shadow-md border border-white/90 whitespace-nowrap">
+    Table
+  </div>
+
+  <!-- Diegetic Radial Petal Menu (appears directly around clicked object in 3D space) -->
+  <div id="radial-menu" class="hidden-radial"></div>
+
+  <!-- Minimalist Bottom Floating Dock (Tiny Glade-inspired: 5 tactile icon bubbles) -->
+  <div id="dock-wrapper" class="dock-wrapper fixed bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-3">
+    <!-- Contextual Sub-Fan: Quick Add Props -->
+    <div id="fan-add" class="fan-tray hidden-tray glass-bubble px-3 py-2 rounded-full flex items-center gap-2">
+      <button data-spawn="table" title="Dining Table" class="spawn-btn w-10 h-10 rounded-full bg-[#fff6e5] hover:bg-[#ffe8bd] border border-[#e8cfa1] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">🍽️</button>
+      <button data-spawn="plant" title="Potted Plant" class="spawn-btn w-10 h-10 rounded-full bg-[#eaf9ee] hover:bg-[#d2f2dc] border border-[#a8dfb8] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">🪴</button>
+      <button data-spawn="turntable" title="Turntable" class="spawn-btn w-10 h-10 rounded-full bg-[#edf8f5] hover:bg-[#d3f0e8] border border-[#a6d9cc] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">📻</button>
+      <button data-spawn="cake" title="Cake Stand" class="spawn-btn w-10 h-10 rounded-full bg-[#fff0f3] hover:bg-[#ffdce3] border border-[#f2b8c4] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">🍰</button>
+      <button data-spawn="breadbar" title="Display Counter" class="spawn-btn w-10 h-10 rounded-full bg-[#fdf3e7] hover:bg-[#f7e1c6] border border-[#dfc19b] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">🥖</button>
+      <button data-spawn="register" title="Cash Register" class="spawn-btn w-10 h-10 rounded-full bg-[#f4eff7] hover:bg-[#e5d9ec] border border-[#cbb7d6] flex items-center justify-center text-lg transition-transform hover:scale-110 active:scale-95">🧾</button>
+    </div>
+
+    <!-- Contextual Sub-Fan: Paint Brush Swatches -->
+    <div id="fan-paint" class="fan-tray hidden-tray glass-bubble px-3.5 py-2.5 rounded-full flex items-center gap-2.5">
+      <button data-color="#c93b3b" title="Bistro Red" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#c93b3b"></button>
+      <button data-color="#3658c9" title="Cobalt Blue" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#3658c9"></button>
+      <button data-color="#eee6d8" title="Warm Cream" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#eee6d8"></button>
+      <button data-color="#5da87a" title="Sage Green" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#5da87a"></button>
+      <button data-color="#e3a83b" title="Honey Mustard" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#e3a83b"></button>
+      <button data-color="#7c3b49" title="Velvet Berry" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#7c3b49"></button>
+      <button data-color="#482a3a" title="Plum Wall" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#482a3a"></button>
+      <button data-color="#8adfd1" title="Mint Tile" class="swatch-btn w-7 h-7 rounded-full border-2 border-white shadow-md transition-transform hover:scale-125" style="background:#8adfd1"></button>
+    </div>
+
+    <!-- Main 5-Bubble Dock -->
+    <div class="flex items-center gap-2.5 sm:gap-3">
+      <!-- 1. Sculpt & Arrange (Default) -->
+      <button id="tool-sculpt" title="Sculpt & Move (1)" class="glass-bubble active w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-[#4d2c3d]">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/>
+          <path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/>
+          <path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/>
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+        </svg>
+      </button>
+
+      <!-- 2. Furnish / Spawn -->
+      <button id="tool-add" title="Add Furniture (2)" class="glass-bubble w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-[#4d2c3d]">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+
+      <!-- 3. Paint Swatch Brush -->
+      <button id="tool-paint" title="Paint Swatch (3)" class="glass-bubble w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-[#4d2c3d] relative">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/>
+          <path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>
+        </svg>
+        <span id="active-paint-dot" class="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-white shadow" style="background:#c93b3b"></span>
+      </button>
+
+      <!-- 4. Undo -->
+      <button id="tool-undo" title="Undo (Ctrl+Z)" class="glass-bubble w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-[#4d2c3d]">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7v6h6"/>
+          <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>
+        </svg>
+      </button>
+
+      <!-- 5. Recenter Camera / Sound Toggle -->
+      <button id="tool-camera" title="Reset Camera View" class="glass-bubble w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center text-[#4d2c3d]">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * TINY BISTRO 3D — Smart Procedural Diorama Editor (Three.js r128)
+     * ----------------------------------------------------------------------------
+     * Architecture:
+     * 1. Tactile Sound Engine (Tone.js procedural marimba/wood/pop/whoosh)
+     * 2. Declarative MapState + Snapshot Undo Stack
+     * 3. Procedural Offscreen Canvas Textures (Diamond Floor, Mint Kitchen, Cocina,
+     *    Stitched Rug, Striped Awning, Wall Paneling) — zero external images!
+     * 4. Rounded Tactile Geometry Helpers (Extruded Beveled Boxes, Pill Handles)
+     * 5. Smart Camera-Aware Cutaway Walls + Auto-Redistributing Windows & Sconces
+     * 6. Smart Assemblies:
+     *    - Dining Tables (2/4/6 seat stretching + smart chair dodging)
+     *    - Curved Waiting Queue Ribbon Spline + Live Re-aligning Guests
+     *    - Auto-Reflowing Mint Kitchen Zone + Chef + Slotted Serving Counter
+     *    - Resizable Central Oval Rug + Movable Cocina Hood & Auto-Height Duct
+     * 7. Zero-Clutter Diegetic UX: Hover-only handles, screen-space radial petals,
+     *    paint-brush stroke mode, toss-off-floor deletion, & ambient sun arc.
+     * ============================================================================
+     */
+
+    // --------------------------------------------------------------------------
+    // 1. TACTILE PROCEDURAL AUDIO ENGINE (Tone.js, zero external URLs)
+    // --------------------------------------------------------------------------
+    const SoundFX = (() => {
+      let ready = false;
+      let woodSynth, chimeSynth, popSynth, noiseSynth;
+
+      function ensureInit() {
+        if (ready || typeof Tone === 'undefined') return;
+        try {
+          Tone.start();
+          woodSynth = new Tone.MembraneSynth({
+            pitchDecay: 0.025,
+            octaves: 2.2,
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.002, decay: 0.09, sustain: 0, release: 0.05 }
+          }).toDestination();
+          woodSynth.volume.value = -14;
+
+          chimeSynth = new Tone.Synth({
+            oscillator: { type: 'triangle' },
+            envelope: { attack: 0.004, decay: 0.14, sustain: 0, release: 0.1 }
+          }).toDestination();
+          chimeSynth.volume.value = -18;
+
+          popSynth = new Tone.PluckSynth({
+            attackNoise: 0.8,
+            dampening: 3200,
+            resonance: 0.85
+          }).toDestination();
+          popSynth.volume.value = -12;
+
+          noiseSynth = new Tone.NoiseSynth({
+            noise: { type: 'pink' },
+            envelope: { attack: 0.005, decay: 0.07, sustain: 0 }
+          }).toDestination();
+          noiseSynth.volume.value = -24;
+
+          ready = true;
+        } catch (e) {
+          // Audio gracefully disabled if blocked
+        }
+      }
+
+      return {
+        unlock: ensureInit,
+        clack(pitch = 'C3') {
+          ensureInit();
+          if (!ready) return;
+          try { woodSynth.triggerAttackRelease(pitch, '32n'); } catch (e) {}
+        },
+        clink(note = 'E5') {
+          ensureInit();
+          if (!ready) return;
+          try { chimeSynth.triggerAttackRelease(note, '16n'); } catch (e) {}
+        },
+        pop(note = 'G4') {
+          ensureInit();
+          if (!ready) return;
+          try { popSynth.triggerAttack(note); } catch (e) {}
+        },
+        swoosh() {
+          ensureInit();
+          if (!ready) return;
+          try { noiseSynth.triggerAttackRelease('32n'); } catch (e) {}
+        },
+        toss() {
+          ensureInit();
+          if (!ready) return;
+          try {
+            chimeSynth.triggerAttackRelease('G4', '32n');
+            setTimeout(() => woodSynth.triggerAttackRelease('A2', '16n'), 55);
+          } catch (e) {}
+        }
+      };
+    })();
+
+    // --------------------------------------------------------------------------
+    // 2. DECLARATIVE MAP STATE & UNDO HISTORY
+    // --------------------------------------------------------------------------
+    let uidCounter = 100;
+    const nextId = (prefix) => `${prefix}${++uidCounter}`;
+
+    function createInitialState() {
+      return {
+        room: {
+          width: 14.0,
+          depth: 10.0,
+          height: 6.2,
+          wallColor: '#4a2b3b',
+          floorTint: '#ffffff'
+        },
+        timeOfDay: 0.25, // 0.0 dawn -> 0.25 bright cyan morning -> 0.68 sunset -> 1.0 cozy night
+        windows: [
+          { id: 'w1', u: 0.16, isDoor: false },
+          { id: 'w2', u: 0.42, isDoor: false },
+          { id: 'w3', u: 0.67, isDoor: false }
+        ],
+        cocina: { u: 0.86 },
+        rug: { x: -0.2, z: 0.75, rx: 3.15, rz: 1.85, color: '#7c3c4b' },
+        queuePoints: [
+          { x: -5.55, z: 3.7 },
+          { x: -5.55, z: 0.5 },
+          { x: -5.55, z: -2.7 }
+        ],
+        kitchen: { x: 4.85, z: 0.65, w: 3.1, d: 5.5, color: '#8de2d4' },
+        tables: [
+          { id: 't1', x: -3.2, z: -2.6, seats: 2, rot: 0, chairColor: '#c93b3b', clothColor: '#fbf1da' },
+          { id: 't2', x: -0.2, z: -2.6, seats: 4, rot: 0, chairColor: '#c93b3b', clothColor: '#fbf1da' },
+          { id: 't3', x: 2.55, z: -2.6, seats: 2, rot: 0, chairColor: '#3658c9', clothColor: '#fbf1da' },
+          { id: 't4', x: -3.2, z: 1.15, seats: 4, rot: 0, chairColor: '#c93b3b', clothColor: '#fbf1da' },
+          { id: 't5', x: -0.2, z: 1.15, seats: 4, rot: 0, chairColor: '#e9e2d6', clothColor: '#fbf1da' },
+          { id: 't6', x: 2.55, z: 1.15, seats: 4, rot: 0, chairColor: '#3658c9', clothColor: '#fbf1da' }
+        ],
+        props: [
+          { id: 'p1', kind: 'plant',     x: -6.15, z: 4.15, rot: 0 },
+          { id: 'p2', kind: 'plant',     x: -6.05, z: -3.45, rot: 0 },
+          { id: 'p3', kind: 'turntable', x: -2.35, z: 3.95, rot: 0 },
+          { id: 'p4', kind: 'breadbar',  x: -0.2,  z: 3.95, rot: 0 },
+          { id: 'p5', kind: 'register',  x: 1.65,  z: 3.95, rot: 0 },
+          { id: 'p6', kind: 'cake',      x: 4.35,  z: 3.95, rot: 0 },
+          { id: 'p7', kind: 'dessert',   x: 5.45,  z: 3.95, rot: 0 },
+          { id: 'p8', kind: 'plant',     x: 6.3,   z: 4.15, rot: 0 }
+        ]
+      };
+    }
+
+    let mapState = createInitialState();
+    const undoStack = [];
+
+    function pushUndoSnapshot() {
+      undoStack.push(JSON.stringify(mapState));
+      if (undoStack.length > 40) undoStack.shift();
+    }
+
+    function performUndo() {
+      if (undoStack.length === 0) {
+        showToast('Nothing to undo');
+        return;
+      }
+      mapState = JSON.parse(undoStack.pop());
+      closeRadialMenu();
+      rebuildAllFromState(true);
+      updateSunUI();
+      SoundFX.clink('D5');
+      showToast('Undid last change');
+    }
+
+    // --------------------------------------------------------------------------
+    // 3. PROCEDURAL CANVAS TEXTURES (Crisp, Seamless, Zero External URLs)
+    // --------------------------------------------------------------------------
+    function makeDiamondFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f5bb48';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Draw crisp golden diamond checkerboard
+      ctx.fillStyle = '#e7a130';
+      const drawDiamond = (cx, cy, r) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - r);
+        ctx.lineTo(cx + r, cy);
+        ctx.lineTo(cx, cy + r);
+        ctx.lineTo(cx - r, cy);
+        ctx.closePath();
+        ctx.fill();
+      };
+      drawDiamond(64, 64, 64);
+      drawDiamond(192, 192, 64);
+
+      // Subtle warm tile bevel lines
+      ctx.strokeStyle = 'rgba(255, 240, 190, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 128); ctx.lineTo(128, 0); ctx.lineTo(256, 128); ctx.lineTo(128, 256); ctx.closePath();
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function makeKitchenTileTexture(baseHex = '#8de2d4') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const col = new THREE.Color(baseHex);
+      const light = col.clone().offsetHSL(0, -0.02, 0.08).getStyle();
+      const dark = col.clone().offsetHSL(0, 0.02, -0.04).getStyle();
+      ctx.fillStyle = light;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = dark;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillRect(128, 128, 128, 128);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, 128, 128);
+      ctx.strokeRect(128, 128, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeWallPanelTexture(baseHex = '#4a2b3b') {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const base = new THREE.Color(baseHex);
+      const seam = base.clone().multiplyScalar(0.84).getStyle();
+      const hi = base.clone().offsetHSL(0, 0, 0.04).getStyle();
+
+      ctx.fillStyle = base.getStyle();
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Vertical wainscoting/wood-panel grooves
+      for (let x = 0; x < 256; x += 64) {
+        ctx.fillStyle = seam;
+        ctx.fillRect(x, 0, 5, 256);
+        ctx.fillStyle = hi;
+        ctx.fillRect(x + 5, 0, 2, 256);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeRugTexture(baseHex = '#7c3c4b') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      // Outer cream border
+      ctx.fillStyle = '#f2e2c8';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Inner berry oval
+      ctx.fillStyle = baseHex;
+      ctx.beginPath();
+      ctx.ellipse(256, 256, 224, 224, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Delicate inner stitched gold/cream ellipse
+      ctx.strokeStyle = 'rgba(248, 232, 200, 0.65)';
+      ctx.lineWidth = 6;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.ellipse(256, 256, 178, 178, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Subtle outer cream rim line
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#d9c4a6';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(256, 256, 240, 240, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeAwningTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#d93838' : '#fff8ee';
+        ctx.fillRect(i * 32, 0, 32, 128);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    }
+
+    function makeSignTexture(text, bg, fg, border = null) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 96);
+      if (border) {
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(6, 6, 244, 84);
+      }
+      ctx.fillStyle = fg;
+      ctx.font = '800 44px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 50);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // --------------------------------------------------------------------------
+    // 4. TACTILE ROUNDED GEOMETRY HELPERS (Zero raw sharp boxes)
+    // --------------------------------------------------------------------------
+    function createRoundedBox(w, h, d, r = 0.08, bevel = 0.04) {
+      const rad = Math.min(r, w * 0.45, d * 0.45);
+      const bev = Math.min(bevel, h * 0.4, rad * 0.8);
+      const shape = new THREE.Shape();
+      const hw = w / 2 - bev;
+      const hd = d / 2 - bev;
+      const rr = Math.max(0.01, rad - bev);
+
+      shape.moveTo(-hw + rr, -hd);
+      shape.lineTo(hw - rr, -hd);
+      shape.quadraticCurveTo(hw, -hd, hw, -hd + rr);
+      shape.lineTo(hw, hd - rr);
+      shape.quadraticCurveTo(hw, hd, hw - rr, hd);
+      shape.lineTo(-hw + rr, hd);
+      shape.quadraticCurveTo(-hw, hd, -hw, hd - rr);
+      shape.lineTo(-hw, -hd + rr);
+      shape.quadraticCurveTo(-hw, -hd, -hw + rr, -hd);
+
+      const extrudeH = Math.max(0.01, h - bev * 2);
+      const geom = new THREE.ExtrudeGeometry(shape, {
+        depth: extrudeH,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: bev,
+        bevelThickness: bev
+      });
+      // Rotate so thickness is along Y, centered at origin
+      geom.rotateX(-Math.PI / 2);
+      geom.translate(0, -extrudeH / 2, 0);
+      return geom;
+    }
+
+    // --------------------------------------------------------------------------
+    // 5. THREE.JS SCENE, LIGHTING, CAMERA & SMOOTH ORBIT CONTROLLER
+    // --------------------------------------------------------------------------
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#68e8f8');
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.2, 160);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    // Lighting rig — dynamically shifts with Sun/Moon Arc
+    const hemiLight = new THREE.HemisphereLight('#fff9eb', '#5e4058', 0.78);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fff4dc', 1.18);
+    sunLight.position.set(8, 16, 10);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 48;
+    const sc = 15;
+    sunLight.shadow.camera.left = -sc;
+    sunLight.shadow.camera.right = sc;
+    sunLight.shadow.camera.top = sc;
+    sunLight.shadow.camera.bottom = -sc;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Soft interior warm bounce light (intensifies gently at dusk/night)
+    const cozyFillLight = new THREE.PointLight('#ffbd6b', 0.3, 24, 1.5);
+    cozyFillLight.position.set(0, 3.6, 0);
+    scene.add(cozyFillLight);
+
+    // Custom silky spherical orbit controller (matches the iconic elevated front view initially)
+    const orbit = {
+      theta: 0.0,       // azimuth (0 = straight front looking North)
+      phi: 0.78,        // polar elevation
+      radius: 21.5,     // distance
+      targetTheta: 0.0,
+      targetPhi: 0.78,
+      targetRadius: 21.5,
+      target: new THREE.Vector3(0, 1.2, 0.2),
+      isOrbiting: false
+    };
+
+    function updateCamera(dt) {
+      const k = 1 - Math.exp(-10 * dt);
+      orbit.theta += (orbit.targetTheta - orbit.theta) * k;
+      orbit.phi += (orbit.targetPhi - orbit.phi) * k;
+      orbit.radius += (orbit.targetRadius - orbit.radius) * k;
+
+      const sinPhi = Math.sin(orbit.phi);
+      camera.position.set(
+        orbit.target.x + orbit.radius * sinPhi * Math.sin(orbit.theta),
+        orbit.target.y + orbit.radius * Math.cos(orbit.phi),
+        orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
+      );
+      camera.lookAt(orbit.target);
+    }
+
+    function resetCameraView() {
+      orbit.targetTheta = 0.0;
+      orbit.targetPhi = 0.78;
+      orbit.targetRadius = Math.max(19.5, mapState.room.width * 1.48);
+      SoundFX.swoosh();
+    }
+
+    // --------------------------------------------------------------------------
+    // 6. SCENE GROUPS & SHARED MATERIALS / PARTICLES
+    // --------------------------------------------------------------------------
+    const dioramaRoot = new THREE.Group();
+    scene.add(dioramaRoot);
+
+    const floorGroup = new THREE.Group();
+    const wallsGroup = new THREE.Group();
+    const rugGroup = new THREE.Group();
+    const queueGroup = new THREE.Group();
+    const kitchenGroup = new THREE.Group();
+    const tablesGroup = new THREE.Group();
+    const propsGroup = new THREE.Group();
+    const charactersGroup = new THREE.Group();
+    const handlesGroup = new THREE.Group();
+    const guidesGroup = new THREE.Group();
+    const particlesGroup = new THREE.Group();
+
+    dioramaRoot.add(
+      floorGroup, wallsGroup, rugGroup, queueGroup, kitchenGroup,
+      tablesGroup, propsGroup, charactersGroup, guidesGroup, handlesGroup, particlesGroup
+    );
+
+    const floorTex = makeDiamondFloorTexture();
+    const awningTex = makeAwningTexture();
+    const cocinaSignTex = makeSignTexture('COCINA', '#4d303c', '#ffefc9');
+    const openMatTex = makeSignTexture('OPEN', '#3fa39b', '#ffffff', '#b8f0ea');
+
+    // Dynamic sconce glow material & window pane material (respond to time of day)
+    const sconceBulbMat = new THREE.MeshStandardMaterial({
+      color: '#ffe599',
+      emissive: '#ffaa3b',
+      emissiveIntensity: 0.7,
+      roughness: 0.25
+    });
+    const windowGlassMat = new THREE.MeshStandardMaterial({
+      color: '#a8f4ff',
+      emissive: '#6ad9f5',
+      emissiveIntensity: 0.35,
+      roughness: 0.12
+    });
+    const wallMaterials = {
+      panelTex: makeWallPanelTexture(mapState.room.wallColor),
+      main: null,
+      molding: new THREE.MeshStandardMaterial({ color: '#6b475a', roughness: 0.65 }),
+      cap: new THREE.MeshStandardMaterial({ color: '#5c384b', roughness: 0.6 })
+    };
+    wallMaterials.main = new THREE.MeshStandardMaterial({
+      map: wallMaterials.panelTex,
+      roughness: 0.72,
+      metalness: 0.04
+    });
+
+    // Subtle chalk alignment guides & clearance feedback ring
+    const guideLineMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.65 });
+    const guideLineX = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-10,0.04,0), new THREE.Vector3(10,0.04,0)]), guideLineMat);
+    const guideLineZ = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0.04,-10), new THREE.Vector3(0,0.04,10)]), guideLineMat);
+    guideLineX.visible = false;
+    guideLineZ.visible = false;
+    guidesGroup.add(guideLineX, guideLineZ);
+
+    // Walkway pinch chalk ring
+    const pinchRingGeo = new THREE.RingGeometry(0.9, 1.05, 32);
+    pinchRingGeo.rotateX(-Math.PI / 2);
+    const pinchRingMat = new THREE.MeshBasicMaterial({ color: '#ff7066', transparent: true, opacity: 0.0, side: THREE.DoubleSide });
+    const pinchRing = new THREE.Mesh(pinchRingGeo, pinchRingMat);
+    pinchRing.position.y = 0.05;
+    guidesGroup.add(pinchRing);
+
+    // Playful 3D Pop/Dust Particles
+    const activeParticles = [];
+    const particleGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    function spawnBurst(pos, colorHex = '#fff4d6', count = 10) {
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+        const m = new THREE.Mesh(particleGeo, mat);
+        m.position.copy(pos);
+        m.position.y += 0.2;
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 1.6 + Math.random() * 2.2;
+        particlesGroup.add(m);
+        activeParticles.push({
+          mesh: m,
+          vel: new THREE.Vector3(Math.cos(angle) * speed, 2.2 + Math.random() * 2.5, Math.sin(angle) * speed),
+          life: 0.55 + Math.random() * 0.25,
+          maxLife: 0.8
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = activeParticles.length - 1; i >= 0; i--) {
+        const p = activeParticles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          particlesGroup.remove(p.mesh);
+          p.mesh.material.dispose();
+          activeParticles.splice(i, 1);
+          continue;
+        }
+        p.vel.y -= 9.5 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        const s = Math.max(0.01, p.life / p.maxLife);
+        p.mesh.scale.setScalar(s);
+        p.mesh.material.opacity = s;
+      }
+    }
+
+    // Track spring animations on meshes (spawn bounce, hover lift)
+    const springNodes = new Map();
+    function triggerBounce(obj, impulse = 0.28) {
+      const s = springNodes.get(obj) || { scale: 1, vel: 0, hoverLift: 0 };
+      s.scale = Math.max(0.45, 1 - impulse * 0.6);
+      s.vel = impulse * 9;
+      springNodes.set(obj, s);
+    }
+
+    // --------------------------------------------------------------------------
+    // 7. HELPER: CUTE STYLIZED CHARACTERS (Chef, Servers, Waiting Guests)
+    // --------------------------------------------------------------------------
+    function createCuteCharacter({ shirtColor = '#3a66cc', skinColor = '#f7caa6', hairColor = '#4a2e22', hat = 'none', hasTray = false, hasHearts = false }) {
+      const g = new THREE.Group();
+
+      // Feet / legs
+      const legMat = new THREE.MeshStandardMaterial({ color: '#332830', roughness: 0.8 });
+      const legL = new THREE.Mesh(createRoundedBox(0.14, 0.2, 0.14, 0.04, 0.02), legMat);
+      legL.position.set(-0.09, 0.1, 0);
+      const legR = legL.clone();
+      legR.position.x = 0.09;
+      g.add(legL, legR);
+
+      // Torso
+      const torsoMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.65 });
+      const torso = new THREE.Mesh(createRoundedBox(0.36, 0.34, 0.24, 0.09, 0.04), torsoMat);
+      torso.position.y = 0.36;
+      torso.castShadow = true;
+      g.add(torso);
+
+      // Head
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.55 });
+      const head = new THREE.Mesh(createRoundedBox(0.38, 0.34, 0.32, 0.12, 0.06), skinMat);
+      head.position.y = 0.68;
+      head.castShadow = true;
+      g.add(head);
+
+      // Cute eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: '#241820' });
+      const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8);
+      const eL = new THREE.Mesh(eyeGeo, eyeMat);
+      eL.position.set(-0.08, 0.68, 0.155);
+      const eR = eL.clone();
+      eR.position.x = 0.08;
+      g.add(eL, eR);
+
+      // Rosy cheeks
+      const cheekMat = new THREE.MeshBasicMaterial({ color: '#f28c8c' });
+      const cL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), cheekMat);
+      cL.position.set(-0.13, 0.63, 0.148);
+      const cR = cL.clone();
+      cR.position.x = 0.13;
+      g.add(cL, cR);
+
+      // Hat / Hair
+      if (hat === 'chef') {
+        const chefMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 });
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.14, 12), chefMat);
+        band.position.y = 0.88;
+        const puff1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), chefMat);
+        puff1.position.set(0, 1.0, 0);
+        const puff2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), chefMat);
+        puff2.position.set(-0.1, 0.96, 0);
+        const puff3 = puff2.clone();
+        puff3.position.x = 0.1;
+        g.add(band, puff1, puff2, puff3);
+      } else if (hat === 'cap') {
+        const capMat = new THREE.MeshStandardMaterial({ color: '#f4b43a', roughness: 0.5 });
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+        dome.position.y = 0.78;
+        g.add(dome);
+      } else {
+        const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.7 });
+        const hair = new THREE.Mesh(createRoundedBox(0.41, 0.15, 0.35, 0.1, 0.04), hairMat);
+        hair.position.set(0, 0.84, -0.01);
+        g.add(hair);
+      }
+
+      // Golden cloche tray for front server
+      if (hasTray) {
+        const goldMat = new THREE.MeshStandardMaterial({ color: '#f4c64b', metalness: 0.55, roughness: 0.25 });
+        const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.03, 14), goldMat);
+        tray.position.set(0.26, 0.46, 0.14);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), goldMat);
+        dome.position.set(0.26, 0.47, 0.14);
+        g.add(tray, dome);
+      }
+
+      // Tiny waiting heart bar
+      if (hasHearts) {
+        const bar = new THREE.Group();
+        const heartMat = new THREE.MeshBasicMaterial({ color: '#ff5d78' });
+        for (let i = -1; i <= 1; i++) {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), heartMat);
+          dot.position.set(i * 0.09, 1.04, 0.05);
+          bar.add(dot);
+        }
+        g.add(bar);
+      }
+
+      g.userData.bobPhase = Math.random() * Math.PI * 2;
+      return g;
+    }
+
+    // --------------------------------------------------------------------------
+    // 8. FLOOR, BASE SLAB & SMART CAMERA-AWARE CUTAWAY WALLS
+    // --------------------------------------------------------------------------
+    const wallObjects = { north: null, south: null, east: null, west: null };
+    const edgeHandles = {}; // N, S, E, W, Height
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) grp.remove(grp.children[0]);
+    }
+
+    function buildFloorAndBase() {
+      clearGroup(floorGroup);
+      const { width, depth } = mapState.room;
+
+      // World-space UV scaling so diamonds NEVER stretch when dragging walls!
+      floorTex.repeat.set(width / 1.45, depth / 1.45);
+      floorTex.offset.set((width % 1.45) * 0.1, (depth % 1.45) * 0.1);
+
+      // Thick tactile wooden diorama plinth underneath
+      const plinthMat = new THREE.MeshStandardMaterial({ color: '#3b2130', roughness: 0.78 });
+      const plinth = new THREE.Mesh(createRoundedBox(width + 0.7, 0.56, depth + 0.7, 0.25, 0.06), plinthMat);
+      plinth.position.y = -0.32;
+      plinth.receiveShadow = true;
+      floorGroup.add(plinth);
+
+      // Golden diamond interior floor slab
+      const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.62 });
+      const floorMesh = new THREE.Mesh(createRoundedBox(width, 0.12, depth, 0.1, 0.02), floorMat);
+      floorMesh.position.y = -0.06;
+      floorMesh.receiveShadow = true;
+      floorMesh.userData = { kind: 'floor' };
+      floorGroup.add(floorMesh);
+
+      // Front-left "OPEN" entrance mat anchored near front-left entrance
+      const matGeo = createRoundedBox(1.45, 0.04, 0.42, 0.14, 0.015);
+      const openMat = new THREE.Mesh(matGeo, new THREE.MeshStandardMaterial({ map: openMatTex, roughness: 0.75 }));
+      openMat.position.set(-width / 2 + 1.45, 0.02, depth / 2 - 0.38);
+      openMat.receiveShadow = true;
+      floorGroup.add(openMat);
+
+      // Front-left subtle wooden doorstep protruding just outside the entrance
+      const step = new THREE.Mesh(
+        createRoundedBox(1.9, 0.26, 0.52, 0.1, 0.03),
+        new THREE.MeshStandardMaterial({ color: '#4f3142', roughness: 0.75 })
+      );
+      step.position.set(-width / 2 + 1.45, -0.18, depth / 2 + 0.36);
+      floorGroup.add(step);
+    }
+
+    function createWindowAssembly(winData, wallHeight) {
+      const g = new THREE.Group();
+      const isDoor = winData.isDoor;
+      const winW = 1.65;
+      const winH = isDoor ? Math.min(3.35, wallHeight - 1.1) : Math.min(2.35, wallHeight - 2.0);
+      const sillY = isDoor ? 0.08 : 1.35;
+
+      // Dark outer window frame
+      const frameMat = new THREE.MeshStandardMaterial({ color: '#2b1824', roughness: 0.6 });
+      const frame = new THREE.Mesh(createRoundedBox(winW + 0.18, winH + 0.18, 0.16, 0.05, 0.02), frameMat);
+      frame.position.set(0, sillY + winH / 2, 0.18);
+      g.add(frame);
+
+      // Glowing sky glass pane
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(winW - 0.04, winH - 0.04, 0.18), windowGlassMat);
+      glass.position.set(0, sillY + winH / 2, 0.19);
+      g.add(glass);
+
+      // Mullion crossbars
+      const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.07, winH, 0.21), frameMat);
+      mullionV.position.set(0, sillY + winH / 2, 0.2);
+      const mullionH = new THREE.Mesh(new THREE.BoxGeometry(winW, 0.07, 0.21), frameMat);
+      mullionH.position.set(0, sillY + winH * 0.52, 0.2);
+      g.add(mullionV, mullionH);
+
+      // Warm wooden shutters on left and right
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#a86239', roughness: 0.72 });
+      const shutterL = new THREE.Mesh(createRoundedBox(0.32, winH + 0.06, 0.12, 0.04, 0.02), woodMat);
+      shutterL.position.set(-winW / 2 - 0.24, sillY + winH / 2, 0.2);
+      const shutterR = shutterL.clone();
+      shutterR.position.x = winW / 2 + 0.24;
+      g.add(shutterL, shutterR);
+
+      if (!isDoor) {
+        // Cozy flowerbox with greenery & tiny red blossoms
+        const box = new THREE.Mesh(createRoundedBox(winW + 0.24, 0.28, 0.28, 0.05, 0.02), woodMat);
+        box.position.set(0, sillY - 0.05, 0.28);
+        g.add(box);
+
+        const bushMat = new THREE.MeshStandardMaterial({ color: '#469e54', roughness: 0.7 });
+        const blossomMat = new THREE.MeshStandardMaterial({ color: '#ff667a', roughness: 0.5 });
+        for (let i = -3; i <= 3; i++) {
+          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 7), bushMat);
+          leaf.position.set(i * 0.22, sillY + 0.12, 0.28 + (i % 2) * 0.03);
+          g.add(leaf);
+          if (i % 2 === 0) {
+            const fl = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 6), blossomMat);
+            fl.position.set(i * 0.22, sillY + 0.2, 0.32);
+            g.add(fl);
+          }
+        }
+      } else {
+        // Brass French door handle
+        const brass = new THREE.MeshStandardMaterial({ color: '#f2c75c', metalness: 0.6, roughness: 0.25 });
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), brass);
+        knob.position.set(0.14, 1.05, 0.32);
+        g.add(knob);
+      }
+
+      // Invisible generous hit slab for easy dragging
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(winW + 0.8, winH + 0.5, 0.45),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.set(0, sillY + winH / 2, 0.25);
+      hit.userData = { editable: true, kind: 'window', id: winData.id, root: g, label: isDoor ? 'French Door · Drag up for Window' : 'Window · Slide or Drag Down for Door' };
+      g.add(hit);
+
+      g.userData = { kind: 'window', id: winData.id };
+      return g;
+    }
+
+    function createSconce() {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.11, 0.12, 10),
+        new THREE.MeshStandardMaterial({ color: '#785038', roughness: 0.5 })
+      );
+      base.rotation.x = Math.PI / 2;
+      base.position.z = 0.18;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), sconceBulbMat);
+      bulb.position.set(0, -0.05, 0.28);
+      g.add(base, bulb);
+      return g;
+    }
+
+    function createFramedArt(canvasColor = '#fff7ee') {
+      const g = new THREE.Group();
+      const frame = new THREE.Mesh(
+        createRoundedBox(1.3, 1.8, 0.12, 0.05, 0.02),
+        new THREE.MeshStandardMaterial({ color: '#291722', roughness: 0.6 })
+      );
+      const art = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 1.56, 0.14),
+        new THREE.MeshStandardMaterial({ color: canvasColor, roughness: 0.5 })
+      );
+      g.add(frame, art);
+      return g;
+    }
+
+    function createCocinaAssembly(wallHeight) {
+      const g = new THREE.Group();
+      // Back hatch niche
+      const niche = new THREE.Mesh(
+        createRoundedBox(1.75, 2.25, 0.18, 0.14, 0.03),
+        new THREE.MeshStandardMaterial({ color: '#7c8696', roughness: 0.55 })
+      );
+      niche.position.set(0, 2.1, 0.16);
+      g.add(niche);
+
+      // Dark brown COCINA lower counter panel
+      const signPanel = new THREE.Mesh(
+        createRoundedBox(1.45, 0.72, 0.22, 0.05, 0.02),
+        new THREE.MeshStandardMaterial({ map: cocinaSignTex, roughness: 0.65 })
+      );
+      signPanel.position.set(0, 1.5, 0.24);
+      g.add(signPanel);
+
+      // Red & white striped awning
+      const awning = new THREE.Mesh(
+        createRoundedBox(1.56, 0.28, 0.44, 0.06, 0.02),
+        new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.55 })
+      );
+      awning.position.set(0, 2.02, 0.34);
+      awning.rotation.x = 0.22;
+      g.add(awning);
+
+      // Cute plate emblem on awning corner
+      const plate = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16),
+        new THREE.MeshStandardMaterial({ color: '#fff8ee', roughness: 0.3 })
+      );
+      plate.rotation.x = Math.PI / 2;
+      plate.position.set(0.38, 2.26, 0.44);
+      const tomato = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.08, 14),
+        new THREE.MeshStandardMaterial({ color: '#d94545', roughness: 0.35 })
+      );
+      tomato.rotation.x = Math.PI / 2;
+      tomato.position.set(0.38, 2.26, 0.46);
+      g.add(plate, tomato);
+
+      // Metallic exhaust hood
+      const metalMat = new THREE.MeshStandardMaterial({ color: '#a5b0c2', metalness: 0.35, roughness: 0.38 });
+      const hoodBase = new THREE.Mesh(createRoundedBox(1.62, 0.34, 0.78, 0.08, 0.04), metalMat);
+      hoodBase.position.set(0, 2.66, 0.48);
+      hoodBase.castShadow = true;
+      const hoodSlope = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.76, 0.44, 4), metalMat);
+      hoodSlope.rotation.y = Math.PI / 4;
+      hoodSlope.position.set(0, 3.04, 0.46);
+      g.add(hoodBase, hoodSlope);
+
+      // Tall auto-height ventilation duct stretching cleanly to roofline!
+      const ductH = Math.max(0.6, wallHeight - 3.15);
+      const duct = new THREE.Mesh(createRoundedBox(0.62, ductH, 0.54, 0.06, 0.02), metalMat);
+      duct.position.set(0, 3.22 + ductH / 2, 0.42);
+      duct.castShadow = true;
+      g.add(duct);
+
+      // Hit box for sliding Cocina along back wall
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, Math.max(3.5, wallHeight - 0.5), 0.9),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.set(0, Math.max(2.2, wallHeight * 0.45), 0.45);
+      hit.userData = { editable: true, kind: 'cocina', id: 'cocina', root: g, label: 'Cocina Hood · Drag Horizontally' };
+      g.add(hit);
+
+      return g;
+    }
+
+    function autoAdjustWindowsForWidth() {
+      // Smart Tiny Glade rule: keep windows nicely spaced & spawn/despawn when room widens/shrinks!
+      const usableW = mapState.room.width - 3.2; // reserve space for Cocina
+      const desiredCount = Math.max(1, Math.min(5, Math.round(usableW / 3.5)));
+      if (mapState.windows.length < desiredCount) {
+        while (mapState.windows.length < desiredCount) {
+          mapState.windows.push({ id: nextId('w'), u: 0.4, isDoor: false });
+        }
+        redistributeWindowU();
+        SoundFX.pop('A4');
+      } else if (mapState.windows.length > desiredCount) {
+        mapState.windows.length = desiredCount;
+        redistributeWindowU();
+        SoundFX.clack('D3');
+      }
+    }
+
+    function redistributeWindowU() {
+      const n = mapState.windows.length;
+      const cocU = mapState.cocina.u;
+      const maxU = cocU > 0.5 ? Math.max(0.45, cocU - 0.18) : 0.88;
+      const minU = cocU <= 0.5 ? Math.min(0.55, cocU + 0.18) : 0.14;
+      for (let i = 0; i < n; i++) {
+        mapState.windows[i].u = n === 1 ? (minU + maxU) / 2 : minU + (i / (n - 1)) * (maxU - minU);
+      }
+    }
+
+    function buildWalls() {
+      clearGroup(wallsGroup);
+      const { width, depth, height, wallColor } = mapState.room;
+      const t = 0.34; // solid wall thickness
+
+      // Refresh wall panel texture color & world-space repeat
+      wallMaterials.panelTex = makeWallPanelTexture(wallColor);
+      wallMaterials.panelTex.repeat.set(width / 2.2, height / 3.2);
+      wallMaterials.main.map = wallMaterials.panelTex;
+      wallMaterials.main.needsUpdate = true;
+
+      // Helper to construct one smart cutaway-capable wall container
+      function makeWall(side, len, posX, posZ, rotY, normalVec) {
+        const container = new THREE.Group();
+        container.position.set(posX, 0, posZ);
+        container.rotation.y = rotY;
+
+        // Scalable full-height wall mesh (scales Y smoothly during cutaway!)
+        const bodyGroup = new THREE.Group();
+        const wallMesh = new THREE.Mesh(createRoundedBox(len + t, height, t, 0.06, 0.025), wallMaterials.main);
+        wallMesh.position.y = height / 2;
+        wallMesh.receiveShadow = true;
+        wallMesh.castShadow = true;
+        wallMesh.userData = { paintable: 'wall', kind: 'wall' };
+        bodyGroup.add(wallMesh);
+
+        // Interior horizontal molding trim line
+        const molding = new THREE.Mesh(
+          createRoundedBox(len - 0.04, 0.16, 0.08, 0.03, 0.015),
+          wallMaterials.molding
+        );
+        molding.position.set(0, Math.min(3.9, height * 0.64), t / 2 + 0.02);
+        bodyGroup.add(molding);
+
+        // Top architectural bevel cap (slides down with cutaway!)
+        const topCap = new THREE.Mesh(
+          createRoundedBox(len + t + 0.14, 0.2, t + 0.14, 0.06, 0.03),
+          wallMaterials.cap
+        );
+        topCap.position.y = height + 0.02;
+
+        // Wall-mounted decor container (fades/scales cleanly when wall cuts away)
+        const decorGroup = new THREE.Group();
+
+        container.add(bodyGroup, topCap, decorGroup);
+        container.userData = {
+          side,
+          normal: normalVec, // points INWARD toward room center
+          bodyGroup,
+          topCap,
+          decorGroup,
+          cutProgress: side === 'south' ? 1 : 0 // start south cut down cleanly
+        };
+        wallsGroup.add(container);
+        wallObjects[side] = container;
+        return container;
+      }
+
+      // North (back), South (front), West (left), East (right)
+      const north = makeWall('north', width, 0, -depth / 2 - t / 2, 0, new THREE.Vector3(0, 0, 1));
+      const south = makeWall('south', width, 0, depth / 2 + t / 2, Math.PI, new THREE.Vector3(0, 0, -1));
+      const west  = makeWall('west',  depth, -width / 2 - t / 2, 0, Math.PI / 2, new THREE.Vector3(1, 0, 0));
+      const east  = makeWall('east',  depth, width / 2 + t / 2, 0, -Math.PI / 2, new THREE.Vector3(-1, 0, 0));
+
+      // Populate North wall: Shuttered Windows + Sconces + Cocina
+      const sortedWins = [...mapState.windows].sort((a, b) => a.u - b.u);
+      sortedWins.forEach((w) => {
+        const winMesh = createWindowAssembly(w, height);
+        winMesh.position.x = (w.u - 0.5) * (width - 1.6);
+        north.userData.decorGroup.add(winMesh);
+      });
+
+      // Auto-place glowing sconces neatly between windows
+      for (let i = 0; i < sortedWins.length - 1; i++) {
+        const midU = (sortedWins[i].u + sortedWins[i + 1].u) / 2;
+        const sc = createSconce();
+        sc.position.set((midU - 0.5) * (width - 1.6), 2.3, 0.05);
+        north.userData.decorGroup.add(sc);
+      }
+
+      // Cocina Hood & Auto-Height Exhaust Duct
+      const cocinaMesh = createCocinaAssembly(height);
+      cocinaMesh.position.x = (mapState.cocina.u - 0.5) * (width - 1.6);
+      north.userData.decorGroup.add(cocinaMesh);
+
+      // Populate West & East Side Walls: Framed Art Panels + Sconces
+      const artSpacing = Math.min(2.4, depth * 0.25);
+      [west, east].forEach((sideWall, idx) => {
+        const art1 = createFramedArt('#fffaf2');
+        art1.position.set(idx === 0 ? -artSpacing * 0.85 : artSpacing * 0.85, 2.15, t / 2 + 0.04);
+        const art2 = createFramedArt('#f56e78');
+        art2.position.set(idx === 0 ? artSpacing * 0.95 : -artSpacing * 0.95, 2.15, t / 2 + 0.04);
+
+        const s1 = createSconce();
+        s1.position.set(0, 2.25, 0.05);
+        const s2 = createSconce();
+        s2.position.set(idx === 0 ? -artSpacing * 1.65 : artSpacing * 1.65, 2.25, 0.05);
+
+        sideWall.userData.decorGroup.add(art1, art2, s1, s2);
+      });
+
+      // Populate South Wall (visible when you orbit behind the restaurant!) with cozy front-door window & sconces
+      const frontDoor = createWindowAssembly({ id: 'front-door', u: 0.85, isDoor: true }, height);
+      frontDoor.position.x = width / 2 - 1.45;
+      south.userData.decorGroup.add(frontDoor);
+      const southSconce = createSconce();
+      southSconce.position.set(0, 2.25, 0.05);
+      south.userData.decorGroup.add(southSconce);
+    }
+
+    function updateWallCutaways(dt) {
+      const camDir = new THREE.Vector3().subVectors(camera.position, orbit.target);
+      camDir.y = 0;
+      if (camDir.lengthSq() < 0.0001) return;
+      camDir.normalize();
+
+      const h = mapState.room.height;
+      const minCutH = 0.42; // neat wainscot cutaway rim
+      const k = 1 - Math.exp(-11 * dt);
+
+      Object.values(wallObjects).forEach((w) => {
+        if (!w) return;
+        // If camera is on the opposite side of the wall's inward normal, wall blocks view -> cut it down!
+        const dot = camDir.dot(w.userData.normal);
+        const targetCut = dot < -0.18 ? 1 : 0;
+        w.userData.cutProgress += (targetCut - w.userData.cutProgress) * k;
+
+        const p = w.userData.cutProgress;
+        const currH = THREE.MathUtils.lerp(h, minCutH, p);
+        const scaleY = currH / h;
+        w.userData.bodyGroup.scale.y = scaleY;
+        w.userData.topCap.position.y = currH + 0.02;
+
+        // Smoothly tuck decor away once cutaway drops below molding
+        const decorVis = THREE.MathUtils.clamp(1 - p * 1.65, 0, 1);
+        w.userData.decorGroup.scale.set(1, Math.max(0.001, decorVis), Math.max(0.001, decorVis));
+        w.userData.decorGroup.visible = decorVis > 0.04;
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 9. CENTRAL OVAL RUG (Draggable & Smoothly Resizable)
+    // --------------------------------------------------------------------------
+    let rugRimHandle = null;
+
+    function buildRug() {
+      clearGroup(rugGroup);
+      const { x, z, rx, rz, color } = mapState.rug;
+      const g = new THREE.Group();
+      g.position.set(x, 0.025, z);
+
+      const rugTex = makeRugTexture(color);
+      const cylGeo = new THREE.CylinderGeometry(1, 1, 0.036, 48);
+      const rugMesh = new THREE.Mesh(
+        cylGeo,
+        new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.88 })
+      );
+      rugMesh.scale.set(rx, 1, rz);
+      rugMesh.receiveShadow = true;
+      rugMesh.userData = {
+        editable: true,
+        paintable: 'rug',
+        kind: 'rug',
+        id: 'rug',
+        root: g,
+        label: 'Oval Rug · Drag to Move · Pull Rim to Resize'
+      };
+      g.add(rugMesh);
+
+      // Subtle glowing rim bead (visible only on hover)
+      rugRimHandle = createHandleOrb('#fff7e0', 0.22);
+      rugRimHandle.position.set(rx, 0.14, 0);
+      rugRimHandle.visible = false;
+      rugRimHandle.userData = {
+        editable: true,
+        kind: 'rug-resize',
+        root: g,
+        label: 'Drag to Reshape Rug'
+      };
+      g.add(rugRimHandle);
+
+      rugGroup.add(g);
+    }
+
+    // --------------------------------------------------------------------------
+    // 10. CURVED WAITING QUEUE RIBBON SPLINE + LIVE RE-ALIGNING GUESTS
+    // --------------------------------------------------------------------------
+    const queueBeads = [];
+
+    function buildWaitingQueue() {
+      clearGroup(queueGroup);
+      queueBeads.length = 0;
+
+      const pts = mapState.queuePoints.map(p => new THREE.Vector3(p.x, 0.02, p.z));
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const samples = curve.getSpacedPoints(26);
+
+      // Build smooth rounded carpet ribbon along spline using overlapping smooth discs + segments
+      const carpetMat = new THREE.MeshStandardMaterial({ color: '#784958', roughness: 0.85 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: '#a87d8b', roughness: 0.8 });
+
+      for (let i = 0; i < samples.length; i++) {
+        const pt = samples[i];
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.78, 0.035, 16), rimMat);
+        disc.position.set(pt.x, 0.018, pt.z);
+        disc.receiveShadow = true;
+        disc.userData = { editable: true, kind: 'queue-carpet', label: 'Queue Path · Drag Beads to Curve' };
+        queueGroup.add(disc);
+
+        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.042, 16), carpetMat);
+        inner.position.set(pt.x, 0.022, pt.z);
+        inner.receiveShadow = true;
+        queueGroup.add(inner);
+      }
+
+      // Populate adorable waiting guests neatly paired along the curved path!
+      const totalLen = curve.getLength();
+      const rowCount = Math.max(2, Math.min(7, Math.floor(totalLen / 1.02)));
+      const outfits = ['#e8833a', '#3a66cc', '#d45a5a', '#4fa67a', '#d99e32'];
+
+      for (let r = 0; r < rowCount; r++) {
+        const t = 0.08 + (r / Math.max(1, rowCount - 1)) * 0.82;
+        const pos = curve.getPointAt(t);
+        const tangent = curve.getTangentAt(t);
+        const perp = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+        const yaw = Math.atan2(tangent.x, tangent.z);
+
+        [-0.27, 0.27].forEach((offset, sideIdx) => {
+          const guest = createCuteCharacter({
+            shirtColor: outfits[(r + sideIdx) % outfits.length],
+            hat: r % 2 === 0 ? 'cap' : 'none',
+            hasHearts: sideIdx === 0 && r % 2 === 0
+          });
+          guest.position.set(pos.x + perp.x * offset, 0.04, pos.z + perp.z * offset);
+          guest.rotation.y = yaw;
+          guest.userData.isCharacter = true;
+          queueGroup.add(guest);
+        });
+      }
+
+      // 3 Draggable Spline Control Beads (glow softly when hovered)
+      mapState.queuePoints.forEach((pt, idx) => {
+        const bead = createHandleOrb('#ffd980', 0.24);
+        bead.position.set(pt.x, 0.22, pt.z);
+        bead.userData = {
+          editable: true,
+          kind: 'queue-node',
+          index: idx,
+          label: 'Drag to Curve Waiting Queue'
+        };
+        queueGroup.add(bead);
+        queueBeads.push(bead);
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 11. SMART AUTO-REFLOWING MINT KITCHEN ZONE + CHEF + COUNTERS
+    // --------------------------------------------------------------------------
+    let kitchenResizeHandle = null;
+
+    function buildKitchenZone() {
+      clearGroup(kitchenGroup);
+      const { x, z, w, d, color } = mapState.kitchen;
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+
+      // Rounded mint checkered kitchen mat
+      const kTex = makeKitchenTileTexture(color);
+      kTex.repeat.set(w / 1.2, d / 1.2);
+      const matMesh = new THREE.Mesh(
+        createRoundedBox(w, 0.05, d, 0.28, 0.015),
+        new THREE.MeshStandardMaterial({ map: kTex, roughness: 0.52 })
+      );
+      matMesh.position.y = 0.025;
+      matMesh.receiveShadow = true;
+      matMesh.userData = {
+        editable: true,
+        paintable: 'kitchen',
+        kind: 'kitchen',
+        root: g,
+        label: 'Kitchen Zone · Drag to Move · Pull Corner to Resize'
+      };
+      g.add(matMesh);
+
+      const counterMat = new THREE.MeshStandardMaterial({ color: '#543c4c', roughness: 0.6 });
+      const slotMat = new THREE.MeshStandardMaterial({ color: '#3b2835', roughness: 0.7 });
+
+      // Back prep counter automatically adapts width
+      const prepW = Math.max(1.4, w - 0.55);
+      const prep = new THREE.Mesh(createRoundedBox(prepW, 0.72, 0.68, 0.1, 0.03), counterMat);
+      prep.position.set(0, 0.38, -d / 2 + 0.45);
+      prep.castShadow = true;
+      prep.receiveShadow = true;
+      g.add(prep);
+
+      // Cute sizzling burger / pan detail on prep counter
+      const pan = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.16, 0.06, 12),
+        new THREE.MeshStandardMaterial({ color: '#e69b3a', roughness: 0.4 })
+      );
+      pan.position.set(-prepW * 0.25, 0.76, -d / 2 + 0.45);
+      g.add(pan);
+
+      // Cute Chef with white toque hat positioned naturally behind prep & serving counter
+      const chef = createCuteCharacter({ shirtColor: '#ffffff', hat: 'chef' });
+      chef.position.set(w * 0.16, 0.04, -d / 2 + 1.25);
+      chef.userData.isCharacter = true;
+      g.add(chef);
+
+      // Vertical slotted serving counter along left edge of kitchen (bays auto-scale with depth!)
+      const servLen = Math.max(1.8, d - 2.05);
+      const serv = new THREE.Mesh(createRoundedBox(0.95, 0.76, servLen, 0.12, 0.03), counterMat);
+      serv.position.set(-w / 2 + 0.58, 0.4, 0.15);
+      serv.castShadow = true;
+      serv.receiveShadow = true;
+      g.add(serv);
+
+      // Slotted warming trays along the serving counter
+      const trayCount = Math.max(2, Math.floor(servLen / 0.72));
+      for (let i = 0; i < trayCount; i++) {
+        const tz = -servLen / 2 + 0.45 + (i / Math.max(1, trayCount - 1)) * Math.max(0.1, servLen - 0.9);
+        const tray = new THREE.Mesh(createRoundedBox(0.68, 0.08, 0.5, 0.06, 0.015), slotMat);
+        tray.position.set(-w / 2 + 0.58, 0.78, 0.15 + tz);
+        g.add(tray);
+      }
+
+      // Colorful POS / Register station at front end of serving counter
+      const posBase = new THREE.Mesh(createRoundedBox(0.92, 0.78, 0.85, 0.1, 0.03), counterMat);
+      posBase.position.set(-w / 2 + 0.58, 0.41, d / 2 - 0.58);
+      posBase.castShadow = true;
+      g.add(posBase);
+
+      const btnColors = ['#ff5964', '#ffd166', '#4ecdc4', '#a78bfa'];
+      btnColors.forEach((c, idx) => {
+        const btn = new THREE.Mesh(
+          new THREE.BoxGeometry(0.14, 0.09, 0.16),
+          new THREE.MeshStandardMaterial({ color: c, roughness: 0.35 })
+        );
+        btn.position.set(-w / 2 + 0.35 + idx * 0.16, 0.84, d / 2 - 0.58);
+        g.add(btn);
+      });
+
+      // Corner resize pill handle (visible on hover)
+      kitchenResizeHandle = createHandleOrb('#aef5e8', 0.24);
+      kitchenResizeHandle.position.set(-w / 2, 0.24, d / 2);
+      kitchenResizeHandle.visible = false;
+      kitchenResizeHandle.userData = {
+        editable: true,
+        kind: 'kitchen-resize',
+        root: g,
+        label: 'Drag to Expand / Shrink Kitchen'
+      };
+      g.add(kitchenResizeHandle);
+
+      kitchenGroup.add(g);
+    }
+
+    // --------------------------------------------------------------------------
+    // 12. SMART PROCEDURAL DINING TABLES (2/4/6 Seats + Chair Dodging!)
+    // --------------------------------------------------------------------------
+    const tableLookup = new Map();
+
+    function createChairMesh(colorHex, tableId) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.58 });
+      const legMat = new THREE.MeshStandardMaterial({ color: '#5c3a28', roughness: 0.75 });
+
+      const seat = new THREE.Mesh(createRoundedBox(0.46, 0.14, 0.46, 0.08, 0.025), mat);
+      seat.position.y = 0.34;
+      seat.castShadow = true;
+      seat.userData = { paintable: 'chair', tableId };
+
+      const back = new THREE.Mesh(createRoundedBox(0.46, 0.42, 0.13, 0.07, 0.025), mat);
+      back.position.set(0, 0.56, -0.18);
+      back.castShadow = true;
+      back.userData = { paintable: 'chair', tableId };
+
+      [[-0.16, -0.16], [0.16, -0.16], [-0.16, 0.16], [0.16, 0.16]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.32, 8), legMat);
+        leg.position.set(lx, 0.16, lz);
+        g.add(leg);
+      });
+
+      g.add(seat, back);
+      return g;
+    }
+
+    function buildTables() {
+      clearGroup(tablesGroup);
+      tableLookup.clear();
+
+      mapState.tables.forEach((td) => {
+        const g = new THREE.Group();
+        g.position.set(td.x, 0, td.z);
+        g.rotation.y = td.rot;
+
+        // Smart sizing by seat count (2, 4, or 6)
+        const isSix = td.seats >= 6;
+        const isFour = td.seats === 4;
+        const topW = isSix ? 1.85 : 1.32;
+        const topD = isSix ? 1.55 : (isFour ? 1.48 : 0.92);
+
+        const woodMat = new THREE.MeshStandardMaterial({ color: '#8f522b', roughness: 0.68 });
+        const clothMat = new THREE.MeshStandardMaterial({ color: td.clothColor, roughness: 0.82 });
+
+        // Warm wooden rounded table skirt & legs
+        const skirt = new THREE.Mesh(createRoundedBox(topW, 0.24, topD, 0.14, 0.04), woodMat);
+        skirt.position.y = 0.56;
+        skirt.castShadow = true;
+        skirt.receiveShadow = true;
+        g.add(skirt);
+
+        const legGeo = new THREE.CylinderGeometry(0.055, 0.045, 0.52, 8);
+        [[-topW / 2 + 0.16, -topD / 2 + 0.16], [topW / 2 - 0.16, -topD / 2 + 0.16],
+         [-topW / 2 + 0.16, topD / 2 - 0.16],  [topW / 2 - 0.16, topD / 2 - 0.16]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(legGeo, woodMat);
+          leg.position.set(lx, 0.26, lz);
+          leg.castShadow = true;
+          g.add(leg);
+        });
+
+        // Draped cream tablecloth
+        const cloth = new THREE.Mesh(createRoundedBox(topW + 0.08, 0.12, topD + 0.08, 0.15, 0.04), clothMat);
+        cloth.position.y = 0.71;
+        cloth.castShadow = true;
+        cloth.receiveShadow = true;
+        cloth.userData = { paintable: 'cloth', tableId: td.id };
+        g.add(cloth);
+
+        // Cute centerpiece dish / flower pot anchored at center
+        const dish = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.15, 0.12, 0.05, 14),
+          new THREE.MeshStandardMaterial({ color: '#ffcf66', roughness: 0.35 })
+        );
+        dish.position.y = 0.79;
+        const berry = new THREE.Mesh(
+          new THREE.SphereGeometry(0.075, 10, 10),
+          new THREE.MeshStandardMaterial({ color: '#e65555', roughness: 0.4 })
+        );
+        berry.position.y = 0.84;
+        g.add(dish, berry);
+
+        // Procedural flanking chairs with smart boundary dodging!
+        const chairSlots = [];
+        if (td.seats === 2) {
+          chairSlots.push({ x: -topW / 2 - 0.38, z: 0, ry: Math.PI / 2 });
+          chairSlots.push({ x:  topW / 2 + 0.38, z: 0, ry: -Math.PI / 2 });
+        } else if (td.seats === 4) {
+          [-0.38, 0.38].forEach((cz) => {
+            chairSlots.push({ x: -topW / 2 - 0.38, z: cz, ry: Math.PI / 2 });
+            chairSlots.push({ x:  topW / 2 + 0.38, z: cz, ry: -Math.PI / 2 });
+          });
+        } else {
+          // 6 seats: 3 per side!
+          [-0.5, 0, 0.5].forEach((cz) => {
+            chairSlots.push({ x: -topW / 2 - 0.38, z: cz, ry: Math.PI / 2 });
+            chairSlots.push({ x:  topW / 2 + 0.38, z: cz, ry: -Math.PI / 2 });
+          });
+        }
+
+        const hw = mapState.room.width / 2 - 0.35;
+        const hd = mapState.room.depth / 2 - 0.35;
+        const cosR = Math.cos(td.rot);
+        const sinR = Math.sin(td.rot);
+
+        chairSlots.forEach((slot) => {
+          // Check world position of chair — if pinched by wall, tuck cleanly closer under table!
+          const wx = td.x + slot.x * cosR + slot.z * sinR;
+          const wz = td.z - slot.x * sinR + slot.z * cosR;
+          const pinched = Math.abs(wx) > hw || Math.abs(wz) > hd;
+          const tuck = pinched ? 0.62 : 1.0;
+
+          const ch = createChairMesh(td.chairColor, td.id);
+          ch.position.set(slot.x * tuck, 0, slot.z);
+          ch.rotation.y = slot.ry;
+          g.add(ch);
+        });
+
+        // Subtle side stretch handle (visible on hover — pull to morph 2 <-> 4 <-> 6 seats!)
+        const stretchHandle = createHandleOrb('#ffe499', 0.2);
+        stretchHandle.position.set(0, 0.86, topD / 2 + 0.16);
+        stretchHandle.visible = false;
+        stretchHandle.userData = {
+          editable: true,
+          kind: 'table-stretch',
+          id: td.id,
+          root: g,
+          label: 'Drag to Grow / Shrink Seats'
+        };
+        g.add(stretchHandle);
+
+        // Generous body collider for smooth dragging & radial menu click
+        const hit = new THREE.Mesh(
+          new THREE.BoxGeometry(topW + 0.9, 1.0, topD + 0.25),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hit.position.y = 0.5;
+        hit.userData = {
+          editable: true,
+          kind: 'table',
+          id: td.id,
+          root: g,
+          stretchHandle,
+          label: `${td.seats}-Seat Table · Drag or Click`
+        };
+        g.add(hit);
+
+        g.userData = { kind: 'table', id: td.id, stretchHandle };
+        tablesGroup.add(g);
+        tableLookup.set(td.id, g);
+      });
+    }
+
+    // --------------------------------------------------------------------------
+    // 13. STANDALONE COZY PROPS & AMBIENT SERVERS
+    // --------------------------------------------------------------------------
+    const propLookup = new Map();
+
+    function createPropMesh(p) {
+      const g = new THREE.Group();
+      g.position.set(p.x, 0, p.z);
+      g.rotation.y = p.rot || 0;
+
+      const wood = new THREE.MeshStandardMaterial({ color: '#9c5c34', roughness: 0.7 });
+      const dark = new THREE.MeshStandardMaterial({ color: '#3b2b34', roughness: 0.6 });
+      const cream = new THREE.MeshStandardMaterial({ color: '#fbf2e0', roughness: 0.55 });
+
+      if (p.kind === 'plant') {
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.2, 0.34, 12),
+          new THREE.MeshStandardMaterial({ color: '#c76846', roughness: 0.75 })
+        );
+        pot.position.y = 0.17;
+        pot.castShadow = true;
+        const leafMat = new THREE.MeshStandardMaterial({ color: '#4ea656', roughness: 0.65 });
+        const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), leafMat);
+        b1.position.set(0, 0.52, 0);
+        b1.castShadow = true;
+        const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshStandardMaterial({ color: '#63ba64', roughness: 0.65 }));
+        b2.position.set(0.14, 0.68, 0.08);
+        g.add(pot, b1, b2);
+      } else if (p.kind === 'turntable') {
+        const body = new THREE.Mesh(createRoundedBox(0.95, 0.48, 0.62, 0.08, 0.025), wood);
+        body.position.y = 0.24;
+        body.castShadow = true;
+        const top = new THREE.Mesh(createRoundedBox(0.86, 0.06, 0.54, 0.06, 0.015), new THREE.MeshStandardMaterial({ color: '#58b39a', roughness: 0.5 }));
+        top.position.y = 0.5;
+        const vinyl = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 16), dark);
+        vinyl.position.set(-0.1, 0.55, 0);
+        const label = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 12), new THREE.MeshStandardMaterial({ color: '#f2c14e' }));
+        label.position.set(-0.1, 0.555, 0);
+        g.add(body, top, vinyl, label);
+      } else if (p.kind === 'breadbar') {
+        const body = new THREE.Mesh(createRoundedBox(1.38, 0.5, 0.56, 0.08, 0.025), wood);
+        body.position.y = 0.25;
+        body.castShadow = true;
+        const top = new THREE.Mesh(createRoundedBox(1.26, 0.08, 0.46, 0.06, 0.015), cream);
+        top.position.y = 0.52;
+        const loaf = new THREE.Mesh(createRoundedBox(0.55, 0.16, 0.24, 0.08, 0.04), new THREE.MeshStandardMaterial({ color: '#e39b42', roughness: 0.65 }));
+        loaf.position.set(-0.2, 0.62, 0);
+        g.add(body, top, loaf);
+      } else if (p.kind === 'register') {
+        const base = new THREE.Mesh(createRoundedBox(0.96, 0.48, 0.62, 0.08, 0.025), wood);
+        base.position.y = 0.24;
+        base.castShadow = true;
+        const mach = new THREE.Mesh(createRoundedBox(0.52, 0.28, 0.36, 0.05, 0.02), dark);
+        mach.position.set(-0.08, 0.6, 0);
+        const receipt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.24), cream);
+        receipt.position.set(0.26, 0.5, 0);
+        g.add(base, mach, receipt);
+      } else if (p.kind === 'cake') {
+        const stand = new THREE.Mesh(createRoundedBox(0.76, 0.5, 0.72, 0.1, 0.03), wood);
+        stand.position.y = 0.25;
+        stand.castShadow = true;
+        const cake = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.24, 16), cream);
+        cake.position.y = 0.62;
+        const icing = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.07, 16), new THREE.MeshStandardMaterial({ color: '#f7889c', roughness: 0.4 }));
+        icing.position.y = 0.74;
+        const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshStandardMaterial({ color: '#e63946' }));
+        cherry.position.y = 0.82;
+        g.add(stand, cake, icing, cherry);
+      } else {
+        // dessert mini-stove
+        const body = new THREE.Mesh(createRoundedBox(0.84, 0.52, 0.64, 0.08, 0.025), cream);
+        body.position.y = 0.26;
+        body.castShadow = true;
+        const accent = new THREE.Mesh(createRoundedBox(0.76, 0.14, 0.58, 0.05, 0.015), new THREE.MeshStandardMaterial({ color: '#e87a3d', roughness: 0.5 }));
+        accent.position.y = 0.55;
+        g.add(body, accent);
+      }
+
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.0, 0.9),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.y = 0.45;
+      hit.userData = {
+        editable: true,
+        kind: 'prop',
+        id: p.id,
+        root: g,
+        label: `${p.kind.charAt(0).toUpperCase() + p.kind.slice(1)} · Drag or Click`
+      };
+      g.add(hit);
+      g.userData = { kind: 'prop', id: p.id };
+      return g;
+    }
+
+    function buildPropsAndServers() {
+      clearGroup(propsGroup);
+      clearGroup(charactersGroup);
+      propLookup.clear();
+
+      mapState.props.forEach((p) => {
+        const m = createPropMesh(p);
+        propsGroup.add(m);
+        propLookup.set(p.id, m);
+      });
+
+      // Cute Server 1 (front-left with golden cloche platter)
+      const server1 = createCuteCharacter({ shirtColor: '#fff5e6', hairColor: '#5c3324', hasTray: true });
+      server1.position.set(-mapState.room.width / 2 + 3.2, 0, mapState.room.depth / 2 - 0.9);
+      server1.userData.isCharacter = true;
+      charactersGroup.add(server1);
+
+      // Cute Server 2 (red apron near center rug)
+      const server2 = createCuteCharacter({ shirtColor: '#de4557', hairColor: '#3b2422' });
+      server2.position.set(mapState.rug.x + 0.95, 0.03, mapState.rug.z - 1.35);
+      server2.rotation.y = Math.PI;
+      server2.userData.isCharacter = true;
+      charactersGroup.add(server2);
+    }
+
+    // --------------------------------------------------------------------------
+    // 14. DIEGETIC ROOM-SCULPTING EDGE HANDLES (Visible on hover!)
+    // --------------------------------------------------------------------------
+    function createHandleOrb(colorHex = '#ffffff', radius = 0.24) {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 16, 16),
+        new THREE.MeshStandardMaterial({
+          color: colorHex,
+          emissive: colorHex,
+          emissiveIntensity: 0.45,
+          roughness: 0.2,
+          transparent: true,
+          opacity: 0.92
+        })
+      );
+      return m;
+    }
+
+    function buildRoomSculptHandles() {
+      clearGroup(handlesGroup);
+      const { width, depth, height } = mapState.room;
+
+      function makeEdgePill(side, x, y, z, sx, sy, sz, label) {
+        const pill = new THREE.Mesh(
+          createRoundedBox(sx, sy, sz, 0.14, 0.04),
+          new THREE.MeshStandardMaterial({
+            color: '#fff8e8',
+            emissive: '#ffd573',
+            emissiveIntensity: 0.35,
+            transparent: true,
+            opacity: 0.42,
+            roughness: 0.2
+          })
+        );
+        pill.position.set(x, y, z);
+        pill.userData = {
+          editable: true,
+          kind: 'room-edge',
+          side,
+          label
+        };
+        handlesGroup.add(pill);
+        edgeHandles[side] = pill;
+      }
+
+      // 4 sleek translucent glowing pills hugging the diorama outer edges
+      makeEdgePill('east',  width / 2 + 0.58, 0.18, 0, 0.28, 0.22, 1.8, 'Drag to Stretch Width');
+      makeEdgePill('west', -width / 2 - 0.58, 0.18, 0, 0.28, 0.22, 1.8, 'Drag to Stretch Width');
+      makeEdgePill('south', 0, 0.18, depth / 2 + 0.58, 1.8, 0.22, 0.28, 'Drag to Stretch Depth');
+      makeEdgePill('north', 0, 0.18, -depth / 2 - 0.58, 1.8, 0.22, 0.28, 'Drag to Stretch Depth');
+
+      // Vertical wall height handle tucked gracefully at the rear-left roof corner
+      makeEdgePill('height', -width / 2 - 0.42, height + 0.25, -depth / 2 - 0.42, 0.42, 0.42, 0.42, 'Drag Up / Down for Wall Height');
+    }
+
+    function rebuildAllFromState(withBounce = false) {
+      buildFloorAndBase();
+      buildWalls();
+      buildRug();
+      buildWaitingQueue();
+      buildKitchenZone();
+      buildTables();
+      buildPropsAndServers();
+      buildRoomSculptHandles();
+      if (withBounce) triggerBounce(dioramaRoot, 0.14);
+    }
+
+    // --------------------------------------------------------------------------
+    // 15. AMBIENT SUN / MOON ATMOSPHERE SYSTEM
+    // --------------------------------------------------------------------------
+    const skyColors = [
+      { t: 0.0,  bg: '#9be7ff', sun: '#ffe9b8', sunI: 1.0,  hemi: 0.72, glow: 0.6,  pane: '#c4f5ff' }, // Dawn
+      { t: 0.28, bg: '#68e8f8', sun: '#fff5de', sunI: 1.22, hemi: 0.82, glow: 0.45, pane: '#b5f7ff' }, // Crisp Cyan Morning (matches reference!)
+      { t: 0.65, bg: '#ffbe8a', sun: '#ffa964', sunI: 1.15, hemi: 0.68, glow: 1.2,  pane: '#ffd6a8' }, // Golden Sunset
+      { t: 1.0,  bg: '#23284a', sun: '#8ca5e8', sunI: 0.45, hemi: 0.38, glow: 2.35, pane: '#3c528c' }  // Cozy Candlelit Night
+    ];
+
+    function applyTimeOfDay(t) {
+      mapState.timeOfDay = THREE.MathUtils.clamp(t, 0, 1);
+
+      // Find surrounding keyframes
+      let a = skyColors[0], b = skyColors[skyColors.length - 1];
+      for (let i = 0; i < skyColors.length - 1; i++) {
+        if (t >= skyColors[i].t && t <= skyColors[i + 1].t) {
+          a = skyColors[i]; b = skyColors[i + 1];
+          break;
+        }
+      }
+      const f = (t - a.t) / Math.max(0.0001, b.t - a.t);
+      const bgCol = new THREE.Color(a.bg).lerp(new THREE.Color(b.bg), f);
+      scene.background = bgCol;
+      document.body.style.background = '#' + bgCol.getHexString();
+
+      sunLight.color.set(a.sun).lerp(new THREE.Color(b.sun), f);
+      sunLight.intensity = THREE.MathUtils.lerp(a.sunI, b.sunI, f);
+      hemiLight.intensity = THREE.MathUtils.lerp(a.hemi, b.hemi, f);
+
+      // Move sun across the sky arc
+      const angle = THREE.MathUtils.lerp(-0.9, 1.1, t);
+      sunLight.position.set(Math.sin(angle) * 16, 10 + Math.cos(angle) * 9, 9);
+
+      // Warm sconces & interior candle fill glow brightly as evening falls!
+      const glow = THREE.MathUtils.lerp(a.glow, b.glow, f);
+      sconceBulbMat.emissiveIntensity = glow;
+      cozyFillLight.intensity = THREE.MathUtils.lerp(0.25, 1.35, t);
+      windowGlassMat.color.set(a.pane).lerp(new THREE.Color(b.pane), f);
+      windowGlassMat.emissive.set(a.pane).lerp(new THREE.Color(b.pane), f);
+      windowGlassMat.emissiveIntensity = THREE.MathUtils.lerp(0.45, 0.15, t);
+    }
+
+    // --------------------------------------------------------------------------
+    // 16. ZERO-CLUTTER DIEGETIC RADIAL PETAL MENU & TOOLS
+    // --------------------------------------------------------------------------
+    let currentTool = 'sculpt'; // 'sculpt' | 'paint'
+    let activePaintColor = '#c93b3b';
+    let selectedRadialTarget = null;
+
+    const radialMenuEl = document.getElementById('radial-menu');
+    const hoverPillEl = document.getElementById('hover-pill');
+    const toastEl = document.getElementById('toast-whisper');
+    const dockWrapEl = document.getElementById('dock-wrapper');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden-toast');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden-toast'), 1750);
+    }
+
+    function projectToScreen(vec3) {
+      const v = vec3.clone().project(camera);
+      return {
+        x: (v.x * 0.5 + 0.5) * window.innerWidth,
+        y: (-v.y * 0.5 + 0.5) * window.innerHeight
+      };
+    }
+
+    function openRadialMenu(target) {
+      selectedRadialTarget = target;
+      radialMenuEl.innerHTML = '';
+
+      const actions = [];
+      if (target.kind === 'table') {
+        const td = mapState.tables.find(t => t.id === target.id);
+        if (!td) return;
+        actions.push(
+          { icon: '↻', title: 'Rotate 45°', fn: () => { pushUndoSnapshot(); td.rot += Math.PI / 4; buildTables(); SoundFX.clack('E3'); } },
+          { icon: td.seats === 6 ? '2' : (td.seats + 2), title: 'Cycle Seats (2/4/6)', fn: () => { pushUndoSnapshot(); td.seats = td.seats === 2 ? 4 : (td.seats === 4 ? 6 : 2); buildTables(); triggerBounce(tableLookup.get(td.id), 0.3); SoundFX.pop('A4'); } },
+          { icon: '🎨', title: 'Cycle Chair Color', fn: () => {
+              pushUndoSnapshot();
+              const palette = ['#c93b3b', '#3658c9', '#e9e2d6', '#5da87a', '#e3a83b'];
+              const next = palette[(palette.indexOf(td.chairColor) + 1) % palette.length];
+              td.chairColor = next;
+              buildTables();
+              SoundFX.clink('G5');
+            }
+          },
+          { icon: '❐', title: 'Duplicate Table', fn: () => {
+              pushUndoSnapshot();
+              const copy = { ...td, id: nextId('t'), x: Math.min(mapState.room.width / 2 - 1.2, td.x + 1.4), z: td.z + 0.5 };
+              mapState.tables.push(copy);
+              buildTables();
+              spawnBurst(new THREE.Vector3(copy.x, 0.5, copy.z), '#ffe6a3', 10);
+              SoundFX.pop('C5');
+              closeRadialMenu();
+            }
+          },
+          { icon: '✕', title: 'Remove', danger: true, fn: () => {
+              pushUndoSnapshot();
+              spawnBurst(new THREE.Vector3(td.x, 0.5, td.z), td.chairColor, 12);
+              mapState.tables = mapState.tables.filter(t => t.id !== td.id);
+              buildTables();
+              SoundFX.toss();
+              closeRadialMenu();
+            }
+          }
+        );
+      } else if (target.kind === 'prop') {
+        const p = mapState.props.find(x => x.id === target.id);
+        if (!p) return;
+        actions.push(
+          { icon: '↻', title: 'Rotate 45°', fn: () => { pushUndoSnapshot(); p.rot = (p.rot || 0) + Math.PI / 4; buildPropsAndServers(); SoundFX.clack('F3'); } },
+          { icon: '❐', title: 'Duplicate', fn: () => {
+              pushUndoSnapshot();
+              const copy = { ...p, id: nextId('p'), x: p.x + 0.9, z: p.z };
+              mapState.props.push(copy);
+              buildPropsAndServers();
+              spawnBurst(new THREE.Vector3(copy.x, 0.4, copy.z), '#d2f5dc', 8);
+              SoundFX.pop('B4');
+              closeRadialMenu();
+            }
+          },
+          { icon: '✕', title: 'Remove', danger: true, fn: () => {
+              pushUndoSnapshot();
+              spawnBurst(new THREE.Vector3(p.x, 0.4, p.z), '#ffd180', 10);
+              mapState.props = mapState.props.filter(x => x.id !== p.id);
+              buildPropsAndServers();
+              SoundFX.toss();
+              closeRadialMenu();
+            }
+          }
+        );
+      } else if (target.kind === 'window') {
+        const w = mapState.windows.find(x => x.id === target.id);
+        if (!w) return;
+        actions.push(
+          { icon: w.isDoor ? '🪟' : '🚪', title: w.isDoor ? 'Make Window' : 'Make French Door', fn: () => {
+              pushUndoSnapshot();
+              w.isDoor = !w.isDoor;
+              buildWalls();
+              SoundFX.pop('F4');
+              closeRadialMenu();
+            }
+          }
+        );
+      }
+
+      if (actions.length === 0) return;
+
+      const rad = 58;
+      actions.forEach((act, idx) => {
+        const angle = -Math.PI / 2 + (idx / actions.length) * Math.PI * 2;
+        const btn = document.createElement('button');
+        btn.className = `radial-petal glass-bubble text-sm font-extrabold ${act.danger ? 'text-rose-600' : 'text-[#4d2c3d]'}`;
+        btn.title = act.title;
+        btn.textContent = act.icon;
+        btn.style.left = `${Math.cos(angle) * rad}px`;
+        btn.style.top = `${Math.sin(angle) * rad}px`;
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          act.fn();
+          if (selectedRadialTarget) openRadialMenu(selectedRadialTarget);
+        });
+        radialMenuEl.appendChild(btn);
+      });
+
+      updateRadialPosition();
+      radialMenuEl.classList.remove('hidden-radial');
+    }
+
+    function updateRadialPosition() {
+      if (!selectedRadialTarget) return;
+      let worldPos = new THREE.Vector3();
+      if (selectedRadialTarget.kind === 'table') {
+        const td = mapState.tables.find(t => t.id === selectedRadialTarget.id);
+        if (!td) { closeRadialMenu(); return; }
+        worldPos.set(td.x, 1.0, td.z);
+      } else if (selectedRadialTarget.kind === 'prop') {
+        const p = mapState.props.find(x => x.id === selectedRadialTarget.id);
+        if (!p) { closeRadialMenu(); return; }
+        worldPos.set(p.x, 0.9, p.z);
+      } else if (selectedRadialTarget.kind === 'window') {
+        const w = mapState.windows.find(x => x.id === selectedRadialTarget.id);
+        if (!w) { closeRadialMenu(); return; }
+        worldPos.set((w.u - 0.5) * (mapState.room.width - 1.6), 2.5, -mapState.room.depth / 2);
+      }
+      const sp = projectToScreen(worldPos);
+      radialMenuEl.style.left = `${sp.x}px`;
+      radialMenuEl.style.top = `${sp.y}px`;
+    }
+
+    function closeRadialMenu() {
+      selectedRadialTarget = null;
+      radialMenuEl.classList.add('hidden-radial');
+    }
+
+    // --------------------------------------------------------------------------
+    // 17. RAYCASTING, DIRECT SMART DRAGGING, PAINT BRUSH & ORBIT INTERACTIONS
+    // --------------------------------------------------------------------------
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const northWallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+    let hoveredTarget = null;
+    let dragSession = null;
+    let pointerDownScreen = { x: 0, y: 0 };
+    let isPaintingStroke = false;
+    let hasInteractedOnce = false;
+
+    function hideInitialHint() {
+      if (hasInteractedOnce) return;
+      hasInteractedOnce = true;
+      setTimeout(() => {
+        document.getElementById('hint-text').style.opacity = '0';
+        document.getElementById('hint-text').style.pointerEvents = 'none';
+      }, 2800);
+    }
+
+    function setPointerNDC(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function intersectGround(clientX, clientY) {
+      setPointerNDC(clientX, clientY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const out = new THREE.Vector3();
+      raycaster.ray.intersectPlane(groundPlane, out);
+      return out;
+    }
+
+    function intersectNorthWall(clientX, clientY) {
+      setPointerNDC(clientX, clientY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      northWallPlane.constant = mapState.room.depth / 2;
+      const out = new THREE.Vector3();
+      raycaster.ray.intersectPlane(northWallPlane, out);
+      return out;
+    }
+
+    function pickInteractive(clientX, clientY) {
+      setPointerNDC(clientX, clientY);
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      // In Paint Mode, pick paintable surfaces first!
+      if (currentTool === 'paint') {
+        const hits = raycaster.intersectObjects([tablesGroup, rugGroup, kitchenGroup, wallsGroup], true);
+        for (const h of hits) {
+          if (h.object.userData && h.object.userData.paintable) {
+            return { hit: h, data: h.object.userData };
+          }
+        }
+        return null;
+      }
+
+      // Priority order: Handles -> Queue Beads -> Tables & Props -> Rug & Kitchen -> Windows/Cocina
+      const groups = [handlesGroup, tablesGroup, propsGroup, queueGroup, kitchenGroup, rugGroup, wallsGroup];
+      const hits = raycaster.intersectObjects(groups, true);
+      for (const h of hits) {
+        if (h.object.visible === false && !h.object.userData.editable) continue;
+        // Skip decor on walls that are currently cut away
+        let p = h.object;
+        let hiddenAncestor = false;
+        while (p) {
+          if (p.visible === false && p !== h.object) { hiddenAncestor = true; break; }
+          p = p.parent;
+        }
+        if (hiddenAncestor) continue;
+
+        if (h.object.userData && h.object.userData.editable) {
+          return { hit: h, data: h.object.userData };
+        }
+      }
+      return null;
+    }
+
+    function applyPaintAt(clientX, clientY, isFirstTap = false) {
+      const res = pickInteractive(clientX, clientY);
+      if (!res) return;
+      const d = res.data;
+      let changed = false;
+
+      if (d.paintable === 'chair') {
+        const td = mapState.tables.find(t => t.id === d.tableId);
+        if (td && td.chairColor !== activePaintColor) {
+          if (isFirstTap) pushUndoSnapshot();
+          td.chairColor = activePaintColor;
+          buildTables();
+          changed = true;
+        }
+      } else if (d.paintable === 'cloth') {
+        const td = mapState.tables.find(t => t.id === d.tableId);
+        if (td && td.clothColor !== activePaintColor) {
+          if (isFirstTap) pushUndoSnapshot();
+          td.clothColor = activePaintColor;
+          buildTables();
+          changed = true;
+        }
+      } else if (d.paintable === 'rug') {
+        if (mapState.rug.color !== activePaintColor) {
+          if (isFirstTap) pushUndoSnapshot();
+          mapState.rug.color = activePaintColor;
+          buildRug();
+          changed = true;
+        }
+      } else if (d.paintable === 'kitchen') {
+        if (mapState.kitchen.color !== activePaintColor) {
+          if (isFirstTap) pushUndoSnapshot();
+          mapState.kitchen.color = activePaintColor;
+          buildKitchenZone();
+          changed = true;
+        }
+      } else if (d.paintable === 'wall') {
+        if (mapState.room.wallColor !== activePaintColor) {
+          if (isFirstTap) pushUndoSnapshot();
+          mapState.room.wallColor = activePaintColor;
+          buildWalls();
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        spawnBurst(res.hit.point, activePaintColor, 7);
+        SoundFX.clink('F5');
+      }
+    }
+
+    // Soft magnetic floor snap (hold Shift for silky freeform)
+    function softSnap(val, step = 0.5, shiftKey = false) {
+      if (shiftKey) return val;
+      const snapped = Math.round(val / step) * step;
+      return Math.abs(val - snapped) < 0.16 ? snapped : val;
+    }
+
+    // Check subtle walkway overlap for diegetic chalk feedback
+    function checkWalkwayPinch(movingTable) {
+      let pinched = false;
+      for (const other of mapState.tables) {
+        if (other.id === movingTable.id) continue;
+        const dx = movingTable.x - other.x;
+        const dz = movingTable.z - other.z;
+        if (Math.hypot(dx, dz) < 1.95) {
+          pinched = true;
+          break;
+        }
+      }
+      // Also check kitchen counter clearance
+      const k = mapState.kitchen;
+      if (Math.abs(movingTable.x - k.x) < k.w / 2 + 0.85 && Math.abs(movingTable.z - k.z) < k.d / 2 + 0.65) {
+        pinched = true;
+      }
+      pinchRing.position.set(movingTable.x, 0.06, movingTable.z);
+      pinchRingMat.opacity = pinched ? 0.72 : 0.0;
+    }
+
+    // Pointer Events on Canvas
+    const domEl = renderer.domElement;
+
+    domEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Multi-touch pinch zoom tracking
+    const activeTouches = new Map();
+    let prevPinchDist = null;
+
+    domEl.addEventListener('pointerdown', (e) => {
+      SoundFX.unlock();
+      hideInitialHint();
+      activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activeTouches.size === 2) {
+        // Switch to 2-finger pinch zoom cleanly
+        dragSession = null;
+        orbit.isOrbiting = false;
+        const pts = Array.from(activeTouches.values());
+        prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        return;
+      }
+
+      pointerDownScreen = { x: e.clientX, y: e.clientY };
+
+      // Right-click or middle-click ALWAYS orbits smoothly!
+      if (e.button === 2 || e.button === 1) {
+        closeRadialMenu();
+        orbit.isOrbiting = true;
+        dockWrapEl.classList.add('dimmed');
+        domEl.className = 'cursor-grabbing';
+        return;
+      }
+
+      // Paint Brush Mode
+      if (currentTool === 'paint') {
+        closeRadialMenu();
+        isPaintingStroke = true;
+        applyPaintAt(e.clientX, e.clientY, true);
+        return;
+      }
+
+      const picked = pickInteractive(e.clientX, e.clientY);
+      if (!picked) {
+        // Clicked empty sky or bare floor -> smoothly orbit the 3D diorama!
+        closeRadialMenu();
+        orbit.isOrbiting = true;
+        dockWrapEl.classList.add('dimmed');
+        domEl.className = 'cursor-grabbing';
+        return;
+      }
+
+      // Begin Smart Drag Session!
+      closeRadialMenu();
+      const d = picked.data;
+      const gPt = intersectGround(e.clientX, e.clientY);
+      const wPt = intersectNorthWall(e.clientX, e.clientY);
+
+      dragSession = {
+        data: d,
+        startGround: gPt.clone(),
+        startWall: wPt.clone(),
+        startScreenY: e.clientY,
+        hasMoved: false,
+        snapshotTaken: false,
+        origRoom: { ...mapState.room },
+        origKitchen: { ...mapState.kitchen },
+        origRug: { ...mapState.rug }
+      };
+
+      if (d.kind === 'table') {
+        const td = mapState.tables.find(t => t.id === d.id);
+        dragSession.item = td;
+        dragSession.offset = new THREE.Vector3(td.x - gPt.x, 0, td.z - gPt.z);
+        triggerBounce(d.root, 0.2);
+        SoundFX.clack('C3');
+      } else if (d.kind === 'table-stretch') {
+        dragSession.item = mapState.tables.find(t => t.id === d.id);
+        SoundFX.clack('G3');
+      } else if (d.kind === 'prop') {
+        const pr = mapState.props.find(p => p.id === d.id);
+        dragSession.item = pr;
+        dragSession.offset = new THREE.Vector3(pr.x - gPt.x, 0, pr.z - gPt.z);
+        triggerBounce(d.root, 0.22);
+        SoundFX.clack('D3');
+      } else if (d.kind === 'rug') {
+        dragSession.offset = new THREE.Vector3(mapState.rug.x - gPt.x, 0, mapState.rug.z - gPt.z);
+        SoundFX.swoosh();
+      } else if (d.kind === 'kitchen') {
+        dragSession.offset = new THREE.Vector3(mapState.kitchen.x - gPt.x, 0, mapState.kitchen.z - gPt.z);
+        SoundFX.clack('B2');
+      } else if (d.kind === 'window') {
+        dragSession.item = mapState.windows.find(w => w.id === d.id);
+        SoundFX.clack('E3');
+      } else if (d.kind === 'cocina' || d.kind === 'queue-node' || d.kind === 'room-edge' || d.kind === 'rug-resize' || d.kind === 'kitchen-resize') {
+        SoundFX.clack('A2');
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (activeTouches.has(e.pointerId)) {
+        activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // 2-finger pinch zoom
+      if (activeTouches.size === 2 && prevPinchDist !== null) {
+        const pts = Array.from(activeTouches.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const delta = prevPinchDist - dist;
+        orbit.targetRadius = THREE.MathUtils.clamp(orbit.targetRadius + delta * 0.045, 9.5, 34);
+        prevPinchDist = dist;
+        return;
+      }
+
+      // Smooth Orbiting
+      if (orbit.isOrbiting) {
+        const dx = e.clientX - pointerDownScreen.x;
+        const dy = e.clientY - pointerDownScreen.y;
+        pointerDownScreen = { x: e.clientX, y: e.clientY };
+        orbit.targetTheta -= dx * 0.0072;
+        orbit.targetPhi = THREE.MathUtils.clamp(orbit.targetPhi - dy * 0.0055, 0.22, 1.38);
+        return;
+      }
+
+      // Continuous Paint Brush Stroke
+      if (isPaintingStroke && currentTool === 'paint') {
+        applyPaintAt(e.clientX, e.clientY, false);
+        return;
+      }
+
+      // Active Smart Drag Session
+      if (dragSession) {
+        const distPx = Math.hypot(e.clientX - pointerDownScreen.x, e.clientY - pointerDownScreen.y);
+        if (distPx > 5) {
+          dragSession.hasMoved = true;
+          if (!dragSession.snapshotTaken) {
+            pushUndoSnapshot();
+            dragSession.snapshotTaken = true;
+          }
+        }
+        if (!dragSession.hasMoved) return;
+
+        const d = dragSession.data;
+        const gPt = intersectGround(e.clientX, e.clientY);
+        const halfW = mapState.room.width / 2;
+        const halfD = mapState.room.depth / 2;
+
+        if (d.kind === 'table' && dragSession.item) {
+          const td = dragSession.item;
+          const nx = softSnap(gPt.x + dragSession.offset.x, 0.5, e.shiftKey);
+          const nz = softSnap(gPt.z + dragSession.offset.z, 0.5, e.shiftKey);
+          td.x = nx; td.z = nz;
+
+          const offFloor = Math.abs(nx) > halfW + 0.7 || Math.abs(nz) > halfD + 0.7;
+          buildTables();
+          const mesh = tableLookup.get(td.id);
+          if (mesh && offFloor) {
+            mesh.position.y = 0.45;
+            mesh.rotation.z = 0.18;
+            hoverPillEl.textContent = 'Release to Toss ✨';
+            hoverPillEl.style.opacity = '1';
+            hoverPillEl.style.left = `${e.clientX}px`;
+            hoverPillEl.style.top = `${e.clientY}px`;
+          } else {
+            hoverPillEl.style.opacity = '0';
+          }
+          // Subtle chalk guide lines
+          guideLineX.position.z = nz; guideLineX.visible = !offFloor;
+          guideLineZ.position.x = nx; guideLineZ.visible = !offFloor;
+          checkWalkwayPinch(td);
+        } else if (d.kind === 'table-stretch' && dragSession.item) {
+          const td = dragSession.item;
+          const dist = Math.hypot(gPt.x - td.x, gPt.z - td.z);
+          const newSeats = dist < 0.9 ? 2 : (dist < 1.48 ? 4 : 6);
+          if (newSeats !== td.seats) {
+            td.seats = newSeats;
+            buildTables();
+            triggerBounce(tableLookup.get(td.id), 0.32);
+            spawnBurst(new THREE.Vector3(td.x, 0.7, td.z), '#ffe8a3', 8);
+            SoundFX.pop(newSeats === 6 ? 'C5' : (newSeats === 4 ? 'A4' : 'F4'));
+          }
+        } else if (d.kind === 'prop' && dragSession.item) {
+          const pr = dragSession.item;
+          const nx = softSnap(gPt.x + dragSession.offset.x, 0.4, e.shiftKey);
+          const nz = softSnap(gPt.z + dragSession.offset.z, 0.4, e.shiftKey);
+          pr.x = nx; pr.z = nz;
+          const offFloor = Math.abs(nx) > halfW + 0.65 || Math.abs(nz) > halfD + 0.65;
+          buildPropsAndServers();
+          const mesh = propLookup.get(pr.id);
+          if (mesh && offFloor) {
+            mesh.position.y = 0.5;
+            mesh.rotation.z = 0.22;
+            hoverPillEl.textContent = 'Release to Toss ✨';
+            hoverPillEl.style.opacity = '1';
+            hoverPillEl.style.left = `${e.clientX}px`;
+            hoverPillEl.style.top = `${e.clientY}px`;
+          } else {
+            hoverPillEl.style.opacity = '0';
+          }
+        } else if (d.kind === 'rug') {
+          mapState.rug.x = THREE.MathUtils.clamp(gPt.x + dragSession.offset.x, -halfW + 1.5, halfW - 1.5);
+          mapState.rug.z = THREE.MathUtils.clamp(gPt.z + dragSession.offset.z, -halfD + 1.2, halfD - 1.2);
+          buildRug();
+        } else if (d.kind === 'rug-resize') {
+          mapState.rug.rx = THREE.MathUtils.clamp(Math.abs(gPt.x - mapState.rug.x), 1.0, halfW - 0.8);
+          mapState.rug.rz = THREE.MathUtils.clamp(Math.max(1.0, Math.abs(gPt.z - mapState.rug.z) + 1.15), 1.0, halfD - 0.8);
+          buildRug();
+          if (rugRimHandle) rugRimHandle.visible = true;
+        } else if (d.kind === 'queue-node') {
+          const idx = d.index;
+          mapState.queuePoints[idx].x = THREE.MathUtils.clamp(gPt.x, -halfW + 0.9, halfW - 0.9);
+          mapState.queuePoints[idx].z = THREE.MathUtils.clamp(gPt.z, -halfD + 0.9, halfD - 0.9);
+          buildWaitingQueue();
+        } else if (d.kind === 'kitchen') {
+          mapState.kitchen.x = THREE.MathUtils.clamp(softSnap(gPt.x + dragSession.offset.x, 0.5, e.shiftKey), -halfW + mapState.kitchen.w / 2 + 0.3, halfW - mapState.kitchen.w / 2 - 0.3);
+          mapState.kitchen.z = THREE.MathUtils.clamp(softSnap(gPt.z + dragSession.offset.z, 0.5, e.shiftKey), -halfD + mapState.kitchen.d / 2 + 0.3, halfD - mapState.kitchen.d / 2 - 0.3);
+          buildKitchenZone();
+        } else if (d.kind === 'kitchen-resize') {
+          const dx = Math.abs(gPt.x - mapState.kitchen.x) * 2;
+          const dz = Math.abs(gPt.z - mapState.kitchen.z) * 2;
+          mapState.kitchen.w = THREE.MathUtils.clamp(dx, 2.2, 6.2);
+          mapState.kitchen.d = THREE.MathUtils.clamp(dz, 3.2, mapState.room.depth - 1.5);
+          buildKitchenZone();
+          if (kitchenResizeHandle) kitchenResizeHandle.visible = true;
+        } else if (d.kind === 'window' && dragSession.item) {
+          const wPt = intersectNorthWall(e.clientX, e.clientY);
+          const u = THREE.MathUtils.clamp(wPt.x / (mapState.room.width - 1.6) + 0.5, 0.08, 0.92);
+          dragSession.item.u = u;
+          // Tiny Glade magic: drag down toward floor to morph into a French Door!
+          const wantDoor = wPt.y < 1.35;
+          if (wantDoor !== dragSession.item.isDoor) {
+            dragSession.item.isDoor = wantDoor;
+            SoundFX.pop(wantDoor ? 'E4' : 'A4');
+            showToast(wantDoor ? 'Morphed into French Door' : 'Morphed back to Shuttered Window');
+          }
+          buildWalls();
+        } else if (d.kind === 'cocina') {
+          const wPt = intersectNorthWall(e.clientX, e.clientY);
+          mapState.cocina.u = THREE.MathUtils.clamp(wPt.x / (mapState.room.width - 1.6) + 0.5, 0.12, 0.9);
+          buildWalls();
+        } else if (d.kind === 'room-edge') {
+          if (d.side === 'east' || d.side === 'west') {
+            const newW = THREE.MathUtils.clamp(Math.abs(gPt.x) * 2, 9.5, 22.0);
+            if (Math.abs(newW - mapState.room.width) > 0.05) {
+              mapState.room.width = newW;
+              autoAdjustWindowsForWidth();
+              buildFloorAndBase();
+              buildWalls();
+              buildRoomSculptHandles();
+            }
+          } else if (d.side === 'north' || d.side === 'south') {
+            const newD = THREE.MathUtils.clamp(Math.abs(gPt.z) * 2, 7.2, 16.0);
+            if (Math.abs(newD - mapState.room.depth) > 0.05) {
+              mapState.room.depth = newD;
+              buildFloorAndBase();
+              buildWalls();
+              buildRoomSculptHandles();
+            }
+          } else if (d.side === 'height') {
+            const dy = (dragSession.startScreenY - e.clientY) * 0.025;
+            mapState.room.height = THREE.MathUtils.clamp(dragSession.origRoom.height + dy, 4.2, 8.8);
+            buildWalls();
+            buildRoomSculptHandles();
+          }
+        }
+        return;
+      }
+
+      // Passive Hover Affordances (Hover-only handles, zero clutter!)
+      const picked = pickInteractive(e.clientX, e.clientY);
+      hoveredTarget = picked ? picked.data : null;
+
+      // Reset subtle hover handles
+      tableLookup.forEach((grp) => {
+        if (grp.userData.stretchHandle) grp.userData.stretchHandle.visible = false;
+      });
+      if (rugRimHandle) rugRimHandle.visible = false;
+      if (kitchenResizeHandle) kitchenResizeHandle.visible = false;
+      Object.values(edgeHandles).forEach((eh) => { eh.material.opacity = 0.28; });
+
+      if (currentTool === 'paint') {
+        domEl.className = 'cursor-paint';
+        hoverPillEl.style.opacity = '0';
+        return;
+      }
+
+      if (hoveredTarget) {
+        if (hoveredTarget.kind === 'table' || hoveredTarget.kind === 'table-stretch') {
+          const grp = tableLookup.get(hoveredTarget.id);
+          if (grp && grp.userData.stretchHandle) grp.userData.stretchHandle.visible = true;
+          domEl.className = hoveredTarget.kind === 'table-stretch' ? 'cursor-ns' : 'cursor-move';
+        } else if (hoveredTarget.kind === 'rug' || hoveredTarget.kind === 'rug-resize') {
+          if (rugRimHandle) rugRimHandle.visible = true;
+          domEl.className = hoveredTarget.kind === 'rug-resize' ? 'cursor-ew' : 'cursor-move';
+        } else if (hoveredTarget.kind === 'kitchen' || hoveredTarget.kind === 'kitchen-resize') {
+          if (kitchenResizeHandle) kitchenResizeHandle.visible = true;
+          domEl.className = hoveredTarget.kind === 'kitchen-resize' ? 'cursor-ew' : 'cursor-move';
+        } else if (hoveredTarget.kind === 'room-edge') {
+          edgeHandles[hoveredTarget.side].material.opacity = 0.92;
+          domEl.className = (hoveredTarget.side === 'east' || hoveredTarget.side === 'west') ? 'cursor-ew' : 'cursor-ns';
+        } else {
+          domEl.className = 'cursor-pointer';
+        }
+
+        if (hoveredTarget.label) {
+          hoverPillEl.textContent = hoveredTarget.label;
+          hoverPillEl.style.left = `${e.clientX}px`;
+          hoverPillEl.style.top = `${e.clientY}px`;
+          hoverPillEl.style.opacity = '1';
+        }
+      } else {
+        domEl.className = '';
+        hoverPillEl.style.opacity = '0';
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      activeTouches.delete(e.pointerId);
+      if (activeTouches.size < 2) prevPinchDist = null;
+
+      if (orbit.isOrbiting) {
+        orbit.isOrbiting = false;
+        dockWrapEl.classList.remove('dimmed');
+        domEl.className = '';
+      }
+
+      isPaintingStroke = false;
+      guideLineX.visible = false;
+      guideLineZ.visible = false;
+      pinchRingMat.opacity = 0;
+
+      if (dragSession) {
+        const d = dragSession.data;
+        const halfW = mapState.room.width / 2;
+        const halfD = mapState.room.depth / 2;
+
+        if (!dragSession.hasMoved) {
+          // Crisp click without drag -> open diegetic radial petal menu right over the object!
+          if (d.kind === 'table' || d.kind === 'prop' || d.kind === 'window') {
+            openRadialMenu(d);
+            SoundFX.clink('E5');
+          }
+        } else {
+          // Check Toss-to-Delete when flicked outside the diorama floor!
+          if (d.kind === 'table' && dragSession.item) {
+            const td = dragSession.item;
+            if (Math.abs(td.x) > halfW + 0.7 || Math.abs(td.z) > halfD + 0.7) {
+              spawnBurst(new THREE.Vector3(td.x, 0.5, td.z), td.chairColor, 14);
+              mapState.tables = mapState.tables.filter(t => t.id !== td.id);
+              buildTables();
+              SoundFX.toss();
+              showToast('Tossed table');
+            } else {
+              SoundFX.clack('C3');
+            }
+          } else if (d.kind === 'prop' && dragSession.item) {
+            const pr = dragSession.item;
+            if (Math.abs(pr.x) > halfW + 0.65 || Math.abs(pr.z) > halfD + 0.65) {
+              spawnBurst(new THREE.Vector3(pr.x, 0.5, pr.z), '#ffe18c', 12);
+              mapState.props = mapState.props.filter(p => p.id !== pr.id);
+              buildPropsAndServers();
+              SoundFX.toss();
+              showToast('Tossed item');
+            } else {
+              SoundFX.clack('D3');
+            }
+          }
+        }
+        hoverPillEl.style.opacity = '0';
+        dragSession = null;
+      }
+    });
+
+    // Smooth mouse-wheel zoom
+    domEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      orbit.targetRadius = THREE.MathUtils.clamp(orbit.targetRadius + e.deltaY * 0.012, 9.5, 34);
+    }, { passive: false });
+
+    // --------------------------------------------------------------------------
+    // 18. WIRE UP MINIMALIST FLOATING DOCK & SUN ARC CONTROLS
+    // --------------------------------------------------------------------------
+    const btnSculpt = document.getElementById('tool-sculpt');
+    const btnAdd = document.getElementById('tool-add');
+    const btnPaint = document.getElementById('tool-paint');
+    const btnUndo = document.getElementById('tool-undo');
+    const btnCamera = document.getElementById('tool-camera');
+    const fanAdd = document.getElementById('fan-add');
+    const fanPaint = document.getElementById('fan-paint');
+    const activePaintDot = document.getElementById('active-paint-dot');
+
+    function setActiveTool(mode) {
+      currentTool = mode === 'paint' ? 'paint' : 'sculpt';
+      btnSculpt.classList.toggle('active', mode === 'sculpt');
+      btnAdd.classList.toggle('active', mode === 'add');
+      btnPaint.classList.toggle('active', mode === 'paint');
+      fanAdd.classList.toggle('hidden-tray', mode !== 'add');
+      fanPaint.classList.toggle('hidden-tray', mode !== 'paint');
+      closeRadialMenu();
+    }
+
+    btnSculpt.addEventListener('click', () => { SoundFX.clack('E3'); setActiveTool('sculpt'); });
+    btnAdd.addEventListener('click', () => {
+      SoundFX.clack('G3');
+      setActiveTool(fanAdd.classList.contains('hidden-tray') ? 'add' : 'sculpt');
+    });
+    btnPaint.addEventListener('click', () => {
+      SoundFX.clack('A3');
+      setActiveTool(fanPaint.classList.contains('hidden-tray') ? 'paint' : 'sculpt');
+    });
+    btnUndo.addEventListener('click', performUndo);
+    btnCamera.addEventListener('click', resetCameraView);
+
+    // Quick-Add Furniture Spawners
+    document.querySelectorAll('.spawn-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        SoundFX.unlock();
+        pushUndoSnapshot();
+        const kind = btn.dataset.spawn;
+        const rx = (Math.random() - 0.5) * 3.0;
+        const rz = (Math.random() - 0.5) * 2.4;
+
+        if (kind === 'table') {
+          const td = { id: nextId('t'), x: rx, z: rz, seats: 4, rot: 0, chairColor: activePaintColor, clothColor: '#fbf1da' };
+          mapState.tables.push(td);
+          buildTables();
+          triggerBounce(tableLookup.get(td.id), 0.42);
+          spawnBurst(new THREE.Vector3(td.x, 0.5, td.z), '#ffe8a3', 12);
+          SoundFX.pop('G4');
+        } else {
+          const pr = { id: nextId('p'), kind, x: rx, z: rz, rot: 0 };
+          mapState.props.push(pr);
+          buildPropsAndServers();
+          triggerBounce(propLookup.get(pr.id), 0.45);
+          spawnBurst(new THREE.Vector3(pr.x, 0.4, pr.z), '#c4f5d6', 10);
+          SoundFX.pop('B4');
+        }
+        setActiveTool('sculpt');
+      });
+    });
+
+    // Paint Swatches
+    document.querySelectorAll('.swatch-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activePaintColor = btn.dataset.color;
+        activePaintDot.style.background = activePaintColor;
+        SoundFX.clink('C5');
+        showToast('Swipe across chairs, walls, rug or kitchen!');
+      });
+    });
+
+    // Help toggle dot
+    document.getElementById('btn-help-toggle').addEventListener('click', () => {
+      const ht = document.getElementById('hint-text');
+      const isHidden = ht.style.opacity === '0';
+      ht.style.opacity = isHidden ? '1' : '0';
+      ht.style.pointerEvents = isHidden ? 'auto' : 'none';
+      SoundFX.clack('F3');
+    });
+
+    // Keyboard shortcuts (Ctrl+Z Undo, 1/2/3 tools, R reset camera)
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        performUndo();
+      } else if (e.key === '1') setActiveTool('sculpt');
+      else if (e.key === '2') setActiveTool('add');
+      else if (e.key === '3') setActiveTool('paint');
+      else if (e.key.toLowerCase() === 'r') resetCameraView();
+      else if (e.key === 'Escape') closeRadialMenu();
+    });
+
+    // Ambient Sun / Moon Arc Interactive Dragging
+    const sunArcSvg = document.getElementById('sun-arc-svg');
+    const sunOrb = document.getElementById('sun-orb');
+    const sunHalo = document.getElementById('sun-orb-halo');
+    const moonCut = document.getElementById('moon-cut');
+    let isDraggingSun = false;
+
+    function updateSunUI() {
+      const t = mapState.timeOfDay;
+      // Quadratic Bezier point along M 16 58 Q 75 8 134 58
+      const mt = 1 - t;
+      const x = mt * mt * 16 + 2 * mt * t * 75 + t * t * 134;
+      const y = mt * mt * 58 + 2 * mt * t * 8 + t * t * 58;
+      sunOrb.setAttribute('cx', x);
+      sunOrb.setAttribute('cy', y);
+      sunHalo.setAttribute('cx', x);
+      sunHalo.setAttribute('cy', y);
+      moonCut.setAttribute('cx', x + 4.5);
+      moonCut.setAttribute('cy', y - 2.5);
+
+      // Morph sun orb smoothly into a crescent moon at night!
+      const isNight = t > 0.72;
+      sunOrb.setAttribute('fill', isNight ? '#eef2ff' : (t > 0.55 ? '#ff9c66' : '#ffe17d'));
+      moonCut.setAttribute('r', isNight ? ((t - 0.72) / 0.28) * 7.5 : 0);
+      applyTimeOfDay(t);
+    }
+
+    function scrubSun(clientX) {
+      const rect = sunArcSvg.getBoundingClientRect();
+      const t = THREE.MathUtils.clamp((clientX - rect.left - 14) / (rect.width - 28), 0, 1);
+      mapState.timeOfDay = t;
+      updateSunUI();
+    }
+
+    sunArcSvg.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      SoundFX.unlock();
+      isDraggingSun = true;
+      scrubSun(e.clientX);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (isDraggingSun) scrubSun(e.clientX);
+    });
+    window.addEventListener('pointerup', () => { isDraggingSun = false; });
+
+    // Responsive Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --------------------------------------------------------------------------
+    // 19. MAIN ANIMATION LOOP (Started strictly on window.onload)
+    // --------------------------------------------------------------------------
+    let prevTime = 0;
+
+    function animate(now = 0) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - prevTime) / 1000 || 0.016);
+      prevTime = now;
+      const t = now * 0.001;
+
+      updateCamera(dt);
+      updateWallCutaways(dt);
+      updateParticles(dt);
+
+      // Keep floating radial menu smoothly glued to 3D object while orbiting
+      if (selectedRadialTarget) updateRadialPosition();
+
+      // Update spring bounces & tactile hover lift on objects
+      springNodes.forEach((s, obj) => {
+        const force = (1 - s.scale) * 140;
+        s.vel = (s.vel + force * dt) * Math.exp(-10 * dt);
+        s.scale += s.vel * dt;
+        obj.scale.set(s.scale, 2 - s.scale, s.scale);
+        if (Math.abs(1 - s.scale) < 0.002 && Math.abs(s.vel) < 0.005) {
+          obj.scale.set(1, 1, 1);
+          springNodes.delete(obj);
+        }
+      });
+
+      // Gentle hover-lift micro-bounce on tables & props
+      tableLookup.forEach((grp, id) => {
+        if (dragSession && dragSession.data.id === id) return;
+        const isHov = hoveredTarget && hoveredTarget.id === id;
+        const targetY = isHov ? 0.09 : 0;
+        grp.position.y += (targetY - grp.position.y) * Math.min(1, 14 * dt);
+      });
+      propLookup.forEach((grp, id) => {
+        if (dragSession && dragSession.data.id === id) return;
+        const isHov = hoveredTarget && hoveredTarget.id === id;
+        const targetY = isHov ? 0.1 : 0;
+        grp.position.y += (targetY - grp.position.y) * Math.min(1, 14 * dt);
+      });
+
+      // Gentle joyful idle bobbing for Chef, Servers, & Waiting Guests
+      dioramaRoot.traverse((obj) => {
+        if (obj.userData && obj.userData.isCharacter) {
+          const ph = obj.userData.bobPhase || 0;
+          obj.position.y = 0.03 + Math.abs(Math.sin(t * 3.1 + ph)) * 0.055;
+        }
+      });
+
+      // Subtle floating pulse on Queue spline beads
+      queueBeads.forEach((b, i) => {
+        const isHov = hoveredTarget && (hoveredTarget.kind === 'queue-node' || hoveredTarget.kind === 'queue-carpet');
+        const targetOp = isHov ? 0.92 : 0.22;
+        b.material.opacity += (targetOp - b.material.opacity) * Math.min(1, 10 * dt);
+        b.position.y = 0.22 + Math.sin(t * 3 + i) * 0.04;
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    // Boot cleanly on window load
+    window.onload = function () {
+      rebuildAllFromState(false);
+      updateSunUI();
+      animate(0);
+    };
+  </script>
+</body>
+</html>

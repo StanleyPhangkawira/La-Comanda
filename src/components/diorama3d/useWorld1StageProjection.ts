@@ -104,7 +104,11 @@ export function useWorld1StageProjection({
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (rect && rect.width > 0 && rect.height > 0) {
-        setStageSize({ width: rect.width, height: rect.height });
+        setStageSize((prev) =>
+          prev.width === rect.width && prev.height === rect.height
+            ? prev
+            : { width: rect.width, height: rect.height }
+        );
       }
     });
     ro.observe(el);
@@ -150,17 +154,24 @@ export function useWorld1StageProjection({
     [roomSize, clientToSvgCoords]
   );
 
+  const onPanelAnchorChangeRef = useRef(onPanelAnchorChange);
+  onPanelAnchorChangeRef.current = onPanelAnchorChange;
+  const lastPanelAnchorRef = useRef<PanelScreenAnchor | null>(null);
+
   useLayoutEffect(() => {
-    if (!onPanelAnchorChange) return;
     if (!hasElectricityPanel || !electricityOutage) {
       updatePanelAnchorRef.current = null;
-      onPanelAnchorChange(null);
+      if (lastPanelAnchorRef.current !== null) {
+        lastPanelAnchorRef.current = null;
+        onPanelAnchorChangeRef.current?.(null);
+      }
       return;
     }
     const updateAnchor = () => {
+      const emit = onPanelAnchorChangeRef.current;
       const svg = svgRef.current;
       const proj = projectorRef.current;
-      if (!svg || !proj) return;
+      if (!emit || !svg || !proj) return;
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
       const panelElevY =
@@ -174,7 +185,29 @@ export function useWorld1StageProjection({
       pt.x = panelProj.x;
       pt.y = panelProj.y;
       const t = pt.matrixTransform(ctm);
-      onPanelAnchorChange({ x: t.x, y: t.y, scale: (ctm.a || 1) * panelProj.scale });
+      const next: PanelScreenAnchor = {
+        x: t.x,
+        y: t.y,
+        scale: (ctm.a || 1) * panelProj.scale,
+      };
+      if (
+        !Number.isFinite(next.x) ||
+        !Number.isFinite(next.y) ||
+        !Number.isFinite(next.scale)
+      ) {
+        return;
+      }
+      const prev = lastPanelAnchorRef.current;
+      if (
+        prev &&
+        Math.abs(next.x - prev.x) < 0.75 &&
+        Math.abs(next.y - prev.y) < 0.75 &&
+        Math.abs(next.scale - prev.scale) < 0.005
+      ) {
+        return;
+      }
+      lastPanelAnchorRef.current = next;
+      emit(next);
     };
     updatePanelAnchorRef.current = updateAnchor;
     updateAnchor();
@@ -187,7 +220,6 @@ export function useWorld1StageProjection({
     svgRef,
     hasElectricityPanel,
     electricityOutage,
-    onPanelAnchorChange,
     panelX,
     panelY,
     dioramaTheme.layoutMode,

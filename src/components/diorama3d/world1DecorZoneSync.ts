@@ -12,6 +12,7 @@ import {
   WallSide,
 } from '../../utils/customRoomLayout';
 import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
+import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import {
   canonToWorld3D,
   getActive3DRoomDims,
@@ -281,8 +282,9 @@ export function unprojectSvgToWallCoords(
 }
 
 /**
- * Syncs every individual wall item's 3D position and visibility at 60fps from
- * `CustomRoomLayout.wallItems`.
+ * Syncs every wall-mounted fixture, range hood, corner planter, and entrance door
+ * to the active room bounds and `CustomRoomLayout.wallItems` at 60fps so nothing
+ * flies or detaches when resizing the floor.
  */
 export function syncArchPropsDecorZones(
   archPropsGroup: THREE.Group | null,
@@ -302,10 +304,28 @@ export function syncArchPropsDecorZones(
     isExperimental,
     customLayout
   );
-  if (specs.length === 0) return;
 
   const wallItems = customLayout?.wallItems;
   const bounds = getRoomBounds(roomSize, customLayout);
+  const [leftWx, , backWz] = canonToWorld3D(bounds.canonLeftX, bounds.canonTopY, 0);
+  const [rightWx, , frontWz] = canonToWorld3D(bounds.canonRightX, bounds.canonBotY, 0);
+  const roomW = bounds.canonRightX - bounds.canonLeftX;
+
+  const activeIds = new Set(specs.map((s) => s.id));
+  for (let i = 0; i < 3; i++) {
+    const winId = `window_3d_${i}`;
+    if (!activeIds.has(winId)) {
+      const obj = archPropsGroup.getObjectByName(winId);
+      if (obj) obj.visible = false;
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const scId = `back_sconce_${i}`;
+    if (!activeIds.has(scId)) {
+      const obj = archPropsGroup.getObjectByName(scId);
+      if (obj) obj.visible = false;
+    }
+  }
 
   for (const spec of specs) {
     const obj = archPropsGroup.getObjectByName(spec.id);
@@ -318,18 +338,56 @@ export function syncArchPropsDecorZones(
     }
     obj.visible = true;
 
-    const along = override ? override.along : spec.defaultAlong;
-    const height = override ? override.height : spec.defaultHeight;
+    const rawAlong = override ? override.along : spec.defaultAlong;
+    const rawHeight = override ? override.height : spec.defaultHeight;
+    const along = Math.max(spec.minAlong, Math.min(spec.maxAlong, rawAlong));
+    const height = Math.max(spec.minHeight, Math.min(spec.maxHeight, rawHeight));
 
     if (spec.wall === 'back') {
       const [wx] = canonToWorld3D(along, bounds.canonTopY, 0);
       obj.position.x = wx;
       obj.position.y = height;
-    } else {
+      obj.position.z = backWz + (spec.id.startsWith('back_plate_') ? 5 : 2);
+    } else if (spec.wall === 'left') {
       const [, , wz] = canonToWorld3D(bounds.canonLeftX, along, 0);
-      obj.position.z = wz;
+      obj.position.x = leftWx + (spec.id.includes('_plaque_') ? 6 : 2);
       obj.position.y = height;
+      obj.position.z = wz;
+    } else {
+      const [, , wz] = canonToWorld3D(bounds.canonRightX, along, 0);
+      obj.position.x = rightWx - (spec.id.includes('_plaque_') ? 6 : 2);
+      obj.position.y = height;
+      obj.position.z = wz;
     }
+  }
+
+  // Keep back-wall COCINA range hood attached to the back wall
+  const hoodObj = archPropsGroup.getObjectByName('cocina_range_hood');
+  if (hoodObj) {
+    const kitchenBackWx = rightWx - 154;
+    const hoodX = Math.max(leftWx + 180, Math.min(rightWx - 140, kitchenBackWx));
+    hoodObj.position.set(hoodX, 0, backWz + 2);
+  }
+
+  // Keep corner planters & entrance threshold aligned to active room walls (indoor & open-air)
+  const roomShape: CustomRoomShape = customShape ?? theme.roomShape;
+  const coords = getDioramaStationCoords(roomSize, customLayout);
+  for (const { pid, x, y } of coords.planters) {
+    const planterObj = archPropsGroup.getObjectByName(`planter_3d_${pid}`);
+    if (!planterObj) continue;
+    let [wx, , wz] = canonToWorld3D(x, y, 0);
+    if (roomShape === 'L_LOUNGE' && pid === 'bl') {
+      wx = Math.max(wx, leftWx + roomW * 0.22 + 52);
+    }
+    wx = Math.max(leftWx + 48, Math.min(rightWx - 48, wx));
+    wz = Math.max(backWz + 44, Math.min(frontWz - 36, wz));
+    planterObj.position.set(wx, 0, wz);
+  }
+
+  const doorObj = archPropsGroup.getObjectByName('entrance_door_3d');
+  if (doorObj) {
+    const [doorWx, , doorWz] = canonToWorld3D(coords.doorX, coords.doorY, 0);
+    doorObj.position.set(doorWx, 0, doorWz);
   }
 }
 
