@@ -45,6 +45,30 @@ const _ndc = new THREE.Vector2();
 const _planeHit = new THREE.Vector3();
 const _horizPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
+function isObjectChainVisible(obj: THREE.Object3D | null): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
+
+function isDuckedCutawayWall(obj: THREE.Object3D | null): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (
+      (typeof cur.userData?.wallPanelId === 'string' ||
+        cur.name.startsWith('wall_panel_3d_')) &&
+      cur.scale.y < 0.35
+    ) {
+      return true;
+    }
+    cur = cur.parent;
+  }
+  return false;
+}
+
 function resolveWallSideFromItemName(name: string): WallSide | null {
   if (
     name.startsWith('window_3d_') ||
@@ -270,15 +294,21 @@ export function pickEditorTarget3DFromNdc(params: {
   if (roots.length === 0) return null;
 
   const hits = _raycaster.intersectObjects(roots, true);
+  let fallbackDuckedWall: ThreeEditorPickResult | null = null;
   for (let i = 0; i < hits.length; i++) {
     const hit = hits[i];
-    if (!hit.object.visible) continue;
+    if (!isObjectChainVisible(hit.object)) continue;
     const resolved = resolveTargetFromObject(hit.object, slots, extra, roomSize, customLayout);
-    if (resolved) {
-      return { ...resolved, distance: hit.distance };
+    if (!resolved) continue;
+    if (resolved.target.kind === 'WALL_PANEL' && isDuckedCutawayWall(hit.object)) {
+      if (!fallbackDuckedWall) {
+        fallbackDuckedWall = { ...resolved, distance: hit.distance };
+      }
+      continue;
     }
+    return { ...resolved, distance: hit.distance };
   }
-  return null;
+  return fallbackDuckedWall;
 }
 
 /**
@@ -329,7 +359,8 @@ export function raycastRoomWallFromNdc(params: {
   const wallMeshes: THREE.Object3D[] = [];
   roomGroup.traverse((obj) => {
     if (
-      obj.visible &&
+      isObjectChainVisible(obj) &&
+      !isDuckedCutawayWall(obj) &&
       (obj.userData?.isWallPanelBody === true ||
         obj.name === 'room_back_wall' ||
         obj.name === 'room_left_wall' ||

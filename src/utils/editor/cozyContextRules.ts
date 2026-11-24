@@ -90,6 +90,8 @@ export function resolveCozyPropPlacement(params: {
   topology: FloorTopologyContext;
   snapGrid: boolean;
   freeform?: boolean;
+  elevationOverride?: number;
+  allowOutsideMainRoom?: boolean;
 }): CozyPropPlacementResult {
   const {
     kind,
@@ -99,20 +101,24 @@ export function resolveCozyPropPlacement(params: {
     topology,
     snapGrid,
     freeform = false,
+    elevationOverride,
+    allowOutsideMainRoom = false,
   } = params;
 
   const step = snapGrid && !freeform ? 16 : 1;
   const snapCoord = (v: number) => (step > 1 ? Math.round(v / step) * step : Math.round(v));
 
-  let x = Math.max(
-    topology.leftX + 18,
-    Math.min(topology.rightX - 18, snapCoord(rawX))
-  );
-  let y = Math.max(
-    topology.topY + 18,
-    Math.min(topology.botY - 18, snapCoord(rawY))
-  );
-  if (topology.contour.length >= 4 && !isPointInsidePolygon(x, y, topology.contour)) {
+  let x = allowOutsideMainRoom
+    ? snapCoord(rawX)
+    : Math.max(topology.leftX + 18, Math.min(topology.rightX - 18, snapCoord(rawX)));
+  let y = allowOutsideMainRoom
+    ? snapCoord(rawY)
+    : Math.max(topology.topY + 18, Math.min(topology.botY - 18, snapCoord(rawY)));
+  if (
+    !allowOutsideMainRoom &&
+    topology.contour.length >= 4 &&
+    !isPointInsidePolygon(x, y, topology.contour)
+  ) {
     const clamped = clampPointInsideContour(x, y, topology.contour, 22);
     x = clamped.x;
     y = clamped.y;
@@ -120,7 +126,7 @@ export function resolveCozyPropPlacement(params: {
   let rotation = baseRotation;
   let snappedWall: WallSide | null = null;
 
-  if (!freeform && kind !== 'RUG') {
+  if (!freeform && !allowOutsideMainRoom && kind !== 'RUG') {
     const flush = WALL_FLUSH_OFFSET[kind] ?? 28;
     const distBack = y - topology.topY;
     const distLeft = x - topology.leftX;
@@ -147,7 +153,10 @@ export function resolveCozyPropPlacement(params: {
     }
   }
 
-  const elevationY = getFloorElevationAt(x, y, topology, true);
+  const elevationY =
+    typeof elevationOverride === 'number'
+      ? Math.round(elevationOverride)
+      : getFloorElevationAt(x, y, topology, true);
   return { x, y, elevationY, rotation, snappedWall };
 }
 

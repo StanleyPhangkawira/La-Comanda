@@ -213,6 +213,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     onEditorLiveDeckResize: p.onEditorLiveDeckResize,
     onEditorSculptRoomCell: p.onEditorSculptRoomCell,
     onEditorDragGuidesChange: p.onEditorDragGuidesChange,
+    onEditorDragUndoGroupChange: p.onEditorDragUndoGroupChange,
   });
 
   const deckHandleDrag = useDeckHandleDrag({
@@ -221,6 +222,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     raycastPlaneAtClientRef: raycastPlaneRef,
     clientToCanonCoords,
     onEditorUpdateDeckGeom: p.onEditorUpdateDeckGeom,
+    onEditorDragUndoGroupChange: p.onEditorDragUndoGroupChange,
   });
 
   const handleCombinedEditorMove = useCallback(

@@ -27,6 +27,7 @@ import {
 import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { snapCanonPointToEditorSurface } from './surfaceRaycastSnap';
 import { resolveCozyPropPlacement } from '../../../utils/editor/cozyContextRules';
+import { isPointInsideAnyZone } from '../../../utils/editor/deckRiderSync';
 import { TableStretchTarget } from '../../../utils/editor/counterBarEditorOps';
 import { useDeckAndRoomSculptActions } from './useDeckAndRoomSculptActions';
 import { useWallBrushActions } from './useWallBrushActions';
@@ -70,6 +71,16 @@ export function useRoomEditorBrushActions({
   triggerFx,
   showToast,
 }: UseRoomEditorBrushActionsParams) {
+  const deckSculptActions = useDeckAndRoomSculptActions({
+    roomSize,
+    buildBrush,
+    roomEditor,
+    roomCustomization,
+    interactionStore,
+    triggerFx,
+    showToast,
+  });
+
   const wallBrushActions = useWallBrushActions({
     roomSize,
     slots,
@@ -78,6 +89,7 @@ export function useRoomEditorBrushActions({
     toolMode,
     paintBrush,
     interactionStore,
+    onDeleteZoneWithRiders: deckSculptActions.handleDeleteZoneWithRiders,
     triggerFx,
     showToast,
   });
@@ -165,8 +177,15 @@ export function useRoomEditorBrushActions({
         roomEditor.customRoomLayout
       );
       if (toolMode === 'TABLES') {
-        const w = tableBrush.capacity >= 6 ? 124 : tableBrush.capacity === 4 ? 104 : 84;
-        const d = 72;
+        const isBarBrush = Boolean(tableBrush.isCounterBar || tableBrush.capacity === 8);
+        const w = isBarBrush
+          ? Math.max(124, tableBrush.capacity * 54)
+          : tableBrush.capacity >= 6
+          ? 124
+          : tableBrush.capacity === 4
+          ? 104
+          : 84;
+        const d = isBarBrush ? 82 : 72;
         const snapped = snapCanonPointToEditorSurface({
           rawCanonX: canonX,
           rawCanonY: canonY,
@@ -192,6 +211,7 @@ export function useRoomEditorBrushActions({
       } else if (toolMode === 'PROPS') {
         const w = propEntry.footprintW * propEntry.defaultScale;
         const d = propEntry.footprintD * propEntry.defaultScale;
+        const allowOutside = isPointInsideAnyZone(canonX, canonY, roomCustomization.extra, 16);
         const snapped = snapCanonPointToEditorSurface({
           rawCanonX: canonX,
           rawCanonY: canonY,
@@ -208,16 +228,18 @@ export function useRoomEditorBrushActions({
           baseRotation: ghostRotation,
           topology: topo,
           snapGrid: roomEditor.editorSnapGrid,
+          elevationOverride: surfaceElevY,
+          allowOutsideMainRoom: allowOutside,
         });
         interactionStore.setLiveGhost({
           visible: true,
           kind: 'PROP',
           x: cozy.x,
           y: cozy.y,
-          elevationY: surfaceElevY ?? cozy.elevationY,
+          elevationY: cozy.elevationY,
           w,
           d,
-          valid: snapped.valid || cozy.snappedWall !== null,
+          valid: snapped.valid || cozy.snappedWall !== null || allowOutside,
           rotation: cozy.rotation,
           propKind: propEntry.baseKind,
         });
@@ -255,16 +277,18 @@ export function useRoomEditorBrushActions({
       const elevY = surfaceElevY ?? getFloorElevationAt(canonX, canonY, topo, true);
 
       if (toolMode === 'TABLES') {
+        const isBarBrush = Boolean(tableBrush.isCounterBar || tableBrush.capacity === 8);
         const newIdx = roomEditor.handleEditorStampTableAt(
           canonX,
           canonY,
           tableBrush.capacity,
-          roomEditor.editorSnapGrid ? 32 : 1,
+          roomEditor.editorSnapGrid ? 16 : 0,
           tableBrush.seatColor ?? null,
-          elevY
+          elevY,
+          isBarBrush
         );
         if (newIdx !== null) {
-          if (tableBrush.seatingStyle !== 'STANDARD') {
+          if (!isBarBrush && tableBrush.seatingStyle !== 'STANDARD') {
             roomCustomization.handleSetTableSeatingStyle(newIdx, tableBrush.seatingStyle);
           }
           triggerFx('STAMP', canonX, canonY, elevY, '#FDE68A', `table:${newIdx}`);
@@ -285,8 +309,10 @@ export function useRoomEditorBrushActions({
           baseRotation: ghostRotation,
           topology: topo,
           snapGrid: roomEditor.editorSnapGrid,
+          elevationOverride: surfaceElevY,
+          allowOutsideMainRoom: isPointInsideAnyZone(canonX, canonY, roomCustomization.extra, 16),
         });
-        const finalElev = surfaceElevY ?? cozy.elevationY;
+        const finalElev = cozy.elevationY;
         const prop = roomCustomization.handleAddCrossWorldPropAt(
           propEntry,
           cozy.x,
@@ -404,30 +430,21 @@ export function useRoomEditorBrushActions({
   );
 
   const handleStretchTable = useCallback(
-    (slotIndex: number, target: TableStretchTarget) => {
+    (slotIndex: number, target: TableStretchTarget): number => {
       const slot = slots[slotIndex];
-      roomEditor.handleEditorStretchTable(slotIndex, target);
+      const leadIdx = roomEditor.handleEditorStretchTable(slotIndex, target);
       if (slot) {
-        triggerFx('STRETCH', slot.x, slot.y, 0, '#FDE68A', `table:${slotIndex}`);
+        triggerFx('STRETCH', slot.x, slot.y, slot.surfaceElevationY ?? 0, '#FDE68A', `table:${leadIdx}`);
       }
       if (target.variant === 'COUNTER_BAR') {
         showToast(`Counter Bar · ${target.seats}p`);
       } else {
         showToast(`Stretched to ${target.capacity}-Top`);
       }
+      return leadIdx;
     },
     [roomEditor, slots, triggerFx, showToast]
   );
-
-  const deckSculptActions = useDeckAndRoomSculptActions({
-    roomSize,
-    buildBrush,
-    roomEditor,
-    roomCustomization,
-    interactionStore,
-    triggerFx,
-    showToast,
-  });
 
   return {
     handleFloorHover,

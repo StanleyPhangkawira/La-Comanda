@@ -90,6 +90,7 @@ export function useRoomCustomizationState({
     customRoomLayout,
     extra,
     getCurrentTablesSnapshot,
+    onBeforeLoadPreset: () => store.pushUndoSnapshot(false),
     onApplyExtra: handleRestoreExtraSnapshot,
     onApplyPresetRoomAndTables,
   });
@@ -194,11 +195,14 @@ export function useRoomCustomizationState({
     [commitExtra]
   );
 
-  const handleResetExtra = useCallback(() => {
-    store.resetExtra();
-    extraRef.current = store.getExtra();
-    namedPresets.setActivePresetId(null);
-  }, [store, namedPresets]);
+  const handleResetExtra = useCallback(
+    (skipUndo = false) => {
+      store.resetExtra({ skipUndo });
+      extraRef.current = store.getExtra();
+      namedPresets.setActivePresetId(null);
+    },
+    [store, namedPresets]
+  );
 
   return {
     extra,

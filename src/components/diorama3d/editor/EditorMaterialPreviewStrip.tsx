@@ -1,4 +1,5 @@
 import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   CrossWorldMaterialCategory,
   CrossWorldMaterialSwatch,
@@ -21,6 +22,20 @@ const PREVIEW_FLAT_PROJECTOR: FloorProjectorDelegate = {
 const PREVIEW_FLAT_OVERRIDES = { projector: PREVIEW_FLAT_PROJECTOR, customLayout: null };
 const PREVIEW_WAITING_SLOTS = [278, 372, 466, 560, 654] as const;
 
+const svgPreviewDataUriCache = new Map<string, string>();
+
+function getCachedSvgDataUri(cacheKey: string, renderElement: () => React.ReactElement): string {
+  const existing = svgPreviewDataUriCache.get(cacheKey);
+  if (existing) return existing;
+  let markup = renderToStaticMarkup(renderElement());
+  if (!markup.includes('xmlns=')) {
+    markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  const uri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  svgPreviewDataUriCache.set(cacheKey, uri);
+  return uri;
+}
+
 function resolveThemeForSwatch(sw: CrossWorldMaterialSwatch) {
   if (sw.sourceWorld >= 1 && sw.sourceWorld <= 12) {
     return getDioramaThemeForWorld(sw.sourceWorld);
@@ -34,21 +49,27 @@ function resolveThemeForSwatch(sw: CrossWorldMaterialSwatch) {
 
 const FloorPatternMiniPreview: React.FC<{ swatch: CrossWorldMaterialSwatch }> = React.memo(
   ({ swatch }) => {
-    const theme = resolveThemeForSwatch(swatch);
+    const src = getCachedSvgDataUri(`floor:${swatch.id}`, () => {
+      const theme = resolveThemeForSwatch(swatch);
+      return (
+        <RoomProjectionProvider env={{ projector: PREVIEW_FLAT_PROJECTOR, customLayout: null }}>
+          <World1SeamlessFloorTileSvg
+            theme={theme}
+            roomSize="STANDARD"
+            isFloorUpgraded={true}
+            isCarpetUpgraded={false}
+          />
+        </RoomProjectionProvider>
+      );
+    });
     return (
       <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 shadow-inner">
-        <RoomProjectionProvider
-          env={{ projector: PREVIEW_FLAT_PROJECTOR, customLayout: null }}
-        >
-          <div className="h-full w-full [&>svg]:h-full [&>svg]:w-full">
-            <World1SeamlessFloorTileSvg
-              theme={theme}
-              roomSize="STANDARD"
-              isFloorUpgraded={true}
-              isCarpetUpgraded={false}
-            />
-          </div>
-        </RoomProjectionProvider>
+        <img
+          src={src}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-cover"
+        />
       </span>
     );
   }
@@ -93,12 +114,17 @@ TableChairMiniPreview.displayName = 'TableChairMiniPreview';
 
 const RugMiniPreview: React.FC<{ swatch: CrossWorldMaterialSwatch }> = React.memo(
   ({ swatch }) => {
-    const theme = resolveThemeForSwatch(swatch);
-    return (
-      <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 bg-[#1B1410]/70 shadow-inner">
-        <svg viewBox="-320 -220 640 440" className="h-full w-full">
+    const src = getCachedSvgDataUri(`rug:${swatch.id}`, () => {
+      const theme = resolveThemeForSwatch(swatch);
+      return (
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="-320 -220 640 440">
           {renderCenterRugByWorld(theme, 'STANDARD', 0, 0, PREVIEW_FLAT_OVERRIDES)}
         </svg>
+      );
+    });
+    return (
+      <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 bg-[#1B1410]/70 shadow-inner">
+        <img src={src} alt="" draggable={false} className="h-full w-full object-contain" />
       </span>
     );
   }
@@ -107,10 +133,14 @@ RugMiniPreview.displayName = 'RugMiniPreview';
 
 const WaitingLineMiniPreview: React.FC<{ swatch: CrossWorldMaterialSwatch }> = React.memo(
   ({ swatch }) => {
-    const theme = resolveThemeForSwatch(swatch);
-    return (
-      <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 bg-[#1B1410]/70 shadow-inner">
-        <svg viewBox="-8 80 240 640" className="h-full w-full" preserveAspectRatio="xMidYMid meet">
+    const src = getCachedSvgDataUri(`waiting:${swatch.id}`, () => {
+      const theme = resolveThemeForSwatch(swatch);
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="-8 80 240 640"
+          preserveAspectRatio="xMidYMid meet"
+        >
           {renderProjectedWaitingCarpetByWorld(
             theme,
             'STANDARD',
@@ -120,6 +150,11 @@ const WaitingLineMiniPreview: React.FC<{ swatch: CrossWorldMaterialSwatch }> = R
             null
           )}
         </svg>
+      );
+    });
+    return (
+      <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 bg-[#1B1410]/70 shadow-inner">
+        <img src={src} alt="" draggable={false} className="h-full w-full object-contain" />
       </span>
     );
   }

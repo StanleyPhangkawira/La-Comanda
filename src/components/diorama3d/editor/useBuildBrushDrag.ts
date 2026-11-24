@@ -55,6 +55,7 @@ export interface UseBuildBrushDragParams {
     mode: 'ADD' | 'CARVE',
     coalesceUndo: boolean
   ) => boolean;
+  onEditorDragUndoGroupChange?: (active: boolean) => void;
 }
 
 /**
@@ -75,6 +76,7 @@ export function useBuildBrushDrag({
   onEditorLiveDeckStart,
   onEditorLiveDeckResize,
   onEditorSculptRoomCell,
+  onEditorDragUndoGroupChange,
 }: UseBuildBrushDragParams) {
   const sessionRef = useRef<BuildBrushSession | null>(null);
 
@@ -88,6 +90,7 @@ export function useBuildBrushDrag({
 
       if (activeBuildBrush === 'ADD_ROOM' || activeBuildBrush === 'CARVE_ROOM') {
         const mode: 'ADD' | 'CARVE' = activeBuildBrush === 'ADD_ROOM' ? 'ADD' : 'CARVE';
+        onEditorDragUndoGroupChange?.(true);
         const ptr = clientToCanonCoords(e.clientX, e.clientY);
         const changed = Boolean(onEditorSculptRoomCell?.(ptr.x, ptr.y, mode, false));
         sessionRef.current = {
@@ -159,6 +162,7 @@ export function useBuildBrushDrag({
       };
 
       if (isLiveSculptBrush && onEditorLiveDeckStart) {
+        onEditorDragUndoGroupChange?.(true);
         const initRect = computeLiveDeckDragRect(initSession);
         initSession.liveZoneId = onEditorLiveDeckStart({
           x: initRect.x,
@@ -194,11 +198,13 @@ export function useBuildBrushDrag({
       onEditorSculptRoomCell,
       onEditorLiveDeckStart,
       onEditorPaintDeckUpdate,
+      onEditorDragUndoGroupChange,
     ]
   );
 
   const finalizeBuildSession = useCallback(
     (s: BuildBrushSession) => {
+      onEditorDragUndoGroupChange?.(false);
       if (s.kind === 'SCULPT_ROOM') return;
       if (s.kind === 'PAINT_WALL') {
         onEditorPaintDeckUpdate?.(
@@ -217,7 +223,7 @@ export function useBuildBrushDrag({
         );
       }
     },
-    [onEditorLiveDeckResize, onEditorPaintDeckUpdate]
+    [onEditorLiveDeckResize, onEditorPaintDeckUpdate, onEditorDragUndoGroupChange]
   );
 
   const handleBuildPointerMove = useCallback(

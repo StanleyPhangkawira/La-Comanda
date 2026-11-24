@@ -23,6 +23,10 @@ import type {
   LiveDeckResizePayload,
   LiveDeckStartPayload,
 } from './editorDragSessionTypes';
+import {
+  syncRidersOnDeckDeleted,
+  syncRidersOnDeckResized,
+} from '../../../utils/editor/deckRiderSync';
 import { soundFX } from '../../../utils/sound';
 
 export interface UseDeckAndRoomSculptActionsParams {
@@ -123,26 +127,81 @@ export function useDeckAndRoomSculptActions({
       patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
       opts?: { coalesceUndo?: boolean; prevElevation?: number }
     ) => {
-      const curZone = roomCustomization.extraRef.current.elevationZones.find(
-        (z) => z.id === zoneId
-      );
+      const curExtra = roomCustomization.extraRef.current;
+      const curZone = curExtra.elevationZones.find((z) => z.id === zoneId);
       if (!curZone) return;
       const prevElev = opts?.prevElevation ?? curZone.elevation;
-      const nextElev = patch.elevation;
-      roomCustomization.handleUpdateElevationZoneWithProps(zoneId, patch, {
-        coalesceUndo: opts?.coalesceUndo,
-        prevElevation: prevElev,
-      });
-      if (typeof nextElev === 'number' && nextElev !== prevElev) {
-        roomEditor.handleEditorLiftTablesInDeck(
-          { x: curZone.x, y: curZone.y, w: curZone.w, d: curZone.d },
-          prevElev,
-          nextElev
+      const prevZone: RoomElevationZone = { ...curZone, elevation: prevElev };
+      const nextZone: RoomElevationZone = { ...curZone, ...patch };
+      const riders = syncRidersOnDeckResized(
+        roomEditor.editorStore.getSlots(),
+        curExtra,
+        prevZone,
+        nextZone
+      );
+      roomCustomization.handleUpdateElevationZone(zoneId, patch, Boolean(opts?.coalesceUndo));
+      if (riders.nextProps) {
+        roomEditor.editorStore.setExtra(
+          (prev) => ({ ...prev, customProps: riders.nextProps! }),
+          { skipUndo: true }
         );
+      }
+      if (riders.nextSlots) {
+        roomEditor.commitEditedSlots(riders.nextSlots, false);
       }
     },
     [roomCustomization, roomEditor]
   );
+
+  const handleDeleteZoneWithRiders = useCallback(
+    (zoneId: string) => {
+      const curExtra = roomCustomization.extraRef.current;
+      const ez = curExtra.elevationZones.find((z) => z.id === zoneId);
+      const fz = curExtra.floorZones?.find((z) => z.id === zoneId);
+      const deckRect = ez
+        ? ez
+        : fz
+        ? {
+            id: fz.id,
+            x: (fz.bounds.left + fz.bounds.right) * 0.5,
+            y: (fz.bounds.top + fz.bounds.bottom) * 0.5,
+            w: fz.bounds.right - fz.bounds.left,
+            d: fz.bounds.bottom - fz.bounds.top,
+            elevation: fz.elevationY,
+          }
+        : null;
+      const riders = deckRect
+        ? syncRidersOnDeckDeleted(roomEditor.editorStore.getSlots(), curExtra, deckRect)
+        : { nextSlots: null, nextProps: null };
+      roomCustomization.handleDeleteElevationZone(zoneId);
+      if (riders.nextProps) {
+        roomEditor.editorStore.setExtra(
+          (prev) => ({ ...prev, customProps: riders.nextProps! }),
+          { skipUndo: true }
+        );
+      }
+      if (riders.nextSlots) {
+        roomEditor.commitEditedSlots(riders.nextSlots, false);
+      }
+      roomEditor.setEditorSelection(null);
+    },
+    [roomCustomization, roomEditor]
+  );
+
+  const handleClearPropsAndZonesWithRiders = useCallback(() => {
+    roomCustomization.handleClearCustomPropsAndZones();
+    const curSlots = roomEditor.editorStore.getSlots();
+    const hasElevated = curSlots.some((s) => (s.surfaceElevationY ?? 0) !== 0);
+    if (hasElevated) {
+      roomEditor.commitEditedSlots(
+        curSlots.map((s) =>
+          (s.surfaceElevationY ?? 0) !== 0 ? { ...s, surfaceElevationY: undefined } : s
+        ),
+        false
+      );
+    }
+    roomEditor.setEditorSelection(null);
+  }, [roomCustomization, roomEditor]);
 
   const handleNudgeZoneElevWithRiders = useCallback(
     (zoneId: string, delta: number) => {
@@ -216,6 +275,8 @@ export function useDeckAndRoomSculptActions({
     handleLiveDeckStart,
     handleLiveDeckResize,
     handleUpdateDeckGeom,
+    handleDeleteZoneWithRiders,
+    handleClearPropsAndZonesWithRiders,
     handleNudgeZoneElevWithRiders,
     handleSculptRoomBrush,
   };

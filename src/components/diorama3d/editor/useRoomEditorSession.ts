@@ -23,7 +23,11 @@ import {
 import { createRoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { useRoomEditorBrushActions } from './useRoomEditorBrushActions';
 import { setActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
-import { getDioramaThemeForWorld } from '../../diorama2d/diorama2dThemes';
+import {
+  Diorama2DThemeId,
+  getDioramaThemeById,
+  getDioramaThemeForWorld,
+} from '../../diorama2d/diorama2dThemes';
 import { getRoomBounds } from '../../diorama2d/dioramaPerspective';
 import {
   getCocinaHoodCanonPose,
@@ -36,6 +40,8 @@ import { soundFX } from '../../../utils/sound';
 export interface UseRoomEditorSessionParams {
   isActive: boolean;
   roomSize: DioramaRoomSize;
+  worldNumber?: number;
+  bonusThemeId?: Diorama2DThemeId | null;
   slots: TableSlot[];
   roomEditor: ReturnType<typeof useDioramaRoomEditor>;
   roomCustomization: ReturnType<typeof useRoomCustomizationState>;
@@ -44,6 +50,8 @@ export interface UseRoomEditorSessionParams {
 export function useRoomEditorSession({
   isActive,
   roomSize,
+  worldNumber = 1,
+  bonusThemeId = null,
   slots,
   roomEditor,
   roomCustomization,
@@ -171,6 +179,10 @@ export function useRoomEditorSession({
         if (w) triggerFx('TOSS', w.x, w.y, 24, '#FB7185');
         showToast('Removed wall');
       },
+      setDragUndoGroup: (active) => {
+        if (active) roomEditorRef.current.beginDragUndoGroup();
+        else roomEditorRef.current.endDragUndoGroup();
+      },
     });
     return () => setActiveWallPanelBridge(null);
   }, [isActive, roomCustomization, triggerFx, showToast]);
@@ -187,8 +199,11 @@ export function useRoomEditorSession({
     const wallPanels = roomCustomization.extra.wallPanels;
     const layout = roomEditor.customRoomLayout;
     const bounds = getRoomBounds(roomSize, layout);
+    const activeTheme = bonusThemeId
+      ? getDioramaThemeById(bonusThemeId)
+      : getDioramaThemeForWorld(worldNumber);
     const specs = getWorldWallItemSpecs(
-      getDioramaThemeForWorld(1),
+      activeTheme,
       roomSize,
       roomCustomization.extra.roomShape,
       true,
@@ -226,6 +241,8 @@ export function useRoomEditorSession({
   }, [
     isActive,
     roomSize,
+    worldNumber,
+    bonusThemeId,
     roomCustomization.extra.wallPanels,
     roomCustomization.extra.roomShape,
     roomEditor.customRoomLayout,
@@ -282,7 +299,8 @@ export function useRoomEditorSession({
       else if (e.key === '3') setToolMode('TABLES');
       else if (e.key === '4') setToolMode('PROPS');
       else if (e.key === '5') setToolMode('PAINT');
-      else if (e.key === '6') setToolMode(toolMode === 'CLONE' ? 'ERASE' : 'CLONE');
+      else if (e.key === '6') setToolMode('CLONE');
+      else if (e.key === '7') setToolMode('ERASE');
       else if (e.key.toLowerCase() === 'r' && toolMode === 'PROPS') {
         setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
         soundFX.playEditorPop(1.12);
@@ -307,16 +325,22 @@ export function useRoomEditorSession({
     ) => {
       const key = makeEditorTargetKey(target);
       if (target && label && clientX != null && clientY != null) {
-        const sublabel =
-          toolMode === 'PAINT'
-            ? `Click to paint ${paintBrush.label}`
-            : toolMode === 'CLONE'
-            ? 'Click to clone'
-            : toolMode === 'ERASE'
-            ? 'Click to remove'
-            : target.kind === 'ROOM_EDGE'
-            ? 'Drag to resize room'
-            : 'Drag · Tap for options';
+        const tableVal =
+          target.kind === 'TABLE'
+            ? roomEditorRef.current.editorValidation?.bySlotIndex[target.slotIndex]
+            : null;
+        const invalidReason = tableVal && !tableVal.isValid ? tableVal.reason : null;
+        const sublabel = invalidReason
+          ? invalidReason
+          : toolMode === 'PAINT'
+          ? `Click to paint ${paintBrush.label}`
+          : toolMode === 'CLONE'
+          ? 'Click to clone'
+          : toolMode === 'ERASE'
+          ? 'Click to remove'
+          : target.kind === 'ROOM_EDGE'
+          ? 'Drag to resize room'
+          : 'Drag · Tap for options';
         interactionStore.setHoveredTarget(key, {
           target,
           label,
@@ -324,7 +348,11 @@ export function useRoomEditorSession({
           clientX,
           clientY,
           accentHex:
-            toolMode === 'ERASE' ? '#FB7185' : toolMode === 'PAINT' ? paintBrush.hex : '#FDE68A',
+            invalidReason || toolMode === 'ERASE'
+              ? '#FB7185'
+              : toolMode === 'PAINT'
+              ? paintBrush.hex
+              : '#FDE68A',
         });
       } else {
         interactionStore.setHoveredTarget(key, null);

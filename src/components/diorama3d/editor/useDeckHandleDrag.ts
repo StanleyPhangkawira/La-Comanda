@@ -43,6 +43,7 @@ export interface UseDeckHandleDragParams {
     patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
     opts?: { coalesceUndo?: boolean; prevElevation?: number }
   ) => void;
+  onEditorDragUndoGroupChange?: (active: boolean) => void;
 }
 
 const MIN_DECK_W = 96;
@@ -58,6 +59,7 @@ export function useDeckHandleDrag({
   raycastPlaneAtClientRef,
   clientToCanonCoords,
   onEditorUpdateDeckGeom,
+  onEditorDragUndoGroupChange,
 }: UseDeckHandleDragParams) {
   const sessionRef = useRef<DeckHandleSession | null>(null);
   const lastElevRef = useRef<number>(0);
@@ -81,13 +83,14 @@ export function useDeckHandleDrag({
         elevationY: Math.max(0, zone.elevation),
         didMutate: false,
       };
+      onEditorDragUndoGroupChange?.(true);
       try {
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
       } catch {
         // Ignore SVG capture error
       }
     },
-    [tableEditorMode, customizationExtra]
+    [tableEditorMode, customizationExtra, onEditorDragUndoGroupChange]
   );
 
   const handleDeckHeightStart = useCallback(
@@ -106,13 +109,14 @@ export function useDeckHandleDrag({
         startElevation: zone.elevation,
         didMutate: false,
       };
+      onEditorDragUndoGroupChange?.(true);
       try {
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
       } catch {
         // Ignore SVG capture error
       }
     },
-    [tableEditorMode, customizationExtra]
+    [tableEditorMode, customizationExtra, onEditorDragUndoGroupChange]
   );
 
   const handleDeckHandleMove = useCallback(
@@ -121,6 +125,7 @@ export function useDeckHandleDrag({
       if (!s || s.pointerId !== e.pointerId) return false;
       if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
         sessionRef.current = null;
+        onEditorDragUndoGroupChange?.(false);
         return true;
       }
 
@@ -173,15 +178,19 @@ export function useDeckHandleDrag({
       onEditorUpdateDeckGeom?.(s.zoneId, { x, y, w, d }, { coalesceUndo });
       return true;
     },
-    [raycastPlaneAtClientRef, clientToCanonCoords, onEditorUpdateDeckGeom]
+    [raycastPlaneAtClientRef, clientToCanonCoords, onEditorUpdateDeckGeom, onEditorDragUndoGroupChange]
   );
 
-  const handleDeckHandleEnd = useCallback((e: React.PointerEvent): boolean => {
-    const s = sessionRef.current;
-    if (!s || s.pointerId !== e.pointerId) return false;
-    sessionRef.current = null;
-    return true;
-  }, []);
+  const handleDeckHandleEnd = useCallback(
+    (e: React.PointerEvent): boolean => {
+      const s = sessionRef.current;
+      if (!s || s.pointerId !== e.pointerId) return false;
+      sessionRef.current = null;
+      onEditorDragUndoGroupChange?.(false);
+      return true;
+    },
+    [onEditorDragUndoGroupChange]
+  );
 
   return {
     isDraggingDeckHandle: () => sessionRef.current !== null,

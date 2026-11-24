@@ -205,41 +205,57 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             roomEditor.setEditorSelection(null);
           }}
           onUpdateCapacity={(slotIdx, cap) => {
-            editorSession.handleStretchTable(
+            const leadIdx = editorSession.handleStretchTable(
               slotIdx,
               cap === 8
                 ? { variant: 'COUNTER_BAR', seats: 8 }
                 : { variant: 'STANDARD', capacity: cap }
             );
+            roomEditor.setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
+            editorSession.setRadialAnchor((prev) =>
+              prev && prev.target.kind === 'TABLE'
+                ? { ...prev, target: { kind: 'TABLE', slotIndex: leadIdx } }
+                : prev
+            );
           }}
           onStretchTable={(slotIdx, target) => {
-            editorSession.handleStretchTable(slotIdx, target);
+            const leadIdx = editorSession.handleStretchTable(slotIdx, target);
+            roomEditor.setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
+            editorSession.setRadialAnchor((prev) =>
+              prev && prev.target.kind === 'TABLE'
+                ? { ...prev, target: { kind: 'TABLE', slotIndex: leadIdx } }
+                : prev
+            );
+            return leadIdx;
           }}
           onSetTableSeatingStyle={(slotIdx, style) => {
             roomCustomization.handleSetTableSeatingStyle(slotIdx, style);
             soundFX.playEditorPop(1.04);
             const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('STRETCH', s.x, s.y, 0, '#FDE68A', `table:${slotIdx}`);
+            if (s) editorSession.triggerFx('STRETCH', s.x, s.y, s.surfaceElevationY ?? 0, '#FDE68A', `table:${slotIdx}`);
           }}
           onSetSeatColor={(slotIdx, color) => {
             roomEditor.handleEditorSetSeatColor(slotIdx, color);
             const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('PAINT', s.x, s.y, 0, '#F59E0B', `table:${slotIdx}`);
+            if (s) editorSession.triggerFx('PAINT', s.x, s.y, s.surfaceElevationY ?? 0, '#F59E0B', `table:${slotIdx}`);
           }}
           onToggleDecorated={(slotIdx) => {
             roomEditor.handleEditorToggleDecorated(slotIdx);
             const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('PAINT', s.x, s.y, 0, '#FDE68A', `table:${slotIdx}`);
+            if (s) editorSession.triggerFx('PAINT', s.x, s.y, s.surfaceElevationY ?? 0, '#FDE68A', `table:${slotIdx}`);
           }}
           onDuplicateTable={(slotIdx) => {
-            roomEditor.handleEditorDuplicateTable(slotIdx);
             const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('STAMP', s.x + 32, s.y + 20, 0, '#34D399');
+            roomEditor.handleEditorDuplicateTable(slotIdx);
+            if (s) editorSession.triggerFx('STAMP', s.x + 32, s.y + 20, s.surfaceElevationY ?? 0, '#34D399');
           }}
           onDeleteTable={(slotIdx) => {
             const s = slots[slotIdx];
-            roomEditor.handleEditorDeleteTable(slotIdx);
-            if (s) editorSession.triggerFx('TOSS', s.x, s.y, 0, '#FB7185');
+            if (roomEditor.handleEditorDeleteTable(slotIdx)) {
+              if (s) editorSession.triggerFx('TOSS', s.x, s.y, s.surfaceElevationY ?? 0, '#FB7185');
+            } else {
+              editorSession.showToast('Keep at least 1 table');
+            }
           }}
           onRotateProp={(propId) => {
             const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
@@ -325,8 +341,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             }
           }}
           onDeleteZone={(zoneId) => {
-            roomCustomization.handleDeleteElevationZone(zoneId);
-            roomEditor.setEditorSelection(null);
+            editorSession.handleDeleteZoneWithRiders(zoneId);
             soundFX.playEditorToss();
           }}
           onFlipKitchenPass={() => {
@@ -351,6 +366,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           open={editorSession.presetsDrawerOpen}
           onClose={() => editorSession.setPresetsDrawerOpen(false)}
           customRoomLayout={roomEditor.customRoomLayout}
+          customizationExtra={roomCustomization.extra}
           slots={slots}
           savedPresets={roomCustomization.presets}
           activePresetId={roomCustomization.activePresetId}
@@ -368,7 +384,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           onDeleteNamedPreset={roomCustomization.handleDeletePreset}
           onApplyRoomTemplate={(tpl) => {
             roomEditor.handleEditorApplyRoomTemplate(tpl);
-            if (tpl === 'DEFAULT') roomCustomization.handleResetExtra();
+            if (tpl === 'DEFAULT') roomCustomization.handleResetExtra(true);
             editorSession.showToast('Applied template');
           }}
           onAutoArrange={() => {
@@ -380,12 +396,12 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             editorSession.showToast('Updated seating');
           }}
           onClearPropsAndZones={() => {
-            roomCustomization.handleClearCustomPropsAndZones();
+            editorSession.handleClearPropsAndZonesWithRiders();
             editorSession.showToast('Cleared props & decks');
           }}
           onResetRoom={() => {
             roomEditor.handleEditorApplyRoomTemplate('DEFAULT');
-            roomCustomization.handleResetExtra();
+            roomCustomization.handleResetExtra(true);
             editorSession.showToast('Room reset');
           }}
           onImportJson={roomEditor.handleEditorImportJson}

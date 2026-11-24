@@ -28,6 +28,7 @@ export interface UseWallBrushActionsParams {
   toolMode: RoomEditorToolMode;
   paintBrush: PaintBrushSpec;
   interactionStore: RoomEditorInteractionStore;
+  onDeleteZoneWithRiders: (zoneId: string) => void;
   triggerFx: (
     kind: EditorTactileFxEvent['kind'],
     canonX: number,
@@ -79,6 +80,7 @@ export function useWallBrushActions({
   toolMode,
   paintBrush,
   interactionStore,
+  onDeleteZoneWithRiders,
   triggerFx,
   showToast,
 }: UseWallBrushActionsParams) {
@@ -231,7 +233,7 @@ export function useWallBrushActions({
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
           showToast('Removed prop');
         } else if (target.kind === 'ELEVATION') {
-          roomCustomization.handleDeleteElevationZone(target.zoneId);
+          onDeleteZoneWithRiders(target.zoneId);
           soundFX.playEditorToss();
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
           showToast('Removed deck');
@@ -245,14 +247,17 @@ export function useWallBrushActions({
           roomEditor.handleEditorHideWallItem(target.itemId, target.wall);
           soundFX.playEditorToss();
           showToast('Hid wall fixture');
-        } else if (target.kind === 'TABLE' && slots.length > 1) {
-          roomEditor.handleEditorDeleteTable(target.slotIndex);
-          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
-          showToast('Removed table');
+        } else if (target.kind === 'TABLE') {
+          if (countDistinctTableUnits(slots) > 1 && roomEditor.handleEditorDeleteTable(target.slotIndex)) {
+            triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
+            showToast('Removed table');
+          } else {
+            showToast('Keep at least 1 table');
+          }
         }
       }
     },
-    [toolMode, roomSize, roomCustomization, roomEditor, paintBrush, slots.length, triggerFx, showToast]
+    [toolMode, roomSize, roomCustomization, roomEditor, paintBrush, slots, onDeleteZoneWithRiders, triggerFx, showToast]
   );
 
   const handleTossTarget = useCallback(
@@ -264,8 +269,7 @@ export function useWallBrushActions({
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed prop');
       } else if (target.kind === 'ELEVATION') {
-        roomCustomization.handleDeleteElevationZone(target.zoneId);
-        roomEditor.setEditorSelection(null);
+        onDeleteZoneWithRiders(target.zoneId);
         soundFX.playEditorToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed deck');
@@ -275,13 +279,16 @@ export function useWallBrushActions({
         soundFX.playEditorToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed wall');
-      } else if (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1) {
-        roomEditor.handleEditorDeleteTable(target.slotIndex);
-        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
-        showToast('Tossed table');
+      } else if (target.kind === 'TABLE') {
+        if (countDistinctTableUnits(slots) > 1 && roomEditor.handleEditorDeleteTable(target.slotIndex)) {
+          triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
+          showToast('Tossed table');
+        } else {
+          showToast('Keep at least 1 table');
+        }
       }
     },
-    [roomCustomization, roomEditor, slots, triggerFx, showToast]
+    [roomCustomization, roomEditor, slots, onDeleteZoneWithRiders, triggerFx, showToast]
   );
 
   return {

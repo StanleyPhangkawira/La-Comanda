@@ -81,6 +81,7 @@ export function buildEditorTargetSession(params: {
   roomSize: DioramaRoomSize;
   customLayout: CustomRoomLayout | null;
   projector?: FloorProjectorDelegate | null;
+  dragPlaneY?: number;
 }): EditorDragSession {
   const { target, originX, originY, svgPt } = params;
   const wallPt =
@@ -112,6 +113,7 @@ export function buildEditorTargetSession(params: {
     lastRawY: originY,
     didDrag: false,
     isTossReady: false,
+    dragPlaneY: params.dragPlaneY,
   };
 }
 

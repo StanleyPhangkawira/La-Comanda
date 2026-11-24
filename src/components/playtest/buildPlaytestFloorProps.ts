@@ -17,6 +17,12 @@ import { buildFloorTopologyContext } from '../../engine/floorTopology';
 import { resolveCozyPropPlacement } from '../../utils/editor/cozyContextRules';
 import type { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSession';
 
+import {
+  isPointInsideAnyZone,
+  isPointInsideDeckRect,
+  syncRidersOnDeckMoved,
+} from '../../utils/editor/deckRiderSync';
+
 /** Serializes live floor table slots into compact JSON-ready preset descriptors. */
 export function snapshotPlaytestTables(slots: TableSlot[]): SerializedCustomLevelTable[] {
   return slots.map((s) => ({
@@ -25,6 +31,17 @@ export function snapshotPlaytestTables(slots: TableSlot[]): SerializedCustomLeve
     y: Math.round(s.y),
     isDecorated: s.isDecorated,
     seatColors: s.seatColors ? [...s.seatColors] : undefined,
+    ...(typeof s.surfaceElevationY === 'number' && s.surfaceElevationY !== 0
+      ? { surfaceElevationY: Math.round(s.surfaceElevationY) }
+      : {}),
+    ...(s.tableVariant === 'COUNTER_BAR'
+      ? {
+          tableVariant: 'COUNTER_BAR' as const,
+          barGroupId: s.barGroupId ?? null,
+          barSeatIndex: s.barSeatIndex ?? null,
+          barLeadSlotIndex: s.barLeadSlotIndex ?? null,
+        }
+      : {}),
   }));
 }
 
@@ -41,14 +58,42 @@ export function dispatchCombinedEditorMoveTarget(
   const snap = useSnap ? 16 : 1;
   const coalesceUndo = !opts?.isInitialDrag;
   if (target.kind === 'PROP') {
-    const existingProp = roomCustomization.extra.customProps.find((p) => p.id === target.propId);
+    const extra = roomCustomization.extraRef?.current ?? roomCustomization.extra;
+    const existingProp = extra.customProps.find((p) => p.id === target.propId);
     const topo = buildFloorTopologyContext(
       roomEditor.roomSize ?? 'STANDARD',
-      roomCustomization.extra,
+      extra,
       null,
       null,
       roomEditor.customRoomLayout
     );
+    const prevElev = existingProp?.surfaceElevationY ?? 0;
+    const wasRidingDeck =
+      existingProp !== undefined &&
+      prevElev !== 0 &&
+      (extra.elevationZones.some(
+        (z) =>
+          Math.abs(z.elevation - prevElev) <= 18 &&
+          isPointInsideDeckRect(existingProp.x, existingProp.y, z, 14)
+      ) ||
+        (extra.floorZones ?? []).some(
+          (fz) =>
+            Math.abs(fz.elevationY - prevElev) <= 18 &&
+            existingProp.x >= fz.bounds.left - 14 &&
+            existingProp.x <= fz.bounds.right + 14 &&
+            existingProp.y >= fz.bounds.top - 14 &&
+            existingProp.y <= fz.bounds.bottom + 14
+        ));
+    let elevationOverride = opts?.surfaceElevationY;
+    // Preserve manually lifted prop height when dragging horizontally over open ground
+    if (
+      elevationOverride !== undefined &&
+      elevationOverride === 0 &&
+      prevElev !== 0 &&
+      !wasRidingDeck
+    ) {
+      elevationOverride = prevElev;
+    }
     const cozy = resolveCozyPropPlacement({
       kind: existingProp?.kind ?? 'PLANTER',
       rawX: rawCanonX,
@@ -57,6 +102,8 @@ export function dispatchCombinedEditorMoveTarget(
       topology: topo,
       snapGrid: useSnap,
       freeform: Boolean(opts?.freeform),
+      elevationOverride,
+      allowOutsideMainRoom: isPointInsideAnyZone(rawCanonX, rawCanonY, extra, 16),
     });
     roomCustomization.handleUpdateCustomProp(
       target.propId,
@@ -73,10 +120,57 @@ export function dispatchCombinedEditorMoveTarget(
   if (target.kind === 'ELEVATION') {
     const nx = Math.round(rawCanonX / snap) * snap;
     const ny = Math.round(rawCanonY / snap) * snap;
-    if (roomCustomization.extra.floorZones?.some((z) => z.id === target.zoneId)) {
+    const extra = roomCustomization.extraRef?.current ?? roomCustomization.extra;
+    const curSlots = roomEditor.editorStore?.getSlots() ?? [];
+    const fz = extra.floorZones?.find((z) => z.id === target.zoneId);
+    if (fz) {
+      const prevCx = Math.round((fz.bounds.left + fz.bounds.right) * 0.5);
+      const prevCy = Math.round((fz.bounds.top + fz.bounds.bottom) * 0.5);
+      const dx = nx - prevCx;
+      const dy = ny - prevCy;
+      const riders =
+        dx !== 0 || dy !== 0
+          ? syncRidersOnDeckMoved(
+              curSlots,
+              extra.customProps,
+              {
+                id: fz.id,
+                x: prevCx,
+                y: prevCy,
+                w: fz.bounds.right - fz.bounds.left,
+                d: fz.bounds.bottom - fz.bounds.top,
+                elevation: fz.elevationY,
+              },
+              dx,
+              dy
+            )
+          : { nextSlots: null, nextProps: null };
       roomCustomization.handleMoveFloorZone(target.zoneId, nx, ny, coalesceUndo);
-    } else {
-      roomCustomization.handleUpdateElevationZone(target.zoneId, { x: nx, y: ny }, coalesceUndo);
+      if (riders.nextProps && roomEditor.editorStore) {
+        roomEditor.editorStore.setExtra(
+          (prev) => ({ ...prev, customProps: riders.nextProps! }),
+          { skipUndo: true }
+        );
+      }
+      if (riders.nextSlots && roomEditor.commitEditedSlots) {
+        roomEditor.commitEditedSlots(riders.nextSlots, false);
+      }
+      return;
+    }
+    const ez = extra.elevationZones.find((z) => z.id === target.zoneId);
+    const riders =
+      ez && (nx !== ez.x || ny !== ez.y)
+        ? syncRidersOnDeckMoved(curSlots, extra.customProps, ez, nx - ez.x, ny - ez.y)
+        : { nextSlots: null, nextProps: null };
+    roomCustomization.handleUpdateElevationZone(target.zoneId, { x: nx, y: ny }, coalesceUndo);
+    if (riders.nextProps && roomEditor.editorStore) {
+      roomEditor.editorStore.setExtra(
+        (prev) => ({ ...prev, customProps: riders.nextProps! }),
+        { skipUndo: true }
+      );
+    }
+    if (riders.nextSlots && roomEditor.commitEditedSlots) {
+      roomEditor.commitEditedSlots(riders.nextSlots, false);
     }
     return;
   }
@@ -325,6 +419,8 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     onEditorMoveTarget: args.handleCombinedEditorMoveTarget,
     onEditorTossTarget: args.editorSession?.handleTossTarget,
     onEditorStretchTable: args.editorSession?.handleStretchTable,
+    onEditorDragUndoGroupChange: (active) =>
+      active ? roomEditor.beginDragUndoGroup() : roomEditor.endDragUndoGroup(),
     onEditorFloorHover: args.editorSession?.handleFloorHover,
     onEditorFloorLeave: args.editorSession?.handleFloorLeave,
     onEditorBrushTapFloor: args.editorSession?.handleBrushTapFloor,

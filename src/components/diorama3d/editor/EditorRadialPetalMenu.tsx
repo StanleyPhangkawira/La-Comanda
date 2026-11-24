@@ -34,8 +34,8 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-  const cx = anchor ? Math.max(96, Math.min(vw - 96, anchor.screenX)) : 0;
-  const cy = anchor ? Math.max(106, Math.min(vh - 156, anchor.screenY)) : 0;
+  const cx = anchor ? Math.max(106, Math.min(vw - 106, anchor.screenX)) : 0;
+  const cy = anchor ? Math.max(112, Math.min(vh - 196, anchor.screenY)) : 0;
   const radius = actions.length > 7 ? 74 : actions.length > 5 ? 66 : 58;
 
   return (
@@ -115,10 +115,10 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
           <div
             className="pointer-events-none fixed left-0 top-0 z-40 rounded-full border border-[#F5E8D0]/20 bg-[#18111C]/94 px-3 py-1 shadow-[0_6px_18px_rgba(8,4,12,0.45)]"
             style={{
-              transform: `translate(${Math.min(vw - 180, hoverWhisper.clientX + 14)}px, ${Math.max(
-                52,
-                hoverWhisper.clientY - 36
-              )}px)`,
+              transform: `translate(${Math.max(
+                12,
+                Math.min(vw - 230, hoverWhisper.clientX + 14)
+              )}px, ${Math.max(54, Math.min(vh - 110, hoverWhisper.clientY - 36))}px)`,
             }}
           >
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#FFF8E7]">

@@ -15,10 +15,13 @@ import {
   buildRoomTemplate,
   parseCustomLevelJson,
 } from '../../../../utils/customRoomLayout';
+import type { RoomEditorStore } from '../../../../state/editor/roomEditorStore';
+import { isPointInsideAnyZone, syncRidersOnDeckMoved } from '../../../../utils/editor/deckRiderSync';
 import { getPlaytestCapacities } from '../dioramaViewerFixtures';
 import { getActiveWallPanelBridge } from './useWallPanelActions';
 
 export function useEditorPresetJsonActions(params: {
+  editorStore?: RoomEditorStore;
   roomSize: DioramaRoomSize;
   stageInWorld: number;
   worldNumber: number;
@@ -26,9 +29,11 @@ export function useEditorPresetJsonActions(params: {
   levelNumber: number;
   applyCustomRoomLayout: (nextLayout: CustomRoomLayout, clampExistingTables?: boolean) => void;
   commitEditedSlots: (nextSlotsRaw: TableSlot[], resetServerTasks?: boolean) => void;
+  pushUndoSnapshot: (coalesceMove?: boolean) => void;
   setEditorSelection: React.Dispatch<React.SetStateAction<RoomEditorTarget | null>>;
 }) {
   const {
+    editorStore,
     roomSize,
     stageInWorld,
     worldNumber,
@@ -36,12 +41,15 @@ export function useEditorPresetJsonActions(params: {
     levelNumber,
     applyCustomRoomLayout,
     commitEditedSlots,
+    pushUndoSnapshot,
     setEditorSelection,
   } = params;
 
   const handleEditorApplyRoomTemplate = useCallback(
     (templateId: RoomTemplateId) => {
+      pushUndoSnapshot(false);
       soundFX.playUiClick();
+      editorStore?.resetExtra({ skipUndo: true });
       const tpl = buildRoomTemplate(templateId, roomSize);
       applyCustomRoomLayout(tpl.layout, false);
       if (tpl.tables) {
@@ -71,6 +79,7 @@ export function useEditorPresetJsonActions(params: {
       setEditorSelection(null);
     },
     [
+      editorStore,
       roomSize,
       stageInWorld,
       worldNumber,
@@ -78,41 +87,88 @@ export function useEditorPresetJsonActions(params: {
       levelNumber,
       applyCustomRoomLayout,
       commitEditedSlots,
+      pushUndoSnapshot,
+      setEditorSelection,
     ]
   );
 
   const handleEditorImportJson = useCallback(
-    (rawJson: string): { ok: boolean; error?: string } => {
+    (
+      rawJson: string,
+      opts?: { roomSizeOverride?: DioramaRoomSize; skipUndo?: boolean }
+    ): { ok: boolean; error?: string } => {
       const parsed = parseCustomLevelJson(rawJson);
       if (!parsed.ok) {
         return { ok: false, error: parsed.error };
       }
+      if (!opts?.skipUndo) {
+        pushUndoSnapshot(false);
+      }
       soundFX.playUiClick();
+      const targetSize = opts?.roomSizeOverride ?? roomSize;
+      if (parsed.data.extra && editorStore) {
+        editorStore.restoreExtra(parsed.data.extra);
+      }
+      const activeExtra = parsed.data.extra ?? editorStore?.getExtra();
       applyCustomRoomLayout(parsed.data.room, false);
       const importedSlots = parsed.data.tables.map((t, idx) => {
-        const clamped = clampTablePosition(t.x, t.y, t.capacity, roomSize, 0, parsed.data.room);
-        return createBlankTableSlot(idx, t.capacity, clamped.x, clamped.y, {
+        const onZone = isPointInsideAnyZone(t.x, t.y, activeExtra, 16);
+        const pos =
+          onZone || t.tableVariant === 'COUNTER_BAR'
+            ? { x: Math.round(t.x), y: Math.round(t.y) }
+            : clampTablePosition(
+                t.x,
+                t.y,
+                t.capacity,
+                targetSize,
+                0,
+                parsed.data.room,
+                activeExtra?.customContour
+              );
+        const slot = createBlankTableSlot(idx, t.capacity, pos.x, pos.y, {
           isDecorated: Boolean(t.isDecorated),
           seatColors: t.seatColors,
         });
+        if (typeof t.surfaceElevationY === 'number' && t.surfaceElevationY !== 0) {
+          slot.surfaceElevationY = t.surfaceElevationY;
+        }
+        if (t.tableVariant === 'COUNTER_BAR') {
+          slot.tableVariant = 'COUNTER_BAR';
+          slot.barGroupId = t.barGroupId ?? 'bar_0';
+          slot.barSeatIndex = t.barSeatIndex ?? 0;
+          slot.barLeadSlotIndex = t.barLeadSlotIndex ?? null;
+          const seatColor = t.seatColors?.[0] ?? null;
+          slot.seatColors = [seatColor];
+          slot.seatStreaks = [seatColor ? 1 : 0];
+        }
+        return slot;
       });
       commitEditedSlots(importedSlots, true);
       setEditorSelection(null);
       return { ok: true };
     },
-    [roomSize, applyCustomRoomLayout, commitEditedSlots]
+    [
+      editorStore,
+      roomSize,
+      applyCustomRoomLayout,
+      commitEditedSlots,
+      pushUndoSnapshot,
+      setEditorSelection,
+    ]
   );
 
   return { handleEditorApplyRoomTemplate, handleEditorImportJson };
 }
 
 export function useEditorKeyboardShortcuts(params: {
+  editorStore?: RoomEditorStore;
   isTableEditorActive: boolean;
   roomSize: DioramaRoomSize;
   editorSelection: RoomEditorTarget | null;
   setEditorSelection: React.Dispatch<React.SetStateAction<RoomEditorTarget | null>>;
   floorStateRef: React.MutableRefObject<FloorSimState>;
   customRoomLayoutRef: React.MutableRefObject<CustomRoomLayout>;
+  commitEditedSlots?: (nextSlotsRaw: TableSlot[], resetServerTasks?: boolean) => void;
   handleCloseTableEditor?: () => void;
   handleEditorDeleteTable: (slotIndex: number) => void;
   handleEditorDuplicateTable: (slotIndex: number) => void;
@@ -126,23 +182,24 @@ export function useEditorKeyboardShortcuts(params: {
   onDeleteElevationZone?: (zoneId: string) => void;
 }) {
   const {
+    editorStore,
     isTableEditorActive,
     roomSize,
     editorSelection,
     setEditorSelection,
     floorStateRef,
     customRoomLayoutRef,
+    commitEditedSlots,
     handleEditorDeleteTable,
     handleEditorDuplicateTable,
     handleEditorMoveTarget,
     handleEditorResetTargetPosition,
     handleEditorHideWallItem,
-    pushUndoSnapshot,
     onDeleteCustomProp,
     onDeleteElevationZone,
   } = params;
 
-  // Selection-scoped shortcuts (Delete, Duplicate, Reset, Arrow Nudge).
+  // Selection-scoped shortcuts (Delete, Duplicate, Rotate/Reset, Arrow Nudge).
   // Global Undo/Redo (Ctrl+Z/Y) and Escape live exclusively in useRoomEditorSession.
   useEffect(() => {
     if (!isTableEditorActive) return;
@@ -160,7 +217,6 @@ export function useEditorKeyboardShortcuts(params: {
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (editorSelection.kind === 'TABLE') {
           e.preventDefault();
-          pushUndoSnapshot(false);
           handleEditorDeleteTable(editorSelection.slotIndex);
           return;
         }
@@ -192,27 +248,84 @@ export function useEditorKeyboardShortcuts(params: {
         }
       }
 
-      if (
-        (e.key === 'r' || e.key === 'R') &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        (editorSelection.kind === 'STATION' ||
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey) {
+        if (
+          editorSelection.kind === 'STATION' ||
           editorSelection.kind === 'WAITING_LINE' ||
           editorSelection.kind === 'KITCHEN' ||
           editorSelection.kind === 'DECOR_ZONE' ||
-          editorSelection.kind === 'WALL_ITEM')
-      ) {
-        e.preventDefault();
-        pushUndoSnapshot(false);
-        handleEditorResetTargetPosition(editorSelection);
-        return;
+          editorSelection.kind === 'WALL_ITEM'
+        ) {
+          e.preventDefault();
+          handleEditorResetTargetPosition(editorSelection);
+          return;
+        }
+        if (editorSelection.kind === 'PROP' && editorStore) {
+          e.preventDefault();
+          soundFX.playEditorPop(1.08);
+          editorStore.setExtra((prev) => ({
+            ...prev,
+            customProps: prev.customProps.map((p) =>
+              p.id === editorSelection.propId
+                ? { ...p, rotation: +(p.rotation + Math.PI / 4).toFixed(3) }
+                : p
+            ),
+          }));
+          return;
+        }
+        if (editorSelection.kind === 'WALL_PANEL') {
+          e.preventDefault();
+          soundFX.playEditorPop(1.08);
+          getActiveWallPanelBridge()?.rotateWallPanel(editorSelection.wallId, Math.PI / 2);
+          return;
+        }
       }
 
-      if (editorSelection.kind === 'TABLE' && (e.key === 'd' || e.key === 'D')) {
-        e.preventDefault();
-        pushUndoSnapshot(false);
-        handleEditorDuplicateTable(editorSelection.slotIndex);
-        return;
+      if ((e.key === 'd' || e.key === 'D') && !e.ctrlKey && !e.metaKey) {
+        if (editorSelection.kind === 'TABLE') {
+          e.preventDefault();
+          handleEditorDuplicateTable(editorSelection.slotIndex);
+          return;
+        }
+        if (editorSelection.kind === 'PROP' && editorStore) {
+          const src = editorStore.getExtra().customProps.find((p) => p.id === editorSelection.propId);
+          if (src) {
+            e.preventDefault();
+            soundFX.playEditorPop(1.1);
+            const id = `prop_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const copy = { ...src, id, x: src.x + 36, y: src.y + 24 };
+            editorStore.setExtra((prev) => ({
+              ...prev,
+              customProps: [...prev.customProps, copy],
+            }));
+            setEditorSelection({ kind: 'PROP', propId: id });
+          }
+          return;
+        }
+        if (editorSelection.kind === 'ELEVATION' && editorStore) {
+          const src = editorStore.getExtra().elevationZones.find((z) => z.id === editorSelection.zoneId);
+          if (src) {
+            e.preventDefault();
+            soundFX.playEditorPop(1.04);
+            const id = `elev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const copy = { ...src, id, x: src.x + 48, y: src.y + 32 };
+            editorStore.setExtra((prev) => ({
+              ...prev,
+              elevationZones: [...prev.elevationZones, copy],
+            }));
+            setEditorSelection({ kind: 'ELEVATION', zoneId: id });
+          }
+          return;
+        }
+        if (editorSelection.kind === 'WALL_PANEL') {
+          e.preventDefault();
+          const cloned = getActiveWallPanelBridge()?.cloneWallPanel(editorSelection.wallId);
+          if (cloned) {
+            soundFX.playEditorPop(1.06);
+            setEditorSelection({ kind: 'WALL_PANEL', wallId: cloned.id });
+          }
+          return;
+        }
       }
 
       if (
@@ -231,6 +344,51 @@ export function useEditorKeyboardShortcuts(params: {
           const selected = floorStateRef.current.slots[editorSelection.slotIndex];
           if (!selected) return;
           handleEditorMoveTarget(editorSelection, selected.x + dx, selected.y + dy, 0);
+        } else if (editorSelection.kind === 'PROP' && editorStore) {
+          editorStore.setExtra(
+            (prev) => ({
+              ...prev,
+              customProps: prev.customProps.map((p) =>
+                p.id === editorSelection.propId ? { ...p, x: p.x + dx, y: p.y + dy } : p
+              ),
+            }),
+            { coalesceUndo: true }
+          );
+        } else if (editorSelection.kind === 'ELEVATION' && editorStore) {
+          const prevExtra = editorStore.getExtra();
+          const ez = prevExtra.elevationZones.find((z) => z.id === editorSelection.zoneId);
+          if (ez) {
+            const riders = syncRidersOnDeckMoved(
+              floorStateRef.current.slots,
+              prevExtra.customProps,
+              ez,
+              dx,
+              dy
+            );
+            editorStore.setExtra(
+              (prev) => ({
+                ...prev,
+                elevationZones: prev.elevationZones.map((z) =>
+                  z.id === ez.id ? { ...z, x: z.x + dx, y: z.y + dy } : z
+                ),
+                ...(riders.nextProps ? { customProps: riders.nextProps } : {}),
+              }),
+              { coalesceUndo: true }
+            );
+            if (riders.nextSlots && commitEditedSlots) {
+              commitEditedSlots(riders.nextSlots, false);
+            }
+          }
+        } else if (editorSelection.kind === 'WALL_PANEL' && editorStore) {
+          editorStore.setExtra(
+            (prev) => ({
+              ...prev,
+              wallPanels: (prev.wallPanels ?? []).map((w) =>
+                w.id === editorSelection.wallId ? { ...w, x: w.x + dx, y: w.y + dy } : w
+              ),
+            }),
+            { coalesceUndo: true }
+          );
         } else if (editorSelection.kind === 'WAITING_LINE') {
           handleEditorMoveTarget(
             editorSelection,
@@ -259,7 +417,6 @@ export function useEditorKeyboardShortcuts(params: {
           const curItem = curLayout.wallItems?.[editorSelection.itemId];
           const curAlong = curItem?.along ?? curLayout.roomWidth * 0.5;
           const curHeight = curItem?.height ?? 280;
-          // ArrowLeft/Right moves along the wall; ArrowUp/Down adjusts wall height
           handleEditorMoveTarget(editorSelection, curAlong + dx, curHeight - dy, 0);
         }
       }
@@ -267,18 +424,19 @@ export function useEditorKeyboardShortcuts(params: {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    editorStore,
     isTableEditorActive,
     roomSize,
     editorSelection,
     setEditorSelection,
     floorStateRef,
     customRoomLayoutRef,
+    commitEditedSlots,
     handleEditorDeleteTable,
     handleEditorDuplicateTable,
     handleEditorMoveTarget,
     handleEditorResetTargetPosition,
     handleEditorHideWallItem,
-    pushUndoSnapshot,
     onDeleteCustomProp,
     onDeleteElevationZone,
   ]);

@@ -53,6 +53,7 @@ export function useWorld1EditorDrag({
   onEditorLiveDeckResize,
   onEditorSculptRoomCell,
   onEditorDragGuidesChange,
+  onEditorDragUndoGroupChange,
 }: UseWorld1EditorDragOptions) {
   const sessionRef = useRef<ActivePointerSession | null>(null);
   const raycastHoverOwnedRef = useRef<boolean>(false);
@@ -77,6 +78,7 @@ export function useWorld1EditorDrag({
     onEditorLiveDeckStart,
     onEditorLiveDeckResize,
     onEditorSculptRoomCell,
+    onEditorDragUndoGroupChange,
   });
 
   const resolveSurfaceHit = useCallback(
@@ -118,8 +120,27 @@ export function useWorld1EditorDrag({
         return;
       }
 
+      let dragPlaneY = 0;
+      if (target.kind === 'TABLE') {
+        dragPlaneY = slots[target.slotIndex]?.surfaceElevationY ?? 0;
+      } else if (target.kind === 'PROP') {
+        dragPlaneY =
+          customizationExtra?.customProps.find((p) => p.id === target.propId)
+            ?.surfaceElevationY ?? 0;
+      } else if (target.kind === 'ELEVATION') {
+        const ez = customizationExtra?.elevationZones.find((z) => z.id === target.zoneId);
+        const fz = customizationExtra?.floorZones?.find((z) => z.id === target.zoneId);
+        dragPlaneY = Math.max(0, ez?.elevation ?? fz?.elevationY ?? 0);
+      } else if (target.kind === 'WALL_PANEL') {
+        const panel = customizationExtra?.wallPanels?.find((w) => w.id === target.wallId);
+        dragPlaneY = Math.max(0, panel?.bottomY ?? 0);
+      }
+
       const ptr =
-        target.kind === 'PROP'
+        dragPlaneY !== 0
+          ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, dragPlaneY) ??
+            resolveSurfaceCoords(e.clientX, e.clientY)
+          : target.kind === 'PROP'
           ? resolveSurfaceCoords(e.clientX, e.clientY)
           : clientToCanonCoords(e.clientX, e.clientY);
       const svgPt = clientToSvgCoords
@@ -138,6 +159,7 @@ export function useWorld1EditorDrag({
         roomSize,
         customLayout,
         projector: projectorRef?.current,
+        dragPlaneY,
       });
       setIsDraggingEditorTarget(true);
       try {
@@ -152,7 +174,10 @@ export function useWorld1EditorDrag({
       activeBuildBrush,
       roomSize,
       customLayout,
+      slots,
+      customizationExtra,
       projectorRef,
+      raycastPlaneAtClientRef,
       resolveSurfaceCoords,
       clientToCanonCoords,
       clientToSvgCoords,
@@ -180,13 +205,14 @@ export function useWorld1EditorDrag({
         currentCapacity
       );
       setIsDraggingEditorTarget(true);
+      onEditorDragUndoGroupChange?.(true);
       try {
         (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
       } catch {
         // Ignore capture errors
       }
     },
-    [tableEditorMode, slots]
+    [tableEditorMode, slots, onEditorDragUndoGroupChange]
   );
 
   const handleFloorPointerDown = useCallback(
@@ -279,6 +305,7 @@ export function useWorld1EditorDrag({
         sessionRef.current = null;
         setIsDraggingEditorTarget(false);
         onEditorDragGuidesChange?.(null);
+        onEditorDragUndoGroupChange?.(false);
         return true;
       }
 
@@ -291,7 +318,10 @@ export function useWorld1EditorDrag({
         );
         if (nextStep !== session.lastStep) {
           session.lastStep = nextStep;
-          onEditorStretchTable?.(session.slotIndex, session.ladder[nextStep]);
+          const nextLead = onEditorStretchTable?.(session.slotIndex, session.ladder[nextStep]);
+          if (typeof nextLead === 'number') {
+            session.slotIndex = nextLead;
+          }
         }
         return true;
       }
@@ -308,6 +338,7 @@ export function useWorld1EditorDrag({
       const isInitialDrag = !session.didDrag;
       if (isInitialDrag) {
         session.didDrag = true;
+        onEditorDragUndoGroupChange?.(true);
         onEditorSelectTarget?.(null);
       }
 
@@ -339,6 +370,9 @@ export function useWorld1EditorDrag({
       const surfaceHit: { x: number; y: number; elevationY?: number } =
         session.target.kind === 'PROP' || session.target.kind === 'TABLE'
           ? resolveSurfaceHit(e.clientX, e.clientY)
+          : session.dragPlaneY && session.dragPlaneY > 0
+          ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, session.dragPlaneY) ??
+            clientToCanonCoords(e.clientX, e.clientY)
           : clientToCanonCoords(e.clientX, e.clientY);
       const rawX = surfaceHit.x + session.offsetX;
       const rawY = surfaceHit.y + session.offsetY;
@@ -362,7 +396,9 @@ export function useWorld1EditorDrag({
         freeform: e.shiftKey,
         isInitialDrag,
         surfaceElevationY:
-          session.target.kind === 'TABLE' ? surfaceHit.elevationY : undefined,
+          session.target.kind === 'TABLE' || session.target.kind === 'PROP'
+            ? surfaceHit.elevationY
+            : undefined,
       });
       return true;
     },
@@ -376,6 +412,7 @@ export function useWorld1EditorDrag({
       customizationExtra,
       projectorRef,
       pickEditorTargetAtClientRef,
+      raycastPlaneAtClientRef,
       buildBrushDrag.handleBuildPointerMove,
       buildBrushDrag.isActiveBuildDrag,
       resolveSurfaceHit,
@@ -386,6 +423,7 @@ export function useWorld1EditorDrag({
       onEditorStretchTable,
       onEditorSelectTarget,
       onEditorDragGuidesChange,
+      onEditorDragUndoGroupChange,
       onEditorMoveTarget,
     ]
   );
@@ -401,6 +439,7 @@ export function useWorld1EditorDrag({
       sessionRef.current = null;
       setIsDraggingEditorTarget(false);
       onEditorDragGuidesChange?.(null);
+      onEditorDragUndoGroupChange?.(false);
 
       if (session.kind === 'TARGET') {
         if (!session.didDrag) {
@@ -417,6 +456,7 @@ export function useWorld1EditorDrag({
     [
       buildBrushDrag.handleBuildPointerEnd,
       onEditorDragGuidesChange,
+      onEditorDragUndoGroupChange,
       onEditorSelectTarget,
       onEditorTargetTap,
       onEditorTossTarget,

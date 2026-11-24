@@ -176,14 +176,14 @@ export const DioramaEditorExtrasOverlaySVG: React.FC<DioramaEditorExtrasOverlayS
           const isHov = hoveredTargetKey === key;
           const cx = (fz.bounds.left + fz.bounds.right) * 0.5;
           const cy = (fz.bounds.top + fz.bounds.bottom) * 0.5;
-          const pts = proj.projectQuadPoints(
+          const pts = projectElevatedQuad(
             [
               [fz.bounds.left, fz.bounds.top],
               [fz.bounds.right, fz.bounds.top],
               [fz.bounds.right, fz.bounds.bottom],
               [fz.bounds.left, fz.bounds.bottom],
             ],
-            roomSize
+            Math.max(0, fz.elevationY)
           );
           return (
             <g

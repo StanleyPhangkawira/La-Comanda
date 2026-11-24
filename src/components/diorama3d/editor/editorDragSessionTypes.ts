@@ -80,7 +80,8 @@ export interface UseWorld1EditorDragOptions {
     opts?: { freeform?: boolean; isInitialDrag?: boolean; surfaceElevationY?: number }
   ) => void;
   onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
-  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => void;
+  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => number | void;
+  onEditorDragUndoGroupChange?: (active: boolean) => void;
   onEditorFloorHover?: (
     canonX: number,
     canonY: number,
@@ -125,6 +126,7 @@ export interface EditorDragSession {
   lastRawY: number;
   didDrag: boolean;
   isTossReady: boolean;
+  dragPlaneY?: number;
 }
 
 export interface StretchTableSession {

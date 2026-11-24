@@ -11,6 +11,11 @@ import {
   createDefaultCustomRoomLayout,
 } from './stationMeta';
 import { resizeCustomRoomLayout } from './roomResizeAndClamps';
+import {
+  cloneRoomCustomizationExtra,
+  createDefaultRoomCustomizationExtra,
+  RoomCustomizationExtra,
+} from '../roomCustomizationTypes';
 
 function clampVal(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -129,7 +134,8 @@ export function buildRoomTemplate(
 
 export function serializeCustomLevelJson(
   layout: CustomRoomLayout,
-  slots: TableSlot[]
+  slots: TableSlot[],
+  extra?: RoomCustomizationExtra | null
 ): string {
   const payload: SerializedCustomLevel = {
     version: 1,
@@ -140,9 +146,54 @@ export function serializeCustomLevelJson(
       capacity: s.capacity,
       isDecorated: Boolean(s.isDecorated),
       seatColors: [...s.seatColors],
+      ...(typeof s.surfaceElevationY === 'number' && s.surfaceElevationY !== 0
+        ? { surfaceElevationY: Math.round(s.surfaceElevationY) }
+        : {}),
+      ...(s.tableVariant === 'COUNTER_BAR'
+        ? {
+            tableVariant: 'COUNTER_BAR' as const,
+            barGroupId: s.barGroupId ?? null,
+            barSeatIndex: s.barSeatIndex ?? null,
+            barLeadSlotIndex: s.barLeadSlotIndex ?? null,
+          }
+        : {}),
     })),
+    ...(extra ? { extra: cloneRoomCustomizationExtra(extra) } : {}),
   };
   return JSON.stringify(payload, null, 2);
+}
+
+function sanitizeParsedExtra(rawExtra: unknown): RoomCustomizationExtra | undefined {
+  if (!rawExtra || typeof rawExtra !== 'object') return undefined;
+  const e = rawExtra as Partial<RoomCustomizationExtra>;
+  const def = createDefaultRoomCustomizationExtra();
+  const merged: RoomCustomizationExtra = {
+    roomShape: e.roomShape ?? def.roomShape,
+    lighting: e.lighting && typeof e.lighting === 'object'
+      ? { ...def.lighting, ...e.lighting }
+      : def.lighting,
+    elevationZones: Array.isArray(e.elevationZones) ? e.elevationZones.map((z) => ({ ...z })) : [],
+    customProps: Array.isArray(e.customProps) ? e.customProps.map((p) => ({ ...p })) : [],
+    tableStylesBySlot:
+      e.tableStylesBySlot && typeof e.tableStylesBySlot === 'object'
+        ? { ...e.tableStylesBySlot }
+        : {},
+    ...(e.activeMaterials && typeof e.activeMaterials === 'object'
+      ? { activeMaterials: { ...e.activeMaterials } }
+      : {}),
+    ...(Array.isArray(e.floorZones) ? { floorZones: e.floorZones.map((z) => ({ ...z })) } : {}),
+    ...(Array.isArray(e.zonePortals) ? { zonePortals: e.zonePortals.map((p) => ({ ...p })) } : {}),
+    ...(Array.isArray(e.roomCells) ? { roomCells: [...e.roomCells] } : {}),
+    ...(Array.isArray(e.customContour)
+      ? {
+          customContour: e.customContour.map(
+            (pt) => [Number(pt[0]) || 0, Number(pt[1]) || 0] as [number, number]
+          ),
+        }
+      : {}),
+    ...(Array.isArray(e.wallPanels) ? { wallPanels: e.wallPanels.map((w) => ({ ...w })) } : {}),
+  };
+  return cloneRoomCustomizationExtra(merged);
 }
 
 export function parseCustomLevelJson(
@@ -179,10 +230,12 @@ export function parseCustomLevelJson(
         version: 1,
         roomWidth: room.roomWidth,
         roomHeight: room.roomHeight,
+        ...(typeof room.offsetX === 'number' ? { offsetX: Math.round(room.offsetX) } : {}),
+        ...(typeof room.offsetY === 'number' ? { offsetY: Math.round(room.offsetY) } : {}),
         waitingZone: {
           x: Number(room.waitingZone.x) || base.waitingZone.x,
           topY: Number(room.waitingZone.topY) || base.waitingZone.topY,
-          spacingY: clampVal(Number(room.waitingZone.spacingY) || 96, 72, 124),
+          spacingY: clampVal(Number(room.waitingZone.spacingY) || 96, 54, 124),
         },
         kitchenZone: {
           x: Number(room.kitchenZone.x) || base.kitchenZone.x,
@@ -190,6 +243,12 @@ export function parseCustomLevelJson(
           passSide,
         },
         stations: mergedStations,
+        ...(room.decorZones && typeof room.decorZones === 'object'
+          ? { decorZones: { ...room.decorZones } }
+          : {}),
+        ...(room.wallItems && typeof room.wallItems === 'object'
+          ? { wallItems: { ...room.wallItems } }
+          : {}),
       },
       room.roomWidth,
       room.roomHeight
@@ -204,10 +263,12 @@ export function parseCustomLevelJson(
       .map((t: Record<string, unknown>) => {
         const capNum = Number(t.capacity);
         const capacity: TableCapacity =
-          capNum === 6 ? 6 : capNum === 4 ? 4 : 2;
+          capNum === 8 ? 8 : capNum === 6 ? 6 : capNum === 4 ? 4 : 2;
+        const isCounterBar = t.tableVariant === 'COUNTER_BAR';
+        const seatLen = isCounterBar ? 1 : capacity;
         const rawSeatColors = Array.isArray(t.seatColors) ? t.seatColors : null;
         const seatColors = rawSeatColors
-          ? Array.from({ length: capacity }, (_, i) => {
+          ? Array.from({ length: seatLen }, (_, i) => {
               const c = rawSeatColors[i];
               return c === 'CORAL' ||
                 c === 'TEAL' ||
@@ -218,12 +279,29 @@ export function parseCustomLevelJson(
                 : null;
             })
           : undefined;
+        const elevNum =
+          typeof t.surfaceElevationY === 'number' && Number.isFinite(t.surfaceElevationY)
+            ? Math.round(t.surfaceElevationY)
+            : undefined;
         return {
           x: Math.round(Number(t.x) || 720),
           y: Math.round(Number(t.y) || 400),
           capacity,
           isDecorated: Boolean(t.isDecorated),
           seatColors,
+          ...(elevNum !== undefined && elevNum !== 0 ? { surfaceElevationY: elevNum } : {}),
+          ...(isCounterBar
+            ? {
+                tableVariant: 'COUNTER_BAR' as const,
+                barGroupId: typeof t.barGroupId === 'string' ? t.barGroupId : null,
+                barSeatIndex:
+                  typeof t.barSeatIndex === 'number' ? Math.round(t.barSeatIndex) : null,
+                barLeadSlotIndex:
+                  typeof t.barLeadSlotIndex === 'number'
+                    ? Math.round(t.barLeadSlotIndex)
+                    : null,
+              }
+            : {}),
         };
       });
 
@@ -231,12 +309,15 @@ export function parseCustomLevelJson(
       return { ok: false, error: 'Level must include at least 1 table' };
     }
 
+    const extra = sanitizeParsedExtra(parsed.extra);
+
     return {
       ok: true,
       data: {
         version: 1,
         room: cleanRoom,
         tables,
+        ...(extra ? { extra } : {}),
       },
     };
   } catch (err) {

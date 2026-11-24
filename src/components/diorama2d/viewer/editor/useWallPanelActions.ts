@@ -28,6 +28,7 @@ export interface ActiveWallPanelBridge {
   cycleWallMaterial: (wallId: string) => void;
   cloneWallPanel: (wallId: string) => RoomWallPanel | null;
   deleteWallPanel: (wallId: string) => void;
+  setDragUndoGroup?: (active: boolean) => void;
 }
 
 let activeWallPanelBridge: ActiveWallPanelBridge | null = null;

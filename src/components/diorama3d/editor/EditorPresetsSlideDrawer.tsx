@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Code2,
   Copy,
@@ -11,7 +11,10 @@ import {
 } from 'lucide-react';
 import { TableSlot } from '../../../types/game';
 import { CustomRoomLayout, RoomTemplateId } from '../../../utils/customRoomLayout';
-import { NamedRoomPreset } from '../../../utils/roomCustomizationTypes';
+import {
+  NamedRoomPreset,
+  RoomCustomizationExtra,
+} from '../../../utils/roomCustomizationTypes';
 import { TableEditorPresetId } from '../../../utils/tableEditorLayout';
 import { DioramaRoomJsonModal } from '../../diorama2d/viewer/DioramaRoomJsonModal';
 import { soundFX } from '../../../utils/sound';
@@ -20,6 +23,7 @@ interface EditorPresetsSlideDrawerProps {
   open: boolean;
   onClose: () => void;
   customRoomLayout: CustomRoomLayout;
+  customizationExtra?: RoomCustomizationExtra;
   slots: TableSlot[];
   savedPresets: NamedRoomPreset[];
   activePresetId: string | null;
@@ -44,6 +48,7 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
   open,
   onClose,
   customRoomLayout,
+  customizationExtra,
   slots,
   savedPresets,
   activePresetId,
@@ -60,6 +65,29 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
 }) => {
   const [presetName, setPresetName] = useState('');
   const [jsonOpen, setJsonOpen] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const confirmTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) setConfirmKey(null);
+    return () => {
+      if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
+    };
+  }, [open]);
+
+  const armOrConfirm = (key: string, action: () => void) => {
+    if (confirmKey === key) {
+      if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
+      setConfirmKey(null);
+      soundFX.playEditorToss();
+      action();
+      return;
+    }
+    soundFX.playUiClick();
+    setConfirmKey(key);
+    if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
+    confirmTimerRef.current = window.setTimeout(() => setConfirmKey(null), 2500);
+  };
 
   if (!open && !jsonOpen) return null;
 
@@ -150,14 +178,15 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          soundFX.playEditorToss();
-                          onDeleteNamedPreset(p.id);
-                        }}
-                        title="Delete"
-                        className="rounded p-1 text-rose-300/75 hover:bg-rose-500/20 hover:text-rose-200"
+                        onClick={() => armOrConfirm(`del:${p.id}`, () => onDeleteNamedPreset(p.id))}
+                        title={confirmKey === `del:${p.id}` ? 'Click again to delete' : 'Delete'}
+                        className={`rounded px-1.5 py-1 text-[10px] font-bold transition-colors ${
+                          confirmKey === `del:${p.id}`
+                            ? 'bg-rose-600 text-white'
+                            : 'text-rose-300/75 hover:bg-rose-500/20 hover:text-rose-200'
+                        }`}
                       >
-                        <Trash2 className="h-3 w-3" />
+                        {confirmKey === `del:${p.id}` ? 'Sure?' : <Trash2 className="h-3 w-3" />}
                       </button>
                     </div>
                   );
@@ -251,24 +280,26 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={() => {
-                  soundFX.playEditorToss();
-                  onClearPropsAndZones();
-                }}
-                className="rounded-xl bg-white/6 py-1.5 text-[10.5px] font-bold text-[#FFF8E7]/75 hover:bg-rose-500/20 hover:text-rose-200"
+                onClick={() => armOrConfirm('clear_props', onClearPropsAndZones)}
+                className={`rounded-xl py-1.5 text-[10.5px] font-bold transition-colors ${
+                  confirmKey === 'clear_props'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-white/6 text-[#FFF8E7]/75 hover:bg-rose-500/20 hover:text-rose-200'
+                }`}
               >
-                Clear Props
+                {confirmKey === 'clear_props' ? 'Sure? Clear' : 'Clear Props'}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  soundFX.playEditorToss();
-                  onResetRoom();
-                }}
-                className="flex items-center justify-center gap-1 rounded-xl bg-white/6 py-1.5 text-[10.5px] font-bold text-rose-200/85 hover:bg-rose-500/25"
+                onClick={() => armOrConfirm('reset_room', onResetRoom)}
+                className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-bold transition-colors ${
+                  confirmKey === 'reset_room'
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-white/6 text-rose-200/85 hover:bg-rose-500/25'
+                }`}
               >
                 <RotateCcw className="h-3 w-3" />
-                <span>Reset Room</span>
+                <span>{confirmKey === 'reset_room' ? 'Sure? Reset' : 'Reset Room'}</span>
               </button>
             </div>
           </div>
@@ -278,6 +309,7 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
       <DioramaRoomJsonModal
         open={jsonOpen}
         customRoomLayout={customRoomLayout}
+        customizationExtra={customizationExtra}
         slots={slots}
         onImportJson={onImportJson}
         onClose={() => setJsonOpen(false)}

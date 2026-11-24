@@ -118,6 +118,7 @@ export function useWallHandleDrag({ roomSize, extra, proj }: UseWallHandleDragPa
       const s = sessionRef.current;
       if (!s || s.pointerId !== e.pointerId) return;
       sessionRef.current = null;
+      getActiveWallPanelBridge()?.setDragUndoGroup?.(false);
       setDraggingWallId(null);
     };
 
@@ -159,6 +160,7 @@ export function useWallHandleDrag({ roomSize, extra, proj }: UseWallHandleDragPa
         lastAppliedDelta: 0,
         didMutate: false,
       };
+      getActiveWallPanelBridge()?.setDragUndoGroup?.(true);
       setDraggingWallId(wallId);
     },
     []

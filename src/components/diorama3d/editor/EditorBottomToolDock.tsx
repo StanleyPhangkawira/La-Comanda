@@ -27,8 +27,6 @@ export const EditorBottomToolDock: React.FC<EditorBottomToolDockProps> = ({
   paintSwatchHex,
   isOrbiting,
 }) => {
-  const isCloneOrErase = toolMode === 'CLONE' || toolMode === 'ERASE';
-
   const tools: Array<{
     id: RoomEditorToolMode;
     label: string;
@@ -80,17 +78,20 @@ export const EditorBottomToolDock: React.FC<EditorBottomToolDockProps> = ({
       onClick: () => onSelectTool('PAINT'),
     },
     {
-      id: toolMode === 'ERASE' ? 'ERASE' : 'CLONE',
-      label: toolMode === 'ERASE' ? 'Erase' : 'Clone',
+      id: 'CLONE',
+      label: 'Clone',
       shortcut: '6',
-      active: isCloneOrErase,
-      icon:
-        toolMode === 'ERASE' ? (
-          <Eraser className="h-4 w-4" />
-        ) : (
-          <Copy className="h-4 w-4" />
-        ),
-      onClick: () => onSelectTool(toolMode === 'CLONE' ? 'ERASE' : 'CLONE'),
+      active: toolMode === 'CLONE',
+      icon: <Copy className="h-4 w-4" />,
+      onClick: () => onSelectTool('CLONE'),
+    },
+    {
+      id: 'ERASE',
+      label: 'Erase',
+      shortcut: '7',
+      active: toolMode === 'ERASE',
+      icon: <Eraser className="h-4 w-4" />,
+      onClick: () => onSelectTool('ERASE'),
     },
   ];
 

@@ -34,13 +34,16 @@ export interface RoomEditorStore {
   getCustomizationRev: () => number;
   syncExternalSlots: (slots: TableSlot[]) => void;
   pushUndoSnapshot: (coalesceMove?: boolean) => void;
+  beginDragUndoGroup: () => void;
+  endDragUndoGroup: () => void;
   setLayout: (nextLayout: CustomRoomLayout) => void;
   setExtra: (
     updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra,
     opts?: { skipUndo?: boolean; coalesceUndo?: boolean }
   ) => RoomCustomizationExtra;
+  remapTableStyles: (oldToNew: ReadonlyMap<number, number>) => void;
   restoreExtra: (snapshot: RoomCustomizationExtra) => void;
-  resetExtra: () => void;
+  resetExtra: (opts?: { skipUndo?: boolean }) => void;
   resetLayout: (roomSize: DioramaRoomSize) => CustomRoomLayout;
   undo: () => RoomEditorDocument | null;
   redo: () => RoomEditorDocument | null;
@@ -88,6 +91,8 @@ export function createRoomEditorStore(
   let undoStack: RoomEditorDocument[] = [];
   let redoStack: RoomEditorDocument[] = [];
   let lastMoveUndoTs = 0;
+  let dragUndoActive = false;
+  let dragUndoCaptured = false;
 
   let historyStatus: RoomEditorHistoryStatus = {
     canUndo: false,
@@ -124,11 +129,18 @@ export function createRoomEditorStore(
 
   const pushUndoSnapshot = (coalesceMove = false) => {
     const now = Date.now();
+    if (dragUndoActive && dragUndoCaptured) {
+      lastMoveUndoTs = now;
+      return;
+    }
     if (coalesceMove && now - lastMoveUndoTs < 450 && undoStack.length > 0) {
       lastMoveUndoTs = now;
       return;
     }
-    if (coalesceMove) lastMoveUndoTs = now;
+    lastMoveUndoTs = now;
+    if (dragUndoActive) {
+      dragUndoCaptured = true;
+    }
     undoStack.push(cloneDocument(doc));
     if (undoStack.length > maxHistory) undoStack.shift();
     redoStack = [];
@@ -151,6 +163,16 @@ export function createRoomEditorStore(
 
     pushUndoSnapshot,
 
+    beginDragUndoGroup: () => {
+      dragUndoActive = true;
+      dragUndoCaptured = false;
+    },
+
+    endDragUndoGroup: () => {
+      dragUndoActive = false;
+      dragUndoCaptured = false;
+    },
+
     setLayout: (nextLayout) => {
       doc = { ...doc, customRoomLayout: nextLayout };
       layoutRev += 1;
@@ -168,6 +190,34 @@ export function createRoomEditorStore(
       return nextExtra;
     },
 
+    remapTableStyles: (oldToNew) => {
+      const prevStyles = doc.customizationExtra.tableStylesBySlot;
+      const entries = Object.entries(prevStyles);
+      if (entries.length === 0) return;
+      const nextStyles: typeof prevStyles = {};
+      let changed = false;
+      for (const [k, style] of entries) {
+        const oldIdx = Number(k);
+        const mapped = oldToNew.get(oldIdx);
+        if (mapped === undefined) {
+          changed = true;
+          continue;
+        }
+        if (mapped !== oldIdx) changed = true;
+        nextStyles[mapped] = style;
+      }
+      if (!changed) return;
+      doc = {
+        ...doc,
+        customizationExtra: {
+          ...doc.customizationExtra,
+          tableStylesBySlot: nextStyles,
+        },
+      };
+      customizationRev += 1;
+      emitDoc();
+    },
+
     restoreExtra: (snapshot) => {
       const cloned = cloneRoomCustomizationExtra(snapshot);
       doc = { ...doc, customizationExtra: cloned };
@@ -175,7 +225,10 @@ export function createRoomEditorStore(
       emitDoc();
     },
 
-    resetExtra: () => {
+    resetExtra: (opts) => {
+      if (!opts?.skipUndo) {
+        pushUndoSnapshot(false);
+      }
       doc = { ...doc, customizationExtra: createDefaultRoomCustomizationExtra() };
       customizationRev += 1;
       emitDoc();
@@ -190,6 +243,8 @@ export function createRoomEditorStore(
     },
 
     undo: () => {
+      dragUndoActive = false;
+      dragUndoCaptured = false;
       const snap = undoStack.pop();
       if (!snap) return null;
       redoStack.push(cloneDocument(doc));
@@ -202,6 +257,8 @@ export function createRoomEditorStore(
     },
 
     redo: () => {
+      dragUndoActive = false;
+      dragUndoCaptured = false;
       const snap = redoStack.pop();
       if (!snap) return null;
       undoStack.push(cloneDocument(doc));
@@ -217,6 +274,8 @@ export function createRoomEditorStore(
       undoStack = [];
       redoStack = [];
       lastMoveUndoTs = 0;
+      dragUndoActive = false;
+      dragUndoCaptured = false;
       syncHistoryStatus();
     },
 

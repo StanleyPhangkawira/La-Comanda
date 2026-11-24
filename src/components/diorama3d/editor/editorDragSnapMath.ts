@@ -7,6 +7,7 @@ import {
 } from '../../../engine/counterBarLogic';
 import { countDistinctTableUnits } from '../../../utils/editor/counterBarEditorOps';
 import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
+import { isPointInsideAnyZone } from '../../../utils/editor/deckRiderSync';
 import { isPointInsidePolygon } from '../../../engine/floorTopology';
 import { getContourBoundingBox } from '../../../utils/tableEditorBounds';
 import {
@@ -38,8 +39,12 @@ function isWithinExpandedFloor(
   x: number,
   y: number,
   b: { canonLeftX: number; canonRightX: number; canonTopY: number; canonBotY: number },
-  contour?: ReadonlyArray<readonly [number, number]> | null
+  contour?: ReadonlyArray<readonly [number, number]> | null,
+  extra?: RoomCustomizationExtra | null
 ): boolean {
+  if (extra && isPointInsideAnyZone(x, y, extra, TOSS_MARGIN)) {
+    return true;
+  }
   if (!contour || contour.length < 4) {
     return (
       x >= b.canonLeftX - TOSS_MARGIN &&
@@ -99,7 +104,7 @@ export function evaluateEditorDragGuides(params: {
     (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1);
 
   const isTossReady =
-    canToss && !isWithinExpandedFloor(rawX, rawY, b, extra?.customContour);
+    canToss && !isWithinExpandedFloor(rawX, rawY, b, extra?.customContour, extra);
 
   let snappedX = rawX;
   let snappedY = rawY;

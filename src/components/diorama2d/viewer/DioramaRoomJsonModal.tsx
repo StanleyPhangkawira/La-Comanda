@@ -5,11 +5,13 @@ import {
   CustomRoomLayout,
   serializeCustomLevelJson,
 } from '../../../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
 
 interface DioramaRoomJsonModalProps {
   open: boolean;
   customRoomLayout: CustomRoomLayout;
   slots: TableSlot[];
+  customizationExtra?: RoomCustomizationExtra | null;
   onImportJson: (rawJson: string) => { ok: boolean; error?: string };
   onClose: () => void;
 }
@@ -18,6 +20,7 @@ export const DioramaRoomJsonModal: React.FC<DioramaRoomJsonModalProps> = ({
   open,
   customRoomLayout,
   slots,
+  customizationExtra,
   onImportJson,
   onClose,
 }) => {
@@ -27,11 +30,11 @@ export const DioramaRoomJsonModal: React.FC<DioramaRoomJsonModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setJsonText(serializeCustomLevelJson(customRoomLayout, slots));
+      setJsonText(serializeCustomLevelJson(customRoomLayout, slots, customizationExtra));
       setJsonError(null);
       setJsonCopied(false);
     }
-  }, [open, customRoomLayout, slots]);
+  }, [open, customRoomLayout, slots, customizationExtra]);
 
   if (!open) return null;
 

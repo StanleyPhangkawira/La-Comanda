@@ -73,12 +73,17 @@ function buildBarStoolSlots(params: {
   centerX: number;
   y: number;
   seatColors: Array<BistroColor | null>;
+  surfaceElevationY?: number;
 }): TableSlot[] {
-  const { barGroupId, seatCount, centerX, y, seatColors } = params;
+  const { barGroupId, seatCount, centerX, y, seatColors, surfaceElevationY } = params;
   const clampedCount = Math.max(COUNTER_BAR_MIN_SEATS, Math.min(COUNTER_BAR_MAX_SEATS, seatCount));
   const startX = centerX - ((clampedCount - 1) * COUNTER_BAR_SEAT_SPACING) * 0.5;
   const capForMetadata: TableCapacity =
     clampedCount >= 8 ? 8 : clampedCount >= 6 ? 6 : 4;
+  const elevProp =
+    typeof surfaceElevationY === 'number' && surfaceElevationY !== 0
+      ? { surfaceElevationY }
+      : {};
 
   return Array.from({ length: clampedCount }, (_, barIdx) => {
     const color = seatColors[barIdx] ?? seatColors[0] ?? null;
@@ -96,8 +101,57 @@ function buildBarStoolSlots(params: {
       y: Math.round(y),
       state: 'EMPTY' as const,
       party: null,
+      ...elevProp,
     };
   });
+}
+
+/**
+ * Stamps a brand-new linked N-stool COUNTER_BAR group (4..8 stools) at `(rawCenterX, rawY)`
+ * with optional elevation, preserving the unified Counter Bar system.
+ */
+export function stampCounterBarAt(
+  slots: TableSlot[],
+  rawCenterX: number,
+  rawY: number,
+  seatCount: number,
+  roomSize: FloorRoomSize,
+  snapStep = 16,
+  seatColor: BistroColor | null = null,
+  customLayout?: CustomRoomLayout | null,
+  customContour?: ContourPolygon | null,
+  surfaceElevationY?: number,
+  skipBoundsClamp = false
+): { slots: TableSlot[]; leadSlotIndex: number } {
+  const clampedSeats = Math.max(COUNTER_BAR_MIN_SEATS, Math.min(COUNTER_BAR_MAX_SEATS, seatCount));
+  const pos = skipBoundsClamp
+    ? {
+        centerX: snapStep > 1 ? Math.round(rawCenterX / snapStep) * snapStep : Math.round(rawCenterX),
+        y: snapStep > 1 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY),
+      }
+    : clampCounterBarCenter(
+        rawCenterX,
+        rawY,
+        clampedSeats,
+        roomSize,
+        snapStep,
+        customLayout,
+        customContour
+      );
+  const barGroupId = generateNextBarGroupId(slots);
+  const newStools = buildBarStoolSlots({
+    barGroupId,
+    seatCount: clampedSeats,
+    centerX: pos.centerX,
+    y: pos.y,
+    seatColors: Array.from({ length: clampedSeats }, () => seatColor),
+    surfaceElevationY,
+  });
+  const leadSlotIndex = slots.length;
+  return {
+    slots: reindexTableSlots([...slots, ...newStools]),
+    leadSlotIndex,
+  };
 }
 
 /**
@@ -132,6 +186,7 @@ export function convertStandardTableToCounterBar(
     centerX: clamped.centerX,
     y: clamped.y,
     seatColors: target.seatColors,
+    surfaceElevationY: target.surfaceElevationY,
   });
 
   const before = slots.slice(0, slotIndex);
@@ -176,6 +231,7 @@ export function resizeCounterBarGroup(
     centerX: clamped.centerX,
     y: clamped.y,
     seatColors: existingColors,
+    surfaceElevationY: bounds.leadSlot.surfaceElevationY,
   });
 
   const firstIdx = slots.findIndex((s) => getBarGroupId(s) === gid);
@@ -221,6 +277,9 @@ export function collapseCounterBarToStandardTable(
   const standardSlot = createBlankTableSlot(0, capacity, clamped.x, clamped.y, {
     seatColors: Array.from({ length: capacity }, () => baseColor),
   });
+  if (typeof bounds.leadSlot.surfaceElevationY === 'number' && bounds.leadSlot.surfaceElevationY !== 0) {
+    standardSlot.surfaceElevationY = bounds.leadSlot.surfaceElevationY;
+  }
 
   const firstIdx = slots.findIndex((s) => getBarGroupId(s) === gid);
   const remaining = slots.filter((s) => getBarGroupId(s) !== gid);
@@ -245,7 +304,9 @@ export function moveCounterBarGroup(
   roomSize: FloorRoomSize,
   snapStep: number,
   customLayout?: CustomRoomLayout | null,
-  customContour?: ContourPolygon | null
+  customContour?: ContourPolygon | null,
+  surfaceElevationY?: number,
+  skipBoundsClamp = false
 ): TableSlot[] | null {
   const slot = slots[slotIndex];
   const gid = getBarGroupId(slot);
@@ -254,21 +315,35 @@ export function moveCounterBarGroup(
   const bounds = getBarGroupBounds(slots, gid);
   if (!bounds) return null;
 
-  const clamped = clampCounterBarCenter(
-    rawCenterX,
-    rawY,
-    bounds.seatCount,
-    roomSize,
-    snapStep,
-    customLayout,
-    customContour
-  );
-  const dx = Math.round(clamped.centerX - bounds.centerX);
-  const dy = Math.round(clamped.y - bounds.centerY);
-  if (dx === 0 && dy === 0) return null;
+  const targetPos = skipBoundsClamp
+    ? {
+        centerX: snapStep > 1 ? Math.round(rawCenterX / snapStep) * snapStep : Math.round(rawCenterX),
+        y: snapStep > 1 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY),
+      }
+    : clampCounterBarCenter(
+        rawCenterX,
+        rawY,
+        bounds.seatCount,
+        roomSize,
+        snapStep,
+        customLayout,
+        customContour
+      );
+  const dx = Math.round(targetPos.centerX - bounds.centerX);
+  const dy = Math.round(targetPos.y - bounds.centerY);
+  const curElev = bounds.leadSlot.surfaceElevationY ?? 0;
+  const nextElev = typeof surfaceElevationY === 'number' ? surfaceElevationY : curElev;
+  if (dx === 0 && dy === 0 && nextElev === curElev) return null;
 
   return slots.map((s) =>
-    getBarGroupId(s) === gid ? { ...s, x: s.x + dx, y: s.y + dy } : s
+    getBarGroupId(s) === gid
+      ? {
+          ...s,
+          x: s.x + dx,
+          y: s.y + dy,
+          surfaceElevationY: nextElev === 0 ? undefined : nextElev,
+        }
+      : s
   );
 }
 
@@ -305,6 +380,7 @@ export function duplicateCounterBarGroup(
     centerX: clamped.centerX,
     y: clamped.y,
     seatColors: bounds.stools.map((s) => s.seatColors[0] ?? null),
+    surfaceElevationY: bounds.leadSlot.surfaceElevationY,
   });
   const leadSlotIndex = slots.length;
   return {

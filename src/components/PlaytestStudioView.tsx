@@ -100,6 +100,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   const isAiCaptureActive = renderer === 'DIORAMA_2D' && aiScreenshotMode;
   const [tableEditorPaused, setTableEditorPaused] = useState<boolean>(false);
   const resetRoomLayoutRef = useRef<(size: DioramaRoomSize) => void>(NOOP);
+  const skipNextAutoResetRef = useRef<boolean>(false);
   const sandboxCustomLayoutRef = useRef<CustomRoomLayout | null>(null);
   const sandboxCustomizationRef = useRef<RoomCustomizationExtra | null>(null);
   const handleResetRoomLayoutStable = useCallback((sz: DioramaRoomSize) => {
@@ -123,6 +124,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     isPausedExternally: isAiCaptureActive || tableEditorPaused,
     isMobileViewportRef,
     onResetRoomLayout: handleResetRoomLayoutStable,
+    skipNextAutoResetRef,
   });
 
   const {
@@ -193,8 +195,14 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
       room: CustomRoomLayout,
       tables: SerializedCustomLevelTable[]
     ) => {
-      if (nextRoomSize !== roomSize) setRoomSize(nextRoomSize);
-      roomEditor.handleEditorImportJson(JSON.stringify({ version: 1, room, tables }));
+      if (nextRoomSize !== roomSize) {
+        skipNextAutoResetRef.current = true;
+        setRoomSize(nextRoomSize);
+      }
+      roomEditor.handleEditorImportJson(JSON.stringify({ version: 1, room, tables }), {
+        roomSizeOverride: nextRoomSize,
+        skipUndo: true,
+      });
     },
     [roomSize, roomEditor]
   );
@@ -237,6 +245,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
   const editorSession = useRoomEditorSession({
     isActive: isTableEditorActive,
     roomSize: effectiveRoomSize,
+    worldNumber,
+    bonusThemeId,
     slots: floorState.slots,
     roomEditor,
     roomCustomization,

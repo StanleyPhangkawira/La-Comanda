@@ -51,7 +51,7 @@ export interface RadialPetalsBuilderInput {
   extra: RoomCustomizationExtra;
   onClose: () => void;
   onUpdateCapacity: (slotIdx: number, cap: TableCapacity) => void;
-  onStretchTable?: (slotIdx: number, target: TableStretchTarget) => void;
+  onStretchTable?: (slotIdx: number, target: TableStretchTarget) => number | void;
   onSetTableSeatingStyle: (slotIdx: number, style: TableSeatingStyle) => void;
   onSetSeatColor: (slotIdx: number, color: BistroColor | null) => void;
   onToggleDecorated: (slotIdx: number) => void;
@@ -134,32 +134,63 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
       const canDelete = countDistinctTableUnits(slots) > 1;
       title = isBar ? `Bar · ${barCount}p` : `Table #${slot.slotIndex + 1}`;
 
-      const nextBarSeats = Math.max(4, Math.min(8, barCount + 1)) as 4 | 5 | 6 | 7 | 8;
-      const nextSeatsTarget: TableStretchTarget = isBar
-        ? barCount >= COUNTER_BAR_MAX_SEATS
-          ? { variant: 'STANDARD', capacity: 2 }
-          : { variant: 'COUNTER_BAR', seats: nextBarSeats }
-        : slot.capacity === 2
-        ? { variant: 'STANDARD', capacity: 4 }
-        : slot.capacity === 4
-        ? { variant: 'STANDARD', capacity: 6 }
-        : { variant: 'COUNTER_BAR', seats: 7 };
+      const TABLE_LADDER: readonly TableStretchTarget[] = [
+        { variant: 'STANDARD', capacity: 2 },
+        { variant: 'STANDARD', capacity: 4 },
+        { variant: 'STANDARD', capacity: 6 },
+        { variant: 'COUNTER_BAR', seats: 4 },
+        { variant: 'COUNTER_BAR', seats: 5 },
+        { variant: 'COUNTER_BAR', seats: 6 },
+        { variant: 'COUNTER_BAR', seats: 7 },
+        { variant: 'COUNTER_BAR', seats: 8 },
+      ];
+      const curIdx = isBar
+        ? Math.max(3, Math.min(TABLE_LADDER.length - 1, 3 + (barCount - 4)))
+        : slot.capacity >= 6
+        ? 2
+        : slot.capacity >= 4
+        ? 1
+        : 0;
+      const prevTarget = curIdx > 0 ? TABLE_LADDER[curIdx - 1] : null;
+      const nextTarget =
+        curIdx < TABLE_LADDER.length - 1 ? TABLE_LADDER[curIdx + 1] : null;
+      const applyStretch = (target: TableStretchTarget) => {
+        if (onStretchTable) {
+          onStretchTable(slot.slotIndex, target);
+        } else {
+          onUpdateCapacity(
+            slot.slotIndex,
+            target.variant === 'COUNTER_BAR' ? 8 : target.capacity
+          );
+        }
+      };
 
       actions.push(
         {
-          id: 'cap',
-          label: isBar ? `${barCount}p Bar` : `${slot.capacity}p`,
-          active: true,
+          id: 'grow',
+          label: nextTarget
+            ? nextTarget.variant === 'COUNTER_BAR'
+              ? `${nextTarget.seats}p Bar`
+              : `${nextTarget.capacity}p`
+            : `${COUNTER_BAR_MAX_SEATS}p Max`,
+          active: Boolean(nextTarget),
+          disabled: !nextTarget,
           icon: <Plus className="h-3.5 w-3.5" />,
           onClick: () => {
-            if (onStretchTable) {
-              onStretchTable(slot.slotIndex, nextSeatsTarget);
-            } else {
-              onUpdateCapacity(
-                slot.slotIndex,
-                nextSeatsTarget.variant === 'COUNTER_BAR' ? 8 : nextSeatsTarget.capacity
-              );
-            }
+            if (nextTarget) applyStretch(nextTarget);
+          },
+        },
+        {
+          id: 'shrink',
+          label: prevTarget
+            ? prevTarget.variant === 'COUNTER_BAR'
+              ? `${prevTarget.seats}p Bar`
+              : `${prevTarget.capacity}p`
+            : '2p Min',
+          disabled: !prevTarget,
+          icon: <Minus className="h-3.5 w-3.5" />,
+          onClick: () => {
+            if (prevTarget) applyStretch(prevTarget);
           },
         },
         {

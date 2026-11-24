@@ -12,6 +12,9 @@ import { DioramaTableFootprintsOverlaySVG } from './DioramaTableFootprintsOverla
 import { buildEditorOverlayGeom } from './editorOverlay/buildEditorOverlayGeom';
 import { DioramaEditorExtrasOverlaySVG } from './editorOverlay/DioramaEditorExtrasOverlaySVG';
 import { DioramaDeckHandlesOverlaySVG } from './editorOverlay/DioramaDeckHandlesOverlaySVG';
+import { DioramaWallHandlesOverlaySVG } from './editorOverlay/DioramaWallHandlesOverlaySVG';
+import { useWallHandleDrag } from '../diorama3d/editor/useWallHandleDrag';
+import { seedDefaultWallPanels } from '../../utils/editor/wallFixtureAttachment';
 import type { DeckEdgeSide } from '../../utils/editor/cozyContextRules';
 import {
   BuildBrushKind,
@@ -109,6 +112,11 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
       () => (proj.hasProvider ? proj.env.customizationExtra : getActiveRoomCustomizationExtra()),
       [proj.hasProvider, proj.env.customizationExtra, customizationRev, roomLayoutRev]
     );
+    const { handleWallHandleStart: handleBuildWallHandleStart } = useWallHandleDrag({
+      roomSize,
+      extra,
+      proj,
+    });
 
     const isWaitingSelected = editorSelection?.kind === 'WAITING_LINE';
     const isKitchenSelected = editorSelection?.kind === 'KITCHEN';
@@ -346,7 +354,7 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           />
         )}
 
-        {/* Selected Deck live edge & height handles remain accessible right after sculpting in Build mode */}
+        {/* Selected Deck or Wall live handles remain accessible right after sculpting in Build mode */}
         {passThroughItems &&
           editorToolMode === 'BUILD' &&
           editorSelection?.kind === 'ELEVATION' &&
@@ -360,6 +368,31 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
                 zone={selZone}
                 onDeckEdgeStart={onDeckEdgeStart}
                 onDeckHeightStart={onDeckHeightStart}
+              />
+            ) : null;
+          })()}
+
+        {passThroughItems &&
+          editorToolMode === 'BUILD' &&
+          editorSelection?.kind === 'WALL_PANEL' &&
+          (() => {
+            const b = proj.getRoomBounds(roomSize);
+            const panels =
+              extra?.wallPanels !== undefined
+                ? extra.wallPanels
+                : seedDefaultWallPanels({
+                    leftX: b.canonLeftX,
+                    rightX: b.canonRightX,
+                    topY: b.canonTopY,
+                    botY: b.canonBotY,
+                  });
+            const selPanel = panels.find((w) => w.id === editorSelection.wallId);
+            return selPanel ? (
+              <DioramaWallHandlesOverlaySVG
+                roomSize={roomSize}
+                panel={selPanel}
+                isSelected={true}
+                onWallHandleStart={handleBuildWallHandleStart}
               />
             ) : null;
           })()}

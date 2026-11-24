@@ -1,4 +1,5 @@
-import { BistroColor, TableCapacity } from '../types/game';
+import { BistroColor, TableCapacity, TableVariant } from '../types/game';
+import type { RoomCustomizationExtra } from './roomCustomizationTypes';
 
 /**
  * Core Room Editor contracts, size limits & canonical room extents.
@@ -77,12 +78,18 @@ export interface SerializedCustomLevelTable {
   capacity: TableCapacity;
   isDecorated?: boolean;
   seatColors?: Array<BistroColor | null>;
+  surfaceElevationY?: number;
+  tableVariant?: TableVariant;
+  barGroupId?: string | null;
+  barSeatIndex?: number | null;
+  barLeadSlotIndex?: number | null;
 }
 
 export interface SerializedCustomLevel {
   version: 1;
   room: CustomRoomLayout;
   tables: SerializedCustomLevelTable[];
+  extra?: RoomCustomizationExtra;
 }
 
 export interface CustomRoomSizePreset {

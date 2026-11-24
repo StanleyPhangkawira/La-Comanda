@@ -27,10 +27,15 @@ import {
   duplicateCounterBarGroup,
   paintCounterBarGroup,
   resizeCounterBarGroup,
+  stampCounterBarAt,
   TableStretchTarget,
 } from '../../../../utils/editor/counterBarEditorOps';
 import { CustomRoomLayout, RoomEditorTarget } from '../../../../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../../../../utils/roomCustomizationTypes';
+import { isPointInsideAnyZone } from '../../../../utils/editor/deckRiderSync';
 import { getPlaytestCapacities } from '../dioramaViewerFixtures';
+
+export const MAX_EDITOR_TABLE_UNITS = 16;
 
 export function useEditorTableActions(params: {
   roomSize: DioramaRoomSize;
@@ -41,6 +46,7 @@ export function useEditorTableActions(params: {
   floorStateRef: React.MutableRefObject<FloorSimState>;
   customRoomLayoutRef: React.RefObject<CustomRoomLayout>;
   getCustomContour?: () => ReadonlyArray<readonly [number, number]> | undefined;
+  getCustomizationExtra?: () => RoomCustomizationExtra | undefined;
   commitFloorState: (next: FloorSimState) => void;
   commitEditedSlots: (nextSlotsRaw: TableSlot[], resetServerTasks?: boolean) => void;
   pushUndoSnapshot: (coalesceMove?: boolean) => void;
@@ -55,6 +61,7 @@ export function useEditorTableActions(params: {
     floorStateRef,
     customRoomLayoutRef,
     getCustomContour,
+    getCustomizationExtra,
     commitEditedSlots,
     pushUndoSnapshot,
     setEditorSelection,
@@ -196,21 +203,48 @@ export function useEditorTableActions(params: {
       capacity: TableCapacity,
       snapStep = 16,
       seatColor: BistroColor | null = null,
-      surfaceElevationY?: number
-    ): number => {
+      surfaceElevationY?: number,
+      isCounterBar = false
+    ): number | null => {
+      const prevSlots = floorStateRef.current.slots;
+      if (countDistinctTableUnits(prevSlots) >= MAX_EDITOR_TABLE_UNITS) {
+        return null;
+      }
       pushUndoSnapshot(false);
       soundFX.playEditorPop(capacity === 2 ? 1.0 : capacity === 4 ? 1.08 : 1.16);
-      const prevSlots = floorStateRef.current.slots;
-      const clamped = clampTablePosition(
-        rawX,
-        rawY,
-        capacity,
-        roomSize,
-        snapStep,
-        customRoomLayoutRef.current,
-        getCustomContour?.()
-      );
-      const newSlot = createBlankTableSlot(prevSlots.length, capacity, clamped.x, clamped.y, {
+      const onZone = isPointInsideAnyZone(rawX, rawY, getCustomizationExtra?.(), 16);
+      if (isCounterBar || capacity === 8) {
+        const res = stampCounterBarAt(
+          prevSlots,
+          rawX,
+          rawY,
+          capacity === 8 ? 8 : Math.max(4, Math.min(8, capacity)),
+          roomSize,
+          snapStep,
+          seatColor,
+          customRoomLayoutRef.current,
+          getCustomContour?.(),
+          surfaceElevationY,
+          onZone
+        );
+        commitEditedSlots(res.slots, true);
+        return res.leadSlotIndex;
+      }
+      const pos = onZone
+        ? {
+            x: snapStep > 1 ? Math.round(rawX / snapStep) * snapStep : Math.round(rawX),
+            y: snapStep > 1 ? Math.round(rawY / snapStep) * snapStep : Math.round(rawY),
+          }
+        : clampTablePosition(
+            rawX,
+            rawY,
+            capacity,
+            roomSize,
+            snapStep,
+            customRoomLayoutRef.current,
+            getCustomContour?.()
+          );
+      const newSlot = createBlankTableSlot(prevSlots.length, capacity, pos.x, pos.y, {
         seatColors: Array.from({ length: capacity }, () => seatColor),
       });
       if (typeof surfaceElevationY === 'number' && surfaceElevationY !== 0) {
@@ -221,7 +255,15 @@ export function useEditorTableActions(params: {
       commitEditedSlots(nextSlots, true);
       return newIdx;
     },
-    [floorStateRef, customRoomLayoutRef, getCustomContour, roomSize, commitEditedSlots, pushUndoSnapshot]
+    [
+      floorStateRef,
+      customRoomLayoutRef,
+      getCustomContour,
+      getCustomizationExtra,
+      roomSize,
+      commitEditedSlots,
+      pushUndoSnapshot,
+    ]
   );
 
   const handleEditorUpdateCapacity = useCallback(
@@ -281,7 +323,7 @@ export function useEditorTableActions(params: {
     (slotIndex: number): number | null => {
       const prevSlots = floorStateRef.current.slots;
       const source = prevSlots[slotIndex];
-      if (!source) return null;
+      if (!source || countDistinctTableUnits(prevSlots) >= MAX_EDITOR_TABLE_UNITS) return null;
       pushUndoSnapshot(false);
       soundFX.playEditorPop(1.12);
 
@@ -311,6 +353,9 @@ export function useEditorTableActions(params: {
         isDecorated: Boolean(source.isDecorated),
         seatColors: [...source.seatColors],
       });
+      if (typeof source.surfaceElevationY === 'number' && source.surfaceElevationY !== 0) {
+        copy.surfaceElevationY = source.surfaceElevationY;
+      }
       const nextSlots = [...prevSlots, copy];
       const newIdx = nextSlots.length - 1;
       commitEditedSlots(nextSlots, true);

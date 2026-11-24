@@ -164,7 +164,8 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
     opts?: { freeform?: boolean; isInitialDrag?: boolean; surfaceElevationY?: number }
   ) => void;
   onEditorTossTarget?: (target: RoomEditorTarget, rawX: number, rawY: number) => void;
-  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => void;
+  onEditorStretchTable?: (slotIndex: number, target: TableStretchTarget) => number | void;
+  onEditorDragUndoGroupChange?: (active: boolean) => void;
   onEditorFloorHover?: (
     canonX: number,
     canonY: number,

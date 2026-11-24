@@ -48,6 +48,7 @@ interface UsePlaytestSandboxParams {
   isPausedExternally: boolean;
   isMobileViewportRef: React.MutableRefObject<boolean>;
   onResetRoomLayout: (size: DioramaRoomSize) => void;
+  skipNextAutoResetRef?: React.MutableRefObject<boolean>;
 }
 
 export function usePlaytestSandbox({
@@ -67,6 +68,7 @@ export function usePlaytestSandbox({
   isPausedExternally,
   isMobileViewportRef,
   onResetRoomLayout,
+  skipNextAutoResetRef,
 }: UsePlaytestSandboxParams) {
   const onResetRoomLayoutRef = useRef(onResetRoomLayout);
   onResetRoomLayoutRef.current = onResetRoomLayout;
@@ -370,8 +372,12 @@ export function usePlaytestSandbox({
   ]);
 
   useEffect(() => {
+    if (skipNextAutoResetRef?.current) {
+      skipNextAutoResetRef.current = false;
+      return;
+    }
     resetPlaytestFloor();
-  }, [resetPlaytestFloor]);
+  }, [resetPlaytestFloor, skipNextAutoResetRef]);
 
   const {
     handleSpawnGuest,
