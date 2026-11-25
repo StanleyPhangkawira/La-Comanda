@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Code2, Copy, Download, Upload, X } from 'lucide-react';
 import { TableSlot } from '../../../types/game';
-import {
-  CustomRoomLayout,
-  serializeCustomLevelJson,
-} from '../../../utils/customRoomLayout';
+import { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
+import { serializeRoomPresetV2Json } from '../../../utils/editor/roomPresetV2';
+import type { DioramaRoomSize } from '../dioramaPerspective';
 
 interface DioramaRoomJsonModalProps {
   open: boolean;
+  roomSize?: DioramaRoomSize;
   customRoomLayout: CustomRoomLayout;
   slots: TableSlot[];
   customizationExtra?: RoomCustomizationExtra | null;
@@ -18,6 +18,7 @@ interface DioramaRoomJsonModalProps {
 
 export const DioramaRoomJsonModal: React.FC<DioramaRoomJsonModalProps> = ({
   open,
+  roomSize = 'STANDARD',
   customRoomLayout,
   slots,
   customizationExtra,
@@ -30,11 +31,18 @@ export const DioramaRoomJsonModal: React.FC<DioramaRoomJsonModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setJsonText(serializeCustomLevelJson(customRoomLayout, slots, customizationExtra));
+      setJsonText(
+        serializeRoomPresetV2Json({
+          roomSize,
+          room: customRoomLayout,
+          slots,
+          extra: customizationExtra,
+        })
+      );
       setJsonError(null);
       setJsonCopied(false);
     }
-  }, [open, customRoomLayout, slots, customizationExtra]);
+  }, [open, roomSize, customRoomLayout, slots, customizationExtra]);
 
   if (!open) return null;
 

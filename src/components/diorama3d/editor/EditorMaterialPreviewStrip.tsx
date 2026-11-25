@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   CrossWorldMaterialCategory,
   CrossWorldMaterialSwatch,
+  getCrossWorldMaterialById,
 } from '../../../utils/editor/crossWorldMaterials';
 import {
   getDioramaThemeById,
@@ -47,21 +48,28 @@ function resolveThemeForSwatch(sw: CrossWorldMaterialSwatch) {
   return getDioramaThemeForWorld(1);
 }
 
+/** Renders & caches a crisp miniature SVG data URI of any Base or Upgraded world floor pattern. */
+export function getCachedFloorSwatchPreviewUri(swatchId: string): string | null {
+  const swatch = getCrossWorldMaterialById(swatchId);
+  if (!swatch || swatch.category !== 'FLOOR') return null;
+  return getCachedSvgDataUri(`floor:${swatch.id}`, () => {
+    const theme = resolveThemeForSwatch(swatch);
+    return (
+      <RoomProjectionProvider env={{ projector: PREVIEW_FLAT_PROJECTOR, customLayout: null }}>
+        <World1SeamlessFloorTileSvg
+          theme={theme}
+          roomSize="STANDARD"
+          isFloorUpgraded={Boolean(swatch.isUpgraded)}
+          isCarpetUpgraded={false}
+        />
+      </RoomProjectionProvider>
+    );
+  });
+}
+
 const FloorPatternMiniPreview: React.FC<{ swatch: CrossWorldMaterialSwatch }> = React.memo(
   ({ swatch }) => {
-    const src = getCachedSvgDataUri(`floor:${swatch.id}`, () => {
-      const theme = resolveThemeForSwatch(swatch);
-      return (
-        <RoomProjectionProvider env={{ projector: PREVIEW_FLAT_PROJECTOR, customLayout: null }}>
-          <World1SeamlessFloorTileSvg
-            theme={theme}
-            roomSize="STANDARD"
-            isFloorUpgraded={true}
-            isCarpetUpgraded={false}
-          />
-        </RoomProjectionProvider>
-      );
-    });
+    const src = getCachedFloorSwatchPreviewUri(swatch.id) ?? '';
     return (
       <span className="relative block h-9 w-12 overflow-hidden rounded-lg border border-white/30 shadow-inner">
         <img

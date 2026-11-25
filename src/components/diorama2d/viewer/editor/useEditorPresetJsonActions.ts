@@ -13,8 +13,11 @@ import {
   RoomEditorTarget,
   RoomTemplateId,
   buildRoomTemplate,
-  parseCustomLevelJson,
 } from '../../../../utils/customRoomLayout';
+import {
+  hydrateExtraFromRoomPresetV2,
+  parseAndMigrateRoomPreset,
+} from '../../../../utils/editor/roomPresetV2';
 import type { RoomEditorStore } from '../../../../state/editor/roomEditorStore';
 import { isPointInsideAnyZone, syncRidersOnDeckMoved } from '../../../../utils/editor/deckRiderSync';
 import { getPlaytestCapacities } from '../dioramaViewerFixtures';
@@ -97,7 +100,8 @@ export function useEditorPresetJsonActions(params: {
       rawJson: string,
       opts?: { roomSizeOverride?: DioramaRoomSize; skipUndo?: boolean }
     ): { ok: boolean; error?: string } => {
-      const parsed = parseCustomLevelJson(rawJson);
+      const targetSize = opts?.roomSizeOverride ?? roomSize;
+      const parsed = parseAndMigrateRoomPreset(rawJson, targetSize);
       if (!parsed.ok) {
         return { ok: false, error: parsed.error };
       }
@@ -105,11 +109,11 @@ export function useEditorPresetJsonActions(params: {
         pushUndoSnapshot(false);
       }
       soundFX.playUiClick();
-      const targetSize = opts?.roomSizeOverride ?? roomSize;
-      if (parsed.data.extra && editorStore) {
-        editorStore.restoreExtra(parsed.data.extra);
+      const hydratedExtra = hydrateExtraFromRoomPresetV2(parsed.data);
+      if (editorStore) {
+        editorStore.restoreExtra(hydratedExtra);
       }
-      const activeExtra = parsed.data.extra ?? editorStore?.getExtra();
+      const activeExtra = hydratedExtra;
       applyCustomRoomLayout(parsed.data.room, false);
       const importedSlots = parsed.data.tables.map((t, idx) => {
         const onZone = isPointInsideAnyZone(t.x, t.y, activeExtra, 16);

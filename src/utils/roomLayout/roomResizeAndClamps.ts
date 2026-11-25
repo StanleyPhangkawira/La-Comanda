@@ -169,15 +169,18 @@ export function resizeCustomRoomLayout(
   if (draft.wallItems) {
     nextWallItems = {};
     for (const [itemId, item] of Object.entries(draft.wallItems)) {
-      const clampedHeight = clampVal(Math.round(item.height), 155, 385);
+      const clampedHeight =
+        typeof item.height === 'number' ? clampVal(Math.round(item.height), 155, 385) : undefined;
       if (item.wall === 'back') {
         const pad = itemId.startsWith('window_3d_') ? 103 : 40;
         const minAlong = nextExt.canonLeftX + pad;
         const maxAlong = Math.max(minAlong, nextExt.canonRightX - pad);
         nextWallItems[itemId] = {
           ...item,
-          along: clampVal(Math.round(item.along), minAlong, maxAlong),
-          height: clampedHeight,
+          ...(typeof item.along === 'number'
+            ? { along: clampVal(Math.round(item.along), minAlong, maxAlong) }
+            : {}),
+          ...(clampedHeight !== undefined ? { height: clampedHeight } : {}),
         };
       } else {
         const pad = itemId.includes('_plaque_') ? 95 : 60;
@@ -185,8 +188,10 @@ export function resizeCustomRoomLayout(
         const maxAlong = Math.max(minAlong, nextExt.canonBotY - pad);
         nextWallItems[itemId] = {
           ...item,
-          along: clampVal(Math.round(item.along), minAlong, maxAlong),
-          height: clampedHeight,
+          ...(typeof item.along === 'number'
+            ? { along: clampVal(Math.round(item.along), minAlong, maxAlong) }
+            : {}),
+          ...(clampedHeight !== undefined ? { height: clampedHeight } : {}),
         };
       }
     }

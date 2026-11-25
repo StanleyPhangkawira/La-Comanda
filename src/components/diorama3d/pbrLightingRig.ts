@@ -52,17 +52,18 @@ export function createPbrLightingRig(
   group.add(hemiLight);
 
   const keyLight = new THREE.DirectionalLight('#FFF4E0', 1.2);
-  keyLight.position.set(540, 1150, 620);
+  keyLight.position.set(-460, 1420, 580);
   keyLight.castShadow = !isSoftwareGl;
   keyLight.shadow.mapSize.set(isSoftwareGl ? 512 : 2048, isSoftwareGl ? 512 : 2048);
   keyLight.shadow.camera.near = 150;
-  keyLight.shadow.camera.far = 3200;
-  keyLight.shadow.camera.left = -1250;
-  keyLight.shadow.camera.right = 1250;
-  keyLight.shadow.camera.top = 980;
-  keyLight.shadow.camera.bottom = -980;
-  keyLight.shadow.bias = -0.0005;
-  keyLight.shadow.normalBias = 1.6;
+  keyLight.shadow.camera.far = 4800;
+  keyLight.shadow.camera.left = -2400;
+  keyLight.shadow.camera.right = 2400;
+  keyLight.shadow.camera.top = 1800;
+  keyLight.shadow.camera.bottom = -1800;
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 2.0;
+  keyLight.shadow.radius = 3.2;
   group.add(keyLight);
   group.add(keyLight.target);
 
@@ -116,15 +117,32 @@ export function createPbrLightingRig(
         scene.background = new THREE.Color(fallbackBackdropHex);
       }
     } else {
+      // Color-faithful default mode: keep NoToneMapping & original MeshBasicMaterial colors 100% untouched,
+      // while enabling soft directional PCFSoftShadowMap strictly for the transparent warm-plum shadow catcher!
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
-      renderer.shadowMap.enabled = false;
-      keyLight.castShadow = false;
+      const allowColorFaithfulShadows = !swGl && config.enableShadows;
+      renderer.shadowMap.enabled = allowColorFaithfulShadows;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      keyLight.castShadow = allowColorFaithfulShadows;
       scene.environment = null;
       scene.background = new THREE.Color(fallbackBackdropHex);
     }
 
-    group.visible = pbrActive;
+    const colorFaithfulShadowsOn = !pbrActive && !swGl && config.enableShadows;
+    group.visible = pbrActive || colorFaithfulShadowsOn;
+    hemiLight.visible = pbrActive;
+    rimLight.visible = pbrActive;
+    fixtureLights.forEach((pt) => {
+      pt.visible = pbrActive;
+    });
+
+    if (colorFaithfulShadowsOn) {
+      // Gentle front-top-left studio sun angle for crisp cozy shadows
+      keyLight.position.set(-460, 1420, 580);
+      keyLight.intensity = isOutage ? 0.35 : 1.0;
+      return;
+    }
 
     // Position sun key light from preset azimuth/elevation
     const radius = 1480;

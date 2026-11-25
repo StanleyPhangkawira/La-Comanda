@@ -14,6 +14,8 @@ export interface CrossWorldMaterialSwatch {
   sourceWorld: number; // 1..12, or 13+ for bonus themes
   worldLabel: string;
   category: CrossWorldMaterialCategory;
+  /** True for the upgraded (deluxe) world floor variant (`w1-floor-upg`..`w12-floor-upg`). */
+  isUpgraded?: boolean;
   primaryHex: string;
   secondaryHex: string;
   trimHex: string;
@@ -79,11 +81,24 @@ function buildWorldSwatches(): CrossWorldMaterialSwatch[] {
         sourceWorld: w,
         worldLabel: `W${w}`,
         category: 'FLOOR',
+        isUpgraded: false,
         primaryHex: pal.floorBase,
         secondaryHex: pal.floorTileA,
         trimHex: pal.floorTileB,
         roughness: 0.68,
         metalness: 0.06,
+      },
+      {
+        id: `w${w}-floor-upg`,
+        sourceWorld: w,
+        worldLabel: `W${w} ★`,
+        category: 'FLOOR',
+        isUpgraded: true,
+        primaryHex: pal.floorTileB,
+        secondaryHex: pal.floorTileA,
+        trimHex: pal.wallOuterRim,
+        roughness: 0.56,
+        metalness: 0.12,
       },
       {
         id: `w${w}-wall`,

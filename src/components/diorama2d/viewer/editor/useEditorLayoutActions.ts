@@ -21,6 +21,7 @@ import {
 
 import type { RoomCustomizationExtra } from '../../../../utils/roomCustomizationTypes';
 import { isPointInsideAnyZone } from '../../../../utils/editor/deckRiderSync';
+import { useWallItemEditorActions } from './useWallItemEditorActions';
 
 export function useEditorLayoutActions(params: {
   roomSize: DioramaRoomSize;
@@ -230,6 +231,7 @@ export function useEditorLayoutActions(params: {
           wallItems: {
             ...(cur.wallItems ?? {}),
             [target.itemId]: {
+              ...(existing ?? {}),
               wall: target.wall,
               along: clampedAlong,
               height: clampedHeight,
@@ -429,33 +431,12 @@ export function useEditorLayoutActions(params: {
     [roomSize, applyCustomRoomLayout, pushUndoSnapshot]
   );
 
-  const handleEditorHideWallItem = useCallback(
-    (itemId: string, wall: 'back' | 'left' | 'right') => {
-      pushUndoSnapshot(false);
-      soundFX.playUiBack();
-      const cur = customRoomLayoutRef.current;
-      const ext = getCustomRoomCanonicalExtents(cur);
-      const existing = cur.wallItems?.[itemId];
-      const fallbackAlong =
-        wall === 'back'
-          ? Math.round(ext.canonLeftX + ext.roomWidth * 0.5)
-          : Math.round(ext.canonTopY + ext.roomHeight * 0.5);
-      applyCustomRoomLayout({
-        ...cur,
-        wallItems: {
-          ...(cur.wallItems ?? {}),
-          [itemId]: {
-            wall,
-            along: existing?.along ?? fallbackAlong,
-            height: existing?.height ?? 280,
-            hidden: true,
-          },
-        },
-      });
-      setEditorSelection(null);
-    },
-    [pushUndoSnapshot, applyCustomRoomLayout]
-  );
+  const wallItemActions = useWallItemEditorActions({
+    customRoomLayoutRef,
+    applyCustomRoomLayout,
+    pushUndoSnapshot,
+    setEditorSelection,
+  });
 
   return {
     handleEditorMoveTarget,
@@ -464,6 +445,6 @@ export function useEditorLayoutActions(params: {
     handleEditorFlipKitchenPassSide,
     handleEditorSetWaitingSpacing,
     handleEditorResetTargetPosition,
-    handleEditorHideWallItem,
+    ...wallItemActions,
   };
 }

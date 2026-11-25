@@ -1,4 +1,5 @@
 import { BistroColor, TableCapacity, TableVariant } from '../types/game';
+import type { WorldWindowStyle } from '../data/themes/types';
 import type { RoomCustomizationExtra } from './roomCustomizationTypes';
 
 /**
@@ -28,9 +29,17 @@ export type RoomEdge = 'left' | 'right' | 'back' | 'front';
 
 export interface WallItemTransform {
   wall: WallSide;
-  along: number;
-  height: number;
+  along?: number;
+  height?: number;
   hidden?: boolean;
+  scaleX?: number;
+  scaleY?: number;
+  /** Optional painted window style override for Scenic Windows (`window_3d_*`). */
+  windowStyle?: WorldWindowStyle;
+  /** Optional custom frame color hex for Scenic Windows. */
+  frameColor?: string;
+  /** Optional custom shutter color hex for Scenic Windows. */
+  shutterColor?: string;
 }
 
 export type RoomEditorTarget =
@@ -42,8 +51,11 @@ export type RoomEditorTarget =
   | { kind: 'WALL_ITEM'; itemId: string; wall: WallSide }
   | { kind: 'ROOM_EDGE'; edge: RoomEdge }
   | { kind: 'WALL_PANEL'; wallId: string }
+  | { kind: 'WALL_OPENING'; wallId: string; openingId: string }
   | { kind: 'PROP'; propId: string }
-  | { kind: 'ELEVATION'; zoneId: string };
+  | { kind: 'ELEVATION'; zoneId: string }
+  | { kind: 'STAIR'; stairId: string }
+  | { kind: 'FENCE'; fenceId: string };
 
 export interface RoomPoint {
   x: number;
@@ -100,9 +112,19 @@ export interface CustomRoomSizePreset {
 }
 
 export const ROOM_WIDTH_MIN = 1040;
-export const ROOM_WIDTH_MAX = 2320;
+export const ROOM_WIDTH_MAX = 6400;
 export const ROOM_HEIGHT_MIN = 600;
-export const ROOM_HEIGHT_MAX = 1120;
+export const ROOM_HEIGHT_MAX = 3200;
+
+/** 300% expanded buildable workspace bounds in X, Y, and Z (starting room stays standard). */
+export const WORKSPACE_BUILD_BOUNDS = {
+  minX: -2400,
+  maxX: 3840,
+  minY: -1800,
+  maxY: 2600,
+  minZ: -128,
+  maxZ: 1680,
+} as const;
 
 export const ROOM_CENTER_X = 720;
 export const ROOM_CENTER_Y = 436;
@@ -113,6 +135,7 @@ export const ROOM_SIZE_PRESETS: readonly CustomRoomSizePreset[] = [
   { id: 'EXPANDED', label: 'Expanded', width: 1720, height: 840 },
   { id: 'WIDE', label: 'Wide', width: 2040, height: 840 },
   { id: 'GRAND', label: 'Grand', width: 2040, height: 980 },
+  { id: 'ESTATE', label: 'Estate 3×', width: 4240, height: 2160 },
 ] as const;
 
 function clampCore(v: number, lo: number, hi: number): number {
@@ -157,5 +180,10 @@ export function isSameRoomEditorTarget(
   if (a.kind === 'WALL_ITEM' && b.kind === 'WALL_ITEM') return a.itemId === b.itemId;
   if (a.kind === 'ROOM_EDGE' && b.kind === 'ROOM_EDGE') return a.edge === b.edge;
   if (a.kind === 'WALL_PANEL' && b.kind === 'WALL_PANEL') return a.wallId === b.wallId;
+  if (a.kind === 'WALL_OPENING' && b.kind === 'WALL_OPENING') {
+    return a.wallId === b.wallId && a.openingId === b.openingId;
+  }
+  if (a.kind === 'STAIR' && b.kind === 'STAIR') return a.stairId === b.stairId;
+  if (a.kind === 'FENCE' && b.kind === 'FENCE') return a.fenceId === b.fenceId;
   return true;
 }

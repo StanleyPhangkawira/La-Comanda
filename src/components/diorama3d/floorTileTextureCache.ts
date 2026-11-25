@@ -84,10 +84,12 @@ export function bindCachedFloorTileToMaterial(params: {
     return () => {};
   }
 
+  const sw = getCrossWorldMaterialById(swatchId);
   const theme = resolveFloorThemeForSwatch(swatchId);
   if (!theme) return () => {};
 
-  const tileSpec = getSeamlessFloorTileSpec(theme, false);
+  const isUpgraded = Boolean(sw?.isUpgraded);
+  const tileSpec = getSeamlessFloorTileSpec(theme, isUpgraded);
   if (tileSpec.nonRepeating) return () => {};
 
   let cancelled = false;
@@ -127,7 +129,7 @@ export function bindCachedFloorTileToMaterial(params: {
   const svgEl = React.createElement(World1SeamlessFloorTileSvg, {
     theme,
     roomSize: 'STANDARD',
-    isFloorUpgraded: false,
+    isFloorUpgraded: isUpgraded,
     isCarpetUpgraded: false,
   });
   const wrapped = React.createElement(

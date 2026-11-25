@@ -4,16 +4,28 @@ import { clampPointInsideContour } from '../tableEditorBounds';
 import type {
   DeckSupportStyle,
   PlaceablePropKind,
+  RoomCustomProp,
   RoomElevationZone,
+  RoomWallPanel,
 } from '../roomCustomizationTypes';
 import type { WallSide } from '../customRoomLayout';
+import {
+  computeDeckEdgeFusion,
+  DeckBridgeStair,
+  detectDeckCustomWallContacts,
+  EdgeIntervalGap,
+} from './deckFusionSolver';
+import { resolveWallPanelEndpoints } from './wallFixtureAttachment';
+
+export type { DeckBridgeStair, EdgeIntervalGap } from './deckFusionSolver';
 
 export interface CozyPropPlacementResult {
   x: number;
   y: number;
   elevationY: number;
   rotation: number;
-  snappedWall: WallSide | null;
+  snappedWall: WallSide | 'panel' | null;
+  chainedPropId?: string | null;
 }
 
 export interface AutoJoinedDeckEdges {
@@ -39,6 +51,9 @@ export interface SmartDeckContext {
   walkableUnderneath: boolean;
   touchingWalls: { back: boolean; left: boolean; right: boolean };
   joinedEdges: AutoJoinedDeckEdges;
+  fullSuppressEdges: Record<DeckEdgeSide, boolean>;
+  openEdgeIntervals: Record<DeckEdgeSide, EdgeIntervalGap[]>;
+  bridgeStairs: DeckBridgeStair[];
   suppressBackRailing: boolean;
   suppressLeftRailing: boolean;
   suppressRightRailing: boolean;
@@ -51,6 +66,8 @@ export interface SmartDeckContext {
 export const LOFT_SUPPORT_MIN_HEIGHT = 112;
 
 export function isDeckWalkableUnderneath(zone: RoomElevationZone): boolean {
+  // Any elevated free floor slab (2F, 3F, or raised balcony >= 64u) is always open underneath
+  if (zone.isFreeFloor && zone.elevation >= 64) return true;
   if (zone.elevation < LOFT_SUPPORT_MIN_HEIGHT) return false;
   const style: DeckSupportStyle = zone.supportStyle ?? 'AUTO';
   return style === 'SUPPORTS' || style === 'AUTO';
@@ -92,6 +109,9 @@ export function resolveCozyPropPlacement(params: {
   freeform?: boolean;
   elevationOverride?: number;
   allowOutsideMainRoom?: boolean;
+  wallPanels?: readonly RoomWallPanel[];
+  existingProps?: readonly RoomCustomProp[];
+  ignorePropId?: string;
 }): CozyPropPlacementResult {
   const {
     kind,
@@ -103,6 +123,9 @@ export function resolveCozyPropPlacement(params: {
     freeform = false,
     elevationOverride,
     allowOutsideMainRoom = false,
+    wallPanels,
+    existingProps,
+    ignorePropId,
   } = params;
 
   const step = snapGrid && !freeform ? 16 : 1;
@@ -124,31 +147,82 @@ export function resolveCozyPropPlacement(params: {
     y = clamped.y;
   }
   let rotation = baseRotation;
-  let snappedWall: WallSide | null = null;
+  let snappedWall: WallSide | 'panel' | null = null;
+  let chainedPropId: string | null = null;
 
-  if (!freeform && !allowOutsideMainRoom && kind !== 'RUG') {
+  if (!freeform && kind !== 'RUG') {
     const flush = WALL_FLUSH_OFFSET[kind] ?? 28;
-    const distBack = y - topology.topY;
-    const distLeft = x - topology.leftX;
-    const distRight = topology.rightX - x;
-    const hasContour = topology.contour.length >= 4;
-    const insideOrNoContour = (px: number, py: number) =>
-      !hasContour || isPointInsidePolygon(px, py, topology.contour);
+    if (!allowOutsideMainRoom) {
+      const distBack = y - topology.topY;
+      const distLeft = x - topology.leftX;
+      const distRight = topology.rightX - x;
+      const hasContour = topology.contour.length >= 4;
+      const insideOrNoContour = (px: number, py: number) =>
+        !hasContour || isPointInsidePolygon(px, py, topology.contour);
 
-    const minDist = Math.min(distBack, distLeft, distRight);
-    if (minDist <= WALL_SNAP_THRESHOLD) {
-      if (minDist === distBack && insideOrNoContour(x, Math.round(topology.topY + flush))) {
-        snappedWall = 'back';
-        y = Math.round(topology.topY + flush);
-        if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = 0;
-      } else if (minDist === distLeft && insideOrNoContour(Math.round(topology.leftX + flush), y)) {
-        snappedWall = 'left';
-        x = Math.round(topology.leftX + flush);
-        if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = +(Math.PI / 2).toFixed(3);
-      } else if (insideOrNoContour(Math.round(topology.rightX - flush), y)) {
-        snappedWall = 'right';
-        x = Math.round(topology.rightX - flush);
-        if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = +(-Math.PI / 2).toFixed(3);
+      const minDist = Math.min(distBack, distLeft, distRight);
+      if (minDist <= WALL_SNAP_THRESHOLD) {
+        if (minDist === distBack && insideOrNoContour(x, Math.round(topology.topY + flush))) {
+          snappedWall = 'back';
+          y = Math.round(topology.topY + flush);
+          if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = 0;
+        } else if (minDist === distLeft && insideOrNoContour(Math.round(topology.leftX + flush), y)) {
+          snappedWall = 'left';
+          x = Math.round(topology.leftX + flush);
+          if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = +(Math.PI / 2).toFixed(3);
+        } else if (insideOrNoContour(Math.round(topology.rightX - flush), y)) {
+          snappedWall = 'right';
+          x = Math.round(topology.rightX - flush);
+          if (DIRECTIONAL_WALL_PROPS.has(kind)) rotation = +(-Math.PI / 2).toFixed(3);
+        }
+      }
+    }
+
+    // Snap directional props flush against custom interior wall panels
+    if (!snappedWall && wallPanels && wallPanels.length > 0) {
+      let bestDist = WALL_SNAP_THRESHOLD;
+      for (const panel of wallPanels) {
+        const { tx, ty, nx, ny } = resolveWallPanelEndpoints(panel);
+        const dx = x - panel.x;
+        const dy = y - panel.y;
+        const along = dx * tx + dy * ty;
+        if (Math.abs(along) > panel.length * 0.5 - 12) continue;
+        const signedPerp = dx * nx + dy * ny;
+        const absPerp = Math.abs(signedPerp) - panel.thickness * 0.5;
+        if (absPerp >= -8 && absPerp <= bestDist) {
+          bestDist = absPerp;
+          const sideSign = signedPerp >= 0 ? 1 : -1;
+          const offset = panel.thickness * 0.5 + flush;
+          x = Math.round(panel.x + tx * along + nx * sideSign * offset);
+          y = Math.round(panel.y + ty * along + ny * sideSign * offset);
+          snappedWall = 'panel';
+          if (DIRECTIONAL_WALL_PROPS.has(kind)) {
+            rotation = +(sideSign >= 0 ? panel.rotationY : panel.rotationY + Math.PI).toFixed(3);
+          }
+        }
+      }
+    }
+
+    // Chain adjacent PARTITION screens end-to-end when within 28u
+    if (kind === 'PARTITION' && existingProps && existingProps.length > 0) {
+      const PART_SPAN = 112;
+      let bestGap = 28;
+      for (const other of existingProps) {
+        if (other.id === ignorePropId || other.kind !== 'PARTITION') continue;
+        const tx = Math.cos(other.rotation);
+        const ty = -Math.sin(other.rotation);
+        for (const dir of [-1, 1] as const) {
+          const tipX = other.x + tx * PART_SPAN * dir;
+          const tipY = other.y + ty * PART_SPAN * dir;
+          const d = Math.hypot(x - tipX, y - tipY);
+          if (d <= bestGap) {
+            bestGap = d;
+            x = Math.round(tipX);
+            y = Math.round(tipY);
+            rotation = other.rotation;
+            chainedPropId = other.id;
+          }
+        }
       }
     }
   }
@@ -157,7 +231,7 @@ export function resolveCozyPropPlacement(params: {
     typeof elevationOverride === 'number'
       ? Math.round(elevationOverride)
       : getFloorElevationAt(x, y, topology, true);
-  return { x, y, elevationY, rotation, snappedWall };
+  return { x, y, elevationY, rotation, snappedWall, chainedPropId };
 }
 
 function overlapSpan(aMin: number, aMax: number, bMin: number, bMax: number): number {
@@ -237,7 +311,8 @@ export function computeAutoJoinedDeckEdges(
 export function resolveSmartDeckContext(
   zone: RoomElevationZone,
   allZones: readonly RoomElevationZone[],
-  roomBounds?: SmartDeckRoomBounds | null
+  roomBounds?: SmartDeckRoomBounds | null,
+  wallPanels?: readonly RoomWallPanel[] | null
 ): SmartDeckContext {
   const elev = zone.elevation;
   const tierState: DeckTierState =
@@ -260,7 +335,8 @@ export function resolveSmartDeckContext(
       : 'SOLID';
 
   const walkableUnderneath = elev >= LOFT_SUPPORT_MIN_HEIGHT && resolvedSupport === 'SUPPORTS';
-  const joinedEdges = computeAutoJoinedDeckEdges(zone, allZones);
+  const fusion = computeDeckEdgeFusion(zone, allZones);
+  const joinedEdges = fusion.joinedEdges;
 
   const aLeft = zone.x - zone.w * 0.5;
   const aRight = zone.x + zone.w * 0.5;
@@ -268,34 +344,41 @@ export function resolveSmartDeckContext(
   const aBot = zone.y + zone.d * 0.5;
 
   const WALL_TOUCH_TOL = 28;
+  const customWallContacts = detectDeckCustomWallContacts(zone, wallPanels);
   const touchingWalls = {
-    back: Boolean(roomBounds && aTop <= roomBounds.topY + WALL_TOUCH_TOL),
-    left: Boolean(roomBounds && aLeft <= roomBounds.leftX + WALL_TOUCH_TOL),
-    right: Boolean(roomBounds && aRight >= roomBounds.rightX - WALL_TOUCH_TOL),
+    back: Boolean((roomBounds && aTop <= roomBounds.topY + WALL_TOUCH_TOL) || customWallContacts.back),
+    left: Boolean((roomBounds && aLeft <= roomBounds.leftX + WALL_TOUCH_TOL) || customWallContacts.left),
+    right: Boolean((roomBounds && aRight >= roomBounds.rightX - WALL_TOUCH_TOL) || customWallContacts.right),
   };
 
-  const suppressBackRailing = joinedEdges.suppressBack || touchingWalls.back;
-  const suppressLeftRailing = joinedEdges.suppressLeft || touchingWalls.left;
-  const suppressRightRailing = joinedEdges.suppressRight || touchingWalls.right;
+  const suppressBackRailing = fusion.fullSuppress.back || touchingWalls.back;
+  const suppressLeftRailing = fusion.fullSuppress.left || touchingWalls.left;
+  const suppressRightRailing = fusion.fullSuppress.right || touchingWalls.right;
   const suppressFrontRailing =
-    tierState === 'STAGE' || tierState === 'SUNKEN' || joinedEdges.suppressSteps;
+    tierState === 'STAGE' || tierState === 'SUNKEN' || fusion.fullSuppress.front;
 
-  // Choose the best open interior side for entry steps
+  // Choose the best open interior side for entry steps (skip sides occupied by bridge stairs)
+  const hasBridgeOn = (side: DeckEdgeSide) => fusion.bridgeStairs.some((b) => b.side === side);
   let stairSide: DeckEdgeSide | null = null;
   if (zone.hasSteps && elev !== 0) {
     const frontClear =
-      !joinedEdges.suppressSteps && (!roomBounds || aBot + 52 <= roomBounds.botY);
+      !joinedEdges.suppressSteps &&
+      !hasBridgeOn('front') &&
+      (!roomBounds || aBot + 52 <= roomBounds.botY);
     const rightClear =
       !joinedEdges.suppressRight &&
       !touchingWalls.right &&
+      !hasBridgeOn('right') &&
       (!roomBounds || aRight + 52 <= roomBounds.rightX);
     const leftClear =
       !joinedEdges.suppressLeft &&
       !touchingWalls.left &&
+      !hasBridgeOn('left') &&
       (!roomBounds || aLeft - 52 >= roomBounds.leftX);
     const backClear =
       !joinedEdges.suppressBack &&
       !touchingWalls.back &&
+      !hasBridgeOn('back') &&
       (!roomBounds || aTop - 52 >= roomBounds.topY);
 
     if (frontClear) stairSide = 'front';
@@ -315,6 +398,9 @@ export function resolveSmartDeckContext(
     walkableUnderneath,
     touchingWalls,
     joinedEdges,
+    fullSuppressEdges: fusion.fullSuppress,
+    openEdgeIntervals: fusion.openEdgeIntervals,
+    bridgeStairs: fusion.bridgeStairs,
     suppressBackRailing,
     suppressLeftRailing,
     suppressRightRailing,

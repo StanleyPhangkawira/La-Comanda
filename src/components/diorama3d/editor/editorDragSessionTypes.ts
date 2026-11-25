@@ -52,7 +52,7 @@ export interface UseWorld1EditorDragOptions {
   activeBuildBrush?: BuildBrushKind;
   projectorRef?: React.RefObject<FloorProjectorDelegate | null>;
   pickEditorTargetAtClientRef?: React.RefObject<
-    ((clientX: number, clientY: number) => ThreeEditorPickResult | null) | null
+    ((clientX: number, clientY: number, opts?: { allowWallPanels?: boolean }) => ThreeEditorPickResult | null) | null
   >;
   raycastSurfaceAtClientRef?: React.RefObject<
     ((clientX: number, clientY: number, snapGrid: boolean) => EditorSurfaceSnapResult | null) | null
@@ -90,7 +90,13 @@ export interface UseWorld1EditorDragOptions {
     surfaceElevY?: number
   ) => void;
   onEditorFloorLeave?: () => void;
-  onEditorBrushTapFloor?: (canonX: number, canonY: number, surfaceElevY?: number) => void;
+  onEditorBrushTapFloor?: (
+    canonX: number,
+    canonY: number,
+    surfaceElevY?: number,
+    clientX?: number,
+    clientY?: number
+  ) => { target: RoomEditorTarget; originX: number; originY: number } | void;
   onEditorBrushTapTarget?: (
     target: RoomEditorTarget,
     canonX: number,
@@ -103,7 +109,8 @@ export interface UseWorld1EditorDragOptions {
     canonX: number,
     canonY: number,
     mode: 'ADD' | 'CARVE',
-    coalesceUndo: boolean
+    coalesceUndo: boolean,
+    elevationY?: number
   ) => boolean;
   onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
 }
@@ -194,10 +201,18 @@ export function computeLiveDeckDragRect(session: PaintDeckSession): {
   return { x: cx, y: cy, w, d };
 }
 
+export interface SweepBrushSession {
+  kind: 'SWEEP_BRUSH';
+  pointerId: number;
+  mode: 'PAINT' | 'ERASE';
+  visitedKeys: Set<string>;
+}
+
 export type ActivePointerSession =
   | EditorDragSession
   | StretchTableSession
-  | PaintDeckSession;
+  | PaintDeckSession
+  | SweepBrushSession;
 
 export const STANDARD_STRETCH_LADDER: readonly TableStretchTarget[] = [
   { variant: 'STANDARD', capacity: 2 },

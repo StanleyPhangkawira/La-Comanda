@@ -17,6 +17,7 @@ import { syncArchPropsDecorZones } from '../world1DecorZoneSync';
 import { getActive3DRoomDims, WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
 import { World1WallPanelsHandle } from '../world1WallPanelsBuilder';
 import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
+import { solveAutoWallArchways } from '../../../utils/editor/wallOpeningSolver';
 import { PbrLightingRigHandle } from '../pbrLightingRig';
 import type { FloorSimStore } from '../../../state/floorSimStore';
 import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
@@ -113,8 +114,32 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     const h = handlesRef.current;
 
     if (allowOrbitRef.current) {
+      const ctrlData = (controls as unknown as {
+        userData?: { heldPanKeys?: Set<string>; tableEditorModeRef?: React.RefObject<boolean> };
+      }).userData;
+      const heldKeys = ctrlData?.heldPanKeys;
+      let pannedByKey = false;
+      if (heldKeys && heldKeys.size > 0 && ctrlData?.tableEditorModeRef?.current) {
+        const fwd = new THREE.Vector3();
+        cam.getWorldDirection(fwd);
+        fwd.y = 0;
+        if (fwd.lengthSq() > 1e-4) fwd.normalize();
+        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const dist = Math.max(400, cam.position.distanceTo(controls.target));
+        const speed = dist * 0.72 * dt;
+        const delta = new THREE.Vector3();
+        if (heldKeys.has('w') || heldKeys.has('arrowup')) delta.addScaledVector(fwd, speed);
+        if (heldKeys.has('s') || heldKeys.has('arrowdown')) delta.addScaledVector(fwd, -speed);
+        if (heldKeys.has('d') || heldKeys.has('arrowright')) delta.addScaledVector(right, speed);
+        if (heldKeys.has('a') || heldKeys.has('arrowleft')) delta.addScaledVector(right, -speed);
+        if (delta.lengthSq() > 0) {
+          cam.position.add(delta);
+          controls.target.add(delta);
+          pannedByKey = true;
+        }
+      }
       const moved = controls.update();
-      if (moved) {
+      if (moved || pannedByKey) {
         cam.updateMatrixWorld(true);
         onOrbitChangeRef.current();
       }
@@ -122,7 +147,12 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
 
     if (snap) {
       const liveSim = floorSimStoreRef?.current?.getState();
-      const liveSlots = liveSim ? liveSim.slots : snap.slots;
+      const liveSlots =
+        snap.isStartingPeriod && snap.showingPrevLayout
+          ? snap.slots
+          : liveSim
+          ? liveSim.slots
+          : snap.slots;
       const liveWaiting = liveSim ? liveSim.waitingQueue : snap.waitingQueue;
       const liveServer = liveSim ? liveSim.server : snap.server;
       const liveChef = liveSim ? liveSim.chef : snap.chef;
@@ -131,7 +161,11 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       const liveCoolerReady = liveSim ? liveSim.coolerReady : snap.coolerReady;
       const livePodiumActiveSec = liveSim ? liveSim.podiumActiveSec : snap.podiumActiveSec;
       const liveVinylActiveSec = liveSim ? liveSim.vinylActiveSec : snap.vinylActiveSec;
-      const liveStylistAvail = liveSim ? liveSim.stylistAvailable : snap.stylistAvailable;
+      const liveStylistAvail = snap.isStartingPeriod
+        ? snap.stylistAvailable
+        : liveSim
+        ? liveSim.stylistAvailable
+        : snap.stylistAvailable;
       const livePhoneCall = liveSim ? liveSim.activePhoneCall : snap.activePhoneCall;
       const livePackaging = liveSim ? liveSim.packagingSlot : snap.packagingSlot;
       const livePatioWeather = liveSim ? liveSim.patioWeather : snap.patioWeather ?? 'CLEAR';
@@ -151,6 +185,23 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       const theme = bonusThemeIdRef.current
         ? getDioramaThemeById(bonusThemeIdRef.current)
         : getDioramaThemeForWorld(worldNumberRef.current);
+
+      const effShape = customShapeRef.current ?? theme.roomShape;
+      const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
+      if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
+        cachedTopologyRef.current = {
+          key: topoKey,
+          ctx: buildFloorTopologyContext(
+            roomSizeRef.current,
+            snap.customizationExtra ?? null,
+            expId,
+            effShape,
+            activeCustomLayout,
+            { roomShape: effShape, experimentalWorldId: expId }
+          ),
+        };
+      }
+      const topology = cachedTopologyRef.current.ctx;
 
       const wallPanelsMgr = h.room?.group.userData.wallPanelsMgr as
         | World1WallPanelsHandle
@@ -174,11 +225,17 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
               botY: dims.botY,
             })
           : [];
+        const autoOpeningsByWallId = solveAutoWallArchways(
+          panels,
+          activeExtra?.elevationZones ?? [],
+          topology.tiers.flatMap((t) => t.stairPortals)
+        );
         wallPanelsMgr.sync({
           panels,
           theme,
           activeWallMaterialId: activeExtra?.activeMaterials?.wall ?? null,
           activeTrimMaterialId: activeExtra?.activeMaterials?.trim ?? null,
+          autoOpeningsByWallId,
           usePbr: usePbrLightingRef.current,
           maxAnisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
         });
@@ -209,26 +266,10 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
           snap.isDecorUpgraded,
           isExperimentalRef.current,
           activeCustomLayout,
-          snap.customizationExtra?.wallPanels
+          snap.customizationExtra?.wallPanels,
+          wallPanelsMgr?.getWallCutawayScaleAt
         );
       }
-
-      const effShape = customShapeRef.current ?? theme.roomShape;
-      const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
-      if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
-        cachedTopologyRef.current = {
-          key: topoKey,
-          ctx: buildFloorTopologyContext(
-            roomSizeRef.current,
-            snap.customizationExtra ?? null,
-            expId,
-            effShape,
-            activeCustomLayout,
-            { roomShape: effShape, experimentalWorldId: expId }
-          ),
-        };
-      }
-      const topology = cachedTopologyRef.current.ctx;
 
       h.tablesMgr?.sync({
         slots: liveSlots,
@@ -262,8 +303,27 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
           rightX: topology.rightX,
           topY: topology.topY,
           botY: topology.botY,
-        }
+        },
+        snap.customizationExtra?.wallPanels
       );
+
+      h.stairsMgr?.sync(snap.customizationExtra?.staircases, usePbrLightingRef.current);
+      h.fencesMgr?.sync(snap.customizationExtra?.fences, usePbrLightingRef.current, elapsedSec);
+
+      const shadowEnabledByConfig = snap.customizationExtra?.lighting?.enableShadows !== false;
+      h.shadowCatcherMgr?.sync({
+        active: !usePbrLightingRef.current && !isExperimentalRef.current && shadowEnabledByConfig,
+        dims: h.room?.dims ?? null,
+        elevationZones: snap.customizationExtra?.elevationZones,
+        casterGroups: [
+          h.tablesMgr?.group,
+          h.stationsMgr?.group,
+          h.customExtrasMgr?.group,
+          h.stairsMgr?.group,
+          h.fencesMgr?.group,
+          wallPanelsMgr?.group,
+        ],
+      });
 
       if (h.room?.materials) {
         // Cross-world floor & wall swatches swap the actual baked texture in bakeWorld1RoomTextures,
@@ -276,26 +336,19 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
 
       const editorStore = editorInteractionStoreRef?.current ?? null;
       const editorStoreState = editorStore?.getState() ?? null;
-      const liveEditorGhost = snap.tableEditorMode
-        ? editorStoreState?.liveGhost ?? snap.editorGhost ?? null
-        : null;
+      const liveEditorGhost = snap.tableEditorMode ? editorStoreState?.liveGhost ?? null : null;
       const liveEditorTactileFx = editorStoreState?.tactileFx ?? snap.editorTactileFx ?? null;
       const liveEditorDragGuides = editorStore
         ? editorStore.getActiveDragGuides()
         : snap.editorDragGuides ?? null;
 
-      h.ghostPreviewMgr?.update(
-        liveEditorGhost ?? {
-          visible: false,
-          x: 0,
-          y: 0,
-          elevationY: 0,
-          w: 60,
-          d: 60,
-          valid: true,
-        },
-        elapsedSec
-      );
+      if (h.ghostPreviewMgr) {
+        if (liveEditorGhost && liveEditorGhost.visible) {
+          h.ghostPreviewMgr.update(liveEditorGhost, elapsedSec);
+        } else {
+          h.ghostPreviewMgr.group.visible = false;
+        }
+      }
 
       h.tactileFxMgr?.ingestEvent(liveEditorTactileFx, elapsedSec);
       h.tactileFxMgr?.update(dt, elapsedSec, liveEditorDragGuides, h.room?.dims ?? null);
@@ -328,6 +381,18 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         elapsedSec,
       });
 
+      // Hide wall-mounted electricity breaker box cleanly whenever its backing wall ducks on orbit
+      if (wallPanelsMgr && h.stationsMgr?.group) {
+        h.stationsMgr.group.traverse((child) => {
+          if (child.userData?.editorKey !== 'station:electricity' || !child.visible) return;
+          const cx = child.position.x + WORLD1_CANON_CX;
+          const cy = child.position.z + WORLD1_CANON_CY;
+          if (wallPanelsMgr.getWallCutawayScaleAt(cx, cy) < 0.68) {
+            child.visible = false;
+          }
+        });
+      }
+
       h.tactileFxMgr?.applyTargetTransforms(
         h.tablesMgr?.group,
         h.customExtrasMgr?.group,
@@ -340,8 +405,27 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
           floorZonesGroup: h.floorZones?.group,
           wallPanelsGroup: (h.room?.group.userData.wallPanelsMgr as World1WallPanelsHandle | undefined)
             ?.group,
+          stairsGroup: h.stairsMgr?.group,
+          fencesGroup: h.fencesMgr?.group,
         }
       );
+
+      h.shapeOutlineMgr?.sync({
+        active: Boolean(snap.tableEditorMode),
+        hoveredTargetKey: liveEditorDragGuides?.hoveredTargetKey ?? null,
+        selectedTargetKey: liveEditorDragGuides?.selectedTargetKey ?? null,
+        groups: {
+          tablesGroup: h.tablesMgr?.group,
+          extrasGroup: h.customExtrasMgr?.group,
+          stationsGroup: h.stationsMgr?.group,
+          archPropsGroup: h.archProps?.group,
+          floorZonesGroup: h.floorZones?.group,
+          wallPanelsGroup: (h.room?.group.userData.wallPanelsMgr as World1WallPanelsHandle | undefined)
+            ?.group,
+          stairsGroup: h.stairsMgr?.group,
+          fencesGroup: h.fencesMgr?.group,
+        },
+      });
 
       h.patioAwningMgr?.sync({
         hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),
@@ -351,8 +435,10 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         elapsedSec,
       });
 
+      // Hide all actors (waiters, chefs, customers, stylist) cleanly while editing the room
+      const actorsVisible = !snap.hideActors && !snap.tableEditorMode;
       h.people2DMgr?.sync({
-        visible: snap.peopleMode === '2D' && !snap.hideActors,
+        visible: snap.peopleMode === '2D' && actorsVisible,
         roomSize: roomSizeRef.current,
         topology,
         slots: liveSlots,
@@ -374,7 +460,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       });
 
       h.people3DMgr?.sync({
-        visible: snap.peopleMode === '3D' && !snap.hideActors,
+        visible: snap.peopleMode === '3D' && actorsVisible,
         roomSize: roomSizeRef.current,
         topology,
         slots: liveSlots,

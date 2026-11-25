@@ -18,7 +18,8 @@ import {
   DEFAULT_WALL_THICKNESS,
   MIN_WALL_LENGTH,
 } from '../../../utils/editor/wallFixtureAttachment';
-import { soundFX } from '../../../utils/sound';
+import { findWallAdaptationRippleKeys } from '../../../utils/editor/wallGraphSolver';
+import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
 
 export interface UseWallBrushActionsParams {
   roomSize: DioramaRoomSize;
@@ -35,7 +36,8 @@ export interface UseWallBrushActionsParams {
     canonY: number,
     elevY: number,
     colorHex: string,
-    targetKey?: string
+    targetKey?: string,
+    rippleKeys?: string[]
   ) => void;
   showToast: (msg: string) => void;
 }
@@ -91,7 +93,7 @@ export function useWallBrushActions({
       const cy = Math.round(canonY / step) * step;
       interactionStore.setLiveGhost({
         visible: true,
-        kind: 'DECK',
+        kind: 'WALL',
         x: cx,
         y: cy,
         elevationY: 0,
@@ -118,7 +120,7 @@ export function useWallBrushActions({
       if (!commit) {
         interactionStore.setLiveGhost({
           visible: true,
-          kind: 'DECK',
+          kind: 'WALL',
           x: seg.x,
           y: seg.y,
           elevationY: 0,
@@ -142,8 +144,21 @@ export function useWallBrushActions({
         wallMaterialId: roomCustomization.extraRef.current.activeMaterials?.wall,
       });
       roomEditor.setEditorSelection({ kind: 'WALL_PANEL', wallId: created.id });
-      soundFX.playEditorPop(0.95);
-      triggerFx('STAMP', created.x, created.y, 12, '#FDE68A', `wall_panel:${created.id}`);
+      const wallRipple = findWallAdaptationRippleKeys(
+        created.id,
+        roomCustomization.extraRef.current.wallPanels ?? [created]
+      );
+      editorSoundFX.playPlace('STONE', 1.15);
+      if (wallRipple.length > 0) editorSoundFX.playSnapTick('JOIN');
+      triggerFx(
+        'STAMP',
+        created.x,
+        created.y,
+        12,
+        '#FDE68A',
+        `wall_panel:${created.id}`,
+        wallRipple
+      );
       showToast(`Built Wall (${created.length}u)`);
     },
     [roomEditor, roomCustomization, interactionStore, triggerFx, showToast]
@@ -163,6 +178,7 @@ export function useWallBrushActions({
       if (toolMode === 'PAINT') {
         if (paintBrush.category === 'SEAT' && target.kind === 'TABLE') {
           roomEditor.handleEditorSetSeatColor(target.slotIndex, paintBrush.seatColor ?? null);
+          editorSoundFX.playBrushStep('PAINT');
           triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex, `table:${target.slotIndex}`);
           showToast(`Painted seats · ${paintBrush.label}`);
         } else if (
@@ -171,6 +187,7 @@ export function useWallBrushActions({
           target.kind === 'WALL_PANEL'
         ) {
           roomCustomization.handlePaintWallPanel(target.wallId, paintBrush.swatchId);
+          editorSoundFX.playBrushStep('PAINT');
           triggerFx('PAINT', canonX, canonY, 48, paintBrush.hex, `wall_panel:${target.wallId}`);
           showToast(`Painted wall · ${paintBrush.label}`);
         } else if (
@@ -179,6 +196,7 @@ export function useWallBrushActions({
           target.kind === 'ELEVATION'
         ) {
           roomCustomization.handleSetElevationFloorMaterial(target.zoneId, paintBrush.swatchId);
+          editorSoundFX.playBrushStep('PAINT');
           triggerFx('PAINT', canonX, canonY, Math.max(0, elevY), paintBrush.hex, `elev:${target.zoneId}`);
           showToast(`Painted deck floor · ${paintBrush.label}`);
         } else if (
@@ -187,7 +205,7 @@ export function useWallBrushActions({
           paintBrush.swatchId
         ) {
           roomCustomization.handleSetCrossWorldMaterial(paintBrush.category, paintBrush.swatchId);
-          soundFX.playEditorPaint();
+          editorSoundFX.playBrushStep('PAINT');
           triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex);
           showToast(`Painted ${paintBrush.category.toLowerCase()} · ${paintBrush.label}`);
         } else if (paintBrush.category === 'WALL') {
@@ -199,28 +217,55 @@ export function useWallBrushActions({
       if (toolMode === 'CLONE') {
         if (target.kind === 'TABLE') {
           roomEditor.handleEditorDuplicateTable(target.slotIndex);
+          editorSoundFX.playPlace('WOOD', 1.0);
           triggerFx('STAMP', canonX + 36, canonY + 24, elevY, '#34D399');
           showToast('Cloned table');
         } else if (target.kind === 'PROP') {
           const cloned = roomCustomization.handleCloneProp(target.propId);
           if (cloned) {
-            soundFX.playEditorPop(1.08);
+            editorSoundFX.playPlace('SOFT', 0.85);
             triggerFx('STAMP', cloned.x, cloned.y, elevY, '#38BDF8', `prop:${cloned.id}`);
             showToast('Cloned prop');
           }
         } else if (target.kind === 'ELEVATION') {
           const cloned = roomCustomization.handleCloneElevationZone(target.zoneId);
           if (cloned) {
-            soundFX.playEditorPop(0.92);
+            editorSoundFX.playPlace('STONE', 1.15);
             triggerFx('STAMP', cloned.x, cloned.y, Math.max(0, cloned.elevation), '#C084FC', `elev:${cloned.id}`);
             showToast('Cloned deck');
+          }
+        } else if (target.kind === 'WALL_OPENING') {
+          const cloned = roomCustomization.handleCloneWallOpening(target.wallId, target.openingId);
+          if (cloned) {
+            roomEditor.setEditorSelection({
+              kind: 'WALL_OPENING',
+              wallId: target.wallId,
+              openingId: cloned.id,
+            });
+            editorSoundFX.playPlace('WOOD', 1.04);
+            triggerFx('STAMP', canonX, canonY, 96, '#FDE68A');
+            showToast(cloned.kind === 'ARCHWAY' ? 'Cloned archway' : 'Cloned wall window');
           }
         } else if (target.kind === 'WALL_PANEL') {
           const cloned = roomCustomization.handleCloneWallPanel(target.wallId);
           if (cloned) {
-            soundFX.playEditorPop(0.98);
+            editorSoundFX.playPlace('STONE', 1.1);
             triggerFx('STAMP', cloned.x, cloned.y, 12, '#FDE68A', `wall_panel:${cloned.id}`);
             showToast('Cloned wall');
+          }
+        } else if (target.kind === 'STAIR') {
+          const cloned = roomCustomization.handleCloneStaircase(target.stairId);
+          if (cloned) {
+            editorSoundFX.playPlace('WOOD', 1.08);
+            triggerFx('STAMP', cloned.x, cloned.y, cloned.bottomY, '#FDE68A', `stair:${cloned.id}`);
+            showToast('Cloned staircase');
+          }
+        } else if (target.kind === 'FENCE') {
+          const cloned = roomCustomization.handleCloneFenceRun(target.fenceId);
+          if (cloned && cloned.points[0]) {
+            editorSoundFX.playPlace('WOOD', 1.0);
+            triggerFx('STAMP', cloned.points[0].x, cloned.points[0].y, cloned.elevationY, '#FDE68A', `fence:${cloned.id}`);
+            showToast('Cloned fence');
           }
         }
         return;
@@ -229,26 +274,45 @@ export function useWallBrushActions({
       if (toolMode === 'ERASE') {
         if (target.kind === 'PROP') {
           roomCustomization.handleDeleteCustomProp(target.propId);
-          soundFX.playEditorToss();
+          editorSoundFX.playToss();
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
           showToast('Removed prop');
         } else if (target.kind === 'ELEVATION') {
           onDeleteZoneWithRiders(target.zoneId);
-          soundFX.playEditorToss();
+          editorSoundFX.playToss();
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
-          showToast('Removed deck');
+          showToast('Removed floor');
+        } else if (target.kind === 'WALL_OPENING') {
+          roomCustomization.handleRemoveWallOpening(target.wallId, target.openingId);
+          roomEditor.setEditorSelection(null);
+          editorSoundFX.playToss();
+          triggerFx('TOSS', canonX, canonY, 96, '#FB7185');
+          showToast('Removed opening');
         } else if (target.kind === 'WALL_PANEL') {
           roomCustomization.handleDeleteWallPanel(target.wallId);
           roomEditor.setEditorSelection(null);
-          soundFX.playEditorToss();
+          editorSoundFX.playToss();
           triggerFx('TOSS', canonX, canonY, 48, '#FB7185');
           showToast('Removed wall');
+        } else if (target.kind === 'STAIR') {
+          roomCustomization.handleDeleteStaircase(target.stairId);
+          roomEditor.setEditorSelection(null);
+          editorSoundFX.playToss();
+          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
+          showToast('Removed staircase');
+        } else if (target.kind === 'FENCE') {
+          roomCustomization.handleDeleteFenceRun(target.fenceId);
+          roomEditor.setEditorSelection(null);
+          editorSoundFX.playToss();
+          triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
+          showToast('Removed fence');
         } else if (target.kind === 'WALL_ITEM') {
           roomEditor.handleEditorHideWallItem(target.itemId, target.wall);
-          soundFX.playEditorToss();
+          editorSoundFX.playToss();
           showToast('Hid wall fixture');
         } else if (target.kind === 'TABLE') {
           if (countDistinctTableUnits(slots) > 1 && roomEditor.handleEditorDeleteTable(target.slotIndex)) {
+            editorSoundFX.playToss();
             triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
             showToast('Removed table');
           } else {
@@ -265,22 +329,35 @@ export function useWallBrushActions({
       if (target.kind === 'PROP') {
         roomCustomization.handleDeleteCustomProp(target.propId);
         roomEditor.setEditorSelection(null);
-        soundFX.playEditorToss();
+        editorSoundFX.playToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed prop');
       } else if (target.kind === 'ELEVATION') {
         onDeleteZoneWithRiders(target.zoneId);
-        soundFX.playEditorToss();
+        editorSoundFX.playToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed deck');
       } else if (target.kind === 'WALL_PANEL') {
         roomCustomization.handleDeleteWallPanel(target.wallId);
         roomEditor.setEditorSelection(null);
-        soundFX.playEditorToss();
+        editorSoundFX.playToss();
         triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
         showToast('Tossed wall');
+      } else if (target.kind === 'STAIR') {
+        roomCustomization.handleDeleteStaircase(target.stairId);
+        roomEditor.setEditorSelection(null);
+        editorSoundFX.playToss();
+        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
+        showToast('Tossed staircase');
+      } else if (target.kind === 'FENCE') {
+        roomCustomization.handleDeleteFenceRun(target.fenceId);
+        roomEditor.setEditorSelection(null);
+        editorSoundFX.playToss();
+        triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
+        showToast('Tossed fence');
       } else if (target.kind === 'TABLE') {
         if (countDistinctTableUnits(slots) > 1 && roomEditor.handleEditorDeleteTable(target.slotIndex)) {
+          editorSoundFX.playToss();
           triggerFx('TOSS', rawX, rawY, 12, '#FB7185');
           showToast('Tossed table');
         } else {

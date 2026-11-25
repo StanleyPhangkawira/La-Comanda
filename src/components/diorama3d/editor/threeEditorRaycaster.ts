@@ -18,19 +18,22 @@ import type { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
 import { getRoomBounds } from '../../diorama2d/dioramaPerspective';
 import type { ActiveStageHandles } from '../stage/stageTypes';
 import { WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
-import { DECK_ELEVATION_MAX } from '../../../utils/roomCustomizationTypes';
 import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
 import {
-  EditorSurfaceSnapResult,
-  raycastEditorSurfaceFromNdc,
+  isDuckedCutawayWall,
+  isObjectChainVisible,
+  raycastEditorSurfaceFromClient,
+  raycastHorizontalPlaneFromClient,
+  raycastRoomWallFromNdc,
+  ThreeEditorWallHit,
 } from './surfaceRaycastSnap';
 
-export interface ThreeEditorWallHit {
-  wall: WallSide;
-  canonX: number;
-  canonY: number;
-  elevationY: number;
-}
+export type { ThreeEditorWallHit };
+export {
+  raycastEditorSurfaceFromClient,
+  raycastHorizontalPlaneFromClient,
+  raycastRoomWallFromNdc,
+};
 
 export interface ThreeEditorPickResult {
   target: RoomEditorTarget;
@@ -42,32 +45,6 @@ export interface ThreeEditorPickResult {
 
 const _raycaster = new THREE.Raycaster();
 const _ndc = new THREE.Vector2();
-const _planeHit = new THREE.Vector3();
-const _horizPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-
-function isObjectChainVisible(obj: THREE.Object3D | null): boolean {
-  let cur: THREE.Object3D | null = obj;
-  while (cur) {
-    if (!cur.visible) return false;
-    cur = cur.parent;
-  }
-  return true;
-}
-
-function isDuckedCutawayWall(obj: THREE.Object3D | null): boolean {
-  let cur: THREE.Object3D | null = obj;
-  while (cur) {
-    if (
-      (typeof cur.userData?.wallPanelId === 'string' ||
-        cur.name.startsWith('wall_panel_3d_')) &&
-      cur.scale.y < 0.35
-    ) {
-      return true;
-    }
-    cur = cur.parent;
-  }
-  return false;
-}
 
 function resolveWallSideFromItemName(name: string): WallSide | null {
   if (
@@ -98,6 +75,34 @@ function resolveTargetFromObject(
   while (cur) {
     const name = cur.name || '';
     const editorKey = typeof cur.userData?.editorKey === 'string' ? cur.userData.editorKey : '';
+
+    if (name.startsWith('fence_3d_')) {
+      const fenceId = name.slice('fence_3d_'.length);
+      const fc = extra?.fences?.find((f) => f.id === fenceId);
+      if (fc && fc.points.length > 0) {
+        const cx = fc.points.reduce((s, p) => s + p.x, 0) / fc.points.length;
+        const cy = fc.points.reduce((s, p) => s + p.y, 0) / fc.points.length;
+        return {
+          target: { kind: 'FENCE', fenceId },
+          label: 'Fence',
+          originX: cx,
+          originY: cy,
+        };
+      }
+    }
+
+    if (name.startsWith('stair_3d_')) {
+      const stairId = name.slice('stair_3d_'.length);
+      const st = extra?.staircases?.find((s) => s.id === stairId);
+      if (st) {
+        return {
+          target: { kind: 'STAIR', stairId },
+          label: 'Staircase',
+          originX: st.x,
+          originY: st.y,
+        };
+      }
+    }
 
     if (name.startsWith('prop_3d_')) {
       const propId = name.slice('prop_3d_'.length);
@@ -182,20 +187,20 @@ function resolveTargetFromObject(
     const wallSide = resolveWallSideFromItemName(name);
     if (wallSide) {
       const wi = customLayout?.wallItems?.[name];
-      const b = getRoomBounds(roomSize, customLayout);
-      const fallbackAlong =
+      const liveAlong =
         wallSide === 'back'
-          ? (b.canonLeftX + b.canonRightX) * 0.5
-          : (b.canonTopY + b.canonBotY) * 0.5;
+          ? Math.round(cur.position.x + WORLD1_CANON_CX)
+          : Math.round(cur.position.z + WORLD1_CANON_CY);
+      const liveHeight = Math.round(cur.position.y);
       return {
         target: { kind: 'WALL_ITEM', wall: wallSide, itemId: name },
         label: name.startsWith('window_')
-          ? 'Window'
+          ? 'Scenic Window'
           : name.includes('sconce')
           ? 'Wall Sconce'
           : 'Wall Decor',
-        originX: wi?.along ?? fallbackAlong,
-        originY: wi?.height ?? 260,
+        originX: wi?.along ?? liveAlong,
+        originY: wi?.height ?? (liveHeight > 20 ? liveHeight : 260),
       };
     }
 
@@ -230,6 +235,25 @@ function resolveTargetFromObject(
         originX: k?.x ?? (b.kitchenLeftX + b.kitchenRightX) * 0.5,
         originY: k?.y ?? (b.canonTopY + b.canonBotY) * 0.5,
       };
+    }
+
+    // Check carved Wall Windows & Archways BEFORE the parent Wall Panel so clicking an opening selects IT!
+    const wallOpeningId =
+      typeof cur.userData?.wallOpeningId === 'string' ? cur.userData.wallOpeningId : '';
+    if (wallOpeningId) {
+      const parentWallId =
+        typeof cur.userData?.wallPanelId === 'string' ? cur.userData.wallPanelId : '';
+      const opKind = cur.userData?.wallOpeningKind;
+      const panel = extra?.wallPanels?.find((w) => w.id === parentWallId);
+      const op = panel?.openings?.find((o) => o.id === wallOpeningId);
+      if (parentWallId && (!op || !op.autoGenerated)) {
+        return {
+          target: { kind: 'WALL_OPENING', wallId: parentWallId, openingId: wallOpeningId },
+          label: opKind === 'ARCHWAY' ? 'Archway' : 'Wall Window',
+          originX: panel?.x ?? 720,
+          originY: panel?.y ?? 436,
+        };
+      }
     }
 
     const wallPanelId =
@@ -276,13 +300,26 @@ export function pickEditorTarget3DFromNdc(params: {
   extra: RoomCustomizationExtra | null;
   roomSize: DioramaRoomSize;
   customLayout: CustomRoomLayout | null;
+  allowWallPanels?: boolean;
 }): ThreeEditorPickResult | null {
-  const { ndcX, ndcY, camera, handles, slots, extra, roomSize, customLayout } = params;
+  const {
+    ndcX,
+    ndcY,
+    camera,
+    handles,
+    slots,
+    extra,
+    roomSize,
+    customLayout,
+    allowWallPanels = true,
+  } = params;
   _ndc.set(ndcX, ndcY);
   _raycaster.setFromCamera(_ndc, camera);
 
   // Ordered groups: foreground props/tables/stations/wall fixtures first, then walls & floor zones
   const roots: THREE.Object3D[] = [];
+  if (handles.fencesMgr?.group) roots.push(handles.fencesMgr.group);
+  if (handles.stairsMgr?.group) roots.push(handles.stairsMgr.group);
   if (handles.customExtrasMgr?.group) roots.push(handles.customExtrasMgr.group);
   if (handles.tablesMgr?.group) roots.push(handles.tablesMgr.group);
   if (handles.stationsMgr?.group) roots.push(handles.stationsMgr.group);
@@ -300,6 +337,9 @@ export function pickEditorTarget3DFromNdc(params: {
     if (!isObjectChainVisible(hit.object)) continue;
     const resolved = resolveTargetFromObject(hit.object, slots, extra, roomSize, customLayout);
     if (!resolved) continue;
+    if (resolved.target.kind === 'WALL_PANEL' && !allowWallPanels) {
+      continue;
+    }
     if (resolved.target.kind === 'WALL_PANEL' && isDuckedCutawayWall(hit.object)) {
       if (!fallbackDuckedWall) {
         fallbackDuckedWall = { ...resolved, distance: hit.distance };
@@ -309,122 +349,4 @@ export function pickEditorTarget3DFromNdc(params: {
     return { ...resolved, distance: hit.distance };
   }
   return fallbackDuckedWall;
-}
-
-/**
- * Converts client pointer coordinates to NDC relative to `rect` and raycasts the active 3D
- * surface (elevated decks & multi-floor zones first, then ground plane).
- */
-export function raycastEditorSurfaceFromClient(params: {
-  clientX: number;
-  clientY: number;
-  rect: DOMRect;
-  camera: THREE.Camera;
-  topology: FloorTopologyContext;
-  snapGrid: boolean;
-  footprintHalfW?: number;
-  footprintHalfD?: number;
-}): EditorSurfaceSnapResult | null {
-  const { clientX, clientY, rect, camera, topology, snapGrid, footprintHalfW, footprintHalfD } =
-    params;
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-  const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-  return raycastEditorSurfaceFromNdc({
-    ndcX,
-    ndcY,
-    camera,
-    topology,
-    snapGrid,
-    footprintHalfW,
-    footprintHalfD,
-  });
-}
-
-/**
- * Raycasts NDC against the room's interior walls (`room_back_wall`, `room_left_wall`,
- * `room_right_wall`). When hitting above ground level (`y >= 28`), returns the wall side
- * and snapped loft elevation (32..560) so clicking on a wall spawns a loft at that height.
- */
-export function raycastRoomWallFromNdc(params: {
-  ndcX: number;
-  ndcY: number;
-  camera: THREE.Camera;
-  roomGroup: THREE.Group | null | undefined;
-  snapStep?: number;
-}): ThreeEditorWallHit | null {
-  const { ndcX, ndcY, camera, roomGroup, snapStep = 16 } = params;
-  if (!roomGroup) return null;
-
-  const wallMeshes: THREE.Object3D[] = [];
-  roomGroup.traverse((obj) => {
-    if (
-      isObjectChainVisible(obj) &&
-      !isDuckedCutawayWall(obj) &&
-      (obj.userData?.isWallPanelBody === true ||
-        obj.name === 'room_back_wall' ||
-        obj.name === 'room_left_wall' ||
-        obj.name === 'room_right_wall')
-    ) {
-      wallMeshes.push(obj);
-    }
-  });
-  if (wallMeshes.length === 0) return null;
-
-  _ndc.set(ndcX, ndcY);
-  _raycaster.setFromCamera(_ndc, camera);
-  const hits = _raycaster.intersectObjects(wallMeshes, false);
-  for (let i = 0; i < hits.length; i++) {
-    const hit = hits[i];
-    const wy = hit.point.y;
-    if (wy < 28 || wy > DECK_ELEVATION_MAX + 48) continue;
-    const panelId = typeof hit.object.userData?.wallPanelId === 'string' ? hit.object.userData.wallPanelId : '';
-    const parentRotY = hit.object.parent?.rotation.y ?? 0;
-    const wall: WallSide =
-      hit.object.name === 'room_left_wall' || panelId === 'wall_left'
-        ? 'left'
-        : hit.object.name === 'room_right_wall' || panelId === 'wall_right'
-        ? 'right'
-        : Math.abs(Math.sin(parentRotY)) > 0.5
-        ? Math.sin(parentRotY) > 0
-          ? 'left'
-          : 'right'
-        : 'back';
-    const snappedElev = Math.max(
-      32,
-      Math.min(DECK_ELEVATION_MAX, Math.round(wy / snapStep) * snapStep)
-    );
-    return {
-      wall,
-      canonX: Math.round(hit.point.x + WORLD1_CANON_CX),
-      canonY: Math.round(hit.point.z + WORLD1_CANON_CY),
-      elevationY: snappedElev,
-    };
-  }
-  return null;
-}
-
-/**
- * Intersects client cursor coordinates with a horizontal world plane at `elevationY`
- * so dragging a loft floor at any height tracks the pointer with zero parallax drift.
- */
-export function raycastHorizontalPlaneFromClient(params: {
-  clientX: number;
-  clientY: number;
-  rect: DOMRect;
-  camera: THREE.Camera;
-  elevationY: number;
-}): { x: number; y: number } | null {
-  const { clientX, clientY, rect, camera, elevationY } = params;
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-  const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
-  _ndc.set(ndcX, ndcY);
-  _raycaster.setFromCamera(_ndc, camera);
-  _horizPlane.constant = -elevationY;
-  if (!_raycaster.ray.intersectPlane(_horizPlane, _planeHit)) return null;
-  return {
-    x: _planeHit.x + WORLD1_CANON_CX,
-    y: _planeHit.z + WORLD1_CANON_CY,
-  };
 }

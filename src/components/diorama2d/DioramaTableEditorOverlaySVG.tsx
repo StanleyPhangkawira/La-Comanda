@@ -15,7 +15,7 @@ import { DioramaDeckHandlesOverlaySVG } from './editorOverlay/DioramaDeckHandles
 import { DioramaWallHandlesOverlaySVG } from './editorOverlay/DioramaWallHandlesOverlaySVG';
 import { useWallHandleDrag } from '../diorama3d/editor/useWallHandleDrag';
 import { seedDefaultWallPanels } from '../../utils/editor/wallFixtureAttachment';
-import type { DeckEdgeSide } from '../../utils/editor/cozyContextRules';
+import type { DeckResizeHandle } from '../diorama3d/editor/useDeckHandleDrag';
 import {
   BuildBrushKind,
   makeEditorTargetKey,
@@ -63,7 +63,7 @@ interface DioramaTableEditorOverlaySVGProps {
     originY: number,
     currentCapacity: number
   ) => void;
-  onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckEdgeSide) => void;
+  onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckResizeHandle) => void;
   onDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
 }
 
@@ -112,7 +112,11 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
       () => (proj.hasProvider ? proj.env.customizationExtra : getActiveRoomCustomizationExtra()),
       [proj.hasProvider, proj.env.customizationExtra, customizationRev, roomLayoutRev]
     );
-    const { handleWallHandleStart: handleBuildWallHandleStart } = useWallHandleDrag({
+    const {
+      handleWallHandleStart: handleBuildWallHandleStart,
+      handleOpeningEdgeStart: handleBuildOpeningHandleStart,
+      handleRemoveOpening: handleBuildRemoveOpening,
+    } = useWallHandleDrag({
       roomSize,
       extra,
       proj,
@@ -140,23 +144,6 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
 
     return (
       <g data-table-editor-overlay="true">
-        {/* Whisper-thin room boundary only in Build mode */}
-        {editorToolMode === 'BUILD' && (
-          <polygon
-            points={
-              extra?.customContour && extra.customContour.length >= 4
-                ? proj.projectQuadPoints(extra.customContour, roomSize)
-                : geom.diningBoundsPts
-            }
-            fill="none"
-            stroke="#FFF8E7"
-            strokeOpacity="0.28"
-            strokeWidth="1.8"
-            strokeDasharray="8 6"
-            pointerEvents="none"
-          />
-        )}
-
         {/* Subtle Projected Alignment Grid when Snap is toggled on */}
         {snapGrid && (
           <g stroke="#FFFDF7" strokeOpacity="0.065" strokeWidth="1" pointerEvents="none">
@@ -189,7 +176,7 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
           onEditorTargetPointerDown={onEditorTargetPointerDown}
         />
 
-        {/* Draggable Customer Waiting Line Zone (zero resting outline) */}
+        {/* Draggable Customer Waiting Line Zone (outline drawn by 3D cartoon silhouette) */}
         {geom.waitingZone && !passThroughItems && (
           <g
             data-diorama-interactive="true"
@@ -208,40 +195,30 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
             }
             onClick={(e) => e.stopPropagation()}
           >
-            {(() => {
-              const isHov = hoveredTargetKey === 'waiting_line';
-              const show = isWaitingSelected || isHov;
-              return (
-                <>
-                  <polygon
-                    points={geom.waitingZone!.quadPts}
-                    fill="#FACC15"
-                    fillOpacity={isWaitingSelected ? 0.2 : isHov ? 0.11 : 0.001}
-                    stroke={show ? '#FEF08A' : 'transparent'}
-                    strokeOpacity={isWaitingSelected ? 0.95 : 0.72}
-                    strokeWidth={isWaitingSelected ? 2.6 : 1.8}
-                  />
-                  {show &&
-                    geom.waitingZone!.dots.map(({ idx, pt }) => (
-                      <circle
-                        key={`wq-dot-${idx}`}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={8 * pt.scale}
-                        fill="#18111C"
-                        fillOpacity="0.65"
-                        stroke="#FACC15"
-                        strokeWidth="1.4"
-                        pointerEvents="none"
-                      />
-                    ))}
-                </>
-              );
-            })()}
+            <polygon
+              points={geom.waitingZone!.quadPts}
+              fill="#FFFFFF"
+              fillOpacity={0.001}
+              stroke="transparent"
+            />
+            {isWaitingSelected &&
+              geom.waitingZone!.dots.map(({ idx, pt }) => (
+                <circle
+                  key={`wq-dot-${idx}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={7.5 * pt.scale}
+                  fill="#18111C"
+                  fillOpacity="0.72"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.6"
+                  pointerEvents="none"
+                />
+              ))}
           </g>
         )}
 
-        {/* Draggable Chef & Kitchen Area Zone (zero resting outline) */}
+        {/* Draggable Chef & Kitchen Area Zone (outline drawn by 3D cartoon silhouette) */}
         {geom.kitchenZone && !passThroughItems && (
           <g
             data-diorama-interactive="true"
@@ -260,49 +237,39 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
             }
             onClick={(e) => e.stopPropagation()}
           >
-            {(() => {
-              const isHov = hoveredTargetKey === 'kitchen';
-              const show = isKitchenSelected || isHov;
-              return (
-                <>
-                  <polygon
-                    points={geom.kitchenZone!.quadPts}
-                    fill="#F472B6"
-                    fillOpacity={isKitchenSelected ? 0.2 : isHov ? 0.11 : 0.001}
-                    stroke={show ? '#FBCFE8' : 'transparent'}
-                    strokeOpacity={isKitchenSelected ? 0.95 : 0.72}
-                    strokeWidth={isKitchenSelected ? 2.6 : 1.8}
-                  />
-                  {show && (
-                    <g
-                      transform={`translate(${geom.kitchenZone!.passWalkPt.x.toFixed(1)}, ${geom.kitchenZone!.passWalkPt.y.toFixed(1)})`}
-                      pointerEvents="none"
-                    >
-                      <circle
-                        cx="0"
-                        cy="0"
-                        r="11"
-                        fill="#18111C"
-                        fillOpacity="0.88"
-                        stroke="#34D399"
-                        strokeWidth="1.8"
-                      />
-                      <text
-                        x="0"
-                        y="4"
-                        textAnchor="middle"
-                        fill="#34D399"
-                        fontSize="11"
-                        fontWeight="900"
-                        fontFamily="JetBrains Mono, monospace"
-                      >
-                        {geom.kitchenZone!.passSide === 'left' ? '→' : '←'}
-                      </text>
-                    </g>
-                  )}
-                </>
-              );
-            })()}
+            <polygon
+              points={geom.kitchenZone!.quadPts}
+              fill="#FFFFFF"
+              fillOpacity={0.001}
+              stroke="transparent"
+            />
+            {isKitchenSelected && (
+              <g
+                transform={`translate(${geom.kitchenZone!.passWalkPt.x.toFixed(1)}, ${geom.kitchenZone!.passWalkPt.y.toFixed(1)})`}
+                pointerEvents="none"
+              >
+                <circle
+                  cx="0"
+                  cy="0"
+                  r="11"
+                  fill="#18111C"
+                  fillOpacity="0.88"
+                  stroke="#34D399"
+                  strokeWidth="1.8"
+                />
+                <text
+                  x="0"
+                  y="4"
+                  textAnchor="middle"
+                  fill="#34D399"
+                  fontSize="11"
+                  fontWeight="900"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  {geom.kitchenZone!.passSide === 'left' ? '→' : '←'}
+                </text>
+              </g>
+            )}
           </g>
         )}
 
@@ -328,11 +295,9 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
               >
                 <polygon
                   points={st.quadPts}
-                  fill="#F59E0B"
-                  fillOpacity={isSel ? 0.22 : isHov ? 0.12 : 0.001}
-                  stroke={show ? '#FDE047' : 'transparent'}
-                  strokeOpacity={isSel ? 0.95 : 0.74}
-                  strokeWidth={isSel ? 2.6 : 1.8}
+                  fill="#FFFFFF"
+                  fillOpacity={0.001}
+                  stroke="transparent"
                 />
               </g>
             );
@@ -393,6 +358,8 @@ export const DioramaTableEditorOverlaySVG: React.FC<DioramaTableEditorOverlaySVG
                 panel={selPanel}
                 isSelected={true}
                 onWallHandleStart={handleBuildWallHandleStart}
+                onOpeningEdgeStart={handleBuildOpeningHandleStart}
+                onRemoveOpening={handleBuildRemoveOpening}
               />
             ) : null;
           })()}

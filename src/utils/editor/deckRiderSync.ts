@@ -1,5 +1,6 @@
 import type { TableSlot } from '../../types/game';
 import { getBarGroupId } from '../../engine/counterBarLogic';
+import { isPointInsidePolygon } from '../../engine/floorTopology';
 import {
   CustomRoomLayout,
   getCustomRoomCanonicalExtents,
@@ -18,6 +19,7 @@ export interface DeckRectLike {
   w: number;
   d: number;
   elevation: number;
+  contour?: Array<[number, number]>;
 }
 
 const RIDER_FOOTPRINT_PAD = 14;
@@ -26,9 +28,19 @@ const RIDER_ELEV_TOL = 18;
 export function isPointInsideDeckRect(
   x: number,
   y: number,
-  rect: Pick<DeckRectLike, 'x' | 'y' | 'w' | 'd'>,
+  rect: Pick<DeckRectLike, 'x' | 'y' | 'w' | 'd' | 'contour'>,
   pad = 0
 ): boolean {
+  if (rect.contour && rect.contour.length >= 4) {
+    if (isPointInsidePolygon(x, y, rect.contour)) return true;
+    if (pad <= 0) return false;
+    return (
+      isPointInsidePolygon(x + pad, y, rect.contour) ||
+      isPointInsidePolygon(x - pad, y, rect.contour) ||
+      isPointInsidePolygon(x, y + pad, rect.contour) ||
+      isPointInsidePolygon(x, y - pad, rect.contour)
+    );
+  }
   return (
     Math.abs(x - rect.x) <= rect.w * 0.5 + pad &&
     Math.abs(y - rect.y) <= rect.d * 0.5 + pad
@@ -204,8 +216,42 @@ export function syncRidersOnDeckResized(
   prevDeck: RoomElevationZone,
   nextDeck: RoomElevationZone
 ): { nextSlots: TableSlot[] | null; nextProps: RoomCustomProp[] | null } {
+  const ridingBarGroups = new Map<string, TableSlot[]>();
+  for (const s of slots) {
+    const gid = getBarGroupId(s);
+    if (!gid) continue;
+    const list = ridingBarGroups.get(gid) ?? [];
+    list.push(s);
+    ridingBarGroups.set(gid, list);
+  }
+
+  const barGroupTargetElev = new Map<string, number>();
+  for (const [gid, members] of ridingBarGroups.entries()) {
+    const wasRiding = members.some((m) =>
+      isRidingOnDeck(m.x, m.y, m.surfaceElevationY, prevDeck)
+    );
+    if (!wasRiding) continue;
+    const avgX = members.reduce((sum, m) => sum + m.x, 0) / members.length;
+    const avgY = members.reduce((sum, m) => sum + m.y, 0) / members.length;
+    const centerInside = isPointInsideDeckRect(avgX, avgY, nextDeck, RIDER_FOOTPRINT_PAD);
+    const anyInside =
+      centerInside ||
+      members.some((m) => isPointInsideDeckRect(m.x, m.y, nextDeck, RIDER_FOOTPRINT_PAD));
+    const targetElev = anyInside
+      ? nextDeck.elevation
+      : computeRemainingSurfaceElevationAt(avgX, avgY, nextDeck.id, extra);
+    barGroupTargetElev.set(gid, targetElev);
+  }
+
   let slotsChanged = false;
   const nextSlots = slots.map((s) => {
+    const gid = getBarGroupId(s);
+    if (gid && barGroupTargetElev.has(gid)) {
+      const targetElev = barGroupTargetElev.get(gid)!;
+      if ((s.surfaceElevationY ?? 0) === targetElev) return s;
+      slotsChanged = true;
+      return { ...s, surfaceElevationY: targetElev === 0 ? undefined : targetElev };
+    }
     if (!isRidingOnDeck(s.x, s.y, s.surfaceElevationY, prevDeck)) return s;
     const stillInside = isPointInsideDeckRect(s.x, s.y, nextDeck, RIDER_FOOTPRINT_PAD);
     const targetElev = stillInside

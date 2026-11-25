@@ -26,6 +26,7 @@ import { useRoomNamedPresets } from './editor/useRoomNamedPresets';
 import { usePropCustomizationActions } from './editor/usePropCustomizationActions';
 import { useZoneCustomizationActions } from './editor/useZoneCustomizationActions';
 import { useWallPanelActions } from './editor/useWallPanelActions';
+import { useStairAndFenceActions } from './editor/useStairAndFenceActions';
 
 export interface UseRoomCustomizationStateOptions {
   editorStore?: RoomEditorStore;
@@ -97,6 +98,7 @@ export function useRoomCustomizationState({
 
   const propActions = usePropCustomizationActions({ extraRef, commitExtra });
   const zoneActions = useZoneCustomizationActions({ extraRef, commitExtra });
+  const stairFenceActions = useStairAndFenceActions({ extraRef, commitExtra });
   const wallActions = useWallPanelActions({
     roomSize,
     customRoomLayout,
@@ -107,12 +109,19 @@ export function useRoomCustomizationState({
   const handleSetRoomShape = useCallback(
     (shape: CustomRoomShape | null) => {
       soundFX.playEditorPop(1.06);
-      commitExtra((prev) => ({
-        ...prev,
-        roomShape: shape,
-        roomCells: undefined,
-        customContour: undefined,
-      }));
+      commitExtra((prev) => {
+        const hasAutoWalls = Boolean(prev.wallPanels?.some((w) => w.autoContour));
+        const cleanedWalls = hasAutoWalls
+          ? prev.wallPanels!.filter((w) => !w.autoContour)
+          : prev.wallPanels;
+        return {
+          ...prev,
+          roomShape: shape,
+          roomCells: undefined,
+          customContour: undefined,
+          wallPanels: hasAutoWalls && cleanedWalls && cleanedWalls.length === 0 ? undefined : cleanedWalls,
+        };
+      });
     },
     [commitExtra]
   );
@@ -151,6 +160,8 @@ export function useRoomCustomizationState({
       ...prev,
       elevationZones: [],
       customProps: [],
+      staircases: [],
+      fences: [],
       floorZones: [],
       zonePortals: [],
     }));
@@ -215,6 +226,7 @@ export function useRoomCustomizationState({
     handleUpdateLighting,
     ...zoneActions,
     ...propActions,
+    ...stairFenceActions,
     ...wallActions,
     handleSetCrossWorldMaterial,
     handleRestoreExtraSnapshot,

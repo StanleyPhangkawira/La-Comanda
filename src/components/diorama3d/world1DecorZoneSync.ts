@@ -18,6 +18,8 @@ import {
   isFixtureSupportedByWallPanels,
 } from '../../utils/editor/wallFixtureAttachment';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
+import { buildScenicWindowContent3D } from './world1ScenicWindowMesh';
+import type { World1UnlitMaterialPool } from './world1LightingAndMats';
 import {
   canonToWorld3D,
   getActive3DRoomDims,
@@ -74,16 +76,16 @@ export function getWorldWallItemSpecs(
       ? 56
       : 0;
 
-  // 1. Back-wall Windows (anchored to room bounds, independent of Chef's Table)
+  // 1. Back-wall Windows (anchored to room bounds, leaving safe clearance for corner sconces)
   const isPorthole = theme.worldTheme.windowStyle === 'porthole';
   const winHalfW = isPorthole ? 86 : 85;
   const winHalfH = isPorthole ? 86 : 158;
   const winCenterY = 298;
   const kitchenBackWx = rightX - 154;
-  const winSpanLeft = leftX + backChamfer + 150;
-  const winSpanRight = Math.min(rightX - backChamfer - 150, kitchenBackWx - 190);
+  const winSpanLeft = leftX + backChamfer + 168;
+  const winSpanRight = Math.min(rightX - backChamfer - 168, kitchenBackWx - 190);
   const winCount =
-    winSpanRight - winSpanLeft >= 780 ? 3 : winSpanRight - winSpanLeft >= 450 ? 2 : 1;
+    winSpanRight - winSpanLeft >= 760 ? 3 : winSpanRight - winSpanLeft >= 440 ? 2 : 1;
 
   for (let i = 0; i < winCount; i++) {
     const t = winCount === 1 ? 0.5 : i / (winCount - 1);
@@ -103,9 +105,9 @@ export function getWorldWallItemSpecs(
     });
   }
 
-  // 2. Back-wall Sconces (placed cleanly in the gaps outside & between windows)
-  const backSconceLeft = leftX + backChamfer + 70;
-  const backSconceRight = rightX - backChamfer - 70;
+  // 2. Back-wall Sconces (placed cleanly outside & between windows with zero default overlap)
+  const backSconceLeft = leftX + backChamfer + 38;
+  const backSconceRight = rightX - backChamfer - 42;
   const winW = winHalfW * 2;
   const winXs = items.filter((it) => it.id.startsWith('window_3d_')).map((it) => it.defaultAlong - WORLD1_CANON_CX);
   const backSconceXs: number[] = [];
@@ -114,11 +116,12 @@ export function getWorldWallItemSpecs(
       backSconceXs.push(backSconceLeft + u * Math.max(200, backSconceRight - backSconceLeft));
     });
   } else {
-    backSconceXs.push(Math.max(backSconceLeft, winXs[0] - winW * 0.5 - 52));
+    const firstLeftClear = winXs[0] - winHalfW - 36;
+    backSconceXs.push(Math.max(backSconceLeft, Math.min(firstLeftClear, backSconceLeft + 8)));
     for (let i = 0; i < winXs.length - 1; i++) {
       backSconceXs.push((winXs[i] + winXs[i + 1]) * 0.5);
     }
-    backSconceXs.push(Math.min(backSconceRight, winXs[winXs.length - 1] + winW * 0.5 + 52));
+    backSconceXs.push(Math.min(backSconceRight, Math.max(winXs[winXs.length - 1] + winW * 0.5 + 48, backSconceRight - 140)));
   }
   backSconceXs.forEach((sx, idx) => {
     items.push({
@@ -136,10 +139,10 @@ export function getWorldWallItemSpecs(
     });
   });
 
-  // 3. Side-wall Sconces & Framed Art Plaques (left & right walls)
+  // 3. Side-wall Sconces & Framed Art Plaques (left & right walls — spaced cleanly to never overlap)
   const isChamfered = roomShape !== 'RECT';
-  const sideSconceUs = isChamfered ? [0.22, 0.5] : [0.16, 0.52];
-  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.7];
+  const sideSconceUs = isChamfered ? [0.16, 0.84] : [0.12, 0.88];
+  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.66];
 
   (['left', 'right'] as const).forEach((side) => {
     const maxZSpan = side === 'left' && roomShape === 'L_LOUNGE' ? roomD * 0.68 : roomD;
@@ -154,7 +157,7 @@ export function getWorldWallItemSpecs(
         label: `${sideLabel} Sconce ${idx + 1}`,
         wall: side,
         defaultAlong: wz + WORLD1_CANON_CY,
-        defaultHeight: 280,
+        defaultHeight: 328,
         halfW: 26,
         halfH: 34,
         minAlong,
@@ -171,7 +174,7 @@ export function getWorldWallItemSpecs(
         label: `${sideLabel} Art ${idx + 1}`,
         wall: side,
         defaultAlong: wz + WORLD1_CANON_CY,
-        defaultHeight: 270,
+        defaultHeight: 248,
         halfW: 78,
         halfH: 98,
         minAlong: dims.topY + 95,
@@ -182,21 +185,27 @@ export function getWorldWallItemSpecs(
     });
   });
 
-  // 4. Upgraded Porcelain Wall Plates (only when decor is upgraded)
+  // 4. Upgraded Porcelain Wall Plates (placed cleanly above the sconces between windows, zero overlap!)
   if (isDecorUpgraded) {
-    [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px, idx) => {
+    const gapXs =
+      winXs.length >= 3
+        ? [(winXs[0] + winXs[1]) * 0.5, (winXs[1] + winXs[2]) * 0.5]
+        : winXs.length === 2
+        ? [backSconceLeft + 6, (winXs[0] + winXs[1]) * 0.5]
+        : [leftX + backChamfer + 72, rightX - backChamfer - 120];
+    gapXs.forEach((px, idx) => {
       items.push({
         id: `back_plate_${idx}`,
         label: `Wall Plate ${idx + 1}`,
         wall: 'back',
         defaultAlong: px + WORLD1_CANON_CX,
-        defaultHeight: 328,
+        defaultHeight: 405,
         halfW: 30,
         halfH: 30,
         minAlong: dims.leftX + backChamfer + 40,
         maxAlong: dims.rightX - backChamfer - 40,
         minHeight: 160,
-        maxHeight: 385,
+        maxHeight: 440,
       });
     });
   }
@@ -299,7 +308,8 @@ export function syncArchPropsDecorZones(
   isDecorUpgraded: boolean,
   isExperimental: boolean,
   customLayout?: CustomRoomLayout | null,
-  wallPanels?: readonly RoomWallPanel[]
+  wallPanels?: readonly RoomWallPanel[],
+  getWallCutawayScale?: (canonX: number, canonY: number, wall?: WallSide) => number
 ): void {
   if (!archPropsGroup) return;
   const specs = getWorldWallItemSpecs(
@@ -343,19 +353,44 @@ export function syncArchPropsDecorZones(
       continue;
     }
 
-    const rawAlong = override ? override.along : spec.defaultAlong;
-    const rawHeight = override ? override.height : spec.defaultHeight;
+    const rawAlong = override?.along ?? spec.defaultAlong;
+    const rawHeight = override?.height ?? spec.defaultHeight;
     const along = Math.max(spec.minAlong, Math.min(spec.maxAlong, rawAlong));
     const height = Math.max(spec.minHeight, Math.min(spec.maxHeight, rawHeight));
 
+    const pose = getWallSpecCanonPose(spec, bounds, wallItems);
+    if (getWallCutawayScale && getWallCutawayScale(pose.x, pose.y, spec.wall) < 0.68) {
+      obj.visible = false;
+      continue;
+    }
     if (wallPanels !== undefined) {
-      const pose = getWallSpecCanonPose(spec, bounds, wallItems);
       if (!isFixtureSupportedByWallPanels(pose, spec.halfW, spec.halfH, wallPanels)) {
         obj.visible = false;
         continue;
       }
     }
     obj.visible = true;
+    obj.scale.set(override?.scaleX ?? 1, override?.scaleY ?? 1, 1);
+
+    // Live per-window style/color paint swap for Scenic Windows (`window_3d_*`)
+    if (spec.id.startsWith('window_3d_') && obj.userData.mats) {
+      const nextStyleSig = `${override?.windowStyle ?? ''}|${override?.frameColor ?? ''}|${override?.shutterColor ?? ''}`;
+      if (nextStyleSig !== (obj.userData.styleSig ?? '')) {
+        const prevContent = obj.getObjectByName('scenic_window_content');
+        if (prevContent) obj.remove(prevContent);
+        (obj.userData.disposeContent as (() => void) | undefined)?.();
+        const rebuilt = buildScenicWindowContent3D({
+          mats: obj.userData.mats as World1UnlitMaterialPool,
+          theme,
+          windowStyle: override?.windowStyle,
+          frameColor: override?.frameColor,
+          shutterColor: override?.shutterColor,
+        });
+        obj.add(rebuilt.contentGroup);
+        obj.userData.styleSig = nextStyleSig;
+        obj.userData.disposeContent = rebuilt.dispose;
+      }
+    }
 
     if (spec.wall === 'back') {
       const [wx] = canonToWorld3D(along, bounds.canonTopY, 0);
@@ -375,13 +410,17 @@ export function syncArchPropsDecorZones(
     }
   }
 
-  // Keep back-wall COCINA range hood attached to the back wall and hide if its backing wall breaks
+  // Keep back-wall COCINA range hood attached to the back wall and hide when ducked or unsupported
   const hoodObj = archPropsGroup.getObjectByName('cocina_range_hood');
   if (hoodObj) {
     const hoodPose = getCocinaHoodCanonPose(bounds);
+    const hoodDucked = Boolean(
+      getWallCutawayScale && getWallCutawayScale(hoodPose.x, bounds.canonTopY, 'back') < 0.68
+    );
     if (
-      wallPanels !== undefined &&
-      !isFixtureSupportedByWallPanels(hoodPose, hoodPose.halfW, hoodPose.halfH, wallPanels)
+      hoodDucked ||
+      (wallPanels !== undefined &&
+        !isFixtureSupportedByWallPanels(hoodPose, hoodPose.halfW, hoodPose.halfH, wallPanels))
     ) {
       hoodObj.visible = false;
     } else {

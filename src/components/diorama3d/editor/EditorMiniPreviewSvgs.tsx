@@ -6,25 +6,6 @@ import type {
 } from '../../diorama2d/viewer/editor/editorToolTypes';
 
 export function TableMiniSvg({ spec }: { spec: TableBrushSpec }) {
-  const isBooth = spec.seatingStyle === 'LOUNGE_BOOTH';
-  const isBar = spec.seatingStyle === 'BARISTA_COUNTER';
-  if (isBar) {
-    return (
-      <svg viewBox="0 0 48 32" className="h-7 w-11">
-        <rect x="6" y="7" width="36" height="10" rx="3" fill="#B47B44" stroke="#FDE68A" strokeWidth="1.2" />
-        <circle cx="15" cy="23" r="4" fill="#F59E0B" />
-        <circle cx="33" cy="23" r="4" fill="#F59E0B" />
-      </svg>
-    );
-  }
-  if (isBooth) {
-    return (
-      <svg viewBox="0 0 48 32" className="h-7 w-11">
-        <rect x="6" y="5" width="36" height="7" rx="3" fill="#C2410C" />
-        <rect x="11" y="14" width="26" height="11" rx="3" fill="#F5E8D0" stroke="#D6A44A" strokeWidth="1.2" />
-      </svg>
-    );
-  }
   const w = spec.capacity >= 6 ? 30 : spec.capacity === 4 ? 22 : 16;
   const x = (48 - w) / 2;
   return (
@@ -112,6 +93,44 @@ export function PropMiniSvg({
 }
 
 export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
+  if (kind === 'FREE_FLOOR') {
+    return (
+      <svg viewBox="0 0 44 28" className="h-6 w-10">
+        <polygon points="6,15 22,7 38,15 22,22" fill="#34D399" fillOpacity="0.45" stroke="#A7F3D0" strokeWidth="1.4" />
+        <polygon points="6,15 22,22 22,25.5 6,18.5" fill="#059669" />
+        <polygon points="38,15 22,22 22,25.5 38,18.5" fill="#047857" />
+        <path d="M22 4 V9 M19.5 6.5 L22 4 L24.5 6.5" stroke="#FDE68A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      </svg>
+    );
+  }
+  if (kind === 'STAIR') {
+    return (
+      <svg viewBox="0 0 44 28" className="h-6 w-10">
+        <path
+          d="M7 23 H15 V18 H23 V13 H31 V8 H37 V23 Z"
+          fill="#F59E0B"
+          fillOpacity="0.42"
+          stroke="#FDE68A"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <line x1="9" y1="16" x2="35" y2="5" stroke="#FBBF24" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'SELECT') {
+    return (
+      <svg viewBox="0 0 44 28" className="h-6 w-10">
+        <path
+          d="M15 5 L15 22 L20 17.5 L24 23.5 L27 22 L23 16 L29 15.5 Z"
+          fill="#FDE68A"
+          stroke="#18111C"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
   if (kind === 'WALL') {
     return (
       <svg viewBox="0 0 44 28" className="h-6 w-10">
@@ -119,6 +138,24 @@ export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
         <rect x="6" y="6" width="32" height="3.5" rx="1" fill="#FBBF24" />
         <line x1="16" y1="9.5" x2="16" y2="20" stroke="#FDE68A" strokeOpacity="0.55" strokeWidth="1.1" />
         <line x1="28" y1="9.5" x2="28" y2="20" stroke="#FDE68A" strokeOpacity="0.55" strokeWidth="1.1" />
+      </svg>
+    );
+  }
+  if (kind === 'WINDOW') {
+    return (
+      <svg viewBox="0 0 44 28" className="h-6 w-10">
+        <rect x="11" y="5" width="22" height="17" rx="2" fill="#FEF3C7" fillOpacity="0.32" stroke="#FDE68A" strokeWidth="1.5" />
+        <line x1="22" y1="5" x2="22" y2="22" stroke="#FDE68A" strokeWidth="1.3" />
+        <line x1="11" y1="13.5" x2="33" y2="13.5" stroke="#FDE68A" strokeWidth="1.3" />
+        <rect x="9" y="21.5" width="26" height="2.5" rx="1" fill="#FBBF24" />
+      </svg>
+    );
+  }
+  if (kind === 'ARCHWAY') {
+    return (
+      <svg viewBox="0 0 44 28" className="h-6 w-10">
+        <path d="M8 23 V6 H36 V23 H28 V14 A6 6 0 0 0 16 14 V23 Z" fill="#D97706" fillOpacity="0.32" stroke="#FDE68A" strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M16 23 V14 A6 6 0 0 1 28 14 V23" fill="none" stroke="#FBBF24" strokeWidth="1.7" />
       </svg>
     );
   }

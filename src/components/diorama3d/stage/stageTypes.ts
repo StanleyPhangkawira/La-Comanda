@@ -24,10 +24,14 @@ import type { World1StationsHandle } from '../world1StationsBuilder';
 import type { World1People3DHandle } from '../world1People3DSync';
 import type { World1People2DBillboardsHandle } from '../world1People2DBillboards';
 import type { World1CustomPropsAndElevationsHandle } from '../world1CustomPropsAndElevations';
+import type { World1StairsManagerHandle } from '../world1StairsMeshBuilder';
+import type { World1FencesManagerHandle } from '../world1FencesBuilder';
+import type { World1ShadowCatcherHandle } from '../world1ShadowCatcher3D';
 import type { World1SeatingStyleOverlayHandle } from '../world1SeatingStyleBuilder';
 import type { World11PatioAndAwningHandle } from '../world11PatioAndAwning3D';
 import type { EditorGhostPreview3DHandle, EditorGhostPreviewOptions } from '../editor/ghostPreview3D';
 import type { EditorTactileFx3DHandle } from '../editor/editorTactileFx3D';
+import type { EditorShapeOutline3DHandle } from '../editor/editorShapeOutline3D';
 import type {
   ThreeEditorPickResult,
   ThreeEditorWallHit,
@@ -81,6 +85,7 @@ export interface World1LiveSceneSnapshot {
   isStylistArmed?: boolean;
   isDraggingStylist?: boolean;
   isStartingPeriod?: boolean;
+  showingPrevLayout?: boolean;
   hoveredWaitingMember?: { partyId: string; memberIdx: number } | null;
   hideActors?: boolean;
   editorGhost?: EditorGhostPreviewOptions | null;
@@ -140,12 +145,16 @@ export interface ActiveStageHandles {
   tablesMgr: World1TablesManagerHandle | null;
   seatingStylesMgr: World1SeatingStyleOverlayHandle | null;
   customExtrasMgr: World1CustomPropsAndElevationsHandle | null;
+  stairsMgr?: World1StairsManagerHandle | null;
+  fencesMgr?: World1FencesManagerHandle | null;
+  shadowCatcherMgr?: World1ShadowCatcherHandle | null;
   stationsMgr: World1StationsHandle | null;
   patioAwningMgr: World11PatioAndAwningHandle | null;
   people3DMgr: World1People3DHandle | null;
   people2DMgr: World1People2DBillboardsHandle | null;
   ghostPreviewMgr?: EditorGhostPreview3DHandle | null;
   tactileFxMgr?: EditorTactileFx3DHandle | null;
+  shapeOutlineMgr?: EditorShapeOutline3DHandle | null;
 }
 
 export const IS_SOFTWARE_GL = (() => {

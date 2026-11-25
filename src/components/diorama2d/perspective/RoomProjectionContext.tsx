@@ -33,6 +33,12 @@ export interface RoomProjectionEnv {
   customizationExtra: RoomCustomizationExtra | null;
   topologyMeta: ActiveTopologyMeta | null;
   raycastPlaneAtClient?: ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null;
+  onUpdatePropTransform?: (
+    propId: string,
+    patch: { rotation?: number; scale?: number; surfaceElevationY?: number },
+    coalesceUndo?: boolean
+  ) => void;
+  onDragUndoGroupChange?: (active: boolean) => void;
 }
 
 export const DEFAULT_ROOM_PROJECTION_ENV: RoomProjectionEnv = {
@@ -55,6 +61,8 @@ export function createRoomProjectionApi(
     customizationExtra: partialEnv.customizationExtra ?? null,
     topologyMeta: partialEnv.topologyMeta ?? DEFAULT_TOPOLOGY_META,
     raycastPlaneAtClient: partialEnv.raycastPlaneAtClient ?? null,
+    onUpdatePropTransform: partialEnv.onUpdatePropTransform,
+    onDragUndoGroupChange: partialEnv.onDragUndoGroupChange,
   };
   const overrides: ProjectionOverrides | undefined = hasProvider
     ? {

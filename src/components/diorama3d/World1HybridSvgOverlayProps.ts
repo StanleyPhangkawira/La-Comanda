@@ -18,7 +18,7 @@ import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
 import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
 import type { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
-import type { DeckEdgeSide } from '../../utils/editor/cozyContextRules';
+import type { DeckResizeHandle } from './editor/useDeckHandleDrag';
 import type { TableSlotValidation } from '../../utils/tableEditorLayout';
 import type { DioramaPerspectiveSceneSVGProps } from '../diorama2d/scene/DioramaSceneProps';
 import type { FloorSimStore } from '../../state/floorSimStore';
@@ -107,7 +107,7 @@ export interface World1HybridSvgOverlayProps {
     originY: number,
     currentCapacity: number
   ) => void;
-  handleDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckEdgeSide) => void;
+  handleDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckResizeHandle) => void;
   handleDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
   editorToolMode?: RoomEditorToolMode;
   activeBuildBrush?: BuildBrushKind;

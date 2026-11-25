@@ -14,6 +14,8 @@ import { soundFX } from '../../../utils/sound';
 interface EditorTopCornerPillsProps {
   canUndo: boolean;
   canRedo: boolean;
+  lastUndoLabel?: string | null;
+  nextRedoLabel?: string | null;
   onUndo: () => void;
   onRedo: () => void;
   snapGrid: boolean;
@@ -37,6 +39,8 @@ interface EditorTopCornerPillsProps {
 export const EditorTopCornerPills: React.FC<EditorTopCornerPillsProps> = ({
   canUndo,
   canRedo,
+  lastUndoLabel = null,
+  nextRedoLabel = null,
   onUndo,
   onRedo,
   snapGrid,
@@ -66,7 +70,7 @@ export const EditorTopCornerPills: React.FC<EditorTopCornerPillsProps> = ({
             onUndo();
           }}
           disabled={!canUndo}
-          title="Undo (Ctrl+Z)"
+          title={lastUndoLabel ? `Undo: ${lastUndoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'}
           className="flex h-8 w-8 items-center justify-center rounded-full text-[#FFF8E7]/85 transition-colors hover:bg-white/10 disabled:opacity-30"
         >
           <Undo2 className="h-3.5 w-3.5" />
@@ -78,7 +82,7 @@ export const EditorTopCornerPills: React.FC<EditorTopCornerPillsProps> = ({
             onRedo();
           }}
           disabled={!canRedo}
-          title="Redo (Ctrl+Shift+Z)"
+          title={nextRedoLabel ? `Redo: ${nextRedoLabel} (Ctrl+Shift+Z)` : 'Redo (Ctrl+Shift+Z)'}
           className="flex h-8 w-8 items-center justify-center rounded-full text-[#FFF8E7]/85 transition-colors hover:bg-white/10 disabled:opacity-30"
         >
           <Redo2 className="h-3.5 w-3.5" />

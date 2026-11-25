@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { RoomEditorTarget } from '../../utils/customRoomLayout';
-import { evaluateEditorDragGuides } from './editor/editorDragSnapMath';
+import { makeEditorTargetKey } from '../diorama2d/viewer/editor/editorToolTypes';
 import {
   ActivePointerSession,
   UseWorld1EditorDragOptions,
@@ -9,8 +9,13 @@ import {
   buildEditorTargetSession,
   buildStretchTableSession,
   dispatchIdleEditorHover,
-  stepWallItemDragProjection,
 } from './editor/wallItemDragProjection';
+import {
+  isPropsSubBuildBrushMode,
+  resolveTargetDragPlaneY,
+  stepEditorTargetDragMove,
+  stepSweepOrStretchPointerMove,
+} from './editor/editorTargetDragStep';
 import { useBuildBrushDrag } from './editor/useBuildBrushDrag';
 
 export type { UseWorld1EditorDragOptions };
@@ -66,21 +71,6 @@ export function useWorld1EditorDrag({
     return was;
   }, []);
 
-  const buildBrushDrag = useBuildBrushDrag({
-    tableEditorMode,
-    roomSize,
-    customLayout,
-    activeBuildBrush,
-    raycastWallAtClientRef,
-    raycastPlaneAtClientRef,
-    clientToCanonCoords,
-    onEditorPaintDeckUpdate,
-    onEditorLiveDeckStart,
-    onEditorLiveDeckResize,
-    onEditorSculptRoomCell,
-    onEditorDragUndoGroupChange,
-  });
-
   const resolveSurfaceHit = useCallback(
     (clientX: number, clientY: number): { x: number; y: number; elevationY?: number } => {
       const hit = raycastSurfaceAtClientRef?.current?.(clientX, clientY, false);
@@ -89,6 +79,22 @@ export function useWorld1EditorDrag({
     },
     [raycastSurfaceAtClientRef, clientToCanonCoords]
   );
+
+  const buildBrushDrag = useBuildBrushDrag({
+    tableEditorMode,
+    roomSize,
+    customLayout,
+    activeBuildBrush,
+    raycastWallAtClientRef,
+    raycastPlaneAtClientRef,
+    clientToCanonCoords,
+    resolveSurfaceHit,
+    onEditorPaintDeckUpdate,
+    onEditorLiveDeckStart,
+    onEditorLiveDeckResize,
+    onEditorSculptRoomCell,
+    onEditorDragUndoGroupChange,
+  });
 
   const resolveSurfaceCoords = useCallback(
     (clientX: number, clientY: number): { x: number; y: number } => {
@@ -111,30 +117,30 @@ export function useWorld1EditorDrag({
       e.stopPropagation();
       e.preventDefault();
 
-      if (
-        editorToolMode === 'PAINT' ||
-        editorToolMode === 'CLONE' ||
-        editorToolMode === 'ERASE'
-      ) {
+      if (editorToolMode === 'CLONE') {
         onEditorBrushTapTarget?.(target, originX, originY);
         return;
       }
 
-      let dragPlaneY = 0;
-      if (target.kind === 'TABLE') {
-        dragPlaneY = slots[target.slotIndex]?.surfaceElevationY ?? 0;
-      } else if (target.kind === 'PROP') {
-        dragPlaneY =
-          customizationExtra?.customProps.find((p) => p.id === target.propId)
-            ?.surfaceElevationY ?? 0;
-      } else if (target.kind === 'ELEVATION') {
-        const ez = customizationExtra?.elevationZones.find((z) => z.id === target.zoneId);
-        const fz = customizationExtra?.floorZones?.find((z) => z.id === target.zoneId);
-        dragPlaneY = Math.max(0, ez?.elevation ?? fz?.elevationY ?? 0);
-      } else if (target.kind === 'WALL_PANEL') {
-        const panel = customizationExtra?.wallPanels?.find((w) => w.id === target.wallId);
-        dragPlaneY = Math.max(0, panel?.bottomY ?? 0);
+      if (editorToolMode === 'PAINT') {
+        onEditorSelectTarget?.(target);
+        onEditorTargetTap?.(target, e.clientX, e.clientY);
+        return;
       }
+
+      if (editorToolMode === 'ERASE') {
+        const key = makeEditorTargetKey(target);
+        const visited = new Set<string>();
+        if (key) visited.add(key);
+        onEditorDragUndoGroupChange?.(true);
+        onEditorBrushTapTarget?.(target, originX, originY);
+        sessionRef.current = { kind: 'SWEEP_BRUSH', pointerId: e.pointerId, mode: 'ERASE', visitedKeys: visited };
+        setIsDraggingEditorTarget(true);
+        try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch {}
+        return;
+      }
+
+      const dragPlaneY = resolveTargetDragPlaneY(target, slots, customizationExtra);
 
       const ptr =
         dragPlaneY !== 0
@@ -220,12 +226,39 @@ export function useWorld1EditorDrag({
       if (!tableEditorMode || e.button !== 0) return false;
       handledClickRef.current = false;
 
-      if (editorToolMode === 'TABLES' || editorToolMode === 'PROPS') {
+      const isPropsSubBuildBrush = isPropsSubBuildBrushMode(editorToolMode, activeBuildBrush);
+
+      if (isPropsSubBuildBrush && buildBrushDrag.startBuildPointerDown(e)) {
+        handledClickRef.current = true;
+        setIsDraggingEditorTarget(true);
+        return true;
+      }
+
+      if (
+        editorToolMode === 'TABLES' ||
+        (editorToolMode === 'PROPS' && !isPropsSubBuildBrush) ||
+        (editorToolMode === 'BUILD' && activeBuildBrush === 'STAIR')
+      ) {
         handledClickRef.current = true;
         const hit = resolveSurfaceHit(e.clientX, e.clientY);
         e.stopPropagation();
-        onEditorBrushTapFloor?.(hit.x, hit.y, hit.elevationY);
+        const created = onEditorBrushTapFloor?.(hit.x, hit.y, hit.elevationY);
+        if (created) {
+          handleTargetPointerDown(e, created.target, created.originX, created.originY);
+        }
         return true;
+      }
+
+      if (editorToolMode === 'BUILD' && activeBuildBrush === 'SELECT') {
+        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
+          allowWallPanels: true,
+        });
+        if (picked) {
+          handledClickRef.current = true;
+          handleTargetPointerDown(e, picked.target, picked.originX, picked.originY);
+          return true;
+        }
+        return false;
       }
 
       if (editorToolMode === 'BUILD' && buildBrushDrag.startBuildPointerDown(e)) {
@@ -234,14 +267,16 @@ export function useWorld1EditorDrag({
         return true;
       }
 
-      // True Three.js 3D silhouette picking (catches tall props, lamps, wall items, decks & angled meshes)
+      // True Three.js 3D silhouette picking (foreground items beat cutaway perimeter walls automatically)
       if (
         editorToolMode === 'MOVE' ||
         editorToolMode === 'PAINT' ||
         editorToolMode === 'CLONE' ||
         editorToolMode === 'ERASE'
       ) {
-        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY);
+        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
+          allowWallPanels: true,
+        });
         if (picked) {
           handledClickRef.current = true;
           handleTargetPointerDown(e, picked.target, picked.originX, picked.originY);
@@ -249,9 +284,14 @@ export function useWorld1EditorDrag({
         }
         if (editorToolMode === 'PAINT') {
           handledClickRef.current = true;
-          const ptr = resolveSurfaceCoords(e.clientX, e.clientY);
-          e.stopPropagation();
-          onEditorBrushTapFloor?.(ptr.x, ptr.y);
+          const surface = raycastSurfaceAtClientRef?.current?.(e.clientX, e.clientY, false);
+          if (surface && surface.valid) {
+            e.stopPropagation();
+            onEditorBrushTapFloor?.(surface.canonX, surface.canonY, surface.elevationY, e.clientX, e.clientY);
+          } else {
+            // Clicked empty sky/background in Paint mode → cleanly close any open Paint swatch arc
+            onEditorSelectTarget?.(null);
+          }
           return true;
         }
       }
@@ -309,20 +349,15 @@ export function useWorld1EditorDrag({
         return true;
       }
 
-      if (session.kind === 'STRETCH_TABLE') {
-        const dx = e.clientX - session.startClientX;
-        const deltaSteps = Math.round(dx / 30);
-        const nextStep = Math.max(
-          0,
-          Math.min(session.ladder.length - 1, session.startStep + deltaSteps)
-        );
-        if (nextStep !== session.lastStep) {
-          session.lastStep = nextStep;
-          const nextLead = onEditorStretchTable?.(session.slotIndex, session.ladder[nextStep]);
-          if (typeof nextLead === 'number') {
-            session.slotIndex = nextLead;
-          }
-        }
+      if (
+        stepSweepOrStretchPointerMove({
+          e,
+          session,
+          pickEditorTargetAtClientRef,
+          onEditorBrushTapTarget,
+          onEditorStretchTable,
+        })
+      ) {
         return true;
       }
 
@@ -342,63 +377,21 @@ export function useWorld1EditorDrag({
         onEditorSelectTarget?.(null);
       }
 
-      if (session.target.kind === 'WALL_ITEM') {
-        const { along, height } = stepWallItemDragProjection({
-          wall: session.target.wall,
-          clientX: e.clientX,
-          clientY: e.clientY,
-          startSvgX: session.startSvgX,
-          startSvgY: session.startSvgY,
-          originWallSvgX: session.originWallSvgX,
-          originWallSvgY: session.originWallSvgY,
-          lastAlong: session.lastAlong,
-          lastHeight: session.lastHeight,
-          roomSize,
-          customLayout,
-          projector: projectorRef?.current,
-          clientToSvgCoords,
-        });
-        session.lastAlong = along;
-        session.lastHeight = height;
-        onEditorMoveTarget?.(session.target, along, height, {
-          freeform: e.shiftKey,
-          isInitialDrag,
-        });
-        return true;
-      }
-
-      const surfaceHit: { x: number; y: number; elevationY?: number } =
-        session.target.kind === 'PROP' || session.target.kind === 'TABLE'
-          ? resolveSurfaceHit(e.clientX, e.clientY)
-          : session.dragPlaneY && session.dragPlaneY > 0
-          ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, session.dragPlaneY) ??
-            clientToCanonCoords(e.clientX, e.clientY)
-          : clientToCanonCoords(e.clientX, e.clientY);
-      const rawX = surfaceHit.x + session.offsetX;
-      const rawY = surfaceHit.y + session.offsetY;
-      session.lastRawX = rawX;
-      session.lastRawY = rawY;
-
-      const evalRes = evaluateEditorDragGuides({
-        target: session.target,
-        rawX,
-        rawY,
-        slots,
-        extra: customizationExtra,
+      stepEditorTargetDragMove({
+        e,
+        session,
+        isInitialDrag,
         roomSize,
         customLayout,
-        freeform: e.shiftKey,
-      });
-      session.isTossReady = evalRes.isTossReady;
-      onEditorDragGuidesChange?.(evalRes.guides);
-
-      onEditorMoveTarget?.(session.target, evalRes.snappedX, evalRes.snappedY, {
-        freeform: e.shiftKey,
-        isInitialDrag,
-        surfaceElevationY:
-          session.target.kind === 'TABLE' || session.target.kind === 'PROP'
-            ? surfaceHit.elevationY
-            : undefined,
+        slots,
+        customizationExtra,
+        projectorRef,
+        raycastPlaneAtClientRef,
+        resolveSurfaceHit,
+        clientToCanonCoords,
+        clientToSvgCoords,
+        onEditorDragGuidesChange,
+        onEditorMoveTarget,
       });
       return true;
     },

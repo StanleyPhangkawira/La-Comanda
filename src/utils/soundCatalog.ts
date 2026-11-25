@@ -70,7 +70,8 @@ export type SfxKey =
   | 'seatMatchBling'
   | 'coinClink4'
   | 'coinClink7'
-  | 'coinDrop';
+  | 'coinDrop'
+  | 'stylistFinish';
 
 export interface SfxAssetSpec {
   src: string;
@@ -147,6 +148,7 @@ export const SFX_PATHS: Record<SfxKey, SfxAssetSpec> = {
   },
   errorBuzz: { src: './audio/sfx/error_buzz.ogg', volume: 0.48 },
   angryStrike: { src: './audio/sfx/angry_strike.ogg', volume: 0.55 },
+  stylistFinish: { src: './audio/sfx/stylist_finish.ogg', volume: 0.46 },
 };
 
 export const COOKING_VARIATION_KEYS: SfxKey[] = [
@@ -184,6 +186,10 @@ export const PRELOAD_CORE_SFX_KEYS: SfxKey[] = [
   'electricLoop',
   'menuOpen',
   'menuClose',
+  'drinkClink1',
+  'drinkClink2',
+  'seasoning',
+  'stylistFinish',
   'victoryJazz',
   'defeatJazz',
 ];

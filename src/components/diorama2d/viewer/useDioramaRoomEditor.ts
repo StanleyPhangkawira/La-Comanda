@@ -1,17 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ObstacleRect,
-  resolveWalkableFloorPoint,
-} from '../../../engine/tableProgression';
-import { buildFloorTopologyContext } from '../../../engine/floorTopology';
 import { FloorSimState } from '../../../engine/floorSimHelpers';
 import { TableSlot } from '../../../types/game';
-import { getFloorRoomLayoutCoords, getRoomExtraObstacles } from '../../floor/floorCoords';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import { soundFX } from '../../../utils/sound';
 import {
   clampTablePosition,
-  reindexTableSlots,
   validateTableLayout,
 } from '../../../utils/tableEditorLayout';
 import {
@@ -27,10 +20,12 @@ import {
 import { EditorCommand } from '../../../utils/editor/editorCommandStack';
 import {
   createRoomEditorStore,
+  RoomEditorHistoryTransition,
   RoomEditorStore,
   useRoomEditorDocument,
   useRoomEditorHistory,
 } from '../../../state/editor/roomEditorStore';
+import { useEditorSlotCommit } from './editor/useEditorSlotCommit';
 import { useEditorTableActions } from './editor/useEditorTableActions';
 import { useEditorLayoutActions } from './editor/useEditorLayoutActions';
 import {
@@ -141,113 +136,16 @@ export function useDioramaRoomEditor({
     [store]
   );
 
-  const commitEditedSlots = useCallback(
-    (nextSlotsRaw: TableSlot[], resetServerTasks = true) => {
-      const prev = floorStateRef.current;
-      const oldToNew = new Map<number, number>();
-      nextSlotsRaw.forEach((s, newIdx) => {
-        if (typeof s.slotIndex === 'number' && s.slotIndex >= 0 && !oldToNew.has(s.slotIndex)) {
-          oldToNew.set(s.slotIndex, newIdx);
-        }
-      });
-      const nextSlots = reindexTableSlots(nextSlotsRaw);
-      store.remapTableStyles(oldToNew);
-      const validSlotSet = new Set(nextSlots.map((s) => s.slotIndex));
-      const activeCustomLayout = enabledRef.current ? customRoomLayoutRef.current : null;
-      const roomCoords = getFloorRoomLayoutCoords(
-        roomSize,
-        isMobileViewportRef.current,
-        activeCustomLayout
-      );
-      const extraObstacles: ObstacleRect[] = getRoomExtraObstacles(roomCoords, true);
-
-      let nextServer = prev.server;
-      if (resetServerTasks) {
-        const topology = buildFloorTopologyContext(
-          roomSize,
-          store.getExtra(),
-          null,
-          null,
-          activeCustomLayout
-        );
-        const safePos = resolveWalkableFloorPoint(
-          prev.server.x,
-          prev.server.y,
-          nextSlots,
-          extraObstacles,
-          roomSize,
-          false,
-          topology
-        ) ?? { x: roomCoords.serverSpawnX, y: roomCoords.serverSpawnY };
-        nextServer = {
-          ...prev.server,
-          x: safePos.x,
-          y: safePos.y,
-          waypoints: [],
-          activeTask: null,
-          taskQueue: [],
-          taskWaitSec: 0,
-          heldTrays: prev.server.heldTrays.filter(
-            (t) => t.targetType === 'PACKAGING' || validSlotSet.has(t.slotIndex)
-          ),
-        };
-      }
-
-      const nextPassSlots = prev.passSlots.map((t) =>
-        t && t.targetType !== 'PACKAGING' && !validSlotSet.has(t.slotIndex) ? null : t
-      );
-
-      const validActiveOrder =
-        prev.chef.activeOrder &&
-        prev.chef.activeOrder.targetType !== 'PACKAGING' &&
-        !validSlotSet.has(prev.chef.activeOrder.slotIndex)
-          ? null
-          : prev.chef.activeOrder;
-      const validCarryingOrder =
-        prev.chef.carryingOrder &&
-        prev.chef.carryingOrder.targetType !== 'PACKAGING' &&
-        !validSlotSet.has(prev.chef.carryingOrder.slotIndex)
-          ? null
-          : prev.chef.carryingOrder;
-      const validOrderQueue = prev.chef.orderQueue.filter(
-        (t) => t.targetType === 'PACKAGING' || validSlotSet.has(t.slotIndex)
-      );
-
-      let nextChef = {
-        ...prev.chef,
-        activeOrder: validActiveOrder,
-        carryingOrder: validCarryingOrder,
-        orderQueue: validOrderQueue,
-      };
-      if (resetServerTasks) {
-        const preservedQueue = validCarryingOrder
-          ? [{ ...validCarryingOrder, remainingCookSec: 0.05 }, ...validOrderQueue]
-          : validOrderQueue;
-        nextChef = {
-          ...nextChef,
-          x: roomCoords.chefStoveX,
-          y: roomCoords.chefStoveY,
-          direction: 'up',
-          state: validActiveOrder ? 'COOKING' : 'IDLE',
-          carryingOrder: null,
-          targetPassSlot: null,
-          orderQueue: preservedQueue,
-        };
-      }
-
-      setSelectedSlotIndex(null);
-      store.syncExternalSlots(nextSlots);
-      commitFloorState({
-        ...prev,
-        slots: nextSlots,
-        stylistMaxPerShift: nextSlots.length,
-        server: nextServer,
-        chef: nextChef,
-        passSlots: nextPassSlots,
-      });
-    },
-    [floorStateRef, roomSize, isMobileViewportRef, setSelectedSlotIndex, commitFloorState, store]
-  );
+  const commitEditedSlots = useEditorSlotCommit({
+    store,
+    roomSize,
+    enabledRef,
+    customRoomLayoutRef,
+    isMobileViewportRef,
+    floorStateRef,
+    commitFloorState,
+    setSelectedSlotIndex,
+  });
 
   const applyCustomRoomLayout = useCallback(
     (nextLayout: CustomRoomLayout, clampExistingTables = false) => {
@@ -314,39 +212,41 @@ export function useDioramaRoomEditor({
   }, [commitEditedSlots, floorStateRef]);
 
   const pushUndoSnapshot = useCallback(
-    (coalesceMove = false) => {
+    (coalesceMove = false, label?: string, affectedKeys?: string[]) => {
       store.syncExternalSlots(floorStateRef.current.slots);
-      store.pushUndoSnapshot(coalesceMove);
+      store.pushUndoSnapshot(coalesceMove, label, affectedKeys);
     },
     [store, floorStateRef]
   );
 
-  const handleEditorUndo = useCallback(() => {
+  const handleEditorUndo = useCallback((): RoomEditorHistoryTransition | null => {
     store.syncExternalSlots(floorStateRef.current.slots);
-    const restored = store.undo();
-    if (!restored) return;
+    const transition = store.undoWithMeta();
+    if (!transition) return null;
     soundFX.playUiBack();
-    customRoomLayoutRef.current = restored.customRoomLayout;
-    commitFloorState({ ...floorStateRef.current, slots: restored.slots });
+    customRoomLayoutRef.current = transition.doc.customRoomLayout;
+    commitFloorState({ ...floorStateRef.current, slots: transition.doc.slots });
     setEditorSelection(null);
+    return transition;
   }, [store, floorStateRef, commitFloorState]);
 
-  const handleEditorRedo = useCallback(() => {
+  const handleEditorRedo = useCallback((): RoomEditorHistoryTransition | null => {
     store.syncExternalSlots(floorStateRef.current.slots);
-    const restored = store.redo();
-    if (!restored) return;
+    const transition = store.redoWithMeta();
+    if (!transition) return null;
     soundFX.playUiNode();
-    customRoomLayoutRef.current = restored.customRoomLayout;
-    commitFloorState({ ...floorStateRef.current, slots: restored.slots });
+    customRoomLayoutRef.current = transition.doc.customRoomLayout;
+    commitFloorState({ ...floorStateRef.current, slots: transition.doc.slots });
     setEditorSelection(null);
+    return transition;
   }, [store, floorStateRef, commitFloorState]);
 
   const executeEditorCommand = useCallback(
     (cmd: EditorCommand) => {
-      pushUndoSnapshot(false);
-      cmd.execute();
+      store.syncExternalSlots(floorStateRef.current.slots);
+      store.executeCommand(cmd);
     },
-    [pushUndoSnapshot]
+    [store, floorStateRef]
   );
 
   const deletePropViaStore = useCallback(
@@ -501,6 +401,8 @@ export function useDioramaRoomEditor({
     executeEditorCommand,
     canUndo: history.canUndo,
     canRedo: history.canRedo,
+    lastUndoLabel: history.lastUndoLabel,
+    nextRedoLabel: history.nextRedoLabel,
     canUndoCommand: history.canUndo,
     canRedoCommand: history.canRedo,
   };

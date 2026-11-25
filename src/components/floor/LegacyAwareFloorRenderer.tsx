@@ -1,7 +1,6 @@
 import React from 'react';
 import type { WorldThemePalette } from '../../data/worldThemes';
 import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
-import { DioramaCafeFloor } from '../DioramaCafeFloor';
 import { IsometricCafeFloor } from '../IsometricCafeFloor';
 import { World1Hybrid3DFloor } from '../diorama3d/World1Hybrid3DFloor';
 import type { World1Hybrid3DFloorProps } from '../diorama3d/Hybrid3DFloorProps';
@@ -34,7 +33,6 @@ export interface LegacyAwareFloorRendererProps {
 }
 
 function renderLegacyMode(
-  mode: 'DIORAMA' | 'CLASSIC',
   floorProps: World1Hybrid3DFloorProps,
   legacyExtras?: LegacyFloorExtraProps
 ) {
@@ -43,44 +41,15 @@ function renderLegacyMode(
     legacyExtras?.overrideWorldTheme
   );
 
-  if (mode === 'DIORAMA') {
-    return (
-      <DioramaCafeFloor
-        {...legacyBase}
-        roomSize={floorProps.roomSize}
-        roomLayoutRev={floorProps.roomLayoutRev}
-        customizationExtra={floorProps.customizationExtra}
-        customizationRev={floorProps.customizationRev}
-        tableEditorMode={floorProps.tableEditorMode}
-        editorSelection={floorProps.editorSelection}
-        editorValidationBySlot={floorProps.editorValidationBySlot}
-        editorSnapGrid={floorProps.editorSnapGrid}
-        onEditorSelectTarget={floorProps.onEditorSelectTarget}
-        onEditorMoveTarget={floorProps.onEditorMoveTarget}
-        blackoutBg={legacyExtras?.blackoutBg}
-        customBgUrl={legacyExtras?.customBgUrl}
-        overrideDioramaTheme={legacyExtras?.overrideDioramaTheme}
-        stageInWorldOverride={legacyExtras?.stageInWorldOverride}
-        tablePerspective={legacyExtras?.tablePerspective}
-        exteriorBorder={legacyExtras?.exteriorBorder}
-        animateMotion={legacyExtras?.animateMotion}
-        aiScreenshotMode={legacyExtras?.aiScreenshotMode}
-        aiShowZoneLabels={legacyExtras?.aiShowZoneLabels}
-        onSvgElementRef={legacyExtras?.onSvgElementRef}
-      />
-    );
-  }
-
   return <IsometricCafeFloor {...legacyBase} />;
 }
 
-/** Subscribes to 60fps frames only when rendering retired 2D Diorama or Classic 2D floors. */
+/** Subscribes to 60fps frames only when rendering retired Classic 2D floors. */
 const LegacyFloorAdapterBridge: React.FC<{
-  mode: 'DIORAMA' | 'CLASSIC';
   floorProps: World1Hybrid3DFloorProps;
   floorSimStore: FloorSimStore;
   legacyExtras?: LegacyFloorExtraProps;
-}> = ({ mode, floorProps, floorSimStore, legacyExtras }) => {
+}> = ({ floorProps, floorSimStore, legacyExtras }) => {
   const live = useFloorSimFrame(floorSimStore);
   const drinkCooldownSec = floorProps.drinkCooldownSec ?? 18;
   const hydratedProps: World1Hybrid3DFloorProps = {
@@ -123,27 +92,25 @@ const LegacyFloorAdapterBridge: React.FC<{
     startingPeriodSec: live.startingPeriodSec,
   };
 
-  return renderLegacyMode(mode, hydratedProps, legacyExtras);
+  return renderLegacyMode(hydratedProps, legacyExtras);
 };
 
 /**
- * Unified stage dispatcher: renders active 3D Hybrid directly and routes retired
- * 2D Diorama / Classic 2D modes through `toLegacyBistroFloorProps` so active 3D code
- * never depends on retired `BistroFloorProps`.
+ * Unified stage dispatcher: renders active 3D Hybrid directly (including any legacy 'DIORAMA' mode)
+ * and routes retired Classic 2D through `toLegacyBistroFloorProps`.
  */
 export const LegacyAwareFloorRenderer: React.FC<LegacyAwareFloorRendererProps> = ({
   mode,
   floorProps,
   legacyExtras,
 }) => {
-  if (mode === 'THREE_D') {
+  if (mode === 'THREE_D' || mode === 'DIORAMA') {
     return <World1Hybrid3DFloor {...floorProps} />;
   }
 
   if (floorProps.floorSimStore) {
     return (
       <LegacyFloorAdapterBridge
-        mode={mode}
         floorProps={floorProps}
         floorSimStore={floorProps.floorSimStore}
         legacyExtras={legacyExtras}
@@ -151,5 +118,5 @@ export const LegacyAwareFloorRenderer: React.FC<LegacyAwareFloorRendererProps> =
     );
   }
 
-  return renderLegacyMode(mode, floorProps, legacyExtras);
+  return renderLegacyMode(floorProps, legacyExtras);
 };

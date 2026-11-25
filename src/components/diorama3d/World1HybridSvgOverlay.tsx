@@ -190,7 +190,8 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         skyBottom={worldTheme.skyBottom}
         accentGlow={dioramaTheme.exterior.accentGlow}
       />
-      <g pointerEvents={tableEditorMode ? 'none' : undefined}>
+      {!tableEditorMode && (
+      <g>
       <DioramaPerspectiveSceneSVG
         theme={dioramaTheme}
         roomSize={roomSize}
@@ -279,7 +280,8 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         onClickBreakerPanel={onClickBreakerPanel}
       />
       </g>
-      {floorSimStore && (
+      )}
+      {!tableEditorMode && floorSimStore && (
         <DioramaHighFreqOverlaySVG
           floorSimStore={floorSimStore}
           roomSize={roomSize}

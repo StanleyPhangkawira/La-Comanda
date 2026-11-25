@@ -96,7 +96,7 @@ function convertTierToZoneAndPortals(
     return {
       id: sp.id,
       kind: 'stair',
-      fromZoneId: rootZoneId,
+      fromZoneId: sp.fromZoneId ?? rootZoneId,
       toZoneId: tier.id,
       side: sp.side,
       fromPoint: pts.outer,

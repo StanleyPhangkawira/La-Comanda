@@ -259,15 +259,6 @@ describe('Room Editor Phase 1 fixes (dispatchCombinedEditorMoveTarget)', () => {
       onResetTarget: vi.fn(),
     });
     expect(title).toBe('Wall');
-    expect(actions.map((a) => a.id)).toEqual([
-      'rot',
-      'paint',
-      'taller',
-      'shorter',
-      'up',
-      'dn',
-      'clone',
-      'del',
-    ]);
+    expect(actions.map((a) => a.id)).toEqual(['rot', 'paint', 'clone', 'del']);
   });
 });

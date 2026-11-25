@@ -174,7 +174,13 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
     surfaceElevY?: number
   ) => void;
   onEditorFloorLeave?: () => void;
-  onEditorBrushTapFloor?: (canonX: number, canonY: number, surfaceElevY?: number) => void;
+  onEditorBrushTapFloor?: (
+    canonX: number,
+    canonY: number,
+    surfaceElevY?: number,
+    clientX?: number,
+    clientY?: number
+  ) => void;
   onEditorBrushTapTarget?: (target: RoomEditorTarget, canonX: number, canonY: number) => void;
   onEditorPaintDeckUpdate?: (rect: EditorPaintDeckRect | null, commit: boolean) => void;
   onEditorLiveDeckStart?: (payload: LiveDeckStartPayload) => string | null;
@@ -184,11 +190,17 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
     patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
     opts?: { coalesceUndo?: boolean; prevElevation?: number }
   ) => void;
+  onEditorUpdatePropTransform?: (
+    propId: string,
+    patch: { rotation?: number; scale?: number; surfaceElevationY?: number },
+    coalesceUndo?: boolean
+  ) => void;
   onEditorSculptRoomCell?: (
     canonX: number,
     canonY: number,
     mode: 'ADD' | 'CARVE',
-    coalesceUndo: boolean
+    coalesceUndo: boolean,
+    elevationY?: number
   ) => boolean;
   onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
   onEditorAnchorScreenUpdate?: (screenX: number, screenY: number) => void;

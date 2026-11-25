@@ -214,6 +214,7 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     isStylistArmed: input.isStylistArmed,
     isDraggingStylist: activeDrag?.type === 'STYLIST',
     isStartingPeriod,
+    showingPrevLayout: upgradeFlags.showingPrevLayout,
     hoveredWaitingMember: input.hoveredWaitingMember,
     hideActors: false,
     editorGhost: input.tableEditorMode

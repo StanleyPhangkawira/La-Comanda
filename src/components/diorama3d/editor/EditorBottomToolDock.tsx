@@ -74,7 +74,6 @@ export const EditorBottomToolDock: React.FC<EditorBottomToolDockProps> = ({
       shortcut: '5',
       active: toolMode === 'PAINT',
       icon: <Paintbrush className="h-4 w-4" />,
-      accentDot: paintSwatchHex,
       onClick: () => onSelectTool('PAINT'),
     },
     {

@@ -20,9 +20,15 @@ import {
   TABLE_BRUSH_CATALOG,
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
+import type { FenceStyleId, StaircaseStyleId } from '../../../utils/roomCustomizationTypes';
+import { getDefaultStairStyleForWorld } from '../../../utils/editor/stairPlacementSolver';
+import { setActiveFloorBuildLevelY } from '../../../utils/editor/upperFloorSculpt';
+import { setActiveFenceBrushBridge } from './useFenceBrushDrag';
+import { usePaintArcController } from './usePaintArcController';
+import { useEditorShortcutsAndKeys } from './useEditorShortcutsAndKeys';
 import { createRoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { useRoomEditorBrushActions } from './useRoomEditorBrushActions';
-import { setActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
+import { useEditorWallPanelBridge } from './useEditorWallPanelBridge';
 import {
   Diorama2DThemeId,
   getDioramaThemeById,
@@ -36,6 +42,7 @@ import {
 } from '../../../utils/editor/wallFixtureAttachment';
 import { getWorldWallItemSpecs } from '../world1DecorZoneSync';
 import { soundFX } from '../../../utils/sound';
+import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
 
 export interface UseRoomEditorSessionParams {
   isActive: boolean;
@@ -60,6 +67,17 @@ export function useRoomEditorSession({
 
   const [toolMode, setToolModeRaw] = useState<RoomEditorToolMode>('MOVE');
   const [buildBrush, setBuildBrush] = useState<BuildBrushKind>('ADD_ROOM');
+  const [floorBuildLevelY, setFloorBuildLevelYRaw] = useState<number>(0);
+  const setFloorBuildLevelY = useCallback((elevY: number) => {
+    setFloorBuildLevelYRaw(elevY);
+    setActiveFloorBuildLevelY(elevY);
+  }, []);
+  const [stairStyle, setStairStyle] = useState<StaircaseStyleId>(() =>
+    getDefaultStairStyleForWorld(worldNumber)
+  );
+  const [fenceStyle, setFenceStyle] = useState<FenceStyleId>('fence_wrought_iron');
+  const fenceStyleRef = useRef<FenceStyleId>(fenceStyle);
+  fenceStyleRef.current = fenceStyle;
   const [tableBrush, setTableBrush] = useState<TableBrushSpec>(TABLE_BRUSH_CATALOG[1]); // 4-Top
   const [propEntry, setPropEntry] = useState<CrossWorldPropEntry>(CROSS_WORLD_PROP_REGISTRY[0]);
   const [paintBrush, setPaintBrush] = useState<PaintBrushSpec>({
@@ -90,7 +108,8 @@ export function useRoomEditorSession({
       canonY: number,
       elevY: number,
       colorHex: string,
-      targetKey?: string
+      targetKey?: string,
+      rippleKeys?: string[]
     ) => {
       fxSeqRef.current += 1;
       interactionStore.pushTactileFx({
@@ -101,6 +120,7 @@ export function useRoomEditorSession({
         elevY,
         colorHex,
         targetKey,
+        ...(rippleKeys && rippleKeys.length > 0 ? { rippleKeys } : {}),
       });
     },
     [interactionStore]
@@ -116,17 +136,32 @@ export function useRoomEditorSession({
   const roomEditorRef = useRef(roomEditor);
   roomEditorRef.current = roomEditor;
 
+  const paintArc = usePaintArcController({
+    roomEditor,
+    roomCustomization,
+    triggerFx,
+    showToast,
+  });
+
   const setToolMode = useCallback(
     (next: RoomEditorToolMode) => {
       setToolModeRaw(next);
       interactionStore.setLiveGhost(null);
       setRadialAnchor(null);
+      paintArc.setPaintArcAnchor(null);
+      if (next === 'BUILD') {
+        setBuildBrush((cur) =>
+          cur === 'FREE_FLOOR' || cur === 'ADD_ROOM' || cur === 'CARVE_ROOM' || cur === 'WALL' || cur === 'STAIR'
+            ? cur
+            : 'ADD_ROOM'
+        );
+      }
       if (next !== 'MOVE') {
         roomEditorRef.current.setEditorSelection(null);
       }
       soundFX.playUiClick();
     },
-    [interactionStore]
+    [interactionStore, paintArc.setPaintArcAnchor]
   );
 
   // Clear transient editor overlays when closing Room Editor
@@ -134,58 +169,49 @@ export function useRoomEditorSession({
     if (!isActive) {
       interactionStore.reset();
       setRadialAnchor(null);
+      paintArc.setPaintArcAnchor(null);
       setPresetsDrawerOpen(false);
       setToolModeRaw('MOVE');
     }
-  }, [isActive, interactionStore]);
+  }, [isActive, interactionStore, paintArc.setPaintArcAnchor]);
 
-  // Clear radial anchor if selection disappears
+  // Keep interaction store's selectedTargetKey synced & close menus when deselected
   useEffect(() => {
+    interactionStore.setSelectedTargetKey(makeEditorTargetKey(roomEditor.editorSelection));
     if (!roomEditor.editorSelection) {
       setRadialAnchor(null);
+      paintArc.setPaintArcAnchor(null);
     }
-  }, [roomEditor.editorSelection]);
+  }, [roomEditor.editorSelection, interactionStore, paintArc.setPaintArcAnchor]);
 
-  // Register live wall-panel bridge for self-contained 4-way resize handles, radial petals & shortcuts
+  useEditorWallPanelBridge({
+    isActive,
+    roomEditorRef,
+    roomCustomization,
+    triggerFx,
+    showToast,
+  });
+
   useEffect(() => {
     if (!isActive) {
-      setActiveWallPanelBridge(null);
+      setActiveFenceBrushBridge(null);
       return;
     }
-    setActiveWallPanelBridge({
-      resizeWallPanel: roomCustomization.handleResizeWallPanel,
-      rotateWallPanel: (wallId, deltaRad) => {
-        roomCustomization.handleRotateWallPanel(wallId, deltaRad);
-        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
-        if (w) triggerFx('STRETCH', w.x, w.y, 12, '#FDE68A', `wall_panel:${wallId}`);
-      },
-      cycleWallMaterial: (wallId) => {
-        roomCustomization.handleCycleWallPanelMaterial(wallId);
-        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
-        if (w) triggerFx('PAINT', w.x, w.y, 24, '#FDE68A', `wall_panel:${wallId}`);
-        showToast('Painted wall tile');
-      },
-      cloneWallPanel: (wallId) => {
-        const cloned = roomCustomization.handleCloneWallPanel(wallId);
-        if (cloned) {
-          triggerFx('STAMP', cloned.x, cloned.y, 12, '#FDE68A', `wall_panel:${cloned.id}`);
-          showToast('Cloned wall');
-        }
-        return cloned;
-      },
-      deleteWallPanel: (wallId) => {
-        const w = roomCustomization.extraRef.current.wallPanels?.find((p) => p.id === wallId);
-        roomCustomization.handleDeleteWallPanel(wallId);
-        if (w) triggerFx('TOSS', w.x, w.y, 24, '#FB7185');
-        showToast('Removed wall');
-      },
-      setDragUndoGroup: (active) => {
-        if (active) roomEditorRef.current.beginDragUndoGroup();
-        else roomEditorRef.current.endDragUndoGroup();
-      },
+    setActiveFenceBrushBridge({
+      startFenceRun: (styleId, startPt, elevY) =>
+        roomCustomization.handleStartFenceRun(styleId, startPt, elevY),
+      updateFenceRunPoints: (fenceId, points, coalesceUndo) =>
+        roomCustomization.handleUpdateFenceRun(fenceId, { points }, coalesceUndo),
+      deleteFenceRun: (fenceId) => roomCustomization.handleDeleteFenceRun(fenceId),
+      getExtra: () => roomCustomization.extraRef.current,
+      getActiveFenceStyle: () => fenceStyleRef.current,
+      onPostPopped: (x, y, elevY, colorHex) =>
+        triggerFx('STAMP', x, y, elevY, colorHex),
+      onSelectFence: (fenceId) =>
+        roomEditorRef.current.setEditorSelection({ kind: 'FENCE', fenceId }),
     });
-    return () => setActiveWallPanelBridge(null);
-  }, [isActive, roomCustomization, triggerFx, showToast]);
+    return () => setActiveFenceBrushBridge(null);
+  }, [isActive, roomCustomization, triggerFx]);
 
   // Emit subtle break-puff FX whenever a wall mutation causes attached fixtures or COCINA hood to detach
   const prevSupportedFixturesRef = useRef<Map<string, { x: number; y: number; elevationY: number }>>(
@@ -249,73 +275,6 @@ export function useRoomEditorSession({
     triggerFx,
   ]);
 
-  // Tactile keyboard shortcuts (1-6, R, G, Esc, Undo/Redo)
-  useEffect(() => {
-    if (!isActive) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          roomEditorRef.current.handleEditorRedo();
-          showToast('Redone');
-        } else {
-          roomEditorRef.current.handleEditorUndo();
-          showToast('Undone');
-        }
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
-        e.preventDefault();
-        roomEditorRef.current.handleEditorRedo();
-        showToast('Redone');
-        return;
-      }
-
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        const hasOpenContext =
-          presetsDrawerOpen ||
-          radialAnchor !== null ||
-          roomEditorRef.current.editorSelection !== null ||
-          toolMode !== 'MOVE' ||
-          interactionStore.getState().liveGhost !== null;
-        if (hasOpenContext) {
-          setRadialAnchor(null);
-          roomEditorRef.current.setEditorSelection(null);
-          setPresetsDrawerOpen(false);
-          setToolModeRaw('MOVE');
-          interactionStore.setLiveGhost(null);
-          soundFX.playUiClick();
-        } else {
-          roomEditorRef.current.handleCloseTableEditor();
-        }
-        return;
-      }
-      if (e.key === '1') setToolMode('MOVE');
-      else if (e.key === '2') setToolMode('BUILD');
-      else if (e.key === '3') setToolMode('TABLES');
-      else if (e.key === '4') setToolMode('PROPS');
-      else if (e.key === '5') setToolMode('PAINT');
-      else if (e.key === '6') setToolMode('CLONE');
-      else if (e.key === '7') setToolMode('ERASE');
-      else if (e.key.toLowerCase() === 'r' && toolMode === 'PROPS') {
-        setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
-        soundFX.playEditorPop(1.12);
-      } else if (e.key.toLowerCase() === 'g') {
-        roomEditorRef.current.setEditorSnapGrid((v) => {
-          showToast(!v ? 'Grid Snap On' : 'Freeform Snap');
-          return !v;
-        });
-        soundFX.playUiClick();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isActive, setToolMode, showToast, toolMode, presetsDrawerOpen, radialAnchor, interactionStore]);
-
   const handleHoverTarget = useCallback(
     (
       target: RoomEditorTarget | null,
@@ -333,7 +292,7 @@ export function useRoomEditorSession({
         const sublabel = invalidReason
           ? invalidReason
           : toolMode === 'PAINT'
-          ? `Click to paint ${paintBrush.label}`
+          ? 'Click to customize'
           : toolMode === 'CLONE'
           ? 'Click to clone'
           : toolMode === 'ERASE'
@@ -368,11 +327,35 @@ export function useRoomEditorSession({
     roomCustomization,
     toolMode,
     buildBrush,
+    stairStyle,
     tableBrush,
     propEntry,
     paintBrush,
     ghostRotation,
     interactionStore,
+    triggerFx,
+    showToast,
+    onOpenFloorPaintArc: paintArc.openPaintArcForFloor,
+  });
+
+  useEditorShortcutsAndKeys({
+    isActive,
+    slots,
+    toolMode,
+    buildBrush,
+    presetsDrawerOpen,
+    radialAnchor,
+    hasPaintArcOpen: paintArc.paintArcAnchor !== null,
+    roomEditorRef,
+    roomCustomization,
+    interactionStore,
+    setToolMode,
+    setToolModeRaw,
+    setGhostRotation,
+    setRadialAnchor,
+    closePaintArc: () => paintArc.setPaintArcAnchor(null),
+    setPresetsDrawerOpen,
+    onDeleteZoneWithRiders: brushActions.handleDeleteZoneWithRiders,
     triggerFx,
     showToast,
   });
@@ -381,9 +364,15 @@ export function useRoomEditorSession({
     (target: RoomEditorTarget, clientX: number, clientY: number) => {
       if (target.kind === 'ROOM_EDGE') return;
       soundFX.playUiClick();
+      if (toolMode === 'PAINT') {
+        setRadialAnchor(null);
+        paintArc.openPaintArcForTarget(target, clientX, clientY);
+        return;
+      }
+      paintArc.setPaintArcAnchor(null);
       setRadialAnchor({ target, screenX: clientX, screenY: clientY });
     },
-    []
+    [toolMode, paintArc.openPaintArcForTarget, paintArc.setPaintArcAnchor]
   );
 
   const handleAnchorScreenUpdate = useCallback((screenX: number, screenY: number) => {
@@ -406,6 +395,12 @@ export function useRoomEditorSession({
     setToolMode,
     buildBrush,
     setBuildBrush,
+    floorBuildLevelY,
+    setFloorBuildLevelY,
+    stairStyle,
+    setStairStyle,
+    fenceStyle,
+    setFenceStyle,
     tableBrush,
     setTableBrush,
     propEntry,
@@ -422,6 +417,10 @@ export function useRoomEditorSession({
     setIsOrbiting,
     radialAnchor,
     setRadialAnchor,
+    paintArcAnchor: paintArc.paintArcAnchor,
+    setPaintArcAnchor: paintArc.setPaintArcAnchor,
+    openPaintArcForTarget: paintArc.openPaintArcForTarget,
+    handleApplyPaintArcSwatch: paintArc.applyPaintArcSwatch,
     triggerFx,
     showToast,
     handleHoverTarget,

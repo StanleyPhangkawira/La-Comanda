@@ -135,7 +135,7 @@ export function applyLockedPoseToCamera(camera: THREE.PerspectiveCamera): void {
   camera.fov = LOCKED_FULL_FOV_DEG;
   camera.aspect = VIRTUAL_FULL_W / VIRTUAL_FULL_H;
   camera.near = 20;
-  camera.far = 12000;
+  camera.far = 36000;
   camera.position.set(0, WORLD1_LOCKED_CAM_Y, WORLD1_LOCKED_CAM_Z);
   camera.up.set(0, 1, 0);
   camera.lookAt(
@@ -174,7 +174,7 @@ export function applyOrbitPoseToCamera(
   camera.fov = ORBIT_DEFAULT_FOV_DEG;
   camera.aspect = Math.max(0.2, stageW / Math.max(1, stageH));
   camera.near = 20;
-  camera.far = 12000;
+  camera.far = 36000;
   camera.position.copy(ORBIT_DEFAULT_POS);
   camera.up.set(0, 1, 0);
   camera.lookAt(ORBIT_DEFAULT_TARGET);

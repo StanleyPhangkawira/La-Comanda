@@ -161,7 +161,7 @@ export function buildWorld1ArchProps(
 
   // 1-5. INDOOR WALL FIXTURES (Omitted on OPEN_AIR worlds & bespoke Aquatic dome)
   if (!isOpenAir && !isAquatic) {
-    const { backChamfer, sidePlaqueUs, kitchenBackWx } = buildArchWindowsAndSconces(ctx);
+    const { backChamfer, sidePlaqueUs, kitchenBackWx, winWorldXs } = buildArchWindowsAndSconces(ctx);
 
     // 3. FOUR 3D SIDE-WALL FRAMED ART PLAQUES
     const plaqueOuterGeo = trackGeo(new THREE.BoxGeometry(156, 196, 12));
@@ -177,7 +177,7 @@ export function buildWorld1ArchProps(
         const wz = backZ + uMid * maxZSpan;
         const pGrp = new THREE.Group();
         pGrp.name = `${side}_plaque_${idx}`;
-        pGrp.position.set(wallX, 270, wz);
+        pGrp.position.set(wallX, 248, wz);
         pGrp.rotation.y = rotY;
 
         pGrp.add(new THREE.Mesh(plaqueOuterGeo, frameMat));
@@ -188,14 +188,21 @@ export function buildWorld1ArchProps(
       });
     });
 
-    // 4. DECORATIVE PORCELAIN WALL PLATES (Upgraded Decor Only)
+    // 4. DECORATIVE PORCELAIN WALL PLATES (Upgraded Decor Only — placed cleanly between windows)
     const plateGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 6, 20));
     const plateRingGeo = trackGeo(new THREE.TorusGeometry(16, 2.2, 8, 20));
     const plateCenterGeo = trackGeo(new THREE.CylinderGeometry(7, 7, 7, 14));
-    [leftX + backChamfer + 82, rightX - backChamfer - 110].forEach((px, idx) => {
+    const backSconceLeft = leftX + backChamfer + 38;
+    const plateXs =
+      winWorldXs.length >= 3
+        ? [(winWorldXs[0] + winWorldXs[1]) * 0.5, (winWorldXs[1] + winWorldXs[2]) * 0.5]
+        : winWorldXs.length === 2
+        ? [backSconceLeft + 6, (winWorldXs[0] + winWorldXs[1]) * 0.5]
+        : [leftX + backChamfer + 72, rightX - backChamfer - 120];
+    plateXs.forEach((px, idx) => {
       const plateGrp = new THREE.Group();
       plateGrp.name = `back_plate_${idx}`;
-      plateGrp.position.set(px, 328, backZ + 5);
+      plateGrp.position.set(px, 405, backZ + 5);
       const disc = new THREE.Mesh(plateGeo, creamMat);
       disc.rotation.x = Math.PI / 2;
       plateGrp.add(disc);
@@ -396,6 +403,10 @@ export function buildWorld1ArchProps(
   };
 
   const dispose = () => {
+    group.traverse((obj) => {
+      const fn = obj.userData?.disposeContent as (() => void) | undefined;
+      if (typeof fn === 'function') fn();
+    });
     geometries.forEach((g) => g.dispose());
     ownedMaterials.forEach((m) => m.dispose());
     ownedTextures.forEach((t) => t.dispose());

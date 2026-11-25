@@ -1,7 +1,13 @@
 import * as THREE from 'three';
+import { COUNTER_BAR_SEAT_SPACING } from '../../../engine/counterBarLogic';
 import { canonToWorld3D, TABLE_3D_TOP_Y } from '../world1CameraMath';
 import type { TableCapacity } from '../../../types/game';
-import type { PlaceablePropKind, TableSeatingStyle } from '../../../utils/roomCustomizationTypes';
+import type {
+  PlaceablePropKind,
+  StaircaseStyleId,
+  TableSeatingStyle,
+  WallOpeningKind,
+} from '../../../utils/roomCustomizationTypes';
 
 export interface EditorGhostPreviewOptions {
   visible: boolean;
@@ -12,10 +18,13 @@ export interface EditorGhostPreviewOptions {
   d: number;
   valid: boolean;
   rotation?: number;
-  kind?: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL';
+  kind?: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL' | 'CELL' | 'OPENING' | 'STAIR';
   tableCapacity?: TableCapacity;
   tableSeatingStyle?: TableSeatingStyle;
+  isCounterBar?: boolean;
   propKind?: PlaceablePropKind;
+  openingKind?: WallOpeningKind;
+  stairStyleId?: StaircaseStyleId;
   deckElevation?: number;
   deckHasSteps?: boolean;
   deckHasRailing?: boolean;
@@ -29,9 +38,9 @@ export interface EditorGhostPreview3DHandle {
 }
 
 /**
- * Live translucent Three.js 3D silhouette ghost preview for Tables (2p/4p/6p/Booth/Barista),
- * Props (Planter, Aquarium, Rug, Partition, Lamp, Sofa), Raised Decks (with steps & railings),
- * and Wings. Glows emerald when valid and coral when blocked.
+ * Calm, translucent Three.js 3D silhouette ghost preview for Tables (2p/4p/6p + unified
+ * multi-stool COUNTER_BAR), Props, Raised Decks / Lofts / Sunken Bays, Walls, and
+ * 128x128 Freeform Floor Sculpt cells. Soft emerald/amber when valid, coral when blocked.
  */
 export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
   const group = new THREE.Group();
@@ -44,20 +53,34 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
   const fillMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#34D399'),
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.22,
     depthWrite: false,
   });
   const solidMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#6EE7B7'),
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.38,
     depthWrite: false,
   });
   const edgeMat = new THREE.LineBasicMaterial({
-    color: new THREE.Color('#A7F3D0'),
+    color: new THREE.Color('#D1FAE5'),
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.78,
   });
+
+  // Subtle vertical plumb line + ground ring when hovering on an elevated loft
+  const plumbGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, -1, 0),
+  ]);
+  const plumbMat = new THREE.LineBasicMaterial({
+    color: new THREE.Color('#FEF08A'),
+    transparent: true,
+    opacity: 0.48,
+  });
+  const plumbLine = new THREE.Line(plumbGeo, plumbMat);
+  plumbLine.visible = false;
+  group.add(plumbLine);
 
   let activeGeos: THREE.BufferGeometry[] = [];
   let lastBuildKey = '';
@@ -125,25 +148,36 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
 
     if (kind === 'TABLE') {
       const cap = opts.tableCapacity ?? 2;
+      const isBar = Boolean(opts.isCounterBar || cap === 8);
+      if (isBar) {
+        const seatCount = Math.max(4, Math.min(8, cap === 8 ? 8 : 6));
+        const spacing = COUNTER_BAR_SEAT_SPACING;
+        const barW = seatCount * spacing + 36;
+        // Unified multi-stool COUNTER_BAR silhouette matching world9CounterBar3D.ts
+        addBox(barW + 16, 2.5, 92, 0, 1.5, -4, false, true);
+        addBox(barW - 8, TABLE_3D_TOP_Y - 6, 40, 0, (TABLE_3D_TOP_Y - 6) * 0.5, -24, false, false);
+        addBox(barW, 9, 46, 0, TABLE_3D_TOP_Y - 2, -24, true, true);
+        const startX = -((seatCount - 1) * spacing) * 0.5;
+        for (let i = 0; i < seatCount; i++) {
+          const sx = startX + i * spacing;
+          addCyl(13, 13, 6, sx, 26, 18, true);
+          addCyl(3.5, 5, 24, sx, 12, 18, false);
+        }
+        return;
+      }
+
       const tw = cap >= 6 ? 116 : cap === 4 ? 96 : 78;
       const th = cap >= 6 ? 132 : cap === 4 ? 92 : 66;
-      // Footprint pad
       addBox(tw + 72, 2.5, th + 24, 0, 1.5, 0, false, true);
-      // Tabletop & pedestal
       addBox(tw, 9, th, 0, TABLE_3D_TOP_Y - 2, 0, true, true);
       addCyl(8, 12, TABLE_3D_TOP_Y - 6, 0, (TABLE_3D_TOP_Y - 6) * 0.5, 0, false);
 
-      if (opts.tableSeatingStyle === 'LOUNGE_BOOTH') {
-        addBox(24, 42, th + 12, -tw * 0.5 - 24, 21, 0, true, false);
-        addBox(24, 42, th + 12, tw * 0.5 + 24, 21, 0, true, false);
-      } else {
-        const rows = cap >= 6 ? [-40, 0, 40] : cap === 4 ? [-24, 24] : [0];
-        for (const rz of rows) {
-          addBox(28, 22, 28, -tw * 0.5 - 24, 15, rz, true, false);
-          addBox(8, 34, 28, -tw * 0.5 - 36, 30, rz, false, false);
-          addBox(28, 22, 28, tw * 0.5 + 24, 15, rz, true, false);
-          addBox(8, 34, 28, tw * 0.5 + 36, 30, rz, false, false);
-        }
+      const rows = cap >= 6 ? [-40, 0, 40] : cap === 4 ? [-24, 24] : [0];
+      for (const rz of rows) {
+        addBox(28, 22, 28, -tw * 0.5 - 24, 15, rz, true, false);
+        addBox(8, 34, 28, -tw * 0.5 - 36, 30, rz, false, false);
+        addBox(28, 22, 28, tw * 0.5 + 24, 15, rz, true, false);
+        addBox(8, 34, 28, tw * 0.5 + 36, 30, rz, false, false);
       }
       return;
     }
@@ -173,6 +207,55 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
       return;
     }
 
+    if (kind === 'CELL') {
+      // 128x128 Freeform Floor Sculpt tile preview (with diagonal cross-X when blocked by manifold rules)
+      addBox(w - 4, 8, d - 4, 0, 4.5, 0, false, true);
+      if (!opts.valid) {
+        const crossGeo = track(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-w * 0.42, 9.5, -d * 0.42),
+            new THREE.Vector3(w * 0.42, 9.5, d * 0.42),
+            new THREE.Vector3(-w * 0.42, 9.5, d * 0.42),
+            new THREE.Vector3(w * 0.42, 9.5, -d * 0.42),
+          ])
+        );
+        contentGroup.add(new THREE.LineSegments(crossGeo, edgeMat));
+      }
+      return;
+    }
+
+    if (kind === 'OPENING') {
+      const oh = Math.max(64, opts.deckElevation ?? (opts.openingKind === 'WINDOW' ? 128 : 180));
+      addBox(w, oh, d + 10, 0, oh * 0.5, 0, false, true);
+      // Side jamb posts + header bar
+      addBox(8, oh + 4, d + 14, -w * 0.5 + 4, oh * 0.5, 0, true, false);
+      addBox(8, oh + 4, d + 14, w * 0.5 - 4, oh * 0.5, 0, true, false);
+      addBox(w + 10, 8, d + 14, 0, oh + 2, 0, true, false);
+      if (opts.openingKind === 'WINDOW') {
+        addBox(w + 14, 8, d + 18, 0, -2, 0, true, false);
+        addBox(4, oh - 8, 6, 0, oh * 0.5, 0, true, false);
+        addBox(w - 8, 4, 6, 0, oh * 0.52, 0, true, false);
+      }
+      return;
+    }
+
+    if (kind === 'STAIR') {
+      const rise = Math.max(48, opts.deckElevation ?? 128);
+      const steps = Math.max(4, Math.min(10, Math.round(rise / 18)));
+      const stepH = rise / steps;
+      const stepD = d / steps;
+      for (let i = 0; i < steps; i++) {
+        const sy = (i + 1) * stepH;
+        const sz = d * 0.5 - (i + 0.5) * stepD;
+        addBox(w, Math.min(stepH + 4, sy), stepD + 1, 0, sy - stepH * 0.5, sz, i === steps - 1, i === 0);
+      }
+      addBox(5, 36, 5, -w * 0.5 + 4, 18, d * 0.5 - 4, true, false);
+      addBox(5, 36, 5, w * 0.5 - 4, 18, d * 0.5 - 4, true, false);
+      addBox(5, 36, 5, -w * 0.5 + 4, rise + 18, -d * 0.5 + 4, true, false);
+      addBox(5, 36, 5, w * 0.5 - 4, rise + 18, -d * 0.5 + 4, true, false);
+      return;
+    }
+
     if (kind === 'WALL' || (kind === 'DECK' && opts.tintHex === '#F59E0B')) {
       const wallH = Math.max(120, opts.deckElevation ?? 360);
       addBox(w, wallH, d, 0, wallH * 0.5, 0, false, true);
@@ -181,15 +264,38 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     }
 
     if (kind === 'DECK' || kind === 'WING') {
-      const elev = opts.deckElevation ?? 24;
-      const h = Math.max(8, Math.abs(elev));
-      addBox(w, h, d, 0, h * 0.5, 0, false, true);
-      addBox(w + 4, 4, d + 4, 0, h + 1.5, 0, true, false);
+      const elev = opts.deckElevation ?? 28;
+      if (elev < 0) {
+        // Sunken bay rim preview
+        const rim = 14;
+        const rimH = 14;
+        addBox(w, 4, d, 0, 2.5, 0, false, true);
+        addBox(w + rim * 2, rimH, rim, 0, rimH * 0.5, -d * 0.5 - rim * 0.5, true, false);
+        addBox(w + rim * 2, rimH, rim, 0, rimH * 0.5, d * 0.5 + rim * 0.5, true, false);
+        addBox(rim, rimH, d, -w * 0.5 - rim * 0.5, rimH * 0.5, 0, true, false);
+        addBox(rim, rimH, d, w * 0.5 + rim * 0.5, rimH * 0.5, 0, true, false);
+        return;
+      }
+      const h = Math.max(12, elev);
+      if (h > 112) {
+        // Walk-under Loft preview: slab + 4 open corner pillars
+        addBox(w, 14, d, 0, h - 7, 0, true, true);
+        const ix = Math.max(14, Math.min(22, w * 0.14));
+        const iz = Math.max(14, Math.min(22, d * 0.14));
+        for (const cx of [-w * 0.5 + ix, w * 0.5 - ix]) {
+          for (const cz of [-d * 0.5 + iz, d * 0.5 - iz]) {
+            addCyl(7, 7.5, h - 14, cx, (h - 14) * 0.5, cz, false);
+          }
+        }
+      } else {
+        addBox(w, h, d, 0, h * 0.5, 0, false, true);
+        addBox(w + 4, 4, d + 4, 0, h + 1.5, 0, true, false);
+      }
       if (opts.deckHasSteps && elev > 0) {
         const stepW = Math.min(110, w * 0.45);
         for (let s = 0; s < 3; s++) {
           const sh = h * ((3 - s) / 3.4);
-          addBox(stepW, sh, 16, 0, sh * 0.5, d * 0.5 + 8 + s * 16, true, false);
+          addBox(stepW, Math.min(sh, 14), 16, 0, sh - 7, d * 0.5 + 8 + s * 16, true, false);
         }
       }
       if (opts.deckHasRailing && elev > 0) {
@@ -201,7 +307,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
       return;
     }
 
-    // Default clean floor ring pad
     addBox(w, 6, d, 0, 3.5, 0, false, true);
   };
 
@@ -212,25 +317,47 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     const kind = opts.kind ?? 'RING';
     const quantW = Math.round(opts.w / 4) * 4;
     const quantD = Math.round(opts.d / 4) * 4;
-    const key = `${kind}|${opts.tintHex ?? ''}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.tableSeatingStyle ?? ''}|${opts.propKind ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
+    const key = `${kind}|${opts.valid ? 1 : 0}|${opts.tintHex ?? ''}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.isCounterBar ? 1 : 0}|${opts.propKind ?? ''}|${opts.openingKind ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
     if (key !== lastBuildKey) {
       lastBuildKey = key;
       rebuildSilhouette(opts);
     }
 
     const [wx, , wz] = canonToWorld3D(opts.x, opts.y, 0);
-    const pulse = 1 + Math.sin(elapsedSec * 5.2) * 0.014;
+    const pulse = 1 + Math.sin(elapsedSec * 4.5) * 0.01;
     group.position.set(wx, opts.elevationY + 0.5, wz);
     group.rotation.y = opts.rotation ?? 0;
-    group.scale.set(pulse, 1, pulse);
+    contentGroup.scale.set(pulse, 1, pulse);
 
-    fillMat.color.set(opts.valid ? '#34D399' : '#FB7185');
-    solidMat.color.set(opts.valid ? '#6EE7B7' : '#FDA4AF');
-    edgeMat.color.set(opts.valid ? '#D1FAE5' : '#FFE4E6');
+    if (opts.elevationY > 12) {
+      const pAttr = plumbGeo.getAttribute('position') as THREE.BufferAttribute;
+      pAttr.setXYZ(0, 0, 0, 0);
+      pAttr.setXYZ(1, 0, -opts.elevationY, 0);
+      pAttr.needsUpdate = true;
+      plumbLine.visible = true;
+    } else {
+      plumbLine.visible = false;
+    }
+
+    if (!opts.valid) {
+      fillMat.color.set('#FB7185');
+      solidMat.color.set('#FDA4AF');
+      edgeMat.color.set('#FFE4E6');
+    } else if (opts.tintHex) {
+      fillMat.color.set(opts.tintHex);
+      solidMat.color.set(opts.tintHex);
+      edgeMat.color.set('#FEF3C7');
+    } else {
+      fillMat.color.set('#34D399');
+      solidMat.color.set('#6EE7B7');
+      edgeMat.color.set('#D1FAE5');
+    }
   };
 
   const dispose = () => {
     clearContent();
+    plumbGeo.dispose();
+    plumbMat.dispose();
     fillMat.dispose();
     solidMat.dispose();
     edgeMat.dispose();

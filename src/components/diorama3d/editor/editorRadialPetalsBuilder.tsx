@@ -30,8 +30,14 @@ import {
 import { RoomEditorTarget, WallSide } from '../../../utils/customRoomLayout';
 import {
   RoomCustomizationExtra,
+  RoomFenceRun,
+  RoomStaircase,
   TableSeatingStyle,
 } from '../../../utils/roomCustomizationTypes';
+import {
+  buildFenceRadialPetals,
+  buildStairRadialPetals,
+} from './editorStairFencePetals';
 import type { EditorRadialAnchor } from '../../diorama2d/viewer/editor/editorToolTypes';
 import { getActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
 
@@ -78,6 +84,15 @@ export interface RadialPetalsBuilderInput {
   onCycleWallMaterial?: (wallId: string) => void;
   onCloneWallPanel?: (wallId: string) => void;
   onDeleteWallPanel?: (wallId: string) => void;
+  onUpdateStair?: (stairId: string, patch: Partial<RoomStaircase>) => void;
+  onCloneStair?: (stairId: string) => void;
+  onDeleteStair?: (stairId: string) => void;
+  onUpdateFence?: (fenceId: string, patch: Partial<RoomFenceRun>) => void;
+  onCloneFence?: (fenceId: string) => void;
+  onDeleteFence?: (fenceId: string) => void;
+  onOpenPaintArc?: (target: RoomEditorTarget, screenX: number, screenY: number) => void;
+  onCloneWallOpening?: (wallId: string, openingId: string) => void;
+  onRemoveWallOpening?: (wallId: string, openingId: string) => void;
 }
 
 const SEAT_CYCLE: Array<BistroColor | null> = [null, 'CORAL', 'TEAL', 'GOLD', 'PLUM', 'GREEN'];
@@ -118,6 +133,15 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
     onCycleWallMaterial,
     onCloneWallPanel,
     onDeleteWallPanel,
+    onUpdateStair,
+    onCloneStair,
+    onDeleteStair,
+    onUpdateFence,
+    onCloneFence,
+    onDeleteFence,
+    onOpenPaintArc,
+    onCloneWallOpening,
+    onRemoveWallOpening,
   } = input;
 
   const actions: PetalAction[] = [];
@@ -237,8 +261,6 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
     title = 'Prop';
     actions.push(
       { id: 'rot', label: 'Rotate', icon: <RotateCw className="h-3.5 w-3.5" />, onClick: () => onRotateProp(t.propId) },
-      { id: 'sm', label: 'Smaller', icon: <Minus className="h-3.5 w-3.5" />, onClick: () => onScaleProp(t.propId, -0.1) },
-      { id: 'lg', label: 'Larger', icon: <Plus className="h-3.5 w-3.5" />, onClick: () => onScaleProp(t.propId, 0.1) },
       { id: 'up', label: 'Lift', icon: <ArrowUp className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, 16) },
       { id: 'dn', label: 'Lower', icon: <ArrowDown className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, -16) },
       { id: 'clone', label: 'Clone', icon: <Copy className="h-3.5 w-3.5" />, onClick: () => onCloneProp(t.propId) },
@@ -308,6 +330,24 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
         onClose();
       },
     });
+  } else if (t.kind === 'STAIR') {
+    return buildStairRadialPetals({
+      stairId: t.stairId,
+      extra,
+      onUpdateStair,
+      onCloneStair,
+      onDeleteStair,
+      onClose,
+    });
+  } else if (t.kind === 'FENCE') {
+    return buildFenceRadialPetals({
+      fenceId: t.fenceId,
+      extra,
+      onUpdateFence,
+      onCloneFence,
+      onDeleteFence,
+      onClose,
+    });
   } else if (t.kind === 'KITCHEN') {
     title = 'Kitchen';
     actions.push(
@@ -321,8 +361,50 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
       { id: 'wide', label: 'Wider', icon: <Plus className="h-3.5 w-3.5" />, onClick: () => onStepWaitingSpacing(8) },
       { id: 'reset', label: 'Reset', icon: <RotateCcw className="h-3.5 w-3.5" />, onClick: () => onResetTarget(t) }
     );
+  } else if (t.kind === 'WALL_OPENING') {
+    const panel = extra.wallPanels?.find((w) => w.id === t.wallId);
+    const op = panel?.openings?.find((o) => o.id === t.openingId);
+    title = op?.kind === 'ARCHWAY' ? 'Archway' : 'Wall Window';
+    if (onOpenPaintArc) {
+      actions.push({
+        id: 'paint',
+        label: 'Paint',
+        icon: <Paintbrush className="h-3.5 w-3.5" />,
+        onClick: () => onOpenPaintArc(t, anchor.screenX, anchor.screenY),
+      });
+    }
+    if (onCloneWallOpening) {
+      actions.push({
+        id: 'clone',
+        label: 'Clone',
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onClick: () => onCloneWallOpening(t.wallId, t.openingId),
+      });
+    }
+    actions.push({
+      id: 'del',
+      label: 'Delete',
+      danger: true,
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      onClick: () => {
+        (onRemoveWallOpening ?? getActiveWallPanelBridge()?.removeWallOpening)?.(
+          t.wallId,
+          t.openingId
+        );
+        onClose();
+      },
+    });
   } else if (t.kind === 'WALL_ITEM') {
-    title = 'Wall Fixture';
+    const isScenicWin = t.itemId.startsWith('window_3d_');
+    title = isScenicWin ? 'Scenic Window' : 'Wall Fixture';
+    if (isScenicWin && onOpenPaintArc) {
+      actions.push({
+        id: 'paint',
+        label: 'Paint',
+        icon: <Paintbrush className="h-3.5 w-3.5" />,
+        onClick: () => onOpenPaintArc(t, anchor.screenX, anchor.screenY),
+      });
+    }
     actions.push(
       {
         id: 'hide',
@@ -342,39 +424,18 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
     actions.push(
       {
         id: 'rot',
-        label: 'Rotate 90°',
+        label: 'Rotate',
         icon: <RotateCw className="h-3.5 w-3.5" />,
         onClick: () => (onRotateWallPanel ?? bridge?.rotateWallPanel)?.(t.wallId),
       },
       {
         id: 'paint',
-        label: 'Paint Tile',
+        label: 'Paint',
         icon: <Paintbrush className="h-3.5 w-3.5" />,
-        onClick: () => (onCycleWallMaterial ?? bridge?.cycleWallMaterial)?.(t.wallId),
-      },
-      {
-        id: 'taller',
-        label: 'Taller',
-        icon: <Plus className="h-3.5 w-3.5" />,
-        onClick: () => bridge?.resizeWallPanel(t.wallId, 'top', 64, { snapStep: 16 }),
-      },
-      {
-        id: 'shorter',
-        label: 'Shorter',
-        icon: <Minus className="h-3.5 w-3.5" />,
-        onClick: () => bridge?.resizeWallPanel(t.wallId, 'top', -64, { snapStep: 16 }),
-      },
-      {
-        id: 'up',
-        label: 'Lift',
-        icon: <ArrowUp className="h-3.5 w-3.5" />,
-        onClick: () => bridge?.resizeWallPanel(t.wallId, 'bottom', 32, { snapStep: 16 }),
-      },
-      {
-        id: 'dn',
-        label: 'Lower',
-        icon: <ArrowDown className="h-3.5 w-3.5" />,
-        onClick: () => bridge?.resizeWallPanel(t.wallId, 'bottom', -32, { snapStep: 16 }),
+        onClick: () =>
+          onOpenPaintArc
+            ? onOpenPaintArc(t, anchor.screenX, anchor.screenY)
+            : (onCycleWallMaterial ?? bridge?.cycleWallMaterial)?.(t.wallId),
       },
       {
         id: 'clone',

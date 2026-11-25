@@ -3,6 +3,7 @@ import {
   RoomCustomizationExtra,
   RoomCustomProp,
   RoomElevationZone,
+  RoomWallPanel,
 } from '../../utils/roomCustomizationTypes';
 import type {
   FloorZoneNode,
@@ -41,7 +42,8 @@ export interface World1CustomPropsAndElevationsHandle {
     floorZones?: readonly FloorZoneNode[],
     zonePortals?: readonly ZonePortal[],
     activeMaterials?: RoomCustomizationExtra['activeMaterials'],
-    roomBounds?: SmartDeckRoomBounds | null
+    roomBounds?: SmartDeckRoomBounds | null,
+    wallPanels?: readonly RoomWallPanel[]
   ) => void;
   getPoolStats?: () => CustomExtrasPoolStats;
   dispose: () => void;
@@ -80,12 +82,13 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     zones: readonly RoomElevationZone[],
     usePbr: boolean,
     activeMaterials?: RoomCustomizationExtra['activeMaterials'],
-    roomBounds?: SmartDeckRoomBounds | null
+    roomBounds?: SmartDeckRoomBounds | null,
+    wallPanels?: readonly RoomWallPanel[]
   ) => {
     const activeIds = new Set<string>();
     for (const z of zones) {
       activeIds.add(z.id);
-      const smartCtx = resolveSmartDeckContext(z, zones, roomBounds);
+      const smartCtx = resolveSmartDeckContext(z, zones, roomBounds, wallPanels);
       const geomKey = computeSmartDeckGeomKey(z, usePbr, activeMaterials, smartCtx);
       const existing = elevPool.get(z.id);
       if (existing && existing.geomKey === geomKey) {
@@ -202,19 +205,20 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     floorZones = [],
     zonePortals = [],
     activeMaterials,
-    roomBounds
+    roomBounds,
+    wallPanels
   ) => {
     const matKey = `${activeMaterials?.floor ?? ''}|${activeMaterials?.wall ?? ''}|${activeMaterials?.trim ?? ''}`;
     const boundsKey = roomBounds
       ? `${Math.round(roomBounds.leftX)}:${Math.round(roomBounds.rightX)}:${Math.round(roomBounds.topY)}:${Math.round(roomBounds.botY)}`
       : '';
     if (revisionKey !== undefined) {
-      const fastSig = `${revisionKey}|${zones.length}|${props.length}|${floorZones.length}|${zonePortals.length}|${matKey}|${boundsKey}|${usePbr ? 1 : 0}`;
+      const fastSig = `${revisionKey}|${zones.length}|${props.length}|${floorZones.length}|${zonePortals.length}|${wallPanels?.length ?? 0}|${matKey}|${boundsKey}|${usePbr ? 1 : 0}`;
       if (fastSig === lastFastSig) return;
       lastFastSig = fastSig;
     }
 
-    syncElevationPool(zones, usePbr, activeMaterials, roomBounds);
+    syncElevationPool(zones, usePbr, activeMaterials, roomBounds, wallPanels);
     syncPropPool(props, usePbr);
     syncMultiFloor(floorZones, zonePortals, usePbr, activeMaterials);
   };

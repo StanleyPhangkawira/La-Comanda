@@ -3,7 +3,9 @@ import type { RoomEditorTarget } from '../../../../utils/customRoomLayout';
 import type {
   ElevationMaterialStyle,
   PlaceablePropKind,
+  StaircaseStyleId,
   TableSeatingStyle,
+  WallOpeningKind,
 } from '../../../../utils/roomCustomizationTypes';
 import type { CrossWorldMaterialCategory } from '../../../../utils/editor/crossWorldMaterials';
 import type { CrossWorldPropEntry } from '../../../../utils/editor/crossWorldPropRegistry';
@@ -18,9 +20,15 @@ export type RoomEditorToolMode =
   | 'ERASE';
 
 export type BuildBrushKind =
+  | 'SELECT'
+  | 'FREE_FLOOR'
   | 'ADD_ROOM'
   | 'CARVE_ROOM'
   | 'WALL'
+  | 'STAIR'
+  | 'FENCE'
+  | 'WINDOW'
+  | 'ARCHWAY'
   | 'RAISED_DECK'
   | 'SUNKEN_BAY'
   | 'MEZZ_WING'
@@ -48,7 +56,7 @@ export interface PaintBrushSpec {
 
 export interface EditorGhostBrushPayload {
   visible: boolean;
-  kind: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING';
+  kind: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL' | 'CELL' | 'OPENING' | 'STAIR';
   x: number;
   y: number;
   elevationY: number;
@@ -59,7 +67,10 @@ export interface EditorGhostBrushPayload {
   /** Optional specifics so the 3D ghost builds a true furniture/prop/deck silhouette. */
   tableCapacity?: TableCapacity;
   tableSeatingStyle?: TableSeatingStyle;
+  isCounterBar?: boolean;
   propKind?: PlaceablePropKind;
+  openingKind?: WallOpeningKind;
+  stairStyleId?: StaircaseStyleId;
   deckElevation?: number;
   deckHasSteps?: boolean;
   deckHasRailing?: boolean;
@@ -75,6 +86,8 @@ export interface EditorTactileFxEvent {
   colorHex: string;
   /** Optional target identifier for squash-and-stretch spring bounce. */
   targetKey?: string;
+  /** Optional neighboring target keys to play a secondary ripple-adaptation bounce. */
+  rippleKeys?: string[];
 }
 
 export interface EditorDragGuides {
@@ -82,10 +95,12 @@ export interface EditorDragGuides {
   snapY?: number | null;
   pinchX?: number | null;
   pinchY?: number | null;
+  guideElevY?: number;
   isTossReady?: boolean;
   tossTargetKey?: string | null;
   draggingTargetKey?: string | null;
   hoveredTargetKey?: string | null;
+  selectedTargetKey?: string | null;
 }
 
 export interface EditorHoverWhisper {
@@ -143,6 +158,9 @@ export function makeEditorTargetKey(target: RoomEditorTarget | null): string | n
   if (target.kind === 'DECOR_ZONE') return `decor:${target.decorId}`;
   if (target.kind === 'ROOM_EDGE') return `edge:${target.edge}`;
   if (target.kind === 'WALL_PANEL') return `wall_panel:${target.wallId}`;
+  if (target.kind === 'WALL_OPENING') return `wall_opening:${target.wallId}:${target.openingId}`;
+  if (target.kind === 'STAIR') return `stair:${target.stairId}`;
+  if (target.kind === 'FENCE') return `fence:${target.fenceId}`;
   return target.kind.toLowerCase();
 }
 

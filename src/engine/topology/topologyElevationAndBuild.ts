@@ -4,6 +4,7 @@ import {
   PLACEABLE_PROP_CATALOG,
   RoomCustomizationExtra,
   RoomElevationZone,
+  RoomWallPanel,
 } from '../../utils/roomCustomizationTypes';
 import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import { getActiveRoomCustomizationExtra } from '../../utils/roomPresetsStorage';
@@ -15,6 +16,7 @@ import {
   FloorTierZone,
   FloorTopologyContext,
   getActiveFloorTopologyMeta,
+  isPointInsidePolygon,
   StairPortal,
 } from './topologyTypesAndMeta';
 import { getExperimentalWorldTopology } from './experimentalWorldTopologies';
@@ -22,6 +24,13 @@ import {
   isDeckWalkableUnderneath,
   resolveSmartDeckContext,
 } from '../../utils/editor/cozyContextRules';
+import {
+  buildWallPanelPierObstacles,
+  resolveWallOpeningsForPanel,
+  solveAutoWallArchways,
+} from '../../utils/editor/wallOpeningSolver';
+import { buildStairPortalsForTier } from '../../utils/editor/stairPlacementSolver';
+import { buildFenceObstacles } from '../../utils/editor/fencePathSolver';
 import {
   buildFloorZoneGraphFromTopology,
   computeZonePortalObstacles,
@@ -32,9 +41,10 @@ import {
 function buildTierFromCustomZone(
   z: RoomElevationZone,
   allZones: readonly RoomElevationZone[],
-  roomBounds: { leftX: number; rightX: number; topY: number; botY: number }
+  roomBounds: { leftX: number; rightX: number; topY: number; botY: number },
+  wallPanels?: readonly RoomWallPanel[]
 ): FloorTierZone {
-  const smartCtx = resolveSmartDeckContext(z, allZones, roomBounds);
+  const smartCtx = resolveSmartDeckContext(z, allZones, roomBounds, wallPanels);
   const walkableUnderneath = isDeckWalkableUnderneath(z);
   const side = smartCtx.stairSide ?? (z.hasSteps ? 'front' : null);
   const alongSpan = side === 'left' || side === 'right' ? z.d : z.w;
@@ -67,6 +77,29 @@ function buildTierFromCustomZone(
           },
         ]
       : [];
+  for (const bridge of smartCtx.bridgeStairs) {
+    portals.push({
+      id: bridge.id,
+      x:
+        bridge.side === 'left'
+          ? z.x - z.w * 0.5
+          : bridge.side === 'right'
+          ? z.x + z.w * 0.5
+          : bridge.centerAlong,
+      y:
+        bridge.side === 'back'
+          ? z.y - z.d * 0.5
+          : bridge.side === 'front'
+          ? z.y + z.d * 0.5
+          : bridge.centerAlong,
+      side: bridge.side,
+      width: bridge.width,
+      runLength: bridge.runLength,
+      targetElevation: bridge.toElev,
+      fromElevation: bridge.fromElev,
+      fromZoneId: bridge.targetZoneId,
+    });
+  }
   return {
     id: z.id,
     x: z.x,
@@ -77,6 +110,14 @@ function buildTierFromCustomZone(
     hasRailing: z.hasRailing,
     hasSteps: z.hasSteps,
     walkableUnderneath,
+    ...(z.contour && z.contour.length >= 4 ? { contour: z.contour } : {}),
+    suppressedRailingEdges: {
+      front: smartCtx.fullSuppressEdges.front,
+      back: smartCtx.fullSuppressEdges.back,
+      left: smartCtx.fullSuppressEdges.left,
+      right: smartCtx.fullSuppressEdges.right,
+    },
+    openEdgeIntervals: smartCtx.openEdgeIntervals,
     stairPortals: portals,
   };
 }
@@ -96,34 +137,56 @@ function buildTierRailingObstacles(tier: FloorTierZone): ObstacleRect[] {
   const top = tier.y - halfD;
   const bottom = tier.y + halfD;
   const thick = 10;
+  const sup = tier.suppressedRailingEdges;
+  const open = tier.openEdgeIntervals;
   const out: ObstacleRect[] = [];
 
-  const frontGaps = tier.stairPortals
-    .filter((p) => p.side === 'front')
-    .map((p) => ({ a: p.x - p.width * 0.5, b: p.x + p.width * 0.5 }));
-  for (const [sx, ex] of splitEdgeInterval(left, right, frontGaps)) {
-    out.push({ left: sx, right: ex, top: bottom - thick * 0.5, bottom: bottom + thick * 0.5 });
+  if (!sup?.front) {
+    const frontGaps = [
+      ...tier.stairPortals
+        .filter((p) => p.side === 'front')
+        .map((p) => ({ a: p.x - p.width * 0.5, b: p.x + p.width * 0.5 })),
+      ...(open?.front ?? []),
+    ];
+    for (const [sx, ex] of splitEdgeInterval(left, right, frontGaps)) {
+      out.push({ left: sx, right: ex, top: bottom - thick * 0.5, bottom: bottom + thick * 0.5 });
+    }
   }
 
-  const backGaps = tier.stairPortals
-    .filter((p) => p.side === 'back')
-    .map((p) => ({ a: p.x - p.width * 0.5, b: p.x + p.width * 0.5 }));
-  for (const [sx, ex] of splitEdgeInterval(left, right, backGaps)) {
-    out.push({ left: sx, right: ex, top: top - thick * 0.5, bottom: top + thick * 0.5 });
+  if (!sup?.back) {
+    const backGaps = [
+      ...tier.stairPortals
+        .filter((p) => p.side === 'back')
+        .map((p) => ({ a: p.x - p.width * 0.5, b: p.x + p.width * 0.5 })),
+      ...(open?.back ?? []),
+    ];
+    for (const [sx, ex] of splitEdgeInterval(left, right, backGaps)) {
+      out.push({ left: sx, right: ex, top: top - thick * 0.5, bottom: top + thick * 0.5 });
+    }
   }
 
-  const leftGaps = tier.stairPortals
-    .filter((p) => p.side === 'left')
-    .map((p) => ({ a: p.y - p.width * 0.5, b: p.y + p.width * 0.5 }));
-  for (const [sy, ey] of splitEdgeInterval(top, bottom, leftGaps)) {
-    out.push({ left: left - thick * 0.5, right: left + thick * 0.5, top: sy, bottom: ey });
+  if (!sup?.left) {
+    const leftGaps = [
+      ...tier.stairPortals
+        .filter((p) => p.side === 'left')
+        .map((p) => ({ a: p.y - p.width * 0.5, b: p.y + p.width * 0.5 })),
+      ...(open?.left ?? []),
+    ];
+    for (const [sy, ey] of splitEdgeInterval(top, bottom, leftGaps)) {
+      out.push({ left: left - thick * 0.5, right: left + thick * 0.5, top: sy, bottom: ey });
+    }
   }
 
-  const rightGaps = tier.stairPortals
-    .filter((p) => p.side === 'right')
-    .map((p) => ({ a: p.y - p.width * 0.5, b: p.y + p.width * 0.5 }));
-  for (const [sy, ey] of splitEdgeInterval(top, bottom, rightGaps)) {
-    out.push({ left: right - thick * 0.5, right: right + thick * 0.5, top: sy, bottom: ey });
+  if (!sup?.right) {
+    const rightGaps = [
+      ...tier.stairPortals
+        .filter((p) => p.side === 'right')
+        .map((p) => ({ a: p.y - p.width * 0.5, b: p.y + p.width * 0.5 })),
+      ...(open?.right ?? []),
+    ];
+    for (const [sy, ey] of splitEdgeInterval(top, bottom, rightGaps)) {
+      out.push({ left: right - thick * 0.5, right: right + thick * 0.5, top: sy, bottom: ey });
+    }
   }
 
   return out;
@@ -131,11 +194,11 @@ function buildTierRailingObstacles(tier: FloorTierZone): ObstacleRect[] {
 
 const propObstaclesByTopo = new WeakMap<
   FloorTopologyContext,
-  Array<{ rect: ObstacleRect; elevationY: number }>
+  Array<{ rect: ObstacleRect; elevationY: number; topY?: number }>
 >();
 
 /**
- * Returns custom prop obstacle rects matching `elevationY` (within ±20 units).
+ * Returns custom prop & wall obstacle rects blocking `elevationY`.
  */
 export function getElevatedPropObstacles(
   topology: FloorTopologyContext,
@@ -144,7 +207,11 @@ export function getElevatedPropObstacles(
   const list = propObstaclesByTopo.get(topology);
   if (!list) return [];
   return list
-    .filter((item) => Math.abs(item.elevationY - elevationY) <= 20)
+    .filter((item) =>
+      item.topY !== undefined
+        ? item.elevationY < elevationY + 72 && item.topY > elevationY + 4
+        : Math.abs(item.elevationY - elevationY) <= 20
+    )
     .map((item) => item.rect);
 }
 
@@ -167,7 +234,7 @@ export function buildFloorTopologyContext(
 
   const tiers: FloorTierZone[] = [];
   const solidObstacles: ObstacleRect[] = [];
-  const taggedPropObstacles: Array<{ rect: ObstacleRect; elevationY: number }> = [];
+  const taggedPropObstacles: Array<{ rect: ObstacleRect; elevationY: number; topY?: number }> = [];
 
   let roomShape: CustomRoomShape = overrideShape ?? extra?.roomShape ?? meta.roomShape ?? 'RECT';
 
@@ -194,7 +261,12 @@ export function buildFloorTopologyContext(
       botY: b.canonBotY,
     };
     for (const z of extra.elevationZones) {
-      tiers.push(buildTierFromCustomZone(z, extra.elevationZones, rb));
+      const tier = buildTierFromCustomZone(z, extra.elevationZones, rb, extra.wallPanels);
+      const customPortals = buildStairPortalsForTier(tier.id, tier, extra.staircases);
+      if (customPortals.length > 0) {
+        tier.stairPortals.push(...customPortals);
+      }
+      tiers.push(tier);
     }
     for (const p of extra.customProps) {
       if (p.kind === 'RUG') continue;
@@ -211,6 +283,30 @@ export function buildFloorTopologyContext(
       taggedPropObstacles.push({ rect, elevationY: propElev });
       if (Math.abs(propElev) <= 20) {
         solidObstacles.push(rect);
+      }
+    }
+    const autoOpeningsByWall = solveAutoWallArchways(
+      extra.wallPanels,
+      extra.elevationZones,
+      tiers.flatMap((t) => t.stairPortals)
+    );
+    for (const panel of extra.wallPanels ?? []) {
+      if (panel.length <= 0 || panel.height <= 0) continue;
+      const resolvedOpenings = resolveWallOpeningsForPanel(panel, autoOpeningsByWall[panel.id]);
+      const pierRects = buildWallPanelPierObstacles(panel, resolvedOpenings);
+      const bottomY = panel.bottomY ?? 0;
+      const topY = bottomY + panel.height;
+      for (const rect of pierRects) {
+        taggedPropObstacles.push({ rect, elevationY: bottomY, topY });
+        if (bottomY < 72 && topY > 4) {
+          solidObstacles.push(rect);
+        }
+      }
+    }
+    for (const fObs of buildFenceObstacles(extra.fences)) {
+      taggedPropObstacles.push({ rect: fObs.rect, elevationY: fObs.elevationY });
+      if (Math.abs(fObs.elevationY) <= 20) {
+        solidObstacles.push(fObs.rect);
       }
     }
   }
@@ -306,6 +402,7 @@ export function getFloorElevationAt(
     if (tier.walkableUnderneath && !includeUpperLofts) continue;
     for (const portal of tier.stairPortals) {
       const halfW = portal.width * 0.5 + 8;
+      const baseElev = portal.fromElevation ?? 0;
       if (portal.side === 'front') {
         if (
           Math.abs(x - portal.x) <= halfW &&
@@ -313,7 +410,7 @@ export function getFloorElevationAt(
           y <= portal.y + portal.runLength
         ) {
           const t = Math.max(0, Math.min(1, 1 - (y - portal.y) / Math.max(1, portal.runLength)));
-          return portal.targetElevation * t;
+          return baseElev + (portal.targetElevation - baseElev) * t;
         }
       } else if (portal.side === 'back') {
         if (
@@ -322,7 +419,7 @@ export function getFloorElevationAt(
           y >= portal.y - portal.runLength
         ) {
           const t = Math.max(0, Math.min(1, 1 - (portal.y - y) / Math.max(1, portal.runLength)));
-          return portal.targetElevation * t;
+          return baseElev + (portal.targetElevation - baseElev) * t;
         }
       } else if (portal.side === 'left') {
         if (
@@ -331,7 +428,7 @@ export function getFloorElevationAt(
           x >= portal.x - portal.runLength
         ) {
           const t = Math.max(0, Math.min(1, 1 - (portal.x - x) / Math.max(1, portal.runLength)));
-          return portal.targetElevation * t;
+          return baseElev + (portal.targetElevation - baseElev) * t;
         }
       } else if (portal.side === 'right') {
         if (
@@ -340,7 +437,7 @@ export function getFloorElevationAt(
           x <= portal.x + portal.runLength
         ) {
           const t = Math.max(0, Math.min(1, 1 - (x - portal.x) / Math.max(1, portal.runLength)));
-          return portal.targetElevation * t;
+          return baseElev + (portal.targetElevation - baseElev) * t;
         }
       }
     }
@@ -349,7 +446,11 @@ export function getFloorElevationAt(
   let bestElev = 0;
   for (const tier of topo.tiers) {
     if (tier.walkableUnderneath && !includeUpperLofts) continue;
-    if (Math.abs(x - tier.x) <= tier.w * 0.5 && Math.abs(y - tier.y) <= tier.d * 0.5) {
+    const inside =
+      tier.contour && tier.contour.length >= 4
+        ? isPointInsidePolygon(x, y, tier.contour)
+        : Math.abs(x - tier.x) <= tier.w * 0.5 && Math.abs(y - tier.y) <= tier.d * 0.5;
+    if (inside) {
       if (Math.abs(tier.elevation) > Math.abs(bestElev)) {
         bestElev = tier.elevation;
       }

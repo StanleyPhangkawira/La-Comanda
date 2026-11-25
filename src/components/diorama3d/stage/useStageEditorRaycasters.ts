@@ -46,7 +46,7 @@ export function useStageEditorRaycasters({
   cachedTopologyRef,
 }: UseStageEditorRaycastersParams) {
   const pickEditorTargetAtClient = useCallback(
-    (clientX: number, clientY: number) => {
+    (clientX: number, clientY: number, opts?: { allowWallPanels?: boolean }) => {
       const container = canvasMountRef.current;
       const cam = allowOrbitRef.current ? orbitCameraRef.current : lockedRenderCamRef.current;
       if (!container || !cam) return null;
@@ -64,6 +64,7 @@ export function useStageEditorRaycasters({
         extra: snap?.customizationExtra ?? null,
         roomSize: roomSizeRef.current,
         customLayout: customRoomLayoutRef.current,
+        allowWallPanels: opts?.allowWallPanels ?? true,
       });
     },
     [

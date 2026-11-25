@@ -37,6 +37,15 @@ export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
   return null;
 }
 
+export function resolveFloorSwatchUpgradedOverride(swatchId?: string | null): boolean | null {
+  if (!swatchId) return null;
+  const sw = getCrossWorldMaterialById(swatchId);
+  if (!sw || sw.category !== 'FLOOR') return null;
+  if (sw.isUpgraded === true) return true;
+  if (sw.isUpgraded === false) return false;
+  return null;
+}
+
 /**
  * Rebuilds per-world material pool, tables, stations, patio/awning, and people managers
  * cleanly without tearing down WebGLRenderer or PMREM lighting.
@@ -300,6 +309,7 @@ export function triggerStageTextureBake(params: {
   const theme = bonusThemeId
     ? getDioramaThemeById(bonusThemeId)
     : getDioramaThemeForWorld(worldNumber);
+  const floorUpgradedOverride = resolveFloorSwatchUpgradedOverride(floorMaterialId);
   return bakeWorld1RoomTextures({
     theme,
     floorThemeOverride: resolveThemeFromMaterialSwatchId(floorMaterialId),
@@ -307,7 +317,7 @@ export function triggerStageTextureBake(params: {
     roomSize,
     customLayout,
     materials: room.materials,
-    isFloorUpgraded,
+    isFloorUpgraded: floorUpgradedOverride ?? isFloorUpgraded,
     isCarpetUpgraded,
     isDecorUpgraded,
     waitingSlotY,

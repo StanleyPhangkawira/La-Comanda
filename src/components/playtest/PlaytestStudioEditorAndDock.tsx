@@ -9,7 +9,9 @@ import { EditorTopCornerPills } from '../diorama3d/editor/EditorTopCornerPills';
 import { EditorBottomToolDock } from '../diorama3d/editor/EditorBottomToolDock';
 import { EditorVisualPreviewCards } from '../diorama3d/editor/EditorVisualPreviewCards';
 import { EditorRadialMenuBridge } from '../diorama3d/editor/EditorRadialMenuBridge';
+import { EditorPaintSwatchArc } from '../diorama3d/editor/EditorPaintSwatchArc';
 import { EditorPresetsSlideDrawer } from '../diorama3d/editor/EditorPresetsSlideDrawer';
+import { buildEditorRadialCallbacks } from './buildEditorRadialCallbacks';
 import { TableSlot } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 
@@ -68,6 +70,7 @@ export interface PlaytestStudioEditorAndDockProps {
  */
 export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockProps> = ({
   renderer,
+  effectiveRoomSize,
   slots,
   roomEditor,
   roomCustomization,
@@ -116,13 +119,15 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
         <EditorTopCornerPills
           canUndo={roomEditor.canUndo}
           canRedo={roomEditor.canRedo}
+          lastUndoLabel={roomEditor.lastUndoLabel}
+          nextRedoLabel={roomEditor.nextRedoLabel}
           onUndo={() => {
-            roomEditor.handleEditorUndo();
-            editorSession.showToast('Undone');
+            const tr = roomEditor.handleEditorUndo();
+            if (tr) editorSession.showToast(tr.label ? `Undid · ${tr.label}` : 'Undone');
           }}
           onRedo={() => {
-            roomEditor.handleEditorRedo();
-            editorSession.showToast('Redone');
+            const tr = roomEditor.handleEditorRedo();
+            if (tr) editorSession.showToast(tr.label ? `Redid · ${tr.label}` : 'Redone');
           }}
           snapGrid={roomEditor.editorSnapGrid}
           onToggleSnapGrid={() => {
@@ -161,15 +166,34 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           toolMode={editorSession.toolMode}
           buildBrush={editorSession.buildBrush}
           onSelectBuildBrush={editorSession.setBuildBrush}
+          floorBuildLevelY={editorSession.floorBuildLevelY}
+          onSelectFloorBuildLevelY={editorSession.setFloorBuildLevelY}
+          onRestoreScenicWindows={() => {
+            if (roomEditor.handleEditorRestoreScenicWindows()) {
+              editorSession.showToast('Restored Scenic Windows');
+            } else {
+              editorSession.showToast('All Scenic Windows visible');
+            }
+          }}
+          stairStyle={editorSession.stairStyle}
+          onSelectStairStyle={editorSession.setStairStyle}
           activeRoomShape={roomCustomization.extra.roomShape ?? 'RECT'}
           onSelectRoomShape={(sh) => {
             roomCustomization.handleSetRoomShape(sh);
             editorSession.showToast(`Shape · ${sh.replace('_', ' ')}`);
           }}
+          autoWrapContourWalls={roomCustomization.extra.autoWrapContourWalls !== false}
+          onToggleAutoWrapContourWalls={() => {
+            const nextCoupled = roomCustomization.extra.autoWrapContourWalls === false;
+            roomCustomization.handleToggleAutoWrapContourWalls();
+            editorSession.showToast(nextCoupled ? 'Walls follow floor' : 'Walls decoupled');
+          }}
           tableBrush={editorSession.tableBrush}
           onSelectTableBrush={editorSession.setTableBrush}
           propEntry={editorSession.propEntry}
           onSelectPropEntry={editorSession.setPropEntry}
+          fenceStyle={editorSession.fenceStyle}
+          onSelectFenceStyle={editorSession.setFenceStyle}
           ghostRotation={editorSession.ghostRotation}
           onRotateGhost={() => {
             editorSession.setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
@@ -204,167 +228,22 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             editorSession.setRadialAnchor(null);
             roomEditor.setEditorSelection(null);
           }}
-          onUpdateCapacity={(slotIdx, cap) => {
-            const leadIdx = editorSession.handleStretchTable(
-              slotIdx,
-              cap === 8
-                ? { variant: 'COUNTER_BAR', seats: 8 }
-                : { variant: 'STANDARD', capacity: cap }
-            );
-            roomEditor.setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
-            editorSession.setRadialAnchor((prev) =>
-              prev && prev.target.kind === 'TABLE'
-                ? { ...prev, target: { kind: 'TABLE', slotIndex: leadIdx } }
-                : prev
-            );
-          }}
-          onStretchTable={(slotIdx, target) => {
-            const leadIdx = editorSession.handleStretchTable(slotIdx, target);
-            roomEditor.setEditorSelection({ kind: 'TABLE', slotIndex: leadIdx });
-            editorSession.setRadialAnchor((prev) =>
-              prev && prev.target.kind === 'TABLE'
-                ? { ...prev, target: { kind: 'TABLE', slotIndex: leadIdx } }
-                : prev
-            );
-            return leadIdx;
-          }}
-          onSetTableSeatingStyle={(slotIdx, style) => {
-            roomCustomization.handleSetTableSeatingStyle(slotIdx, style);
-            soundFX.playEditorPop(1.04);
-            const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('STRETCH', s.x, s.y, s.surfaceElevationY ?? 0, '#FDE68A', `table:${slotIdx}`);
-          }}
-          onSetSeatColor={(slotIdx, color) => {
-            roomEditor.handleEditorSetSeatColor(slotIdx, color);
-            const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('PAINT', s.x, s.y, s.surfaceElevationY ?? 0, '#F59E0B', `table:${slotIdx}`);
-          }}
-          onToggleDecorated={(slotIdx) => {
-            roomEditor.handleEditorToggleDecorated(slotIdx);
-            const s = slots[slotIdx];
-            if (s) editorSession.triggerFx('PAINT', s.x, s.y, s.surfaceElevationY ?? 0, '#FDE68A', `table:${slotIdx}`);
-          }}
-          onDuplicateTable={(slotIdx) => {
-            const s = slots[slotIdx];
-            roomEditor.handleEditorDuplicateTable(slotIdx);
-            if (s) editorSession.triggerFx('STAMP', s.x + 32, s.y + 20, s.surfaceElevationY ?? 0, '#34D399');
-          }}
-          onDeleteTable={(slotIdx) => {
-            const s = slots[slotIdx];
-            if (roomEditor.handleEditorDeleteTable(slotIdx)) {
-              if (s) editorSession.triggerFx('TOSS', s.x, s.y, s.surfaceElevationY ?? 0, '#FB7185');
-            } else {
-              editorSession.showToast('Keep at least 1 table');
-            }
-          }}
-          onRotateProp={(propId) => {
-            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
-            if (!p) return;
-            roomCustomization.handleUpdateCustomProp(propId, {
-              rotation: +(p.rotation + Math.PI / 4).toFixed(3),
-            });
-            soundFX.playEditorPop(1.1);
-            editorSession.triggerFx('STRETCH', p.x, p.y, p.surfaceElevationY ?? 0, '#38BDF8', `prop:${propId}`);
-          }}
-          onScaleProp={(propId, delta) => {
-            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
-            if (!p) return;
-            const nextScale = Math.max(0.7, Math.min(1.45, +(p.scale + delta).toFixed(2)));
-            roomCustomization.handleUpdateCustomProp(propId, { scale: nextScale });
-            soundFX.playEditorPop(delta > 0 ? 1.12 : 0.9);
-            editorSession.triggerFx('STRETCH', p.x, p.y, p.surfaceElevationY ?? 0, '#38BDF8', `prop:${propId}`);
-          }}
-          onNudgePropElev={(propId, delta) => {
-            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
-            if (!p) return;
-            const cur = p.surfaceElevationY ?? 0;
-            roomCustomization.handleUpdateCustomProp(propId, {
-              surfaceElevationY: Math.max(-64, Math.min(560, cur + delta)),
-            });
-            soundFX.playEditorPop(delta > 0 ? 1.08 : 0.92);
-          }}
-          onCloneProp={(propId) => {
-            const cloned = roomCustomization.handleCloneProp(propId);
-            if (cloned) {
-              soundFX.playEditorPop(1.06);
-              editorSession.triggerFx('STAMP', cloned.x, cloned.y, cloned.surfaceElevationY ?? 0, '#38BDF8', `prop:${cloned.id}`);
-            }
-          }}
-          onDeleteProp={(propId) => {
-            const p = roomCustomization.extra.customProps.find((cp) => cp.id === propId);
-            roomCustomization.handleDeleteCustomProp(propId);
-            roomEditor.setEditorSelection(null);
-            soundFX.playEditorToss();
-            if (p) editorSession.triggerFx('TOSS', p.x, p.y, p.surfaceElevationY ?? 0, '#FB7185');
-          }}
-          onNudgeZoneElev={(zoneId, delta) => {
-            editorSession.handleNudgeZoneElevWithRiders(zoneId, delta);
-          }}
-          onCycleZoneMaterial={(zoneId) => {
-            roomCustomization.handleCycleElevationMaterial(zoneId);
-            soundFX.playEditorPaint();
-          }}
-          onCycleZoneSupport={(zoneId) => {
-            roomCustomization.handleCycleDeckSupportStyle(zoneId);
-            const ez = roomCustomization.extraRef.current.elevationZones.find(
-              (z) => z.id === zoneId
-            );
-            const label =
-              ez?.supportStyle === 'SOLID'
-                ? 'Solid'
-                : ez?.supportStyle === 'SUPPORTS'
-                ? 'Pillars'
-                : 'Auto';
-            editorSession.showToast(`Supports · ${label}`);
-          }}
-          onCycleZoneFloorTheme={(zoneId) => {
-            roomCustomization.handleCycleElevationFloorTheme(zoneId);
-            editorSession.showToast('Cycled deck tile');
-          }}
-          onToggleZoneSteps={(zoneId) => {
-            const ez = roomCustomization.extra.elevationZones.find((z) => z.id === zoneId);
-            if (!ez) return;
-            roomCustomization.handleUpdateElevationZone(zoneId, { hasSteps: !ez.hasSteps });
-            soundFX.playEditorPop(1);
-          }}
-          onToggleZoneRail={(zoneId) => {
-            const ez = roomCustomization.extra.elevationZones.find((z) => z.id === zoneId);
-            if (!ez) return;
-            roomCustomization.handleUpdateElevationZone(zoneId, { hasRailing: !ez.hasRailing });
-            soundFX.playEditorPop(1);
-          }}
-          onCloneZone={(zoneId) => {
-            const cloned = roomCustomization.handleCloneElevationZone(zoneId);
-            if (cloned) {
-              soundFX.playEditorPop(0.95);
-              editorSession.triggerFx('STAMP', cloned.x, cloned.y, Math.max(0, cloned.elevation), '#C084FC', `elev:${cloned.id}`);
-            }
-          }}
-          onDeleteZone={(zoneId) => {
-            editorSession.handleDeleteZoneWithRiders(zoneId);
-            soundFX.playEditorToss();
-          }}
-          onFlipKitchenPass={() => {
-            const curSide = roomEditor.customRoomLayout.kitchenZone.passSide;
-            roomEditor.handleEditorFlipKitchenPassSide(curSide === 'left' ? 'right' : 'left');
-          }}
-          onStepWaitingSpacing={(delta) => {
-            const cur = roomEditor.customRoomLayout.waitingZone.spacingY;
-            roomEditor.handleEditorSetWaitingSpacing(Math.max(54, Math.min(110, cur + delta)));
-          }}
-          onHideWallItem={(itemId, wall) => {
-            roomEditor.handleEditorHideWallItem(itemId, wall);
-            soundFX.playEditorToss();
-          }}
-          onResetTarget={(target) => {
-            roomEditor.handleEditorResetTargetPosition(target);
-            soundFX.playEditorPop(1);
-          }}
+          {...buildEditorRadialCallbacks({ slots, roomEditor, roomCustomization, editorSession })}
+        />
+
+        <EditorPaintSwatchArc
+          anchor={editorSession.paintArcAnchor}
+          slots={slots}
+          extra={roomCustomization.extra}
+          isOrbiting={editorSession.isOrbiting}
+          onApplySwatch={editorSession.handleApplyPaintArcSwatch}
+          onClose={() => editorSession.setPaintArcAnchor(null)}
         />
 
         <EditorPresetsSlideDrawer
           open={editorSession.presetsDrawerOpen}
           onClose={() => editorSession.setPresetsDrawerOpen(false)}
+          roomSize={effectiveRoomSize}
           customRoomLayout={roomEditor.customRoomLayout}
           customizationExtra={roomCustomization.extra}
           slots={slots}

@@ -9,6 +9,7 @@ export {
   ROOM_SIZE_PRESETS,
   ROOM_WIDTH_MAX,
   ROOM_WIDTH_MIN,
+  WORKSPACE_BUILD_BOUNDS,
 } from './customRoomCore';
 export type {
   CustomRoomLayout,

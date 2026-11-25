@@ -5,9 +5,11 @@ import type { WallItemSpec } from '../../components/diorama3d/world1DecorZoneSyn
 export const DEFAULT_WALL_THICKNESS = 24;
 export const DEFAULT_WALL_HEIGHT = 1120;
 export const MIN_WALL_LENGTH = 64;
+export const MIN_WALL_THICKNESS = 16;
+export const MAX_WALL_THICKNESS = 480;
 export const MIN_WALL_HEIGHT = 64;
 export const MIN_WALL_BOTTOM_Y = -128;
-export const MAX_WALL_TOP_Y = 2000;
+export const MAX_WALL_TOP_Y = 3600;
 
 export interface RoomWallSeedBounds {
   leftX: number;
@@ -16,7 +18,7 @@ export interface RoomWallSeedBounds {
   botY: number;
 }
 
-export type WallResizeHandle = 'left' | 'right' | 'top' | 'bottom';
+export type WallResizeHandle = 'left' | 'right' | 'top' | 'bottom' | 'front' | 'back';
 
 export interface WallPanelEndpoints {
   a: { x: number; y: number };
@@ -139,7 +141,38 @@ export function resizeWallPanelByHandle(
     };
   }
 
-  const { a, b, tx, ty } = resolveWallPanelEndpoints(panel);
+  const { a, b, tx, ty, nx, ny } = resolveWallPanelEndpoints(panel);
+  if (handle === 'front' || handle === 'back') {
+    const halfT = panel.thickness * 0.5;
+    if (handle === 'front') {
+      const anchorX = panel.x - nx * halfT;
+      const anchorY = panel.y - ny * halfT;
+      const rawThick =
+        typeof deltaOrPoint === 'number'
+          ? panel.thickness + deltaOrPoint
+          : (deltaOrPoint.x - anchorX) * nx + (deltaOrPoint.y - anchorY) * ny;
+      const nextThick = Math.max(MIN_WALL_THICKNESS, Math.min(MAX_WALL_THICKNESS, snap(rawThick)));
+      return {
+        ...panel,
+        x: Math.round(anchorX + nx * nextThick * 0.5),
+        y: Math.round(anchorY + ny * nextThick * 0.5),
+        thickness: nextThick,
+      };
+    }
+    const anchorX = panel.x + nx * halfT;
+    const anchorY = panel.y + ny * halfT;
+    const rawThick =
+      typeof deltaOrPoint === 'number'
+        ? panel.thickness + deltaOrPoint
+        : -((deltaOrPoint.x - anchorX) * nx + (deltaOrPoint.y - anchorY) * ny);
+    const nextThick = Math.max(MIN_WALL_THICKNESS, Math.min(MAX_WALL_THICKNESS, snap(rawThick)));
+    return {
+      ...panel,
+      x: Math.round(anchorX - nx * nextThick * 0.5),
+      y: Math.round(anchorY - ny * nextThick * 0.5),
+      thickness: nextThick,
+    };
+  }
   if (handle === 'left') {
     const rawLen =
       typeof deltaOrPoint === 'number'
@@ -201,6 +234,16 @@ export function isFixtureSupportedByWallPanels(
     ) {
       continue;
     }
+    if (panel.openings && panel.openings.length > 0) {
+      const localY = pos.elevationY - panel.bottomY;
+      const overlapsOpening = panel.openings.some(
+        (op) =>
+          Math.abs(along - op.offsetAlong) < op.width * 0.5 + halfW - 10 &&
+          localY + halfH > op.sillY + 8 &&
+          localY - halfH < op.sillY + op.height - 8
+      );
+      if (overlapsOpening) continue;
+    }
     return true;
   }
   return false;
@@ -213,8 +256,8 @@ export function getWallSpecCanonPose(
   wallItems?: Record<string, WallItemTransform>
 ): { x: number; y: number; elevationY: number } {
   const override = wallItems?.[spec.id];
-  const rawAlong = override ? override.along : spec.defaultAlong;
-  const rawHeight = override ? override.height : spec.defaultHeight;
+  const rawAlong = override?.along ?? spec.defaultAlong;
+  const rawHeight = override?.height ?? spec.defaultHeight;
   const along = Math.max(spec.minAlong, Math.min(spec.maxAlong, rawAlong));
   const elevationY = Math.max(spec.minHeight, Math.min(spec.maxHeight, rawHeight));
   if (spec.wall === 'back') {

@@ -1,18 +1,37 @@
 import * as THREE from 'three';
 import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
-import type { RoomWallPanel } from '../../utils/roomCustomizationTypes';
+import type { WallSide } from '../../utils/customRoomLayout';
+import type { RoomWallOpening, RoomWallPanel } from '../../utils/roomCustomizationTypes';
 import { getCrossWorldMaterialById } from '../../utils/editor/crossWorldMaterials';
 import { WORLD1_CANON_CX, WORLD1_CANON_CY } from './world1CameraMath';
 import {
   bindCachedWallTileToMaterial,
+  computeWallTileRepeatX,
   resolveWallThemeForSwatch,
 } from './wallTileTextureCache';
+import {
+  SolvedWallPanelMeta,
+  solveWallGraph,
+} from '../../utils/editor/wallGraphSolver';
+import { resolveWallOpeningsForPanel } from '../../utils/editor/wallOpeningSolver';
+import {
+  buildPiercedWallBody3D,
+  PiercedWallBody3D,
+} from './world1WallOpeningMeshBuilder';
+import {
+  applyCornerPostInPlace,
+  buildCornerPostEntry,
+  PooledCornerPostEntry,
+  queryWallCutawayScaleAt,
+  stepWallCutawayDuck,
+} from './world1WallCornerAndCutaway';
 
 export interface WallPanelsSyncParams {
   panels: readonly RoomWallPanel[];
   theme: Diorama2DThemeSpec;
   activeWallMaterialId?: string | null;
   activeTrimMaterialId?: string | null;
+  autoOpeningsByWallId?: Record<string, RoomWallOpening[]>;
   usePbr: boolean;
   maxAnisotropy?: number;
 }
@@ -27,14 +46,112 @@ export interface World1WallPanelsHandle {
     roomCenterWx?: number,
     roomCenterWz?: number
   ) => void;
+  getWallCutawayScaleAt: (canonX: number, canonY: number, wall?: WallSide) => number;
   dispose: () => void;
 }
 
 interface PooledWallPanelEntry {
   pivot: THREE.Group;
+  bodyMesh: THREE.Mesh;
+  bodyMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  trimMat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
+  leftCap: THREE.Mesh;
+  rightCap: THREE.Mesh;
   corniceMesh: THREE.Mesh;
-  geomKey: string;
+  soffitMesh: THREE.Mesh;
+  piercedBody: PiercedWallBody3D | null;
+  openingsSig: string;
+  matKey: string;
   dispose: () => void;
+}
+
+const SHARED_UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
+
+function applyWallPanelScaleInPlace(
+  entry: PooledWallPanelEntry,
+  panel: RoomWallPanel,
+  meta?: SolvedWallPanelMeta
+) {
+  const len = Math.max(1, panel.length);
+  const h = Math.max(1, panel.height);
+  const t = Math.max(4, panel.thickness);
+  entry.pivot.position.set(panel.x - WORLD1_CANON_CX, panel.bottomY, panel.y - WORLD1_CANON_CY);
+  entry.pivot.rotation.y = panel.rotationY;
+  entry.pivot.userData.baseY = panel.bottomY;
+
+  entry.bodyMesh.scale.set(len, h, t);
+  entry.bodyMesh.position.set(0, h * 0.5, 0);
+  if (entry.bodyMat.map) {
+    entry.bodyMat.map.repeat.x = computeWallTileRepeatX(len);
+    entry.bodyMat.map.offset.x = meta?.uvOffsetX ?? 0;
+  }
+
+  entry.leftCap.visible = !meta?.suppressLeftCap;
+  entry.leftCap.scale.set(4, h, t + 2);
+  entry.leftCap.position.set(-len * 0.5, h * 0.5, 0);
+  entry.rightCap.visible = !meta?.suppressRightCap;
+  entry.rightCap.scale.set(4, h, t + 2);
+  entry.rightCap.position.set(len * 0.5, h * 0.5, 0);
+
+  const isHalfWall = meta ? meta.semanticKind === 'HALF_WALL' : h <= 128 && (panel.bottomY ?? 0) <= 16;
+  const isFloatingLintel = meta
+    ? meta.semanticKind === 'FLOATING_LINTEL'
+    : (panel.bottomY ?? 0) >= 140;
+  const corniceH = isHalfWall ? 10 : 24;
+  const trimL = meta?.corniceTrimLeft ?? 0;
+  const trimR = meta?.corniceTrimRight ?? 0;
+  const corniceLen = Math.max(8, len + 8 - trimL - trimR);
+  const corniceOffsetX = (trimL - trimR) * 0.5;
+  entry.corniceMesh.scale.set(corniceLen, corniceH, t + (isHalfWall ? 10 : 6));
+  entry.corniceMesh.position.set(corniceOffsetX, h + corniceH * 0.5, 0);
+
+  entry.soffitMesh.visible = isFloatingLintel;
+  if (isFloatingLintel) {
+    entry.soffitMesh.scale.set(len + 4, 10, t + 6);
+    entry.soffitMesh.position.set(0, 5, 0);
+  }
+}
+
+function syncPiercedWallOpenings(
+  entry: PooledWallPanelEntry,
+  panel: RoomWallPanel,
+  openings: readonly RoomWallOpening[],
+  meta: SolvedWallPanelMeta | undefined,
+  usePbr: boolean
+) {
+  if (openings.length === 0) {
+    if (entry.piercedBody) {
+      entry.pivot.remove(entry.piercedBody.group);
+      entry.piercedBody.dispose();
+      entry.piercedBody = null;
+      entry.openingsSig = '';
+    }
+    entry.bodyMesh.visible = true;
+    return;
+  }
+  const sig = `${Math.round(panel.length)}:${Math.round(panel.height)}:${Math.round(panel.thickness)}:${(meta?.uvOffsetX ?? 0).toFixed(3)}|${openings
+    .map(
+      (o) =>
+        `${o.id}:${o.kind}:${o.offsetAlong}:${o.width}:${o.sillY}:${o.height}:${o.frameColor ?? ''}:${o.windowStyle ?? ''}:${o.shutterColor ?? ''}`
+    )
+    .join(',')}`;
+  entry.bodyMesh.visible = false;
+  if (entry.openingsSig === sig && entry.piercedBody) return;
+  if (entry.piercedBody) {
+    entry.pivot.remove(entry.piercedBody.group);
+    entry.piercedBody.dispose();
+  }
+  const built = buildPiercedWallBody3D({
+    panel,
+    openings,
+    bodyMat: entry.bodyMat,
+    trimMat: entry.trimMat,
+    uvOffsetX: meta?.uvOffsetX ?? 0,
+    usePbr,
+  });
+  entry.pivot.add(built.group);
+  entry.piercedBody = built;
+  entry.openingsSig = sig;
 }
 
 function buildWallPanelMeshEntry(
@@ -44,15 +161,16 @@ function buildWallPanelMeshEntry(
   activeTrimMatId: string | null,
   usePbr: boolean,
   maxAnisotropy: number,
-  geomKey: string
+  matKey: string,
+  meta?: SolvedWallPanelMeta,
+  openings: readonly RoomWallOpening[] = []
 ): PooledWallPanelEntry {
   const pivot = new THREE.Group();
   pivot.name = `wall_panel_3d_${panel.id}`;
-  pivot.position.set(panel.x - WORLD1_CANON_CX, panel.bottomY, panel.y - WORLD1_CANON_CY);
-  pivot.rotation.y = panel.rotationY;
   pivot.userData.wallPanelId = panel.id;
   pivot.userData.baseY = panel.bottomY;
   pivot.userData.baseScale = 1;
+  pivot.userData.cutawayScaleY = 1;
 
   const resolvedTheme = resolveWallThemeForSwatch(effectiveWallMatId, theme);
   const trimSw = getCrossWorldMaterialById(activeTrimMatId);
@@ -84,8 +202,7 @@ function buildWallPanelMeshEntry(
       })
     : new THREE.MeshBasicMaterial({ color: new THREE.Color(trimHex) });
 
-  const bodyGeo = new THREE.BoxGeometry(panel.length, panel.height, panel.thickness);
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  const bodyMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, bodyMat);
   bodyMesh.name =
     panel.id === 'wall_back'
       ? 'room_back_wall'
@@ -94,51 +211,60 @@ function buildWallPanelMeshEntry(
       : panel.id === 'wall_right'
       ? 'room_right_wall'
       : '';
-  bodyMesh.position.set(0, panel.height * 0.5, 0);
   bodyMesh.receiveShadow = usePbr;
   bodyMesh.userData.isWallPanelBody = true;
   bodyMesh.userData.wallPanelId = panel.id;
   pivot.add(bodyMesh);
 
-  const capGeo = new THREE.BoxGeometry(4, panel.height, panel.thickness + 2);
-  const leftCap = new THREE.Mesh(capGeo, trimMat);
-  leftCap.position.set(-panel.length * 0.5, panel.height * 0.5, 0);
+  const leftCap = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimMat);
   pivot.add(leftCap);
 
-  const rightCap = new THREE.Mesh(capGeo, trimMat);
-  rightCap.position.set(panel.length * 0.5, panel.height * 0.5, 0);
+  const rightCap = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimMat);
   pivot.add(rightCap);
 
-  const corniceGeo = new THREE.BoxGeometry(panel.length + 8, 24, panel.thickness + 6);
-  const corniceMesh = new THREE.Mesh(corniceGeo, trimMat);
-  corniceMesh.position.set(0, panel.height + 12, 0);
+  const corniceMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimMat);
   pivot.add(corniceMesh);
 
-  return {
+  const soffitMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, trimMat);
+  soffitMesh.visible = false;
+  pivot.add(soffitMesh);
+
+  const entry: PooledWallPanelEntry = {
     pivot,
+    bodyMesh,
+    bodyMat,
+    trimMat,
+    leftCap,
+    rightCap,
     corniceMesh,
-    geomKey,
+    soffitMesh,
+    piercedBody: null,
+    openingsSig: '',
+    matKey,
     dispose: () => {
+      entry.piercedBody?.dispose();
       unbindTex();
-      bodyGeo.dispose();
-      capGeo.dispose();
-      corniceGeo.dispose();
       bodyMat.dispose();
       trimMat.dispose();
     },
   };
+  applyWallPanelScaleInPlace(entry, panel, meta);
+  syncPiercedWallOpenings(entry, panel, openings, meta, usePbr);
+  return entry;
 }
 
 /**
  * Per-ID pooled 3D thick architectural wall panel manager (`wall_panel_3d_${panel.id}`).
- * Renders unlit exact-palette `BoxGeometry` slabs with seamless `repeat.x = length / 280`
- * tile textures, end-caps, top cornice rim, and smooth orbit cutaway ducking.
+ * Runs `solveWallGraph` to miter L/T/`+` joints with pooled corner pilasters, suppress
+ * interior end-caps, keep collinear brick/plaster UVs continuous, and duck smoothly on orbit.
  */
 export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
   const group = new THREE.Group();
   group.name = 'wall_panels_3d_root';
 
   const pool = new Map<string, PooledWallPanelEntry>();
+  const panelById = new Map<string, RoomWallPanel>();
+  const postPool = new Map<string, PooledCornerPostEntry>();
   let lastFastSig = '';
 
   const sync = (params: WallPanelsSyncParams) => {
@@ -147,38 +273,51 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
       theme,
       activeWallMaterialId = null,
       activeTrimMaterialId = null,
+      autoOpeningsByWallId,
       usePbr,
       maxAnisotropy = 4,
     } = params;
 
-    const fastSig = `${theme.id}|${activeWallMaterialId ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}|${panels.length}|${panels
+    const autoSig = autoOpeningsByWallId
+      ? Object.entries(autoOpeningsByWallId)
+          .map(
+            ([id, list]) =>
+              `${id}:${list.map((o) => `${o.offsetAlong},${o.width},${o.height}`).join('.')}`
+          )
+          .join('|')
+      : '';
+    const fastSig = `${theme.id}|${activeWallMaterialId ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}|${panels.length}|${autoSig}|${panels
       .map(
         (p) =>
-          `${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(p.length)}:${Math.round(p.bottomY)}:${Math.round(p.height)}:${Math.round(p.thickness)}:${p.rotationY.toFixed(3)}:${p.wallMaterialId ?? ''}`
+          `${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(p.length)}:${Math.round(p.bottomY)}:${Math.round(p.height)}:${Math.round(p.thickness)}:${p.rotationY.toFixed(3)}:${p.wallMaterialId ?? ''}:${(p.openings ?? []).map((o) => `${o.kind},${o.offsetAlong},${o.width},${o.sillY},${o.height},${o.windowStyle ?? ''},${o.frameColor ?? ''},${o.shutterColor ?? ''}`).join('.')}`
       )
       .join(';')}`;
     if (fastSig === lastFastSig) return;
     lastFastSig = fastSig;
 
+    const graph = solveWallGraph(panels);
     const activeIds = new Set<string>();
+    panelById.clear();
     for (const panel of panels) {
       activeIds.add(panel.id);
+      panelById.set(panel.id, panel);
+      const meta = graph.byId[panel.id];
+      const openings = resolveWallOpeningsForPanel(panel, autoOpeningsByWallId?.[panel.id]);
       const effectiveMat = panel.wallMaterialId ?? activeWallMaterialId ?? null;
-      const geomKey = `${Math.round(panel.length)}|${Math.round(panel.height)}|${Math.round(panel.thickness)}|${theme.id}|${effectiveMat ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}`;
+      const matKey = `${theme.id}|${effectiveMat ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}`;
       const existing = pool.get(panel.id);
 
-      if (existing && existing.geomKey === geomKey) {
-        existing.pivot.position.set(
-          panel.x - WORLD1_CANON_CX,
-          panel.bottomY,
-          panel.y - WORLD1_CANON_CY
-        );
-        existing.pivot.rotation.y = panel.rotationY;
-        existing.pivot.userData.baseY = panel.bottomY;
+      if (existing && existing.matKey === matKey) {
+        applyWallPanelScaleInPlace(existing, panel, meta);
+        syncPiercedWallOpenings(existing, panel, openings, meta, usePbr);
         continue;
       }
 
-      const prevScaleY = existing ? existing.pivot.scale.y : 1;
+      const prevScaleY = existing
+        ? typeof existing.pivot.userData.cutawayScaleY === 'number'
+          ? (existing.pivot.userData.cutawayScaleY as number)
+          : existing.pivot.scale.y
+        : 1;
       if (existing) {
         group.remove(existing.pivot);
         existing.dispose();
@@ -190,8 +329,11 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
         activeTrimMaterialId,
         usePbr,
         maxAnisotropy,
-        geomKey
+        matKey,
+        meta,
+        openings
       );
+      built.pivot.userData.cutawayScaleY = prevScaleY;
       built.pivot.scale.y = prevScaleY;
       built.corniceMesh.visible = prevScaleY > 0.72;
       group.add(built.pivot);
@@ -203,6 +345,41 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
         group.remove(entry.pivot);
         entry.dispose();
         pool.delete(id);
+      }
+    }
+
+    // Sync deduplicated architectural corner pilaster posts at L/T/+ joints
+    const resolvedTheme = resolveWallThemeForSwatch(activeWallMaterialId, theme);
+    const trimSw = getCrossWorldMaterialById(activeTrimMaterialId);
+    const postTrimHex = trimSw?.primaryHex ?? resolvedTheme.worldTheme.wallOuterRim;
+    const postMatKey = `${postTrimHex}|${usePbr ? 1 : 0}`;
+    const activePostIds = new Set<string>();
+    for (const post of graph.cornerPosts) {
+      activePostIds.add(post.id);
+      const existingPost = postPool.get(post.id);
+      if (existingPost && existingPost.matKey === postMatKey) {
+        applyCornerPostInPlace(existingPost, post);
+        continue;
+      }
+      if (existingPost) {
+        group.remove(existingPost.pivot);
+        existingPost.dispose();
+      }
+      const created = buildCornerPostEntry(
+        post,
+        SHARED_UNIT_BOX_GEO,
+        postTrimHex,
+        usePbr,
+        postMatKey
+      );
+      group.add(created.pivot);
+      postPool.set(post.id, created);
+    }
+    for (const [id, postEntry] of postPool.entries()) {
+      if (!activePostIds.has(id)) {
+        group.remove(postEntry.pivot);
+        postEntry.dispose();
+        postPool.delete(id);
       }
     }
   };
@@ -217,25 +394,37 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
     const lerpAmt = Math.min(1, Math.max(0.05, dt * 11));
     const camX = camera.position.x;
     const camZ = camera.position.z;
-
     for (const entry of pool.values()) {
-      let duck = false;
-      if (allowOrbit) {
-        const outX = entry.pivot.position.x - roomCenterWx;
-        const outZ = entry.pivot.position.z - roomCenterWz;
-        const outLen = Math.hypot(outX, outZ);
-        if (outLen > 60) {
-          const toCamX = camX - entry.pivot.position.x;
-          const toCamZ = camZ - entry.pivot.position.z;
-          const distOutside = (toCamX * outX + toCamZ * outZ) / outLen;
-          duck = distOutside > 140;
-        }
-      }
-      const targetScaleY = duck ? 0.14 : 1.0;
-      entry.pivot.scale.y += (targetScaleY - entry.pivot.scale.y) * lerpAmt;
-      entry.corniceMesh.visible = entry.pivot.scale.y > 0.72;
+      stepWallCutawayDuck(
+        entry.pivot,
+        entry.corniceMesh,
+        camX,
+        camZ,
+        allowOrbit,
+        lerpAmt,
+        roomCenterWx,
+        roomCenterWz
+      );
+    }
+    for (const post of postPool.values()) {
+      stepWallCutawayDuck(
+        post.pivot,
+        post.capMesh,
+        camX,
+        camZ,
+        allowOrbit,
+        lerpAmt,
+        roomCenterWx,
+        roomCenterWz
+      );
     }
   };
+
+  const getWallCutawayScaleAt = (
+    canonX: number,
+    canonY: number,
+    wall?: WallSide
+  ): number => queryWallCutawayScaleAt(pool, panelById, canonX, canonY, wall);
 
   const dispose = () => {
     for (const entry of pool.values()) {
@@ -243,9 +432,15 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
       entry.dispose();
     }
     pool.clear();
+    panelById.clear();
+    for (const post of postPool.values()) {
+      group.remove(post.pivot);
+      post.dispose();
+    }
+    postPool.clear();
     lastFastSig = '';
     group.clear();
   };
 
-  return { group, sync, updateWallCutaways, dispose };
+  return { group, sync, updateWallCutaways, getWallCutawayScaleAt, dispose };
 }

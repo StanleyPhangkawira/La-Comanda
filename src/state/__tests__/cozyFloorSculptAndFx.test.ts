@@ -250,12 +250,23 @@ describe('Milestone 1: Zero-Reload Floor Sculpting & Calm Big Structural FX', ()
     expect(wallInPanelsGroup.scale.y).toBe(1);
     expect(wallInPanelsGroup.scale.z).toBe(1);
 
-    // Small prop still receives hover lift + scale bounce
+    // Hovering a small prop produces ZERO hover lift/bounce (only crisp white outline handles hover)
     fx.applyTargetTransforms(null, extrasGroup, 1.3, { hoveredTargetKey: 'prop:p1' }, true, {
       wallPanelsGroup,
     });
-    expect(propObj.position.y).toBe(7);
-    expect(propObj.scale.x).toBeGreaterThan(1.04);
+    expect(propObj.position.y).toBe(0);
+    expect(propObj.scale.x).toBe(1);
+    expect(propObj.scale.y).toBe(1);
+    expect(propObj.scale.z).toBe(1);
+
+    // Clicking to select a small prop triggers a lively pop/bounce spring
+    fx.applyTargetTransforms(null, extrasGroup, 1.4, { selectedTargetKey: 'prop:p1' }, true, {
+      wallPanelsGroup,
+    });
+    fx.applyTargetTransforms(null, extrasGroup, 1.46, { selectedTargetKey: 'prop:p1' }, true, {
+      wallPanelsGroup,
+    });
+    expect(propObj.scale.x).not.toBe(1);
 
     fx.dispose();
   });

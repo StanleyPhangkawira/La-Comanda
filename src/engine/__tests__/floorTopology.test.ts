@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFloorTopologyContext, getFloorElevationAt } from '../floorTopology';
+import { getElevatedPropObstacles } from '../topology/topologyElevationAndBuild';
 import { computeOrthogonalPath, resolveWalkableFloorPoint } from '../floorPathfinding';
 import { createDefaultRoomCustomizationExtra } from '../../utils/roomCustomizationTypes';
 import { TableSlot } from '../../types/game';
@@ -84,5 +85,51 @@ describe('floorTopology & floorPathfinding', () => {
       );
       expect(path.length).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it('routes server around interior wall panels instead of phasing through them', () => {
+    const extra = createDefaultRoomCustomizationExtra();
+    extra.wallPanels = [
+      {
+        id: 'wall_divider_v',
+        x: 500,
+        y: 520,
+        length: 220,
+        bottomY: 0,
+        height: 220,
+        thickness: 20,
+        rotationY: Math.PI / 2,
+      },
+      {
+        id: 'wall_loft_only',
+        x: 340,
+        y: 520,
+        length: 140,
+        bottomY: 180,
+        height: 160,
+        thickness: 20,
+        rotationY: 0,
+      },
+    ];
+    const topo = buildFloorTopologyContext('STANDARD', extra, null, 'RECT');
+
+    // Ground-floor straight shot across vertical divider wall at x=500, y=410..630 must detour around it
+    const path = computeOrthogonalPath(380, 520, 620, 520, emptySlots, [], 'STANDARD', false, topo);
+    expect(path.length).toBeGreaterThan(1);
+
+    let prev = { x: 380, y: 520 };
+    for (const wp of path) {
+      if (Math.abs(wp.y - prev.y) < 1 && wp.y > 410 && wp.y < 630) {
+        const crossesWallX = Math.min(prev.x, wp.x) < 490 && Math.max(prev.x, wp.x) > 510;
+        expect(crossesWallX).toBe(false);
+      }
+      prev = wp;
+    }
+
+    // Elevated loft wall should NOT block ground floor, but MUST block elevationY = 180
+    const groundPtUnderLoftWall = resolveWalkableFloorPoint(340, 520, emptySlots, [], 'STANDARD', false, topo);
+    expect(groundPtUnderLoftWall).toEqual({ x: 340, y: 520 });
+    const loftObs = getElevatedPropObstacles(topo, 180);
+    expect(loftObs.length).toBeGreaterThanOrEqual(2);
   });
 });

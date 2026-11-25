@@ -34,72 +34,56 @@ export const EditorRadialPetalMenu: React.FC<EditorRadialPetalMenuProps> = ({
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-  const cx = anchor ? Math.max(106, Math.min(vw - 106, anchor.screenX)) : 0;
-  const cy = anchor ? Math.max(112, Math.min(vh - 196, anchor.screenY)) : 0;
-  const radius = actions.length > 7 ? 74 : actions.length > 5 ? 66 : 58;
 
   return (
     <>
-      {/* Diegetic Radial Petal Ring */}
+      {/* Sleek Floating Selection Action Bar (docked cleanly beneath top corner pills so it NEVER overlaps Presets/Done or Undo/Redo) */}
       {anchor && actions.length > 0 && !isOrbiting && (
         <div
           key={JSON.stringify(anchor.target)}
-          className="pointer-events-none fixed left-0 top-0 z-40"
-          style={{ transform: `translate(${cx.toFixed(0)}px, ${cy.toFixed(0)}px)` }}
+          className="pointer-events-none fixed inset-x-0 top-[58px] z-40 flex justify-center px-3"
         >
-          {/* Subtle Center Title & Dismiss Dot */}
-          <div className="pointer-events-auto absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2">
+          <div className="animate-radial-pop pointer-events-auto flex items-center gap-1 rounded-full border border-[#F5E8D0]/22 bg-[#18111C]/95 px-2.5 py-1.5 shadow-[0_12px_28px_rgba(8,4,12,0.58)] backdrop-blur-md">
+            <span className="px-2 text-[11px] font-black tracking-wide text-amber-200/95">
+              {title}
+            </span>
+            <div className="mx-0.5 h-4 w-px bg-white/15" />
+            {actions.map((act) => (
+              <button
+                key={act.id}
+                type="button"
+                disabled={act.disabled}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  soundFX.playUiClick();
+                  act.onClick();
+                }}
+                title={act.label}
+                className={`group relative flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold transition-all active:scale-95 disabled:opacity-35 ${
+                  act.danger
+                    ? 'border-rose-400/40 bg-[#3B0D18]/90 text-rose-200 hover:bg-rose-600 hover:text-white'
+                    : act.active
+                    ? 'border-amber-300 bg-amber-400 text-[#1E130A]'
+                    : 'border-white/10 bg-white/6 text-[#FFF8E7]/90 hover:border-amber-300/60 hover:bg-white/12'
+                }`}
+              >
+                {act.icon}
+                <span className="hidden sm:inline">{act.label}</span>
+              </button>
+            ))}
+            <div className="mx-0.5 h-4 w-px bg-white/15" />
             <button
               type="button"
               onClick={() => {
                 soundFX.playUiClick();
                 petalProps.onClose();
               }}
-              title={`${title} · Close`}
-              className="animate-radial-pop flex h-8 w-8 items-center justify-center rounded-full border border-[#F5E8D0]/30 bg-[#18111C]/95 text-[#FFF8E7]/80 shadow-md transition-transform hover:scale-105 hover:text-amber-200 active:scale-95"
+              title="Deselect (Esc)"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[#FFF8E7]/70 transition-colors hover:bg-white/12 hover:text-amber-200"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
-
-          {actions.map((act, idx) => {
-            const angle = -Math.PI / 2 + (Math.PI * 2 * idx) / actions.length;
-            const px = Math.cos(angle) * radius;
-            const py = Math.sin(angle) * radius;
-            return (
-              <div
-                key={act.id}
-                className="pointer-events-auto absolute left-0 top-0"
-                style={{
-                  transform: `translate(calc(-50% + ${px.toFixed(1)}px), calc(-50% + ${py.toFixed(1)}px))`,
-                }}
-              >
-                <button
-                  type="button"
-                  disabled={act.disabled}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    soundFX.playUiClick();
-                    act.onClick();
-                  }}
-                  title={act.label}
-                  style={{ animationDelay: `${idx * 16}ms` }}
-                  className={`animate-radial-pop group relative flex h-10 w-10 items-center justify-center rounded-full border shadow-[0_6px_18px_rgba(8,4,12,0.55)] transition-transform hover:scale-110 active:scale-95 disabled:opacity-35 ${
-                    act.danger
-                      ? 'border-rose-400/50 bg-[#3B0D18]/96 text-rose-200 hover:bg-rose-600 hover:text-white'
-                      : act.active
-                      ? 'border-amber-300 bg-amber-400 text-[#1E130A]'
-                      : 'border-[#F5E8D0]/25 bg-[#18111C]/96 text-[#FFF8E7] hover:border-amber-300/70'
-                  }`}
-                >
-                  {act.icon}
-                  <span className="pointer-events-none absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#18111C]/92 px-1.5 py-0.5 text-[9px] font-bold text-[#FFF8E7] opacity-0 shadow transition-opacity group-hover:opacity-100">
-                    {act.label}
-                  </span>
-                </button>
-              </div>
-            );
-          })}
         </div>
       )}
 

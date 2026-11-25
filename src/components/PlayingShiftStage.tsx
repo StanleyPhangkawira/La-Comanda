@@ -15,6 +15,8 @@ import {
   VocabItem,
 } from '../types/game';
 import { DrinkTarget, FloorRoomSize } from './floor/floorCoords';
+import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import { FloorSimState } from '../engine/floorSimHelpers';
 import type { FloorSimStore } from '../state/floorSimStore';
 import { useOptionalShiftContext } from '../state/shift/useShiftSelectors';
@@ -61,6 +63,11 @@ export interface PlayingShiftStageProps {
   currentFloorDiff: LevelFloorDiffSummary | null;
   isMobileViewport: boolean;
   roomSize: FloorRoomSize;
+  /** Optional player-customized bistro layout & extra decor/decks for Campaign reuse. */
+  customRoomLayout?: CustomRoomLayout | null;
+  roomLayoutRev?: number;
+  customizationExtra?: RoomCustomizationExtra | null;
+  customizationRev?: number;
   visualStyle: ShiftVisualStyle;
   onToggleVisualStyle: () => void;
   // Floor selections & armed states (supplied via ShiftContext or optional props)

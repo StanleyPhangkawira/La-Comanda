@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import {
+  resolveEditorTargetFootprint,
+  resolveNonOverlappingPosition,
+} from '../editor/editorOverlapGuard';
 import type { TableSlot } from '../../types/game';
 import { createRoomEditorStore } from '../../state/editor/roomEditorStore';
 import {
@@ -61,7 +65,7 @@ describe('Room Editor Flaws Fixes', () => {
     store.setExtra(
       (prev) => ({
         ...prev,
-        tableStylesBySlot: { 0: 'STANDARD', 2: 'LOUNGE_BOOTH' },
+        tableStylesBySlot: { 0: 'STANDARD', 2: 'STANDARD' },
       }),
       { skipUndo: true }
     );
@@ -73,7 +77,7 @@ describe('Room Editor Flaws Fixes', () => {
     );
     expect(store.getExtra().tableStylesBySlot).toEqual({
       0: 'STANDARD',
-      1: 'LOUNGE_BOOTH',
+      1: 'STANDARD',
     });
   });
 
@@ -280,5 +284,48 @@ describe('Room Editor Flaws Fixes', () => {
       freeform: false,
     });
     expect(evalOnWing.isTossReady).toBe(false);
+  });
+
+  it('prevents overlapping tables/props/walls by default in editor mode', () => {
+    const layout = createDefaultCustomRoomLayout('STANDARD');
+    const extra = createDefaultRoomCustomizationExtra();
+    const slots = [makeSlot(0, 340, 380), makeSlot(1, 700, 380)];
+    const fp = resolveEditorTargetFootprint({ kind: 'TABLE', slotIndex: 1 }, slots, extra);
+    expect(fp).not.toBeNull();
+
+    // Dragging table #1 directly onto table #0 is rejected
+    const blocked = resolveNonOverlappingPosition({
+      desiredX: 340,
+      desiredY: 380,
+      currentX: 700,
+      currentY: 380,
+      halfW: fp!.halfW,
+      halfH: fp!.halfH,
+      elevationY: 0,
+      slots,
+      extra,
+      roomSize: 'STANDARD',
+      customLayout: layout,
+      ignoreTarget: { kind: 'TABLE', slotIndex: 1 },
+    });
+    // Dragging table #1 directly onto table #0 refuses to overlap and keeps X at currentX (700)
+    expect(blocked).toEqual({ x: 700, y: 380 });
+
+    // Dragging to an open spot succeeds
+    const open = resolveNonOverlappingPosition({
+      desiredX: 700,
+      desiredY: 440,
+      currentX: 700,
+      currentY: 380,
+      halfW: fp!.halfW,
+      halfH: fp!.halfH,
+      elevationY: 0,
+      slots,
+      extra,
+      roomSize: 'STANDARD',
+      customLayout: layout,
+      ignoreTarget: { kind: 'TABLE', slotIndex: 1 },
+    });
+    expect(open).toEqual({ x: 700, y: 440 });
   });
 });

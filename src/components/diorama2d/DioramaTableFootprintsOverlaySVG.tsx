@@ -117,8 +117,8 @@ export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOv
                 roomSize
               );
 
-        const strokeColor = !isValid ? '#FB7185' : isSelected ? '#FDE047' : '#FFF8E7';
-        const fillColor = !isValid ? '#F43F5E' : isSelected ? '#F7BA55' : '#FDE68A';
+        const strokeColor = !isValid ? '#FB7185' : 'transparent';
+        const fillColor = !isValid ? '#F43F5E' : '#FFFFFF';
 
         const showStretchOrb =
           editorToolMode === 'MOVE' &&
@@ -147,10 +147,10 @@ export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOv
               className={cursorClass}
               points={points}
               fill={fillColor}
-              fillOpacity={!isValid ? 0.24 : isSelected ? 0.18 : isHov ? 0.1 : 0.001}
-              stroke={showHighlight ? strokeColor : 'transparent'}
-              strokeOpacity={!isValid ? 0.95 : isSelected ? 0.95 : 0.72}
-              strokeWidth={!isValid || isSelected ? 2.6 : 1.7}
+              fillOpacity={!isValid ? 0.24 : 0.001}
+              stroke={showHighlight && !isValid ? strokeColor : 'transparent'}
+              strokeOpacity={0.95}
+              strokeWidth={2.4}
               onPointerDown={(e) =>
                 onEditorTargetPointerDown?.(e, target, originX, originY)
               }
@@ -175,25 +175,28 @@ export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOv
                 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <circle
-                  cx="0"
-                  cy="0"
-                  r="11"
+                <rect
+                  x="-21"
+                  y="-11"
+                  width="42"
+                  height="22"
+                  rx="11"
                   fill="#18111C"
                   fillOpacity="0.94"
-                  stroke="#FBBF24"
-                  strokeWidth="2"
+                  stroke="#FFFFFF"
+                  strokeWidth="1.8"
                 />
                 <text
                   x="0"
                   y="3.5"
                   textAnchor="middle"
-                  fill="#FEF08A"
-                  fontSize="10"
+                  fill="#FFFFFF"
+                  fontSize="9.5"
                   fontWeight="900"
+                  fontFamily="JetBrains Mono, monospace"
                   pointerEvents="none"
                 >
-                  ↔
+                  {`${seatCount}p↔`}
                 </text>
               </g>
             )}

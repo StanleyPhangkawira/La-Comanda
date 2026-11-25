@@ -6,10 +6,11 @@
 
 export const FREEFORM_CELL_SIZE = 128;
 
-const MIN_COL = -4;
-const MAX_COL = 15;
-const MIN_ROW = -3;
-const MAX_ROW = 9;
+// 300% expanded buildable grid (~6656 × 4480 canonical units) while starting room remains standard
+const MIN_COL = -20;
+const MAX_COL = 31;
+const MIN_ROW = -14;
+const MAX_ROW = 20;
 const MIN_ROOM_CELLS = 6;
 
 export function cellKey(col: number, row: number): string {

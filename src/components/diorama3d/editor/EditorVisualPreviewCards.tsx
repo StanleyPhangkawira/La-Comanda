@@ -1,28 +1,28 @@
-import React, { useState } from 'react';
-import { Copy, Eraser, RotateCw } from 'lucide-react';
+import React from 'react';
+import { Copy, Eraser, Link2, RotateCw, Unlink2 } from 'lucide-react';
 import {
-  CROSS_WORLD_PROP_REGISTRY,
-  CrossWorldPropCategory,
   CrossWorldPropEntry,
 } from '../../../utils/editor/crossWorldPropRegistry';
 import {
-  CROSS_WORLD_MATERIAL_SWATCHES,
   CrossWorldMaterialCategory,
 } from '../../../utils/editor/crossWorldMaterials';
-import { CustomRoomShape } from '../../../utils/roomCustomizationTypes';
+import {
+  CustomRoomShape,
+  FenceStyleId,
+  StaircaseStyleId,
+} from '../../../utils/roomCustomizationTypes';
+import { STAIRCASE_STYLE_CATALOG } from '../../../utils/editor/stairPlacementSolver';
+import { StaircaseMiniSvg } from './EditorStairAndFenceMiniSvgs';
+import { EditorPropsPreviewFan } from './EditorPropsPreviewFan';
 import {
   BuildBrushKind,
-  getPropEntryDisplayName,
-  PaintBrushCategory,
   PaintBrushSpec,
   RoomEditorToolMode,
-  SEAT_PAINT_SWATCHES,
   TABLE_BRUSH_CATALOG,
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
 import { soundFX } from '../../../utils/sound';
-import { EditorMaterialPreviewStrip } from './EditorMaterialPreviewStrip';
-import { BuildMiniSvg, PropMiniSvg, TableMiniSvg } from './EditorMiniPreviewSvgs';
+import { BuildMiniSvg, TableMiniSvg } from './EditorMiniPreviewSvgs';
 
 const ROOM_SHAPES: ReadonlyArray<{ id: CustomRoomShape; label: string }> = [
   { id: 'RECT', label: 'Rect' },
@@ -36,12 +36,21 @@ interface EditorVisualPreviewCardsProps {
   toolMode: RoomEditorToolMode;
   buildBrush: BuildBrushKind;
   onSelectBuildBrush: (brush: BuildBrushKind) => void;
+  floorBuildLevelY?: number;
+  onSelectFloorBuildLevelY?: (elevY: number) => void;
+  onRestoreScenicWindows?: () => void;
+  stairStyle?: StaircaseStyleId;
+  onSelectStairStyle?: (style: StaircaseStyleId) => void;
   activeRoomShape: CustomRoomShape;
   onSelectRoomShape: (shape: CustomRoomShape) => void;
+  autoWrapContourWalls?: boolean;
+  onToggleAutoWrapContourWalls?: () => void;
   tableBrush: TableBrushSpec;
   onSelectTableBrush: (spec: TableBrushSpec) => void;
   propEntry: CrossWorldPropEntry;
   onSelectPropEntry: (entry: CrossWorldPropEntry) => void;
+  fenceStyle?: FenceStyleId;
+  onSelectFenceStyle?: (style: FenceStyleId) => void;
   ghostRotation: number;
   onRotateGhost: () => void;
   paintBrush: PaintBrushSpec;
@@ -59,12 +68,21 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
   toolMode,
   buildBrush,
   onSelectBuildBrush,
+  floorBuildLevelY = 0,
+  onSelectFloorBuildLevelY,
+  onRestoreScenicWindows,
+  stairStyle = 'stair_w1',
+  onSelectStairStyle,
   activeRoomShape,
   onSelectRoomShape,
+  autoWrapContourWalls = true,
+  onToggleAutoWrapContourWalls,
   tableBrush,
   onSelectTableBrush,
   propEntry,
   onSelectPropEntry,
+  fenceStyle = 'fence_wrought_iron',
+  onSelectFenceStyle,
   ghostRotation,
   onRotateGhost,
   paintBrush,
@@ -73,20 +91,8 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
   onSelectToolMode,
   isOrbiting,
 }) => {
-  const [propCat, setPropCat] = useState<'ALL' | CrossWorldPropCategory>('ALL');
-  const [paintTab, setPaintTab] = useState<PaintBrushCategory>('SEAT');
-
-  if (toolMode === 'MOVE') return null;
-
-  const filteredProps =
-    propCat === 'ALL'
-      ? CROSS_WORLD_PROP_REGISTRY
-      : CROSS_WORLD_PROP_REGISTRY.filter((p) => p.category === propCat);
-
-  const paintSwatches =
-    paintTab === 'SEAT'
-      ? []
-      : CROSS_WORLD_MATERIAL_SWATCHES.filter((s) => s.category === paintTab);
+  // Move & Paint open ZERO bottom drawer (Paint blooms a curved swatch arc on click!)
+  if (toolMode === 'MOVE' || toolMode === 'PAINT') return null;
 
   return (
     <div
@@ -95,22 +101,21 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
       }`}
     >
       <div className="pointer-events-auto max-w-[min(92vw,740px)] rounded-2xl border border-[#F5E8D0]/20 bg-[#18111C]/96 px-3 py-2.5 shadow-[0_14px_36px_rgba(8,4,12,0.58)]">
-        {/* BUILD FAN */}
+        {/* BUILD FAN — ONLY Floor, Wall, and Stairs (with 12 world staircase designs) */}
         {toolMode === 'BUILD' && (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-center gap-1.5 overflow-x-auto">
+            <div className="flex items-center justify-center gap-2 overflow-x-auto">
               {(
                 [
-                  { id: 'ADD_ROOM', label: '+ Room' },
-                  { id: 'CARVE_ROOM', label: 'Carve' },
+                  { id: 'ADD_ROOM', label: 'Floor' },
                   { id: 'WALL', label: 'Wall' },
-                  { id: 'RAISED_DECK', label: 'Deck / Loft' },
-                  { id: 'SUNKEN_BAY', label: 'Sunken Bay' },
-                  { id: 'MEZZ_WING', label: 'Mezzanine' },
-                  { id: 'ARCH_WING', label: 'Arch Wing' },
+                  { id: 'STAIR', label: 'Stairs' },
                 ] as const
               ).map((b) => {
-                const active = buildBrush === b.id;
+                const active =
+                  buildBrush === b.id ||
+                  (b.id === 'ADD_ROOM' &&
+                    (buildBrush === 'FREE_FLOOR' || buildBrush === 'CARVE_ROOM'));
                 return (
                   <button
                     key={b.id}
@@ -119,7 +124,7 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
                       soundFX.playUiClick();
                       onSelectBuildBrush(b.id);
                     }}
-                    className={`flex shrink-0 flex-col items-center gap-1 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-all active:scale-95 ${
+                    className={`flex shrink-0 flex-col items-center gap-1 rounded-xl px-4 py-1.5 text-[10px] font-bold transition-all active:scale-95 ${
                       active
                         ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/65'
                         : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'
@@ -131,29 +136,156 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
                 );
               })}
             </div>
-            {/* Compact Room Silhouette Switcher */}
-            <div className="flex items-center justify-center gap-1 border-t border-white/10 pt-1.5">
-              {ROOM_SHAPES.map((sh) => {
-                const active = activeRoomShape === sh.id;
-                return (
+
+            {/* 12 World Staircase Designs picker when Stairs is active */}
+            {buildBrush === 'STAIR' && onSelectStairStyle && (
+              <div className="flex items-center gap-1.5 overflow-x-auto border-t border-white/10 pt-1.5 pb-0.5">
+                {STAIRCASE_STYLE_CATALOG.map((st) => {
+                  const active = stairStyle === st.id;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playUiClick();
+                        onSelectStairStyle(st.id);
+                      }}
+                      title={st.label}
+                      className={`flex shrink-0 flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[10px] font-bold transition-all active:scale-95 ${
+                        active
+                          ? 'bg-amber-400/22 text-amber-200 ring-1 ring-amber-300/70'
+                          : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'
+                      }`}
+                    >
+                      <StaircaseMiniSvg spec={st} />
+                      <span className="whitespace-nowrap">{st.shortLabel}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={onRotateGhost}
+                  title="Turn Stairs 90° (R)"
+                  className="ml-1 flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-bold text-amber-200 hover:bg-white/18"
+                >
+                  <RotateCw className="h-3 w-3" />
+                  <span>{Math.round(((ghostRotation * 180) / Math.PI) % 360)}°</span>
+                </button>
+              </div>
+            )}
+
+            {/* Unified Floor controls: + Floor / - Floor + Floor Height (1F / 2F / 3F) + Silhouettes + Walls */}
+            {buildBrush !== 'STAIR' && buildBrush !== 'WALL' && (
+              <div className="flex flex-wrap items-center justify-center gap-1 border-t border-white/10 pt-1.5">
+                {(
+                  [
+                    { id: 'ADD_ROOM', label: '+ Floor' },
+                    { id: 'CARVE_ROOM', label: '- Floor' },
+                  ] as const
+                ).map((sub) => {
+                  const isActive =
+                    sub.id === 'ADD_ROOM'
+                      ? buildBrush === 'ADD_ROOM' || buildBrush === 'FREE_FLOOR'
+                      : buildBrush === 'CARVE_ROOM';
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playUiClick();
+                        onSelectBuildBrush(sub.id);
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                        isActive
+                          ? sub.id === 'CARVE_ROOM'
+                            ? 'bg-rose-400 text-[#220912]'
+                            : 'bg-emerald-400 text-[#0B1E16]'
+                          : 'bg-white/6 text-[#FFF8E7]/75 hover:bg-white/12'
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
+                {onSelectFloorBuildLevelY && (
+                  <>
+                    <span className="mx-1 h-3 w-px bg-white/15" />
+                    {(
+                      [
+                        { y: 0, label: '1F' },
+                        { y: 128, label: '2F' },
+                        { y: 256, label: '3F' },
+                      ] as const
+                    ).map((lvl) => (
+                      <button
+                        key={lvl.y}
+                        type="button"
+                        title={`Paint custom-shape floor on ${lvl.label}`}
+                        onClick={() => {
+                          soundFX.playUiClick();
+                          onSelectFloorBuildLevelY(lvl.y);
+                          if (buildBrush === 'CARVE_ROOM') onSelectBuildBrush('ADD_ROOM');
+                        }}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black transition-colors ${
+                          floorBuildLevelY === lvl.y
+                            ? 'bg-sky-400 text-[#071B2A]'
+                            : 'bg-white/6 text-[#FFF8E7]/70 hover:bg-white/12'
+                        }`}
+                      >
+                        {lvl.label}
+                      </button>
+                    ))}
+                  </>
+                )}
+                <span className="mx-1 h-3 w-px bg-white/15" />
+                {ROOM_SHAPES.map((sh) => {
+                  const active = activeRoomShape === sh.id;
+                  return (
+                    <button
+                      key={sh.id}
+                      type="button"
+                      onClick={() => {
+                        soundFX.playEditorPop(0.95);
+                        onSelectRoomShape(sh.id);
+                      }}
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
+                        active
+                          ? 'bg-amber-400 text-[#1E130A]'
+                          : 'text-[#FFF8E7]/65 hover:bg-white/10 hover:text-[#FFF8E7]'
+                      }`}
+                    >
+                      {sh.label}
+                    </button>
+                  );
+                })}
+                {onToggleAutoWrapContourWalls && (
                   <button
-                    key={sh.id}
                     type="button"
                     onClick={() => {
-                      soundFX.playEditorPop(0.95);
-                      onSelectRoomShape(sh.id);
+                      soundFX.playUiClick();
+                      onToggleAutoWrapContourWalls();
                     }}
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
-                      active
-                        ? 'bg-amber-400 text-[#1E130A]'
-                        : 'text-[#FFF8E7]/65 hover:bg-white/10 hover:text-[#FFF8E7]'
+                    title={
+                      autoWrapContourWalls
+                        ? 'Auto-wrap perimeter walls to sculpted floor (click to decouple)'
+                        : 'Walls decoupled from sculpted floor (click to couple)'
+                    }
+                    className={`ml-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition-colors ${
+                      autoWrapContourWalls
+                        ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/60'
+                        : 'bg-white/6 text-[#FFF8E7]/60 hover:bg-white/12'
                     }`}
                   >
-                    {sh.label}
+                    {autoWrapContourWalls ? (
+                      <Link2 className="h-3 w-3" />
+                    ) : (
+                      <Unlink2 className="h-3 w-3" />
+                    )}
+                    <span>Walls</span>
                   </button>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -184,154 +316,19 @@ export const EditorVisualPreviewCards: React.FC<EditorVisualPreviewCardsProps> =
           </div>
         )}
 
-        {/* PROPS FAN */}
+        {/* PROPS FAN (extracted into EditorPropsPreviewFan with 12 Fences + Windows & Arches + Decks + Props) */}
         {toolMode === 'PROPS' && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 overflow-x-auto">
-                {(
-                  [
-                    { id: 'ALL', label: 'All' },
-                    { id: 'BOTANICAL', label: 'Plants' },
-                    { id: 'DECOR', label: 'Decor' },
-                    { id: 'STRUCTURE', label: 'Dividers' },
-                    { id: 'SEATING', label: 'Lounge' },
-                    { id: 'LIGHTING', label: 'Lamps' },
-                  ] as const
-                ).map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      soundFX.playUiClick();
-                      setPropCat(cat.id);
-                    }}
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition-colors ${
-                      propCat === cat.id
-                        ? 'bg-amber-400 text-[#1E130A]'
-                        : 'text-[#FFF8E7]/65 hover:bg-white/10'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={onRotateGhost}
-                title="Rotate 45° (R)"
-                className="flex shrink-0 items-center gap-1 rounded-full bg-white/8 px-2.5 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-white/15"
-              >
-                <RotateCw className="h-3 w-3" />
-                <span>{Math.round(((ghostRotation * 180) / Math.PI) % 360)}°</span>
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {filteredProps.map((entry) => {
-                const active = propEntry.id === entry.id;
-                return (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => {
-                      soundFX.playUiClick();
-                      onSelectPropEntry(entry);
-                    }}
-                    className={`flex shrink-0 flex-col items-center gap-0.5 rounded-xl px-2.5 py-1.5 text-[10px] font-bold transition-all ${
-                      active
-                        ? 'bg-amber-400/20 text-amber-200 ring-1 ring-amber-300/65'
-                        : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'
-                    }`}
-                  >
-                    <PropMiniSvg
-                      kind={entry.baseKind}
-                      accent={entry.accentHex}
-                      secondary={entry.secondaryHex}
-                    />
-                    <span className="whitespace-nowrap">{getPropEntryDisplayName(entry)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* PAINT SWATCH FAN */}
-        {toolMode === 'PAINT' && (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-center gap-1">
-              {(
-                [
-                  { id: 'SEAT', label: 'Seats' },
-                  { id: 'FLOOR', label: 'Floor' },
-                  { id: 'WALL', label: 'Walls' },
-                  { id: 'TABLE', label: 'Tables' },
-                  { id: 'RUG', label: 'Rug' },
-                  { id: 'WAITING', label: 'Line' },
-                  { id: 'TRIM', label: 'Trim' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    soundFX.playUiClick();
-                    setPaintTab(tab.id);
-                  }}
-                  className={`rounded-full px-3 py-0.5 text-[10px] font-bold transition-colors ${
-                    paintTab === tab.id
-                      ? 'bg-amber-400 text-[#1E130A]'
-                      : 'text-[#FFF8E7]/65 hover:bg-white/10'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {paintTab === 'SEAT' ? (
-              <div className="flex items-center justify-center gap-2">
-                {SEAT_PAINT_SWATCHES.map((sw) => {
-                  const active =
-                    paintBrush.category === 'SEAT' && paintBrush.seatColor === sw.seatColor;
-                  return (
-                    <button
-                      key={sw.label}
-                      type="button"
-                      onClick={() => {
-                        soundFX.playUiClick();
-                        onSelectPaintBrush({
-                          category: 'SEAT',
-                          label: sw.label,
-                          hex: sw.hex,
-                          seatColor: sw.seatColor,
-                        });
-                      }}
-                      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold transition-all ${
-                        active
-                          ? 'bg-white/15 text-[#FFF8E7] ring-1 ring-amber-300'
-                          : 'bg-white/5 text-[#FFF8E7]/75 hover:bg-white/10'
-                      }`}
-                    >
-                      <span
-                        className="h-4 w-4 rounded-full border border-white/40"
-                        style={{ backgroundColor: sw.hex }}
-                      />
-                      <span>{sw.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <EditorMaterialPreviewStrip
-                swatches={paintSwatches}
-                activeSwatchId={paintBrush.swatchId}
-                onSelectSwatch={onSelectPaintBrush}
-                onApplyMaterialImmediate={onApplyMaterialImmediate}
-              />
-            )}
-          </div>
+          <EditorPropsPreviewFan
+            buildBrush={buildBrush}
+            onSelectBuildBrush={onSelectBuildBrush}
+            propEntry={propEntry}
+            onSelectPropEntry={onSelectPropEntry}
+            fenceStyle={fenceStyle}
+            onSelectFenceStyle={onSelectFenceStyle ?? (() => {})}
+            onRestoreScenicWindows={onRestoreScenicWindows}
+            ghostRotation={ghostRotation}
+            onRotateGhost={onRotateGhost}
+          />
         )}
 
         {/* CLONE / ERASE SUB-SWITCHER */}

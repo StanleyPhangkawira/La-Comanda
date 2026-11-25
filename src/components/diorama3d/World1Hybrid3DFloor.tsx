@@ -354,8 +354,18 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       topologyMeta: { roomShape: effShape, experimentalWorldId: expId },
       raycastPlaneAtClient: (cx: number, cy: number, ey: number) =>
         raycastPlaneRef.current?.(cx, cy, ey) ?? null,
+      onUpdatePropTransform: p.onEditorUpdatePropTransform,
+      onDragUndoGroupChange: p.onEditorDragUndoGroupChange,
     }),
-    [projectionRev, customRoomLayout, customizationExtra, effShape, expId]
+    [
+      projectionRev,
+      customRoomLayout,
+      customizationExtra,
+      effShape,
+      expId,
+      p.onEditorUpdatePropTransform,
+      p.onEditorDragUndoGroupChange,
+    ]
   );
 
   useWorld1EditorAnchorSync({

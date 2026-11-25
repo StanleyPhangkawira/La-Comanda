@@ -1,17 +1,22 @@
 import React, { useCallback, useRef } from 'react';
 import {
-  DECK_ELEVATION_MAX,
-  DECK_ELEVATION_MIN,
   RoomCustomizationExtra,
   RoomElevationZone,
 } from '../../../utils/roomCustomizationTypes';
 import type { DeckEdgeSide } from '../../../utils/editor/cozyContextRules';
+import {
+  snapDeckEdgeToNeighbors,
+  snapDeckElevationTier,
+} from '../../../utils/editor/editorSmartSnap';
+import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
+
+export type DeckResizeHandle = DeckEdgeSide | 'nw' | 'ne' | 'sw' | 'se';
 
 interface DeckEdgeResizeSession {
   kind: 'EDGE';
   pointerId: number;
   zoneId: string;
-  edge: DeckEdgeSide;
+  handle: DeckResizeHandle;
   origLeft: number;
   origRight: number;
   origTop: number;
@@ -51,7 +56,8 @@ const MIN_DECK_D = 84;
 
 /**
  * Dedicated 60fps pointer controller for post-placement Raised Deck / Loft / Sunken Bay
- * rim edge resizing and vertical height dragging (-64 .. +560).
+ * edge & corner bi-axial resizing (with neighbor edge magnet snap) and vertical height
+ * dragging with magnetic story detents (-24, 0, +28, +64, +128, +224).
  */
 export function useDeckHandleDrag({
   tableEditorMode,
@@ -63,9 +69,10 @@ export function useDeckHandleDrag({
 }: UseDeckHandleDragParams) {
   const sessionRef = useRef<DeckHandleSession | null>(null);
   const lastElevRef = useRef<number>(0);
+  const lastEdgeSnapSigRef = useRef<string>('');
 
   const handleDeckEdgeStart = useCallback(
-    (e: React.PointerEvent, zoneId: string, edge: DeckEdgeSide) => {
+    (e: React.PointerEvent, zoneId: string, handle: DeckResizeHandle) => {
       if (!tableEditorMode || e.button !== 0) return;
       const zone = customizationExtra?.elevationZones.find((z) => z.id === zoneId);
       if (!zone) return;
@@ -75,7 +82,7 @@ export function useDeckHandleDrag({
         kind: 'EDGE',
         pointerId: e.pointerId,
         zoneId,
-        edge,
+        handle,
         origLeft: zone.x - zone.w * 0.5,
         origRight: zone.x + zone.w * 0.5,
         origTop: zone.y - zone.d * 0.5,
@@ -129,18 +136,16 @@ export function useDeckHandleDrag({
         return true;
       }
 
-      const snap = (v: number) => (e.shiftKey ? Math.round(v) : Math.round(v / 16) * 16);
+      const freeform = e.shiftKey;
 
       if (s.kind === 'HEIGHT') {
         const dyPx = s.startClientY - e.clientY;
         const rawElev = s.startElevation + dyPx * 2.2;
-        const nextElev = Math.max(
-          DECK_ELEVATION_MIN,
-          Math.min(DECK_ELEVATION_MAX, snap(rawElev))
-        );
+        const { elevation: nextElev, snappedTier } = snapDeckElevationTier(rawElev, freeform, 16);
         if (nextElev !== lastElevRef.current) {
           const prevElev = lastElevRef.current;
           lastElevRef.current = nextElev;
+          editorSoundFX.playSnapTick(snappedTier ? 'JOIN' : 'GRID');
           const coalesceUndo = s.didMutate;
           s.didMutate = true;
           onEditorUpdateDeckGeom?.(
@@ -158,15 +163,56 @@ export function useDeckHandleDrag({
             clientToCanonCoords(e.clientX, e.clientY)
           : clientToCanonCoords(e.clientX, e.clientY);
 
+      const zones = customizationExtra?.elevationZones ?? [];
+      let snappedNeighbor = false;
+      const snapX = (v: number) => {
+        const res = snapDeckEdgeToNeighbors({
+          zoneId: s.zoneId,
+          axis: 'x',
+          rawCoord: v,
+          zones,
+          freeform,
+          snapStep: 16,
+        });
+        if (res.snapped) snappedNeighbor = true;
+        return res.coord;
+      };
+      const snapY = (v: number) => {
+        const res = snapDeckEdgeToNeighbors({
+          zoneId: s.zoneId,
+          axis: 'y',
+          rawCoord: v,
+          zones,
+          freeform,
+          snapStep: 16,
+        });
+        if (res.snapped) snappedNeighbor = true;
+        return res.coord;
+      };
+
       let left = s.origLeft;
       let right = s.origRight;
       let top = s.origTop;
       let bot = s.origBot;
 
-      if (s.edge === 'left') left = Math.min(right - MIN_DECK_W, snap(ptr.x));
-      else if (s.edge === 'right') right = Math.max(left + MIN_DECK_W, snap(ptr.x));
-      else if (s.edge === 'back') top = Math.min(bot - MIN_DECK_D, snap(ptr.y));
-      else if (s.edge === 'front') bot = Math.max(top + MIN_DECK_D, snap(ptr.y));
+      if (s.handle === 'left' || s.handle === 'nw' || s.handle === 'sw') {
+        left = Math.min(right - MIN_DECK_W, snapX(ptr.x));
+      }
+      if (s.handle === 'right' || s.handle === 'ne' || s.handle === 'se') {
+        right = Math.max(left + MIN_DECK_W, snapX(ptr.x));
+      }
+      if (s.handle === 'back' || s.handle === 'nw' || s.handle === 'ne') {
+        top = Math.min(bot - MIN_DECK_D, snapY(ptr.y));
+      }
+      if (s.handle === 'front' || s.handle === 'sw' || s.handle === 'se') {
+        bot = Math.max(top + MIN_DECK_D, snapY(ptr.y));
+      }
+
+      const sig = `${left},${right},${top},${bot}`;
+      if (snappedNeighbor && sig !== lastEdgeSnapSigRef.current) {
+        lastEdgeSnapSigRef.current = sig;
+        editorSoundFX.playSnapTick('JOIN');
+      }
 
       const w = Math.round(right - left);
       const d = Math.round(bot - top);
@@ -178,7 +224,13 @@ export function useDeckHandleDrag({
       onEditorUpdateDeckGeom?.(s.zoneId, { x, y, w, d }, { coalesceUndo });
       return true;
     },
-    [raycastPlaneAtClientRef, clientToCanonCoords, onEditorUpdateDeckGeom, onEditorDragUndoGroupChange]
+    [
+      customizationExtra?.elevationZones,
+      raycastPlaneAtClientRef,
+      clientToCanonCoords,
+      onEditorUpdateDeckGeom,
+      onEditorDragUndoGroupChange,
+    ]
   );
 
   const handleDeckHandleEnd = useCallback(

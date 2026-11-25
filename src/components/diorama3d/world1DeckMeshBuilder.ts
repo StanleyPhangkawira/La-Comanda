@@ -5,10 +5,17 @@ import {
   RoomElevationZone,
 } from '../../utils/roomCustomizationTypes';
 import { getCrossWorldMaterialById } from '../../utils/editor/crossWorldMaterials';
-import type { DeckEdgeSide, SmartDeckContext } from '../../utils/editor/cozyContextRules';
+import type {
+  DeckBridgeStair,
+  DeckEdgeSide,
+  EdgeIntervalGap,
+  SmartDeckContext,
+} from '../../utils/editor/cozyContextRules';
+import { splitEdgeInterval } from '../../engine/topology/floorZoneGraphBuilder';
 import { canonToWorld3D } from './world1CameraMath';
 import { createExperimentalPbrFactory } from './experimental/experimentalPbrMaterials';
 import { bindCachedFloorTileToMaterial } from './floorTileTextureCache';
+import { buildFreeFloorSlabGroup3D } from './world1FreeFloorSlabBuilder';
 import type { BuiltEntity3D } from './world1CustomPropMeshes';
 
 const ELEV_COLORS: Record<
@@ -33,6 +40,19 @@ export function computeSmartDeckGeomKey(
   const floorSwatch = z.floorMaterialId ?? activeMaterials?.floor ?? '';
   const wallSwatch = activeMaterials?.wall ?? '';
   const trimSwatch = activeMaterials?.trim ?? '';
+  const openSig = (['front', 'back', 'left', 'right'] as const)
+    .map((s) =>
+      (ctx.openEdgeIntervals[s] ?? [])
+        .map((g) => `${Math.round(g.a - (s === 'front' || s === 'back' ? z.x : z.y))}:${Math.round(g.b - (s === 'front' || s === 'back' ? z.x : z.y))}`)
+        .join(',')
+    )
+    .join('/');
+  const bridgeSig = ctx.bridgeStairs
+    .map(
+      (b) =>
+        `${b.side}:${Math.round(b.centerAlong - (b.side === 'front' || b.side === 'back' ? z.x : z.y))}:${b.width}:${b.fromElev}:${b.toElev}`
+    )
+    .join(',');
   const flags = [
     ctx.tierState,
     ctx.resolvedSupport,
@@ -45,8 +65,14 @@ export function computeSmartDeckGeomKey(
     ctx.touchingWalls.back ? 1 : 0,
     ctx.touchingWalls.left ? 1 : 0,
     ctx.touchingWalls.right ? 1 : 0,
+    openSig,
+    bridgeSig,
   ].join(':');
-  return `${z.w}|${z.d}|${z.elevation}|${z.hasSteps ? 1 : 0}|${z.hasRailing ? 1 : 0}|${z.materialStyle}|${usePbr ? 1 : 0}|${floorSwatch}|${wallSwatch}|${trimSwatch}|${flags}`;
+  const contourSig =
+    z.contour && z.contour.length >= 4
+      ? z.contour.map(([cx, cy]) => `${Math.round(cx - z.x)},${Math.round(cy - z.y)}`).join(';')
+      : '';
+  return `${z.isFreeFloor ? 1 : 0}|${z.w}|${z.d}|${z.elevation}|${z.hasSteps ? 1 : 0}|${z.hasRailing ? 1 : 0}|${z.materialStyle}|${usePbr ? 1 : 0}|${floorSwatch}|${wallSwatch}|${trimSwatch}|${flags}|${contourSig}`;
 }
 
 function addSmartStairFlight(params: {
@@ -101,6 +127,94 @@ function addSmartStairFlight(params: {
   zoneGrp.add(flightGrp);
 }
 
+function addDeckBridgeStairFlight(params: {
+  zoneGrp: THREE.Group;
+  f: ReturnType<typeof createExperimentalPbrFactory>;
+  z: RoomElevationZone;
+  bridge: DeckBridgeStair;
+  treadMat: THREE.Material;
+  railMat: THREE.Material;
+}) {
+  const { zoneGrp, f, z, bridge, treadMat, railMat } = params;
+  const deltaH = Math.max(12, bridge.toElev - bridge.fromElev);
+  const steps = Math.max(2, Math.min(6, Math.round(deltaH / 18)));
+  const treadDepth = 16;
+  const flightGrp = new THREE.Group();
+  const offsetAlong =
+    bridge.side === 'front' || bridge.side === 'back'
+      ? bridge.centerAlong - z.x
+      : bridge.centerAlong - z.y;
+
+  if (bridge.side === 'front') {
+    flightGrp.position.set(offsetAlong, bridge.fromElev, z.d * 0.5);
+  } else if (bridge.side === 'back') {
+    flightGrp.position.set(offsetAlong, bridge.fromElev, -z.d * 0.5);
+    flightGrp.rotation.y = Math.PI;
+  } else if (bridge.side === 'right') {
+    flightGrp.position.set(z.w * 0.5, bridge.fromElev, offsetAlong);
+    flightGrp.rotation.y = Math.PI / 2;
+  } else {
+    flightGrp.position.set(-z.w * 0.5, bridge.fromElev, offsetAlong);
+    flightGrp.rotation.y = -Math.PI / 2;
+  }
+
+  for (let s = 0; s < steps; s++) {
+    const sh = deltaH * ((steps - s) / (steps + 0.35));
+    flightGrp.add(
+      f.box(bridge.width, Math.min(14, sh), treadDepth, treadMat, 0, sh - 6, treadDepth * 0.5 + s * treadDepth)
+    );
+  }
+  const runLen = steps * treadDepth;
+  const stringerLen = Math.hypot(runLen, deltaH);
+  const pitch = Math.atan2(deltaH, runLen);
+  for (const sx of [-bridge.width * 0.5 - 3, bridge.width * 0.5 + 3]) {
+    const rail = f.box(4, 5, stringerLen, railMat, sx, deltaH * 0.5 + 22, runLen * 0.5);
+    rail.rotation.x = pitch;
+    flightGrp.add(rail);
+  }
+  zoneGrp.add(flightGrp);
+}
+
+function addSegmentedRailing(params: {
+  zoneGrp: THREE.Group;
+  f: ReturnType<typeof createExperimentalPbrFactory>;
+  axis: 'x' | 'z';
+  edgeMin: number;
+  edgeMax: number;
+  fixedPos: number;
+  centerCoord: number;
+  gaps: readonly EdgeIntervalGap[];
+  railH: number;
+  railY: number;
+  postY: number;
+  railMat: THREE.Material;
+}) {
+  const { zoneGrp, f, axis, edgeMin, edgeMax, fixedPos, centerCoord, gaps, railH, railY, postY, railMat } =
+    params;
+  const localGaps = gaps.map((g) => ({ a: g.a - centerCoord, b: g.b - centerCoord }));
+  const segs = splitEdgeInterval(edgeMin, edgeMax, localGaps);
+  for (const [s0, s1] of segs) {
+    const span = s1 - s0;
+    if (span < 14) continue;
+    const mid = (s0 + s1) * 0.5;
+    if (axis === 'x') {
+      zoneGrp.add(f.box(span, 5, 6, railMat, mid, railY, fixedPos));
+      zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, s0 + 4, postY, fixedPos));
+      zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, s1 - 4, postY, fixedPos));
+      if (span > 140) {
+        zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, mid, postY, fixedPos));
+      }
+    } else {
+      zoneGrp.add(f.box(6, 5, span, railMat, fixedPos, railY, mid));
+      zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, fixedPos, postY, s0 + 4));
+      zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, fixedPos, postY, s1 - 4));
+      if (span > 140) {
+        zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, fixedPos, postY, mid));
+      }
+    }
+  }
+}
+
 /**
  * Builds a thick 3D smart Raised Deck / Loft Floor / Sunken Bay with:
  * - Repeating seamless world floor tile texture on the top/pit surface
@@ -114,6 +228,9 @@ export function buildSmartElevationZoneGroup3D(
   activeMaterials: RoomCustomizationExtra['activeMaterials'] | undefined,
   ctx: SmartDeckContext
 ): BuiltEntity3D {
+  if (z.isFreeFloor) {
+    return buildFreeFloorSlabGroup3D(z, usePbr, activeMaterials);
+  }
   const f = createExperimentalPbrFactory();
   const makeMat = (
     color: string,
@@ -241,7 +358,7 @@ export function buildSmartElevationZoneGroup3D(
       }
     }
 
-    // 3. Auto-Oriented Entry Stairs
+    // 3. Auto-Oriented Entry Stairs + Stepped Deck-to-Deck Bridge Stairs
     if (ctx.stairSide) {
       addSmartStairFlight({
         zoneGrp,
@@ -254,35 +371,85 @@ export function buildSmartElevationZoneGroup3D(
         railMat,
       });
     }
+    for (const bridge of ctx.bridgeStairs) {
+      addDeckBridgeStairFlight({
+        zoneGrp,
+        f,
+        z,
+        bridge,
+        treadMat,
+        railMat,
+      });
+    }
 
-    // 4. Context-Aware Railings (auto-suppressed along walls & joined decks)
+    // 4. Context-Aware Partial-Span Railings (open at shared seams & bridges, solid along overhangs)
     if (z.hasRailing) {
       const railH = ctx.tierState === 'LOFT' ? 44 : 38;
       const railY = h + railH;
       const postY = h + railH * 0.5;
       if (!ctx.suppressBackRailing) {
-        zoneGrp.add(f.box(z.w - 8, 5, 6, railMat, 0, railY, -z.d * 0.5 + 4));
-        for (const px of [-z.w * 0.46, 0, z.w * 0.46]) {
-          zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, px, postY, -z.d * 0.5 + 4));
-        }
+        addSegmentedRailing({
+          zoneGrp,
+          f,
+          axis: 'x',
+          edgeMin: -z.w * 0.5 + 4,
+          edgeMax: z.w * 0.5 - 4,
+          fixedPos: -z.d * 0.5 + 4,
+          centerCoord: z.x,
+          gaps: ctx.openEdgeIntervals.back,
+          railH,
+          railY,
+          postY,
+          railMat,
+        });
       }
       if (!ctx.suppressLeftRailing) {
-        zoneGrp.add(f.box(6, 5, z.d - 8, railMat, -z.w * 0.5 + 4, railY, 0));
-        for (const pz of [-z.d * 0.42, z.d * 0.42]) {
-          zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, -z.w * 0.5 + 4, postY, pz));
-        }
+        addSegmentedRailing({
+          zoneGrp,
+          f,
+          axis: 'z',
+          edgeMin: -z.d * 0.5 + 4,
+          edgeMax: z.d * 0.5 - 4,
+          fixedPos: -z.w * 0.5 + 4,
+          centerCoord: z.y,
+          gaps: ctx.openEdgeIntervals.left,
+          railH,
+          railY,
+          postY,
+          railMat,
+        });
       }
       if (!ctx.suppressRightRailing) {
-        zoneGrp.add(f.box(6, 5, z.d - 8, railMat, z.w * 0.5 - 4, railY, 0));
-        for (const pz of [-z.d * 0.42, z.d * 0.42]) {
-          zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, z.w * 0.5 - 4, postY, pz));
-        }
+        addSegmentedRailing({
+          zoneGrp,
+          f,
+          axis: 'z',
+          edgeMin: -z.d * 0.5 + 4,
+          edgeMax: z.d * 0.5 - 4,
+          fixedPos: z.w * 0.5 - 4,
+          centerCoord: z.y,
+          gaps: ctx.openEdgeIntervals.right,
+          railH,
+          railY,
+          postY,
+          railMat,
+        });
       }
       if (!ctx.suppressFrontRailing && ctx.stairSide !== 'front') {
-        zoneGrp.add(f.box(z.w - 8, 5, 6, railMat, 0, railY, z.d * 0.5 - 4));
-        for (const px of [-z.w * 0.46, 0, z.w * 0.46]) {
-          zoneGrp.add(f.cyl(3.2, 3.2, railH, 8, railMat, px, postY, z.d * 0.5 - 4));
-        }
+        addSegmentedRailing({
+          zoneGrp,
+          f,
+          axis: 'x',
+          edgeMin: -z.w * 0.5 + 4,
+          edgeMax: z.w * 0.5 - 4,
+          fixedPos: z.d * 0.5 - 4,
+          centerCoord: z.x,
+          gaps: ctx.openEdgeIntervals.front,
+          railH,
+          railY,
+          postY,
+          railMat,
+        });
       }
     }
   } else {

@@ -10,6 +10,7 @@ export interface RoomEditorInteractionState {
   liveGhost: EditorGhostPreviewOptions | null;
   dragGuides: EditorDragGuides | null;
   hoveredTargetKey: string | null;
+  selectedTargetKey: string | null;
   hoverWhisper: EditorHoverWhisper | null;
   tactileFx: EditorTactileFxEvent | null;
   isTossReady: boolean;
@@ -19,11 +20,13 @@ export interface RoomEditorInteractionStore {
   getState: () => RoomEditorInteractionState;
   getActiveDragGuides: () => EditorDragGuides | null;
   getHoveredTargetKey: () => string | null;
+  getSelectedTargetKey: () => string | null;
   getHoverWhisper: () => EditorHoverWhisper | null;
   getIsTossReady: () => boolean;
   setLiveGhost: (ghost: EditorGhostPreviewOptions | null) => void;
   setDragGuides: (guides: EditorDragGuides | null) => void;
   setHoveredTarget: (key: string | null, whisper: EditorHoverWhisper | null) => void;
+  setSelectedTargetKey: (key: string | null) => void;
   setHoverWhisper: (whisper: EditorHoverWhisper | null) => void;
   pushTactileFx: (ev: EditorTactileFxEvent | null) => void;
   reset: () => void;
@@ -37,6 +40,7 @@ const EMPTY_STATE: RoomEditorInteractionState = {
   liveGhost: null,
   dragGuides: null,
   hoveredTargetKey: null,
+  selectedTargetKey: null,
   hoverWhisper: null,
   tactileFx: null,
   isTossReady: false,
@@ -77,13 +81,17 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
   const getActiveDragGuides = (): EditorDragGuides | null => {
     if (!cachedGuidesDirty) return cachedGuides;
     cachedGuidesDirty = false;
-    const { dragGuides, hoveredTargetKey } = state;
-    if (!dragGuides && !hoveredTargetKey) {
+    const { dragGuides, hoveredTargetKey, selectedTargetKey } = state;
+    if (!dragGuides && !hoveredTargetKey && !selectedTargetKey) {
       cachedGuides = null;
-    } else if (dragGuides && dragGuides.hoveredTargetKey === hoveredTargetKey) {
+    } else if (
+      dragGuides &&
+      dragGuides.hoveredTargetKey === hoveredTargetKey &&
+      dragGuides.selectedTargetKey === selectedTargetKey
+    ) {
       cachedGuides = dragGuides;
     } else {
-      cachedGuides = { ...(dragGuides ?? {}), hoveredTargetKey };
+      cachedGuides = { ...(dragGuides ?? {}), hoveredTargetKey, selectedTargetKey };
     }
     return cachedGuides;
   };
@@ -92,6 +100,7 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
     getState: () => state,
     getActiveDragGuides,
     getHoveredTargetKey: () => state.hoveredTargetKey,
+    getSelectedTargetKey: () => state.selectedTargetKey,
     getHoverWhisper: () => state.hoverWhisper,
     getIsTossReady: () => state.isTossReady,
 
@@ -122,6 +131,13 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
       emit(frameListeners);
       if (keyChanged) emit(hoveredKeyListeners);
       if (whisperChanged) emit(whisperListeners);
+    },
+
+    setSelectedTargetKey: (key) => {
+      if (state.selectedTargetKey === key) return;
+      state = { ...state, selectedTargetKey: key };
+      cachedGuidesDirty = true;
+      emit(frameListeners);
     },
 
     setHoverWhisper: (whisper) => {

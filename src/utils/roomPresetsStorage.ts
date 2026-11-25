@@ -6,6 +6,7 @@ import {
   TableSeatingStyle,
 } from './roomCustomizationTypes';
 import { CustomRoomLayout, SerializedCustomLevelTable } from './customRoomLayout';
+import { sanitizeRoomCustomizationExtra } from './roomLayout/roomTemplatesAndSerialization';
 import { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective';
 
 const NAMED_PRESETS_STORAGE_KEY = 'la_comanda_room_presets_v1';
@@ -52,27 +53,8 @@ export function loadNamedRoomPresets(): NamedRoomPreset[] {
       .map((item) => ({
         ...item,
         roomSize: item.roomSize === 'EXPANDED' ? 'EXPANDED' : 'STANDARD',
-        extra: item.extra
-          ? {
-              ...createDefaultRoomCustomizationExtra(),
-              ...item.extra,
-              lighting: {
-                ...createDefaultRoomCustomizationExtra().lighting,
-                ...(item.extra.lighting ?? {}),
-              },
-              elevationZones: Array.isArray(item.extra.elevationZones)
-                ? item.extra.elevationZones
-                : [],
-              customProps: Array.isArray(item.extra.customProps) ? item.extra.customProps : [],
-              tableStylesBySlot:
-                item.extra.tableStylesBySlot && typeof item.extra.tableStylesBySlot === 'object'
-                  ? item.extra.tableStylesBySlot
-                  : {},
-              wallPanels: Array.isArray(item.extra.wallPanels)
-                ? item.extra.wallPanels
-                : undefined,
-            }
-          : createDefaultRoomCustomizationExtra(),
+        extra:
+          sanitizeRoomCustomizationExtra(item.extra) ?? createDefaultRoomCustomizationExtra(),
       }));
   } catch {
     return [];

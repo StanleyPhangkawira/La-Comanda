@@ -16,12 +16,14 @@ import {
   RoomCustomizationExtra,
 } from '../../../utils/roomCustomizationTypes';
 import { TableEditorPresetId } from '../../../utils/tableEditorLayout';
+import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
 import { DioramaRoomJsonModal } from '../../diorama2d/viewer/DioramaRoomJsonModal';
 import { soundFX } from '../../../utils/sound';
 
 interface EditorPresetsSlideDrawerProps {
   open: boolean;
   onClose: () => void;
+  roomSize?: DioramaRoomSize;
   customRoomLayout: CustomRoomLayout;
   customizationExtra?: RoomCustomizationExtra;
   slots: TableSlot[];
@@ -47,6 +49,7 @@ interface EditorPresetsSlideDrawerProps {
 export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> = ({
   open,
   onClose,
+  roomSize = 'STANDARD',
   customRoomLayout,
   customizationExtra,
   slots,
@@ -308,6 +311,7 @@ export const EditorPresetsSlideDrawer: React.FC<EditorPresetsSlideDrawerProps> =
 
       <DioramaRoomJsonModal
         open={jsonOpen}
+        roomSize={roomSize}
         customRoomLayout={customRoomLayout}
         customizationExtra={customizationExtra}
         slots={slots}

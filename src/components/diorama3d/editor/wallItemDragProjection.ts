@@ -154,7 +154,7 @@ export function dispatchIdleEditorHover(params: {
   activeBuildBrush: BuildBrushKind;
   raycastHoverOwnedRef: React.MutableRefObject<boolean>;
   pickEditorTargetAtClientRef?: React.RefObject<
-    ((clientX: number, clientY: number) => ThreeEditorPickResult | null) | null
+    ((clientX: number, clientY: number, opts?: { allowWallPanels?: boolean }) => ThreeEditorPickResult | null) | null
   >;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   resolveSurfaceHit: (clientX: number, clientY: number) => { x: number; y: number; elevationY?: number };
@@ -191,19 +191,23 @@ export function dispatchIdleEditorHover(params: {
     editorToolMode === 'CLONE' ||
     editorToolMode === 'ERASE'
   ) {
+    // Always prioritize the 3D raycaster (sorted closest-to-camera first) over 2D SVG DOM order.
+    // Walls are directly pickable across Move/Paint/Clone/Erase (ducked cutaway walls fall back behind foreground items).
+    const picked = params.pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
+      allowWallPanels: true,
+    });
+    if (picked) {
+      raycastHoverOwnedRef.current = true;
+      params.onEditorHoverTarget?.(picked.target, picked.label, e.clientX, e.clientY);
+      return;
+    }
     const isOverSvgTarget = Boolean(
       (e.target as Element | null)?.closest?.('[data-diorama-interactive="true"]')
     );
-    if (!isOverSvgTarget) {
-      const picked = params.pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY);
-      if (picked) {
-        raycastHoverOwnedRef.current = true;
-        params.onEditorHoverTarget?.(picked.target, picked.label, e.clientX, e.clientY);
-      } else if (raycastHoverOwnedRef.current) {
-        raycastHoverOwnedRef.current = false;
-        params.onEditorHoverTarget?.(null, null);
-      }
-    } else {
+    if (!isOverSvgTarget && raycastHoverOwnedRef.current) {
+      raycastHoverOwnedRef.current = false;
+      params.onEditorHoverTarget?.(null, null);
+    } else if (isOverSvgTarget) {
       raycastHoverOwnedRef.current = false;
     }
   }

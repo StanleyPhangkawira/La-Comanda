@@ -163,7 +163,9 @@ export function serializeCustomLevelJson(
   return JSON.stringify(payload, null, 2);
 }
 
-function sanitizeParsedExtra(rawExtra: unknown): RoomCustomizationExtra | undefined {
+export function sanitizeRoomCustomizationExtra(
+  rawExtra: unknown
+): RoomCustomizationExtra | undefined {
   if (!rawExtra || typeof rawExtra !== 'object') return undefined;
   const e = rawExtra as Partial<RoomCustomizationExtra>;
   const def = createDefaultRoomCustomizationExtra();
@@ -191,7 +193,32 @@ function sanitizeParsedExtra(rawExtra: unknown): RoomCustomizationExtra | undefi
           ),
         }
       : {}),
-    ...(Array.isArray(e.wallPanels) ? { wallPanels: e.wallPanels.map((w) => ({ ...w })) } : {}),
+    ...(Array.isArray(e.wallPanels)
+      ? {
+          wallPanels: e.wallPanels.map((w) => ({
+            ...w,
+            ...(Array.isArray(w.openings)
+              ? { openings: w.openings.map((o) => ({ ...o })) }
+              : {}),
+          })),
+        }
+      : {}),
+    ...(typeof e.autoWrapContourWalls === 'boolean'
+      ? { autoWrapContourWalls: e.autoWrapContourWalls }
+      : {}),
+    ...(Array.isArray(e.staircases)
+      ? { staircases: e.staircases.map((s) => ({ ...s })) }
+      : {}),
+    ...(Array.isArray(e.fences)
+      ? {
+          fences: e.fences.map((f) => ({
+            ...f,
+            points: Array.isArray(f.points)
+              ? f.points.map((pt) => ({ x: Number(pt.x) || 0, y: Number(pt.y) || 0 }))
+              : [],
+          })),
+        }
+      : {}),
   };
   return cloneRoomCustomizationExtra(merged);
 }
@@ -309,7 +336,7 @@ export function parseCustomLevelJson(
       return { ok: false, error: 'Level must include at least 1 table' };
     }
 
-    const extra = sanitizeParsedExtra(parsed.extra);
+    const extra = sanitizeRoomCustomizationExtra(parsed.extra);
 
     return {
       ok: true,

@@ -6,6 +6,7 @@ import {
   isSameBarGroup,
 } from '../../../engine/counterBarLogic';
 import { countDistinctTableUnits } from '../../../utils/editor/counterBarEditorOps';
+import { snapPointToPeerRhythm } from '../../../utils/editor/editorSmartSnap';
 import { seedDefaultWallPanels } from '../../../utils/editor/wallFixtureAttachment';
 import { isPointInsideAnyZone } from '../../../utils/editor/deckRiderSync';
 import { isPointInsidePolygon } from '../../../engine/floorTopology';
@@ -13,6 +14,7 @@ import { getContourBoundingBox } from '../../../utils/tableEditorBounds';
 import {
   CustomRoomLayout,
   RoomEditorTarget,
+  WORKSPACE_BUILD_BOUNDS,
 } from '../../../utils/customRoomLayout';
 import { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
 import {
@@ -92,19 +94,43 @@ export function evaluateEditorDragGuides(params: {
   roomSize: DioramaRoomSize;
   customLayout: CustomRoomLayout | null;
   freeform: boolean;
+  activeElevationY?: number;
 }): DragGuideEvaluation {
-  const { target, rawX, rawY, slots, extra, roomSize, customLayout, freeform } = params;
+  const {
+    target,
+    rawX,
+    rawY,
+    slots,
+    extra,
+    roomSize,
+    customLayout,
+    freeform,
+    activeElevationY,
+  } = params;
   const b = getRoomBounds(roomSize, customLayout);
   const draggingTargetKey = makeEditorTargetKey(target);
 
-  const canToss =
-    target.kind === 'PROP' ||
+  const isFreeBuildStructure =
     target.kind === 'ELEVATION' ||
     target.kind === 'WALL_PANEL' ||
+    target.kind === 'STAIR' ||
+    target.kind === 'FENCE';
+  const outsideWorkspace =
+    rawX < WORKSPACE_BUILD_BOUNDS.minX - TOSS_MARGIN ||
+    rawX > WORKSPACE_BUILD_BOUNDS.maxX + TOSS_MARGIN ||
+    rawY < WORKSPACE_BUILD_BOUNDS.minY - TOSS_MARGIN ||
+    rawY > WORKSPACE_BUILD_BOUNDS.maxY + TOSS_MARGIN;
+
+  const canToss =
+    target.kind === 'PROP' ||
+    isFreeBuildStructure ||
     (target.kind === 'TABLE' && countDistinctTableUnits(slots) > 1);
 
   const isTossReady =
-    canToss && !isWithinExpandedFloor(rawX, rawY, b, extra?.customContour, extra);
+    canToss &&
+    (isFreeBuildStructure
+      ? outsideWorkspace
+      : !isWithinExpandedFloor(rawX, rawY, b, extra?.customContour, extra));
 
   let snappedX = rawX;
   let snappedY = rawY;
@@ -137,21 +163,19 @@ export function evaluateEditorDragGuides(params: {
       }
     }
 
-    let bestDx = ALIGN_THRESHOLD + 1;
-    let bestDy = ALIGN_THRESHOLD + 1;
-    for (let i = 0; i < peerPoints.length; i++) {
-      const pt = peerPoints[i];
-      const dx = Math.abs(rawX - pt.x);
-      const dy = Math.abs(rawY - pt.y);
-      if (dx < bestDx) {
-        bestDx = dx;
-        snapX = pt.x;
-      }
-      if (dy < bestDy) {
-        bestDy = dy;
-        snapY = pt.y;
-      }
-      if (target.kind === 'TABLE' && pt.isTable) {
+    const rhythm = snapPointToPeerRhythm({
+      rawX,
+      rawY,
+      peers: peerPoints,
+      threshold: ALIGN_THRESHOLD,
+    });
+    snapX = rhythm.snapX;
+    snapY = rhythm.snapY;
+
+    if (target.kind === 'TABLE') {
+      for (let i = 0; i < peerPoints.length; i++) {
+        const pt = peerPoints[i];
+        if (!pt.isTable) continue;
         const dist = Math.hypot(rawX - pt.x, rawY - pt.y);
         if (dist < PINCH_DIST) {
           pinchX = (rawX + pt.x) * 0.5;
@@ -163,6 +187,25 @@ export function evaluateEditorDragGuides(params: {
     if (snapY !== null) snappedY = snapY;
   }
 
+  const resolvedGuideElevY =
+    typeof activeElevationY === 'number' && Number.isFinite(activeElevationY)
+      ? Math.max(0, activeElevationY)
+      : target.kind === 'TABLE'
+      ? Math.max(0, slots[target.slotIndex]?.surfaceElevationY ?? 0)
+      : target.kind === 'PROP'
+      ? Math.max(
+          0,
+          extra?.customProps.find((p) => p.id === target.propId)?.surfaceElevationY ?? 0
+        )
+      : target.kind === 'ELEVATION'
+      ? Math.max(
+          0,
+          extra?.elevationZones.find((z) => z.id === target.zoneId)?.elevation ??
+            extra?.floorZones?.find((z) => z.id === target.zoneId)?.elevationY ??
+            0
+        )
+      : 0;
+
   return {
     snappedX,
     snappedY,
@@ -172,6 +215,7 @@ export function evaluateEditorDragGuides(params: {
       snapY,
       pinchX,
       pinchY,
+      guideElevY: resolvedGuideElevY,
       hoveredTargetKey: null,
       draggingTargetKey,
       isTossReady,
@@ -262,6 +306,22 @@ export function resolveEditorTargetAnchor3D(
       canonX: target.wall === 'left' ? b.canonLeftX : b.canonRightX,
       canonY: along,
       height: h,
+    };
+  }
+  if (target.kind === 'FENCE') {
+    const fc = extra?.fences?.find((f) => f.id === target.fenceId);
+    if (!fc || fc.points.length === 0) return null;
+    const cx = fc.points.reduce((s, p) => s + p.x, 0) / fc.points.length;
+    const cy = fc.points.reduce((s, p) => s + p.y, 0) / fc.points.length;
+    return { canonX: cx, canonY: cy, height: Math.max(24, (fc.elevationY ?? 0) + 48) };
+  }
+  if (target.kind === 'STAIR') {
+    const st = extra?.staircases?.find((s) => s.id === target.stairId);
+    if (!st) return null;
+    return {
+      canonX: st.x,
+      canonY: st.y,
+      height: Math.max(24, (st.bottomY + st.topY) * 0.5 + 32),
     };
   }
   if (target.kind === 'WALL_PANEL') {

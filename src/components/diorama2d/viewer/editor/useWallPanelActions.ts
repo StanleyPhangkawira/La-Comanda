@@ -1,7 +1,9 @@
 import React, { useCallback } from 'react';
 import {
   RoomCustomizationExtra,
+  RoomWallOpening,
   RoomWallPanel,
+  WallOpeningKind,
 } from '../../../../utils/roomCustomizationTypes';
 import type { CustomRoomLayout } from '../../../../utils/customRoomLayout';
 import { DioramaRoomSize, getRoomBounds } from '../../dioramaPerspective';
@@ -14,10 +16,31 @@ import {
   seedDefaultWallPanels,
   WallResizeHandle,
 } from '../../../../utils/editor/wallFixtureAttachment';
+import {
+  createWallOpeningFromHit,
+  transformWallOpeningByHandle,
+  WallOpeningHandle,
+} from '../../../../utils/editor/wallOpeningSolver';
+import type { WallSide } from '../../../../utils/customRoomLayout';
 import { soundFX } from '../../../../utils/sound';
 import type { CommitCustomizationExtraFn } from './usePropCustomizationActions';
 
 export interface ActiveWallPanelBridge {
+  addWallPanel?: (input: {
+    x: number;
+    y: number;
+    length: number;
+    rotationY: number;
+    bottomY?: number;
+    height?: number;
+    thickness?: number;
+    wallMaterialId?: string;
+  }) => RoomWallPanel;
+  updateWallPanel?: (
+    wallId: string,
+    patch: Partial<RoomWallPanel>,
+    coalesceUndo?: boolean
+  ) => void;
   resizeWallPanel: (
     wallId: string,
     handle: WallResizeHandle,
@@ -28,6 +51,35 @@ export interface ActiveWallPanelBridge {
   cycleWallMaterial: (wallId: string) => void;
   cloneWallPanel: (wallId: string) => RoomWallPanel | null;
   deleteWallPanel: (wallId: string) => void;
+  carveWallOpeningAt?: (
+    wallId: string,
+    canonX: number,
+    canonY: number,
+    elevationY: number,
+    kind: WallOpeningKind
+  ) => RoomWallOpening | null;
+  resizeWallOpening?: (
+    wallId: string,
+    openingId: string,
+    handle: WallOpeningHandle,
+    targetAlong: number,
+    targetLocalY: number,
+    opts?: {
+      snapStep?: number;
+      coalesceUndo?: boolean;
+      moveOffset?: { dAlong: number; dLocalY: number };
+    }
+  ) => void;
+  removeWallOpening?: (wallId: string, openingId: string) => void;
+  resizeWallItem?: (
+    itemId: string,
+    wall: WallSide,
+    scaleX: number,
+    scaleY: number,
+    defaultAlong: number,
+    defaultHeight: number,
+    coalesceUndo?: boolean
+  ) => void;
   setDragUndoGroup?: (active: boolean) => void;
 }
 
@@ -227,8 +279,135 @@ export function useWallPanelActions({
     [commitExtra, getOrSeedPanels]
   );
 
+  const handleUpdateWallPanel = useCallback(
+    (wallId: string, patch: Partial<RoomWallPanel>, coalesceUndo = false) => {
+      commitExtra(
+        (prev) => ({
+          ...prev,
+          wallPanels: getOrSeedPanels(prev).map((w) =>
+            w.id === wallId ? { ...w, ...patch } : w
+          ),
+        }),
+        { coalesceUndo }
+      );
+    },
+    [commitExtra, getOrSeedPanels]
+  );
+
+  const handleCarveWallOpeningAt = useCallback(
+    (
+      wallId: string,
+      canonX: number,
+      canonY: number,
+      elevationY: number,
+      kind: WallOpeningKind
+    ): RoomWallOpening | null => {
+      const base = getOrSeedPanels(extraRef.current);
+      const target = base.find((w) => w.id === wallId);
+      if (!target) return null;
+      const opening = createWallOpeningFromHit({
+        panel: target,
+        canonX,
+        canonY,
+        elevationY,
+        kind,
+      });
+      commitExtra((prev) => ({
+        ...prev,
+        wallPanels: getOrSeedPanels(prev).map((w) =>
+          w.id === wallId ? { ...w, openings: [...(w.openings ?? []), opening] } : w
+        ),
+      }));
+      return opening;
+    },
+    [extraRef, commitExtra, getOrSeedPanels]
+  );
+
+  const handleResizeWallOpening = useCallback(
+    (
+      wallId: string,
+      openingId: string,
+      handle: WallOpeningHandle,
+      targetAlong: number,
+      targetLocalY: number,
+      opts?: {
+        snapStep?: number;
+        coalesceUndo?: boolean;
+        moveOffset?: { dAlong: number; dLocalY: number };
+      }
+    ) => {
+      commitExtra(
+        (prev) => ({
+          ...prev,
+          wallPanels: getOrSeedPanels(prev).map((w) =>
+            w.id === wallId
+              ? {
+                  ...w,
+                  openings: transformWallOpeningByHandle(
+                    w,
+                    openingId,
+                    handle,
+                    targetAlong,
+                    targetLocalY,
+                    opts?.snapStep ?? 16,
+                    opts?.moveOffset
+                  ),
+                }
+              : w
+          ),
+        }),
+        { coalesceUndo: Boolean(opts?.coalesceUndo) }
+      );
+    },
+    [commitExtra, getOrSeedPanels]
+  );
+
+  const handleRemoveWallOpening = useCallback(
+    (wallId: string, openingId: string) => {
+      commitExtra((prev) => ({
+        ...prev,
+        wallPanels: getOrSeedPanels(prev).map((w) =>
+          w.id === wallId
+            ? {
+                ...w,
+                openings: (w.openings ?? []).filter((o) => o.id !== openingId),
+              }
+            : w
+        ),
+      }));
+    },
+    [commitExtra, getOrSeedPanels]
+  );
+
+  const handleCloneWallOpening = useCallback(
+    (wallId: string, openingId: string): RoomWallOpening | null => {
+      const panel = getOrSeedPanels(extraRef.current).find((w) => w.id === wallId);
+      const src = panel?.openings?.find((op) => op.id === openingId);
+      if (!panel || !src) return null;
+      const halfSpan = Math.max(24, panel.length * 0.5 - src.width * 0.5 - 12);
+      const shift = src.offsetAlong + src.width + 24 <= halfSpan ? src.width + 24 : -(src.width + 24);
+      const nextAlong = Math.max(-halfSpan, Math.min(halfSpan, Math.round(src.offsetAlong + shift)));
+      const clone: RoomWallOpening = {
+        ...src,
+        id: `open_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        offsetAlong: nextAlong,
+        autoGenerated: false,
+      };
+      soundFX.playEditorPop(1.08);
+      commitExtra((prev) => ({
+        ...prev,
+        wallPanels: getOrSeedPanels(prev).map((w) =>
+          w.id === wallId ? { ...w, openings: [...(w.openings ?? []), clone] } : w
+        ),
+      }));
+      return clone;
+    },
+    [extraRef, commitExtra, getOrSeedPanels]
+  );
+
   return {
     handleAddWallPanel,
+    handleUpdateWallPanel,
     handleMoveWallPanel,
     handleResizeWallPanel,
     handleRotateWallPanel,
@@ -236,5 +415,9 @@ export function useWallPanelActions({
     handleCycleWallPanelMaterial,
     handleCloneWallPanel,
     handleDeleteWallPanel,
+    handleCarveWallOpeningAt,
+    handleResizeWallOpening,
+    handleRemoveWallOpening,
+    handleCloneWallOpening,
   };
 }

@@ -471,6 +471,10 @@ class SoundEngine {
     this.playFilteredNoise(0.06, 1300, 0.11, 0);
   }
 
+  public playCatalogClip(key: SfxKey, rate = 1.0, volumeScale = 1.0) {
+    this.playSfx(key, this.jitterRate(rate, 0.03), volumeScale);
+  }
+
   public playEditorPop(pitchScale = 1.0) {
     this.playSfx('seatPop', this.jitterRate(pitchScale, 0.04), 0.78);
   }

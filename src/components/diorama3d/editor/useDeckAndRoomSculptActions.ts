@@ -28,6 +28,7 @@ import {
   syncRidersOnDeckResized,
 } from '../../../utils/editor/deckRiderSync';
 import { soundFX } from '../../../utils/sound';
+import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
 
 export interface UseDeckAndRoomSculptActionsParams {
   roomSize: DioramaRoomSize;
@@ -61,26 +62,37 @@ export function useDeckAndRoomSculptActions({
 }: UseDeckAndRoomSculptActionsParams) {
   const handleLiveDeckStart = useCallback(
     (payload: LiveDeckStartPayload): string | null => {
-      if (buildBrush !== 'RAISED_DECK' && buildBrush !== 'SUNKEN_BAY') return null;
+      const isWallLoftOnFloorBrush =
+        buildBrush === 'ADD_ROOM' && Boolean(payload.anchorWall);
+      const isFreeFloor = buildBrush === 'FREE_FLOOR';
+      if (
+        !isFreeFloor &&
+        buildBrush !== 'RAISED_DECK' &&
+        buildBrush !== 'SUNKEN_BAY' &&
+        !isWallLoftOnFloorBrush
+      ) {
+        return null;
+      }
       interactionStore.setLiveGhost(null);
       const isSunken = buildBrush === 'SUNKEN_BAY';
-      const elev = payload.elevationOverride ?? (isSunken ? -24 : 28);
+      const elev = payload.elevationOverride ?? (isFreeFloor ? 0 : isSunken ? -24 : 28);
       const zone = roomCustomization.handleAddElevationZoneAt(
         isSunken ? 'SUNKEN' : 'RAISED',
         { x: payload.x, y: payload.y, w: payload.w, d: payload.d },
         {
           elevation: elev,
-          supportStyle: 'AUTO',
+          supportStyle: isFreeFloor ? 'SOLID' : 'AUTO',
           floorMaterialId: roomCustomization.extra.activeMaterials?.floor,
+          ...(isFreeFloor ? { isFreeFloor: true, hasSteps: false, hasRailing: false } : {}),
         }
       );
-      soundFX.playEditorPop(elev > 112 ? 1.12 : isSunken ? 0.88 : 0.96);
+      editorSoundFX.playPlace(elev > 112 ? 'METAL' : 'WOOD', isSunken ? 1.1 : 1.0);
       triggerFx(
         'STAMP',
         zone.x,
         zone.y,
         Math.max(0, zone.elevation),
-        isSunken ? '#38BDF8' : '#C084FC',
+        isFreeFloor ? '#34D399' : isSunken ? '#38BDF8' : '#C084FC',
         `elev:${zone.id}`
       );
       return zone.id;
@@ -239,8 +251,51 @@ export function useDeckAndRoomSculptActions({
       canonX: number,
       canonY: number,
       mode: 'ADD' | 'CARVE',
-      coalesceUndo = false
+      coalesceUndo = false,
+      elevationY = 0
     ): boolean => {
+      if (Math.abs(elevationY) > 4) {
+        const res = roomCustomization.handleSculptUpperFloorCell(
+          canonX,
+          canonY,
+          elevationY,
+          mode,
+          coalesceUndo
+        );
+        if (res.changed) {
+          if (res.removedZone) {
+            const curExtra = roomCustomization.extraRef.current;
+            const riders = syncRidersOnDeckDeleted(
+              roomEditor.editorStore.getSlots(),
+              curExtra,
+              res.removedZone
+            );
+            if (riders.nextProps) {
+              roomEditor.editorStore.setExtra(
+                (prev) => ({ ...prev, customProps: riders.nextProps! }),
+                { skipUndo: true }
+              );
+            }
+            if (riders.nextSlots) {
+              roomEditor.commitEditedSlots(riders.nextSlots, false);
+            }
+            roomEditor.setEditorSelection(null);
+          }
+          editorSoundFX.playBrushStep(mode);
+          const [col, row] = canonPointToCell(canonX, canonY);
+          const cx = (col + 0.5) * FREEFORM_CELL_SIZE;
+          const cy = (row + 0.5) * FREEFORM_CELL_SIZE;
+          triggerFx(
+            mode === 'ADD' ? 'STAMP' : 'TOSS',
+            cx,
+            cy,
+            Math.max(6, elevationY + 4),
+            mode === 'ADD' ? '#34D399' : '#FB7185'
+          );
+        }
+        return res.changed;
+      }
+
       const b = getRoomBounds(roomSize, roomEditor.customRoomLayout);
       const changed = roomCustomization.handleSculptRoomCell(
         canonX,
@@ -255,6 +310,7 @@ export function useDeckAndRoomSculptActions({
         coalesceUndo
       );
       if (changed) {
+        editorSoundFX.playBrushStep(mode);
         const [col, row] = canonPointToCell(canonX, canonY);
         const cx = (col + 0.5) * FREEFORM_CELL_SIZE;
         const cy = (row + 0.5) * FREEFORM_CELL_SIZE;
@@ -268,7 +324,7 @@ export function useDeckAndRoomSculptActions({
       }
       return changed;
     },
-    [roomSize, roomEditor.customRoomLayout, roomCustomization, triggerFx]
+    [roomSize, roomEditor, roomCustomization, triggerFx]
   );
 
   return {

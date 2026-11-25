@@ -9,8 +9,12 @@ import {
 import { createPbrLightingRig, PbrLightingRigHandle } from '../pbrLightingRig';
 import { createWorld1SeatingStyleOverlay } from '../world1SeatingStyleBuilder';
 import { createWorld1CustomPropsAndElevations } from '../world1CustomPropsAndElevations';
+import { createWorld1StairsManager } from '../world1StairsMeshBuilder';
+import { createWorld1FencesManager } from '../world1FencesBuilder';
+import { createWorld1ShadowCatcher3D } from '../world1ShadowCatcher3D';
 import { createEditorGhostPreview3D } from '../editor/ghostPreview3D';
 import { createEditorTactileFx3D } from '../editor/editorTactileFx3D';
+import { createEditorShapeOutline3D } from '../editor/editorShapeOutline3D';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 
 export interface StageRendererContext {
@@ -35,6 +39,12 @@ export function syncStageOrbitControlsMode(
 ): void {
   if (tableEditorMode) {
     controls.enabled = true;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI;
+    controls.minAzimuthAngle = -Infinity;
+    controls.maxAzimuthAngle = Infinity;
+    controls.minDistance = 80;
+    controls.maxDistance = Infinity;
     controls.mouseButtons = {
       LEFT: null as unknown as THREE.MOUSE,
       MIDDLE: THREE.MOUSE.PAN,
@@ -46,6 +56,12 @@ export function syncStageOrbitControlsMode(
     };
   } else {
     controls.enabled = allowOrbit;
+    controls.minPolarAngle = 0.22;
+    controls.maxPolarAngle = 1.24;
+    controls.minAzimuthAngle = -0.78;
+    controls.maxAzimuthAngle = 0.78;
+    controls.minDistance = 850;
+    controls.maxDistance = 12000;
     controls.mouseButtons = {
       LEFT: THREE.MOUSE.ROTATE,
       MIDDLE: THREE.MOUSE.DOLLY,
@@ -107,6 +123,7 @@ export function mountStageRendererAndControls(params: {
     antialias: !IS_SOFTWARE_GL,
     powerPreference: 'high-performance',
     alpha: false,
+    stencil: true,
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -129,6 +146,18 @@ export function mountStageRendererAndControls(params: {
   scene.add(customExtrasMgr.group);
   handlesRef.current.customExtrasMgr = customExtrasMgr;
 
+  const stairsMgr = createWorld1StairsManager();
+  scene.add(stairsMgr.group);
+  handlesRef.current.stairsMgr = stairsMgr;
+
+  const fencesMgr = createWorld1FencesManager();
+  scene.add(fencesMgr.group);
+  handlesRef.current.fencesMgr = fencesMgr;
+
+  const shadowCatcherMgr = createWorld1ShadowCatcher3D();
+  scene.add(shadowCatcherMgr.group);
+  handlesRef.current.shadowCatcherMgr = shadowCatcherMgr;
+
   const ghostPreviewMgr = createEditorGhostPreview3D();
   scene.add(ghostPreviewMgr.group);
   handlesRef.current.ghostPreviewMgr = ghostPreviewMgr;
@@ -136,6 +165,10 @@ export function mountStageRendererAndControls(params: {
   const tactileFxMgr = createEditorTactileFx3D();
   scene.add(tactileFxMgr.group);
   handlesRef.current.tactileFxMgr = tactileFxMgr;
+
+  const shapeOutlineMgr = createEditorShapeOutline3D();
+  scene.add(shapeOutlineMgr.group);
+  handlesRef.current.shapeOutlineMgr = shapeOutlineMgr;
 
   applyOrbitPoseToCamera(orbitCam, stageWidth, stageHeight);
   const controlsEl = container.parentElement ?? renderer.domElement;
@@ -204,7 +237,42 @@ export function mountStageRendererAndControls(params: {
   controls.addEventListener('start', handleControlStart);
   controls.addEventListener('end', handleControlEnd);
 
+  // Smooth WASD / Arrow-key ground-plane camera glide in Room Editor (great on 300% builds!)
+  const heldPanKeys = new Set<string>();
+  const onEditorKeyDown = (e: KeyboardEvent) => {
+    if (!tableEditorModeRef?.current || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const k = e.key.toLowerCase();
+    if (
+      k === 'w' ||
+      k === 'a' ||
+      k === 's' ||
+      k === 'd' ||
+      k === 'arrowup' ||
+      k === 'arrowdown' ||
+      k === 'arrowleft' ||
+      k === 'arrowright'
+    ) {
+      heldPanKeys.add(k);
+    }
+  };
+  const onEditorKeyUp = (e: KeyboardEvent) => {
+    heldPanKeys.delete(e.key.toLowerCase());
+  };
+  const onEditorBlur = () => heldPanKeys.clear();
+  window.addEventListener('keydown', onEditorKeyDown);
+  window.addEventListener('keyup', onEditorKeyUp);
+  window.addEventListener('blur', onEditorBlur);
+  (controls as unknown as { userData?: Record<string, unknown> }).userData = {
+    heldPanKeys,
+    tableEditorModeRef,
+  };
+
   const disposeRendererAndScene = () => {
+    window.removeEventListener('keydown', onEditorKeyDown);
+    window.removeEventListener('keyup', onEditorKeyUp);
+    window.removeEventListener('blur', onEditorBlur);
     controlsEl.removeEventListener('pointerdown', guardEditorPointerDown, { capture: true });
     controlsEl.removeEventListener('wheel', guardEditorWheel, { capture: true });
     controls.removeEventListener('change', handleControlChange);
@@ -217,8 +285,12 @@ export function mountStageRendererAndControls(params: {
     h.patioAwningMgr?.dispose();
     h.stationsMgr?.dispose();
     h.customExtrasMgr?.dispose();
+    h.stairsMgr?.dispose();
+    h.fencesMgr?.dispose();
+    h.shadowCatcherMgr?.dispose();
     h.ghostPreviewMgr?.dispose();
     h.tactileFxMgr?.dispose();
+    h.shapeOutlineMgr?.dispose();
     h.seatingStylesMgr?.dispose();
     h.tablesMgr?.dispose();
     h.archProps?.dispose();
@@ -233,8 +305,12 @@ export function mountStageRendererAndControls(params: {
       tablesMgr: null,
       seatingStylesMgr: null,
       customExtrasMgr: null,
+      stairsMgr: null,
+      fencesMgr: null,
+      shadowCatcherMgr: null,
       ghostPreviewMgr: null,
       tactileFxMgr: null,
+      shapeOutlineMgr: null,
       stationsMgr: null,
       patioAwningMgr: null,
       people3DMgr: null,

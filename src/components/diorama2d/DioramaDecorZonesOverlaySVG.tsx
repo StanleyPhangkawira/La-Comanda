@@ -106,20 +106,19 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
   if (isFloorUpgraded) {
     const cx = dzMap?.middleCarpet?.x ?? (roomSize === 'EXPANDED' ? 660 : 670);
     const cy = dzMap?.middleCarpet?.y ?? (roomSize === 'EXPANDED' ? 425 : 405);
+    // Exact 32-segment projected oval matching the oval Center Rug shape (never a rectangle!)
+    const ovalPts: string[] = [];
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const pt = proj.projectFloor(cx + Math.cos(a) * 282, cy + Math.sin(a) * 204, roomSize);
+      ovalPts.push(`${pt.x.toFixed(1)},${pt.y.toFixed(1)}`);
+    }
     floorDecorSpecs.push({
       id: 'middleCarpet',
       label: 'Center Rug',
       x: cx,
       y: cy,
-      quadPts: proj.projectQuadPoints(
-        [
-          [cx - 185, cy - 120],
-          [cx + 185, cy - 120],
-          [cx + 185, cy + 120],
-          [cx - 185, cy + 120],
-        ],
-        roomSize
-      ),
+      quadPts: ovalPts.join(' '),
     });
   }
 
@@ -161,11 +160,9 @@ export const DioramaDecorZonesOverlaySVG: React.FC<DioramaDecorZonesOverlaySVGPr
             >
               <polygon
                 points={spec.quadPts}
-                fill="#F59E0B"
-                fillOpacity={isSel ? 0.18 : isHov ? 0.1 : 0.001}
-                stroke={isSel || isHov ? '#FDE68A' : 'transparent'}
-                strokeOpacity={isSel ? 0.92 : 0.7}
-                strokeWidth={isSel ? 2.4 : 1.6}
+                fill="#FFFFFF"
+                fillOpacity={0.001}
+                stroke="transparent"
               />
             </g>
           );

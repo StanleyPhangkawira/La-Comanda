@@ -16,7 +16,10 @@ import {
   getWorldWallItemSpecs,
   syncArchPropsDecorZones,
 } from '../../components/diorama3d/world1DecorZoneSync';
-import { createDefaultCustomRoomLayout } from '../customRoomLayout';
+import {
+  createDefaultCustomRoomLayout,
+  WORKSPACE_BUILD_BOUNDS,
+} from '../customRoomLayout';
 import { loadNamedRoomPresets } from '../roomPresetsStorage';
 import {
   cloneRoomCustomizationExtra,
@@ -362,10 +365,24 @@ describe('detached thick 3D walls, UV tiling, 4-way resize & auto-breaking fixtu
     );
     expect(anchor).toEqual({ canonX: back.x, canonY: back.y, height: midY });
 
-    const tossEval = evaluateEditorDragGuides({
+    // Inside 300% expanded workspace -> walls can be freely placed outside the starting room
+    const expandedBuildEval = evaluateEditorDragGuides({
       target: { kind: 'WALL_PANEL', wallId: 'wall_back' },
       rawX: 720,
       rawY: -80,
+      slots: [],
+      extra,
+      roomSize: 'STANDARD',
+      customLayout: null,
+      freeform: false,
+    });
+    expect(expandedBuildEval.isTossReady).toBe(false);
+
+    // Past the 300% expanded workspace outer boundary -> drag-toss activates cleanly
+    const tossEval = evaluateEditorDragGuides({
+      target: { kind: 'WALL_PANEL', wallId: 'wall_back' },
+      rawX: 720,
+      rawY: WORKSPACE_BUILD_BOUNDS.minY - 80,
       slots: [],
       extra,
       roomSize: 'STANDARD',

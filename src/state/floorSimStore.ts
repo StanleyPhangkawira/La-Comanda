@@ -82,6 +82,11 @@ function passSlotsChangedDiscrete(
   return false;
 }
 
+function getStartingPeriodHalfStep(sec: number): number {
+  if (sec <= 0) return -1;
+  return Math.min(5, Math.floor((3.0 - Math.min(3.0, sec)) / 0.5));
+}
+
 /**
  * Pure comparator deciding whether a new FloorSimState tick contains any discrete UI
  * change (counts, phases, readiness, selections, popups visibility or outage) versus
@@ -108,8 +113,8 @@ export function hasDiscreteFloorUiChange(prev: FloorSimState, next: FloorSimStat
     (prev.awningExtendedSec > 0) !== (next.awningExtendedSec > 0) ||
     (prev.awningCooldownSec > 0) !== (next.awningCooldownSec > 0) ||
     (prev.startingPeriodSec > 0) !== (next.startingPeriodSec > 0) ||
-    (next.startingPeriodSec > 0 &&
-      Math.ceil(prev.startingPeriodSec) !== Math.ceil(next.startingPeriodSec)) ||
+    getStartingPeriodHalfStep(prev.startingPeriodSec) !==
+      getStartingPeriodHalfStep(next.startingPeriodSec) ||
     prev.actionChain.type !== next.actionChain.type ||
     prev.actionChain.count !== next.actionChain.count ||
     (prev.actionChain.visibleSec > 0) !== (next.actionChain.visibleSec > 0)

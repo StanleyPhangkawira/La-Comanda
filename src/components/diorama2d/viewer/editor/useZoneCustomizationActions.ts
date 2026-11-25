@@ -15,11 +15,8 @@ import {
   buildPaintedZoneFromDrag,
 } from '../../../diorama3d/editor/roomPaintDrag3D';
 import { getCrossWorldMaterialsByCategory } from '../../../../utils/editor/crossWorldMaterials';
-import {
-  createCellsFromRoomBounds,
-  extractClockwiseContourFromCells,
-  mutateRoomCells,
-} from '../../../../utils/editor/freeformRoomGrid';
+import { translateUpperFloorZoneShape } from '../../../../utils/editor/upperFloorSculpt';
+import { useFloorSculptActions } from './useFloorSculptActions';
 import type { CommitCustomizationExtraFn } from './usePropCustomizationActions';
 
 export interface UseZoneCustomizationActionsParams {
@@ -47,6 +44,9 @@ export function useZoneCustomizationActions({
             supportStyle?: DeckSupportStyle;
             floorMaterialId?: string;
             label?: string;
+            hasSteps?: boolean;
+            hasRailing?: boolean;
+            isFreeFloor?: boolean;
           }
     ): RoomElevationZone => {
       soundFX.playEditorPop(kind === 'RAISED' ? 1.08 : 0.94);
@@ -55,24 +55,31 @@ export function useZoneCustomizationActions({
           ? { materialStyle: materialStyleOrOpts }
           : materialStyleOrOpts ?? {};
       const id = `elev_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      const elevRaw = opts.elevation ?? (kind === 'RAISED' ? 28 : -20);
+      const elevRaw = opts.elevation ?? (opts.isFreeFloor ? 0 : kind === 'RAISED' ? 28 : -20);
       const elevation = Math.max(DECK_ELEVATION_MIN, Math.min(DECK_ELEVATION_MAX, Math.round(elevRaw)));
       const nextZone: RoomElevationZone = {
         id,
         label:
           opts.label ??
-          (elevation < 0 ? 'Sunken Bay' : elevation > 112 ? 'Loft Floor' : 'Raised Deck'),
+          (opts.isFreeFloor
+            ? 'Floor Slab'
+            : elevation < 0
+            ? 'Sunken Bay'
+            : elevation > 112
+            ? 'Loft Floor'
+            : 'Raised Deck'),
         x: Math.round(rect.x),
         y: Math.round(rect.y),
         w: Math.max(96, Math.round(rect.w)),
         d: Math.max(84, Math.round(rect.d)),
         elevation,
-        hasSteps: elevation > 0,
-        hasRailing: true,
+        hasSteps: opts.hasSteps ?? (!opts.isFreeFloor && elevation > 0),
+        hasRailing: opts.hasRailing ?? !opts.isFreeFloor,
         materialStyle:
           opts.materialStyle ?? (kind === 'RAISED' ? 'WOOD_DECK' : 'BRASS_MEZZANINE'),
-        supportStyle: opts.supportStyle ?? 'AUTO',
+        supportStyle: opts.supportStyle ?? (opts.isFreeFloor ? 'SOLID' : 'AUTO'),
         ...(opts.floorMaterialId ? { floorMaterialId: opts.floorMaterialId } : {}),
+        ...(opts.isFreeFloor ? { isFreeFloor: true } : {}),
       };
       commitExtra((prev) => ({
         ...prev,
@@ -101,9 +108,18 @@ export function useZoneCustomizationActions({
       commitExtra(
         (prev) => ({
           ...prev,
-          elevationZones: prev.elevationZones.map((z) =>
-            z.id === zoneId ? { ...z, ...patch } : z
-          ),
+          elevationZones: prev.elevationZones.map((z) => {
+            if (z.id !== zoneId) return z;
+            const translated =
+              typeof patch.x === 'number' &&
+              typeof patch.y === 'number' &&
+              !patch.contour &&
+              z.contour &&
+              z.contour.length >= 4
+                ? translateUpperFloorZoneShape(z, patch.x, patch.y)
+                : {};
+            return { ...z, ...patch, ...translated };
+          }),
         }),
         { coalesceUndo }
       );
@@ -361,7 +377,7 @@ export function useZoneCustomizationActions({
           const nextElev = patch.elevation;
           const prevElev = opts?.prevElevation ?? target.elevation;
           const shouldLiftProps =
-            typeof nextElev === 'number' && nextElev !== prevElev;
+            typeof nextElev === 'number' && prevElev !== 0 && nextElev !== prevElev;
           const halfW = target.w * 0.5 + 12;
           const halfD = target.d * 0.5 + 12;
           const nextProps = shouldLiftProps
@@ -387,36 +403,7 @@ export function useZoneCustomizationActions({
     [commitExtra]
   );
 
-  const handleSculptRoomCell = useCallback(
-    (
-      canonX: number,
-      canonY: number,
-      mode: 'ADD' | 'CARVE',
-      roomBounds: { leftX: number; rightX: number; topY: number; botY: number },
-      coalesceUndo = false
-    ): boolean => {
-      const cur = extraRef.current;
-      const baseCells =
-        cur.roomCells && cur.roomCells.length >= 6
-          ? cur.roomCells
-          : createCellsFromRoomBounds(roomBounds);
-      const res = mutateRoomCells(baseCells, canonX, canonY, mode);
-      if (!res.changed) return false;
-      const nextContour = extractClockwiseContourFromCells(res.cells);
-      if (nextContour.length < 4) return false;
-      soundFX.playEditorPop(mode === 'ADD' ? 1.12 : 0.88);
-      commitExtra(
-        (prev) => ({
-          ...prev,
-          roomCells: res.cells,
-          customContour: nextContour,
-        }),
-        { coalesceUndo }
-      );
-      return true;
-    },
-    [extraRef, commitExtra]
-  );
+  const floorSculpt = useFloorSculptActions({ extraRef, commitExtra });
 
   return {
     handleAddElevationZone,
@@ -427,7 +414,7 @@ export function useZoneCustomizationActions({
     handleCycleDeckSupportStyle,
     handleSetElevationFloorMaterial,
     handleCycleElevationFloorTheme,
-    handleSculptRoomCell,
+    ...floorSculpt,
     handleDeleteElevationZone,
     handleCloneElevationZone,
     handlePaintMultiFloorZone,

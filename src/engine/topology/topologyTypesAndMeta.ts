@@ -28,6 +28,10 @@ export interface StairPortal {
   runLength: number;
   /** Tier elevation at the top/inner edge */
   targetElevation: number;
+  /** Optional lower elevation at the outer edge (for stepped deck-to-deck bridges, defaults to 0) */
+  fromElevation?: number;
+  /** Optional source zone ID for deck-to-deck bridge portals (defaults to ground rootZoneId) */
+  fromZoneId?: string;
 }
 
 export interface FloorTierZone {
@@ -41,6 +45,22 @@ export interface FloorTierZone {
   hasSteps: boolean;
   /** True when high loft deck uses open columns/beams so ground-floor actors walk underneath. */
   walkableUnderneath?: boolean;
+  /** Optional custom polygon contour when upper floor was sculpted into L/U/custom shapes. */
+  contour?: Array<[number, number]>;
+  /** Edges whose railings are suppressed (auto-joined same-height neighbors or touching walls). */
+  suppressedRailingEdges?: {
+    front?: boolean;
+    back?: boolean;
+    left?: boolean;
+    right?: boolean;
+  };
+  /** Optional partial open intervals per edge (used by partial-span deck fusion). */
+  openEdgeIntervals?: {
+    front?: Array<{ a: number; b: number }>;
+    back?: Array<{ a: number; b: number }>;
+    left?: Array<{ a: number; b: number }>;
+    right?: Array<{ a: number; b: number }>;
+  };
   stairPortals: StairPortal[];
 }
 
