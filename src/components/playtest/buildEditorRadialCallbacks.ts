@@ -1,9 +1,12 @@
 import type { TableSlot } from '../../types/game';
+import type { FloorSlabSupportStyle } from '../../utils/roomCustomizationTypes';
 import type { useDioramaRoomEditor } from '../diorama2d/viewer/useDioramaRoomEditor';
 import type { useRoomCustomizationState } from '../diorama2d/viewer/useRoomCustomizationState';
 import type { RoomEditorSessionHandle } from '../diorama3d/editor/useRoomEditorSession';
 import type { RadialPetalsBuilderInput } from '../diorama3d/editor/editorRadialPetalsBuilder';
 import { soundFX } from '../../utils/sound';
+
+const SUPPORT_CYCLE: readonly FloorSlabSupportStyle[] = ['AUTO', 'SOLID', 'SUPPORTS', 'FLOATING'];
 
 type RadialActionCallbacks = Omit<RadialPetalsBuilderInput, 'anchor' | 'slots' | 'extra' | 'onClose'>;
 
@@ -42,12 +45,6 @@ export function buildEditorRadialCallbacks(params: {
           : prev
       );
       return leadIdx;
-    },
-    onSetTableSeatingStyle: (slotIdx, style) => {
-      roomCustomization.handleSetTableSeatingStyle(slotIdx, style);
-      soundFX.playEditorPop(1.04);
-      const s = slots[slotIdx];
-      if (s) editorSession.triggerFx('STRETCH', s.x, s.y, s.surfaceElevationY ?? 0, '#FDE68A', `table:${slotIdx}`);
     },
     onSetSeatColor: (slotIdx, color) => {
       roomEditor.handleEditorSetSeatColor(slotIdx, color);
@@ -115,6 +112,23 @@ export function buildEditorRadialCallbacks(params: {
       soundFX.playEditorPaint();
     },
     onCycleZoneSupport: (zoneId) => {
+      const slab = roomCustomization.extraRef.current.floorSlabs?.find((s) => s.id === zoneId);
+      if (slab && roomCustomization.handleUpdateFloorSlab) {
+        const cur = slab.supportStyle ?? 'AUTO';
+        const next = SUPPORT_CYCLE[(SUPPORT_CYCLE.indexOf(cur) + 1) % SUPPORT_CYCLE.length];
+        roomCustomization.handleUpdateFloorSlab(zoneId, { supportStyle: next });
+        const label =
+          next === 'SOLID'
+            ? 'Solid'
+            : next === 'SUPPORTS'
+            ? 'Pillars'
+            : next === 'FLOATING'
+            ? 'Floating'
+            : 'Auto';
+        editorSession.showToast(`Supports · ${label}`);
+        soundFX.playEditorPop(1.04);
+        return;
+      }
       roomCustomization.handleCycleDeckSupportStyle(zoneId);
       const ez = roomCustomization.extraRef.current.elevationZones.find((z) => z.id === zoneId);
       const label = ez?.supportStyle === 'SOLID' ? 'Solid' : ez?.supportStyle === 'SUPPORTS' ? 'Pillars' : 'Auto';

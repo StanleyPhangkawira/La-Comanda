@@ -10,15 +10,10 @@ import {
   DioramaRoomSize,
 } from '../dioramaPerspective';
 import { useRoomProjection } from '../perspective/RoomProjectionContext';
-import {
-  ExtrudedCharacterWrapperSVG,
-} from '../DioramaExtrudedEntitiesSVG';
 import { DragState } from '../../floor/floorCoords';
-import { ChefWorkerSVG } from '../../VoxelCustomerSVG';
 import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import { DioramaStaticGeo } from './dioramaStationCoords';
 import { DioramaKitchenStandsSVG } from './DioramaKitchenStandsSVG';
-import { DioramaKitchenAlcoveAndStoveSVG } from './DioramaKitchenAlcoveAndStoveSVG';
 
 export interface DioramaKitchenZoneSVGProps {
   staticGeo: DioramaStaticGeo;
@@ -132,20 +127,6 @@ const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
 
   return (
     <g>
-      <DioramaKitchenAlcoveAndStoveSVG
-        alcovePt={alcovePt}
-        stovePt={stovePt}
-        passCenterX={coords.passSlotCenterX}
-        passCenterY={(coords.passTopY + coords.passBotY) * 0.5}
-        worldTheme={worldTheme}
-        hide3DProps={hide3DProps}
-        hideShadows={hideShadows}
-        tableEditorMode={tableEditorMode}
-        isChefCooking={isChefCooking}
-        chefCookProgress={chefCookProgress}
-        onEditorTargetPointerDown={onEditorTargetPointerDown}
-      />
-
       {/* Extruded 2.5D Trapezoidal Pass Counter (2D only) */}
       {!hide3DProps && (
         <>
@@ -319,32 +300,6 @@ const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
           </g>
         );
       })}
-
-      {/* Chef Worker */}
-      {!hideActors && !hideSvgPeople && (
-        <g
-          transform={`translate(${chefPt.x.toFixed(1)}, ${chefPt.y.toFixed(1)}) scale(${chefPt.scale.toFixed(3)})`}
-          pointerEvents="none"
-        >
-          <ExtrudedCharacterWrapperSVG
-            projectedX={chefPt.x}
-            shadowRadiusX={24}
-            shadowY={28}
-            blackoutBg={hideShadows}
-          >
-            <ChefWorkerSVG
-              x={0}
-              y={0}
-              direction={chef?.direction ?? 'left'}
-              isCooking={isChefCooking}
-              isWalking={
-                chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE'
-              }
-              carryingOrder={chef?.carryingOrder ?? null}
-            />
-          </ExtrudedCharacterWrapperSVG>
-        </g>
-      )}
 
       {/* Extruded Drink Cooler, Dessert Stand & Tapas Stand */}
       <DioramaKitchenStandsSVG

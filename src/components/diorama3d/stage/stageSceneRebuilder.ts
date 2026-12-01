@@ -21,20 +21,11 @@ import { buildWorld11PatioAndAwning3D } from '../world11PatioAndAwning3D';
 import { PbrLightingRigHandle } from '../pbrLightingRig';
 import { getDefaultLightingMoodForExperimentalWorld } from '../experimental/buildExperimentalWorld3D';
 import { getCrossWorldMaterialById } from '../../../utils/editor/crossWorldMaterials';
+import { resolveDioramaThemeForSwatch } from '../svgTextureRasterizer';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 
 export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
-  if (!swatchId) return null;
-  const sw = getCrossWorldMaterialById(swatchId);
-  if (!sw) return null;
-  if (sw.sourceWorld >= 1 && sw.sourceWorld <= 12) {
-    return getDioramaThemeForWorld(sw.sourceWorld);
-  }
-  if (sw.id.includes('abyss')) return getDioramaThemeById('underwater');
-  if (sw.id.includes('neon')) return getDioramaThemeById('neon');
-  if (sw.id.includes('rooftop')) return getDioramaThemeById('rooftop');
-  if (sw.id.includes('futuristic')) return getDioramaThemeById('futuristic');
-  return null;
+  return resolveDioramaThemeForSwatch(swatchId, null);
 }
 
 export function resolveFloorSwatchUpgradedOverride(swatchId?: string | null): boolean | null {
@@ -135,6 +126,9 @@ export function rebuildStageWorldManagers(params: {
       tablesMgr.dispose();
       h.tablesMgr = null;
     }
+    if (tableMats !== mats) {
+      tableMats.dispose();
+    }
     if (h.mats === mats) {
       mats.dispose();
       h.mats = null;
@@ -154,6 +148,7 @@ export function rebuildStageRoomAndArchProps(params: {
   roomSize: DioramaRoomSize;
   customShape: CustomRoomShape | null;
   customContour?: Array<[number, number]> | null;
+  groundHoles?: ReadonlyArray<ReadonlyArray<readonly [number, number]>> | null;
   customLayout?: CustomRoomLayout | null;
   usePbrLighting: boolean;
   isExperimental: boolean;
@@ -167,6 +162,7 @@ export function rebuildStageRoomAndArchProps(params: {
     roomSize,
     customShape,
     customContour = null,
+    groundHoles = null,
     customLayout = null,
     usePbrLighting,
     isExperimental,
@@ -197,6 +193,7 @@ export function rebuildStageRoomAndArchProps(params: {
     roomSize,
     customShape,
     customContour,
+    groundHoles,
     customLayout,
     usePbrLighting,
   });
@@ -317,6 +314,8 @@ export function triggerStageTextureBake(params: {
     roomSize,
     customLayout,
     materials: room.materials,
+    floorMesh: room.materials.floorMesh,
+    roomDims: room.getLatestDims?.() ?? room.dims,
     isFloorUpgraded: floorUpgradedOverride ?? isFloorUpgraded,
     isCarpetUpgraded,
     isDecorUpgraded,

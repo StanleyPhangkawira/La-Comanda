@@ -224,70 +224,152 @@ export function findWallAdaptationRippleKeys(
 
 const DEFAULT_SHELL_WALL_IDS = new Set(['wall_back', 'wall_left', 'wall_right']);
 
+interface WallEdgeCandidate {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  midX: number;
+  midY: number;
+  length: number;
+  bottomY: number;
+  rotationY: number;
+}
+
+function findMatchingPreviousAutoWall(
+  cand: WallEdgeCandidate,
+  prevAutoWalls: readonly RoomWallPanel[],
+  usedIds: Set<string>
+): RoomWallPanel | undefined {
+  const cTx = Math.cos(cand.rotationY);
+  const cTy = -Math.sin(cand.rotationY);
+  let best: RoomWallPanel | undefined;
+  let bestScore = Infinity;
+
+  for (const pw of prevAutoWalls) {
+    if (usedIds.has(pw.id)) continue;
+    if (Math.abs((pw.bottomY ?? 0) - cand.bottomY) > 18) continue;
+    const pTx = Math.cos(pw.rotationY);
+    const pTy = -Math.sin(pw.rotationY);
+    if (Math.abs(cTx * pTx + cTy * pTy) < 0.96) continue;
+    const perpDist = Math.abs((cand.midX - pw.x) * -cTy + (cand.midY - pw.y) * cTx);
+    if (perpDist > 26) continue;
+    const alongGap = Math.abs((cand.midX - pw.x) * cTx + (cand.midY - pw.y) * cTy);
+    if (alongGap > (cand.length + pw.length) * 0.5) continue;
+    const score = perpDist * 4 + alongGap + Math.abs(cand.length - pw.length) * 0.25;
+    if (score < bestScore) {
+      bestScore = score;
+      best = pw;
+    }
+  }
+  return best;
+}
+
 /**
- * Derives perimeter `RoomWallPanel`s wrapping a sculpted clockwise canonical floor contour
+ * Derives perimeter `RoomWallPanel`s wrapping one or more clockwise canonical floor contours
  * (`autoContour: true`) along all non-front-facing edges (north/back, west/left, east/right),
- * keeping the south camera-facing side open and preserving all user-built interior walls.
+ * preserving user interior walls AND existing carved `openings` / painted wall materials on
+ * matching edges so sculpting a room wing never wipes player-placed windows or archways!
  */
 export function deriveContourPerimeterWallPanels(
   contour: ReadonlyArray<readonly [number, number]>,
   existingPanels?: readonly RoomWallPanel[],
-  activeWallMaterialId?: string | null
+  activeWallMaterialId?: string | null,
+  extraContours?: ReadonlyArray<{ contour: ReadonlyArray<readonly [number, number]>; bottomY?: number }>
 ): RoomWallPanel[] {
   const interiorWalls = (existingPanels ?? []).filter(
     (w) => !w.autoContour && !DEFAULT_SHELL_WALL_IDS.has(w.id)
   );
-  if (contour.length < 4) return interiorWalls;
-
-  const prevShellSample = (existingPanels ?? []).find(
+  const prevAutoWalls = (existingPanels ?? []).filter(
     (w) => w.autoContour || DEFAULT_SHELL_WALL_IDS.has(w.id)
   );
-  const height = prevShellSample?.height ?? DEFAULT_WALL_HEIGHT;
-  const thickness = prevShellSample?.thickness ?? DEFAULT_WALL_THICKNESS;
-  const bottomY = prevShellSample?.bottomY ?? 0;
-  const wallMatId =
+  const contourEntries: Array<{ contour: ReadonlyArray<readonly [number, number]>; bottomY: number }> =
+    extraContours && extraContours.length > 0
+      ? extraContours.map((e) => ({ contour: e.contour, bottomY: e.bottomY ?? 0 }))
+      : [{ contour, bottomY: 0 }];
+
+  const validContours = contourEntries.filter((e) => e.contour.length >= 4);
+  if (validContours.length === 0) return interiorWalls;
+
+  const prevShellSample = prevAutoWalls[0];
+  const defaultHeight = prevShellSample?.height ?? DEFAULT_WALL_HEIGHT;
+  const defaultThickness = prevShellSample?.thickness ?? DEFAULT_WALL_THICKNESS;
+  const defaultWallMatId =
     prevShellSample?.wallMaterialId ?? activeWallMaterialId ?? undefined;
 
   const autoPanels: RoomWallPanel[] = [];
-  const n = contour.length;
-  for (let i = 0; i < n; i++) {
-    const [x0, y0] = contour[i];
-    const [x1, y1] = contour[(i + 1) % n];
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    if (len < MIN_WALL_LENGTH * 0.5) continue;
+  const usedPrevIds = new Set<string>();
 
-    const ux = dx / len;
-    const uy = dy / len;
-    // Clockwise polygon in Y-down screen coords: outward normal is (uy, -ux)
-    const outX = uy;
-    const outY = -ux;
+  for (const entry of validContours) {
+    const pts = entry.contour;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[(i + 1) % n];
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy);
+      if (len < MIN_WALL_LENGTH * 0.5) continue;
 
-    // Leave south camera-facing outer edges open so the dollhouse view stays unobstructed
-    if (outY > 0.5) continue;
+      const ux = dx / len;
+      const uy = dy / len;
+      const outX = uy;
+      const outY = -ux;
+      // Leave south camera-facing outer edges open so the dollhouse view stays unobstructed
+      if (outY > 0.5) continue;
 
-    const midX = (x0 + x1) * 0.5 + outX * (thickness * 0.5);
-    const midY = (y0 + y1) * 0.5 + outY * (thickness * 0.5);
-    const rotationY = Math.atan2(-uy, ux);
-    const isHorizontalBack = outY < -0.5;
-    const adjustedLen = Math.max(
-      MIN_WALL_LENGTH,
-      Math.round(isHorizontalBack ? len + thickness : len)
-    );
+      const midX = (x0 + x1) * 0.5 + outX * (defaultThickness * 0.5);
+      const midY = (y0 + y1) * 0.5 + outY * (defaultThickness * 0.5);
+      const rotationY = Number(Math.atan2(-uy, ux).toFixed(4));
+      const isHorizontalBack = outY < -0.5;
+      const adjustedLen = Math.max(
+        MIN_WALL_LENGTH,
+        Math.round(isHorizontalBack ? len + defaultThickness : len)
+      );
 
-    autoPanels.push({
-      id: `wall_contour_${autoPanels.length}`,
-      x: Math.round(midX),
-      y: Math.round(midY),
-      length: adjustedLen,
-      bottomY,
-      height,
-      thickness,
-      rotationY: Number(rotationY.toFixed(4)),
-      autoContour: true,
-      ...(wallMatId ? { wallMaterialId: wallMatId } : {}),
-    });
+      const cand: WallEdgeCandidate = {
+        x0,
+        y0,
+        x1,
+        y1,
+        midX,
+        midY,
+        length: adjustedLen,
+        bottomY: entry.bottomY,
+        rotationY,
+      };
+      const matched = findMatchingPreviousAutoWall(cand, prevAutoWalls, usedPrevIds);
+      if (matched) usedPrevIds.add(matched.id);
+
+      const nextX = Math.round(midX);
+      const nextY = Math.round(midY);
+      const cTx = Math.cos(rotationY);
+      const cTy = -Math.sin(rotationY);
+      const preservedOpenings = matched?.openings
+        ?.map((op) => {
+          const oldWorldX = matched.x + Math.cos(matched.rotationY) * op.offsetAlong;
+          const oldWorldY = matched.y - Math.sin(matched.rotationY) * op.offsetAlong;
+          const newOffsetAlong = Math.round((oldWorldX - nextX) * cTx + (oldWorldY - nextY) * cTy);
+          return { ...op, offsetAlong: newOffsetAlong };
+        })
+        .filter((op) => Math.abs(op.offsetAlong) + op.width * 0.45 <= adjustedLen * 0.5);
+
+      autoPanels.push({
+        id: `wall_contour_${autoPanels.length}`,
+        x: nextX,
+        y: nextY,
+        length: adjustedLen,
+        bottomY: matched?.bottomY ?? entry.bottomY,
+        height: matched?.height ?? defaultHeight,
+        thickness: matched?.thickness ?? defaultThickness,
+        rotationY,
+        autoContour: true,
+        ...(matched?.wallMaterialId ?? defaultWallMatId
+          ? { wallMaterialId: matched?.wallMaterialId ?? defaultWallMatId }
+          : {}),
+        ...(preservedOpenings && preservedOpenings.length > 0 ? { openings: preservedOpenings } : {}),
+      });
+    }
   }
 
   return [...autoPanels, ...interiorWalls];

@@ -160,10 +160,20 @@ export function useStageEditorRaycasters({
     [canvasMountRef, allowOrbitRef, orbitCameraRef, lockedRenderCamRef]
   );
 
+  const getActiveCameraAndRect = useCallback(() => {
+    const container = canvasMountRef.current;
+    const cam = allowOrbitRef.current ? orbitCameraRef.current : lockedRenderCamRef.current;
+    if (!container || !cam) return null;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    return { camera: cam, rect };
+  }, [canvasMountRef, allowOrbitRef, orbitCameraRef, lockedRenderCamRef]);
+
   return {
     pickEditorTargetAtClient,
     raycastSurfaceAtClient,
     raycastWallAtClient,
     raycastPlaneAtClient,
+    getActiveCameraAndRect,
   };
 }

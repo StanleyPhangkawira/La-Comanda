@@ -16,6 +16,13 @@ import {
   type RoomWallPanel,
 } from '../roomCustomizationTypes';
 import { getEditorStationObstacles, rectsOverlap } from '../tableEditorBounds';
+import { buildFenceObstacles } from './fencePathSolver';
+import {
+  buildWallPanelPierObstacles,
+  resolveWallOpeningsForPanel,
+  solveAutoWallArchways,
+} from './wallOpeningSolver';
+import { isPointInSlab } from './floorSlabModel';
 
 const ELEV_OVERLAP_THRESHOLD = 48;
 
@@ -119,15 +126,39 @@ export function collectEditorSolidObstacles(params: {
     });
   }
 
+  const autoOpenings = solveAutoWallArchways(extra?.wallPanels, extra?.elevationZones ?? [], []);
   for (const w of extra?.wallPanels ?? []) {
     if (isPerimeterShellWall(w.id)) continue;
     if (ignoreTarget?.kind === 'WALL_PANEL' && ignoreTarget.wallId === w.id) continue;
-    const { halfW, halfH } = getWallPanelHalfExtents(w);
+    const resolved = resolveWallOpeningsForPanel(w, autoOpenings[w.id]);
+    const piers = buildWallPanelPierObstacles(w, resolved);
     const bottomY = w.bottomY ?? 0;
+    for (const rect of piers) {
+      out.push({ rect, minElev: bottomY - 12, maxElev: bottomY + w.height });
+    }
+  }
+
+  for (const f of extra?.fences ?? []) {
+    if (ignoreTarget?.kind === 'FENCE' && ignoreTarget.fenceId === f.id) continue;
+    for (const fObs of buildFenceObstacles([f])) {
+      out.push({
+        rect: fObs.rect,
+        minElev: fObs.elevationY - 12,
+        maxElev: fObs.elevationY + 56,
+      });
+    }
+  }
+
+  for (const st of extra?.staircases ?? []) {
+    if (ignoreTarget?.kind === 'STAIR' && ignoreTarget.stairId === st.id) continue;
+    const cos = Math.abs(Math.cos(st.rotationY));
+    const sin = Math.abs(Math.sin(st.rotationY));
+    const hw = (st.width * cos + st.run * sin) * 0.5;
+    const hh = (st.width * sin + st.run * cos) * 0.5;
     out.push({
-      rect: { left: w.x - halfW, right: w.x + halfW, top: w.y - halfH, bottom: w.y + halfH },
-      minElev: bottomY - 12,
-      maxElev: bottomY + w.height,
+      rect: { left: st.x - hw, right: st.x + hw, top: st.y - hh, bottom: st.y + hh },
+      minElev: st.bottomY - 8,
+      maxElev: st.topY + 28,
     });
   }
 
@@ -169,13 +200,30 @@ export function resolveNonOverlappingPosition(params: {
     halfH,
     elevationY,
     height,
+    extra,
+    ignoreTarget,
     allowRadialNudge = false,
   } = params;
   const obstacles = collectEditorSolidObstacles(params);
   const minElev = height !== undefined ? elevationY - 12 : elevationY - ELEV_OVERLAP_THRESHOLD;
   const maxElev = height !== undefined ? elevationY + height : elevationY + ELEV_OVERLAP_THRESHOLD;
 
+  const isStructuralItem =
+    ignoreTarget?.kind === 'WALL_PANEL' ||
+    ignoreTarget?.kind === 'FENCE' ||
+    ignoreTarget?.kind === 'STAIR';
+
+  const matchingHoleSlabs =
+    !isStructuralItem && extra?.floorSlabs?.length
+      ? extra.floorSlabs.filter(
+          (s) => Math.abs(s.elevationY - elevationY) <= 24 && (s.holes?.length ?? 0) > 0
+        )
+      : [];
+
   const isFree = (cx: number, cy: number): boolean => {
+    if (matchingHoleSlabs.length > 0 && !matchingHoleSlabs.some((s) => isPointInSlab(cx, cy, s))) {
+      return false;
+    }
     const rect: ObstacleRect = {
       left: cx - halfW,
       right: cx + halfW,
@@ -194,7 +242,6 @@ export function resolveNonOverlappingPosition(params: {
     return { x: desiredX, y: desiredY };
   }
 
-  // Smooth edge-sliding when dragging along another object
   if (typeof currentX === 'number' && typeof currentY === 'number') {
     if (isFree(desiredX, currentY)) return { x: desiredX, y: currentY };
     if (isFree(currentX, desiredY)) return { x: currentX, y: desiredY };
@@ -284,6 +331,20 @@ export function resolveEditorTargetFootprint(
       currentY: w.y,
       elevationY: w.bottomY ?? 0,
       height: w.height,
+    };
+  }
+  if (target.kind === 'STAIR') {
+    const st = extra?.staircases?.find((x) => x.id === target.stairId);
+    if (!st) return null;
+    const cos = Math.abs(Math.cos(st.rotationY));
+    const sin = Math.abs(Math.sin(st.rotationY));
+    return {
+      halfW: (st.width * cos + st.run * sin) * 0.5,
+      halfH: (st.width * sin + st.run * cos) * 0.5,
+      currentX: st.x,
+      currentY: st.y,
+      elevationY: st.bottomY,
+      height: st.topY - st.bottomY,
     };
   }
   return null;

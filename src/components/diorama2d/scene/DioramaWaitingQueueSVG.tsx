@@ -2,7 +2,6 @@ import React from 'react';
 import { CustomerParty, ServerDirection } from '../../../types/game';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import { useRoomProjection } from '../perspective/RoomProjectionContext';
-import { ExtrudedCharacterWrapperSVG } from '../DioramaExtrudedEntitiesSVG';
 import {
   DragState,
   DropHitTarget,
@@ -156,21 +155,6 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
 
               {party.isCritic && <CriticRosetteSVG x={0} y={-56} scale={0.92} />}
 
-              {!hideSvgPeople && (
-                <ExtrudedCharacterWrapperSVG
-                  projectedX={wp.x}
-                  shadowRadiusX={36}
-                  shadowY={26}
-                  blackoutBg={hideShadows}
-                >
-                  <WaitingPartyFrontClusterSVG
-                    party={party}
-                    isAngry={isAngry}
-                    hoveredMemberIdx={hoveredIdxForParty}
-                  />
-                </ExtrudedCharacterWrapperSVG>
-              )}
-
               <PatienceHeartsBarSVG
                 x={-8}
                 y={26}
@@ -279,26 +263,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
                 strokeWidth="3.5"
               />
             )}
-            {hideSvgPeople ? (
-              <rect x="-32" y="-44" width="64" height="84" rx="18" fill="transparent" />
-            ) : (
-              <ExtrudedCharacterWrapperSVG
-                projectedX={stylistPt.x}
-                shadowRadiusX={24}
-                shadowY={28}
-                blackoutBg={hideShadows}
-              >
-                <BistroStylistSVG
-                  x={0}
-                  y={0}
-                  scale={1.24}
-                  facing="down"
-                  isWaving={!isStartingPeriod}
-                  isHovered={isStylistArmed}
-                  highlightUnlock={didStylistUnlock}
-                />
-              </ExtrudedCharacterWrapperSVG>
-            )}
+            <rect x="-32" y="-44" width="64" height="84" rx="18" fill="transparent" />
           </g>
         )}
     </>

@@ -1,22 +1,20 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { RoomEditorTarget } from '../../utils/customRoomLayout';
-import { makeEditorTargetKey } from '../diorama2d/viewer/editor/editorToolTypes';
 import {
   ActivePointerSession,
   UseWorld1EditorDragOptions,
 } from './editor/editorDragSessionTypes';
 import {
-  buildEditorTargetSession,
   buildStretchTableSession,
   dispatchIdleEditorHover,
 } from './editor/wallItemDragProjection';
 import {
-  isPropsSubBuildBrushMode,
-  resolveTargetDragPlaneY,
   stepEditorTargetDragMove,
   stepSweepOrStretchPointerMove,
 } from './editor/editorTargetDragStep';
 import { useBuildBrushDrag } from './editor/useBuildBrushDrag';
+import { useEditorPointerDownDispatch } from './editor/editorPointerDownDispatch';
+import { evaluateUnifiedEditorHoverAtClient } from './editor/editorUnifiedHoverEvaluator';
+import type { UnifiedHoverResult } from './editor/editorManipulatorHoverSolver';
 
 export type { UseWorld1EditorDragOptions };
 
@@ -30,21 +28,32 @@ export type { UseWorld1EditorDragOptions };
  */
 export function useWorld1EditorDrag({
   tableEditorMode,
+  worldNumber = 1,
+  bonusThemeId = null,
+  isDecorUpgraded = false,
+  isExperimental = false,
   roomSize = 'STANDARD',
   customLayout = null,
   slots = [],
   customizationExtra = null,
+  editorSnapGrid = true,
   editorToolMode = 'MOVE',
   activeBuildBrush = 'ADD_ROOM',
+  editorInteractionStore,
   projectorRef,
+  getActiveCameraAndRectRef,
   pickEditorTargetAtClientRef,
   raycastSurfaceAtClientRef,
   raycastWallAtClientRef,
   raycastPlaneAtClientRef,
   clientToCanonCoords,
   clientToSvgCoords,
+  onStartUnifiedHandleDrag,
+  onEditorUpdateDeckGeom,
   onEditorSelectTarget,
   onEditorTargetTap,
+  onEditorTargetContextMenu,
+  editorSelection,
   onEditorHoverTarget,
   onEditorMoveTarget,
   onEditorTossTarget,
@@ -104,92 +113,79 @@ export function useWorld1EditorDrag({
     [resolveSurfaceHit]
   );
 
-  const handleTargetPointerDown = useCallback(
-    (
-      e: React.PointerEvent,
-      target: RoomEditorTarget,
-      originX: number,
-      originY: number
-    ) => {
-      // Allow right-drag / middle-drag to bubble cleanly to OrbitControls
-      if (!tableEditorMode || e.button !== 0) return;
-      handledClickRef.current = true;
-      e.stopPropagation();
-      e.preventDefault();
-
-      if (editorToolMode === 'CLONE') {
-        onEditorBrushTapTarget?.(target, originX, originY);
-        return;
-      }
-
-      if (editorToolMode === 'PAINT') {
-        onEditorSelectTarget?.(target);
-        onEditorTargetTap?.(target, e.clientX, e.clientY);
-        return;
-      }
-
-      if (editorToolMode === 'ERASE') {
-        const key = makeEditorTargetKey(target);
-        const visited = new Set<string>();
-        if (key) visited.add(key);
-        onEditorDragUndoGroupChange?.(true);
-        onEditorBrushTapTarget?.(target, originX, originY);
-        sessionRef.current = { kind: 'SWEEP_BRUSH', pointerId: e.pointerId, mode: 'ERASE', visitedKeys: visited };
-        setIsDraggingEditorTarget(true);
-        try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch {}
-        return;
-      }
-
-      const dragPlaneY = resolveTargetDragPlaneY(target, slots, customizationExtra);
-
-      const ptr =
-        dragPlaneY !== 0
-          ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, dragPlaneY) ??
-            resolveSurfaceCoords(e.clientX, e.clientY)
-          : target.kind === 'PROP'
-          ? resolveSurfaceCoords(e.clientX, e.clientY)
-          : clientToCanonCoords(e.clientX, e.clientY);
-      const svgPt = clientToSvgCoords
-        ? clientToSvgCoords(e.clientX, e.clientY)
-        : { x: e.clientX, y: e.clientY };
-
-      sessionRef.current = buildEditorTargetSession({
-        pointerId: e.pointerId,
-        target,
-        originX,
-        originY,
-        ptr,
-        svgPt,
-        clientX: e.clientX,
-        clientY: e.clientY,
+  const evaluateUnifiedHoverAtClient = useCallback(
+    (clientX: number, clientY: number): UnifiedHoverResult =>
+      evaluateUnifiedEditorHoverAtClient({
+        clientX,
+        clientY,
+        overHud: Boolean(editorInteractionStore?.getState().overHud),
+        editorToolMode,
+        activeBuildBrush,
+        editorSelection: editorSelection ?? null,
+        slots,
+        extra: customizationExtra,
         roomSize,
         customLayout,
-        projector: projectorRef?.current,
-        dragPlaneY,
-      });
-      setIsDraggingEditorTarget(true);
-      try {
-        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-      } catch {
-        // Ignore capture errors on SVG nodes
-      }
-    },
+        worldNumber,
+        bonusThemeId,
+        isDecorUpgraded,
+        isExperimental,
+        cameraAndRect: getActiveCameraAndRectRef?.current?.() ?? null,
+        pickTargetAtClient: (cx, cy, opts) =>
+          pickEditorTargetAtClientRef?.current?.(cx, cy, opts) ?? null,
+        raycastSurfaceAtClient: (cx, cy, snap) =>
+          raycastSurfaceAtClientRef?.current?.(cx, cy, snap) ?? null,
+        raycastWallAtClient: (cx, cy) => raycastWallAtClientRef?.current?.(cx, cy) ?? null,
+      }),
     [
-      tableEditorMode,
+      editorInteractionStore,
       editorToolMode,
       activeBuildBrush,
-      roomSize,
-      customLayout,
+      editorSelection,
       slots,
       customizationExtra,
-      projectorRef,
-      raycastPlaneAtClientRef,
-      resolveSurfaceCoords,
-      clientToCanonCoords,
-      clientToSvgCoords,
-      onEditorBrushTapTarget,
+      roomSize,
+      customLayout,
+      worldNumber,
+      bonusThemeId,
+      isDecorUpgraded,
+      isExperimental,
+      getActiveCameraAndRectRef,
+      pickEditorTargetAtClientRef,
+      raycastSurfaceAtClientRef,
+      raycastWallAtClientRef,
     ]
   );
+
+  const { handleTargetPointerDown, handleFloorPointerDown } = useEditorPointerDownDispatch({
+    tableEditorMode,
+    roomSize,
+    customLayout,
+    slots,
+    customizationExtra,
+    editorToolMode,
+    activeBuildBrush,
+    projectorRef,
+    evaluateUnifiedHoverAtClient,
+    onStartUnifiedHandleDrag,
+    pickEditorTargetAtClientRef,
+    raycastSurfaceAtClientRef,
+    raycastPlaneAtClientRef,
+    clientToCanonCoords,
+    clientToSvgCoords,
+    resolveSurfaceHit,
+    resolveSurfaceCoords,
+    startBuildPointerDown: buildBrushDrag.startBuildPointerDown,
+    sessionRef,
+    handledClickRef,
+    setIsDraggingEditorTarget,
+    editorSelection,
+    onEditorSelectTarget,
+    onEditorTargetTap,
+    onEditorBrushTapFloor,
+    onEditorBrushTapTarget,
+    onEditorDragUndoGroupChange,
+  });
 
   const handleStretchTableStart = useCallback(
     (
@@ -221,95 +217,6 @@ export function useWorld1EditorDrag({
     [tableEditorMode, slots, onEditorDragUndoGroupChange]
   );
 
-  const handleFloorPointerDown = useCallback(
-    (e: React.PointerEvent): boolean => {
-      if (!tableEditorMode || e.button !== 0) return false;
-      handledClickRef.current = false;
-
-      const isPropsSubBuildBrush = isPropsSubBuildBrushMode(editorToolMode, activeBuildBrush);
-
-      if (isPropsSubBuildBrush && buildBrushDrag.startBuildPointerDown(e)) {
-        handledClickRef.current = true;
-        setIsDraggingEditorTarget(true);
-        return true;
-      }
-
-      if (
-        editorToolMode === 'TABLES' ||
-        (editorToolMode === 'PROPS' && !isPropsSubBuildBrush) ||
-        (editorToolMode === 'BUILD' && activeBuildBrush === 'STAIR')
-      ) {
-        handledClickRef.current = true;
-        const hit = resolveSurfaceHit(e.clientX, e.clientY);
-        e.stopPropagation();
-        const created = onEditorBrushTapFloor?.(hit.x, hit.y, hit.elevationY);
-        if (created) {
-          handleTargetPointerDown(e, created.target, created.originX, created.originY);
-        }
-        return true;
-      }
-
-      if (editorToolMode === 'BUILD' && activeBuildBrush === 'SELECT') {
-        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
-          allowWallPanels: true,
-        });
-        if (picked) {
-          handledClickRef.current = true;
-          handleTargetPointerDown(e, picked.target, picked.originX, picked.originY);
-          return true;
-        }
-        return false;
-      }
-
-      if (editorToolMode === 'BUILD' && buildBrushDrag.startBuildPointerDown(e)) {
-        handledClickRef.current = true;
-        setIsDraggingEditorTarget(true);
-        return true;
-      }
-
-      // True Three.js 3D silhouette picking (foreground items beat cutaway perimeter walls automatically)
-      if (
-        editorToolMode === 'MOVE' ||
-        editorToolMode === 'PAINT' ||
-        editorToolMode === 'CLONE' ||
-        editorToolMode === 'ERASE'
-      ) {
-        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
-          allowWallPanels: true,
-        });
-        if (picked) {
-          handledClickRef.current = true;
-          handleTargetPointerDown(e, picked.target, picked.originX, picked.originY);
-          return true;
-        }
-        if (editorToolMode === 'PAINT') {
-          handledClickRef.current = true;
-          const surface = raycastSurfaceAtClientRef?.current?.(e.clientX, e.clientY, false);
-          if (surface && surface.valid) {
-            e.stopPropagation();
-            onEditorBrushTapFloor?.(surface.canonX, surface.canonY, surface.elevationY, e.clientX, e.clientY);
-          } else {
-            // Clicked empty sky/background in Paint mode → cleanly close any open Paint swatch arc
-            onEditorSelectTarget?.(null);
-          }
-          return true;
-        }
-      }
-
-      return false;
-    },
-    [
-      tableEditorMode,
-      editorToolMode,
-      buildBrushDrag.startBuildPointerDown,
-      resolveSurfaceHit,
-      resolveSurfaceCoords,
-      pickEditorTargetAtClientRef,
-      handleTargetPointerDown,
-      onEditorBrushTapFloor,
-    ]
-  );
-
   const handleSvgPointerMove = useCallback(
     (e: React.PointerEvent): boolean => {
       if (buildBrushDrag.handleBuildPointerMove(e)) {
@@ -323,17 +230,39 @@ export function useWorld1EditorDrag({
 
       if (!session) {
         if (tableEditorMode) {
-          dispatchIdleEditorHover({
-            e,
-            editorToolMode,
-            activeBuildBrush,
-            raycastHoverOwnedRef,
-            pickEditorTargetAtClientRef,
-            clientToCanonCoords,
-            resolveSurfaceHit,
-            onEditorFloorHover,
-            onEditorHoverTarget,
-          });
+          const unified = evaluateUnifiedHoverAtClient(e.clientX, e.clientY);
+          editorInteractionStore?.setCursor3D(unified.cursor3D);
+          if (unified.hoveredTarget) {
+            raycastHoverOwnedRef.current = true;
+            onEditorHoverTarget?.(
+              unified.hoveredTarget,
+              unified.hoveredLabel,
+              e.clientX,
+              e.clientY
+            );
+          } else if (raycastHoverOwnedRef.current) {
+            raycastHoverOwnedRef.current = false;
+            onEditorHoverTarget?.(null, null);
+          }
+          if (
+            editorToolMode === 'TABLES' ||
+            editorToolMode === 'PROPS' ||
+            editorToolMode === 'BUILD'
+          ) {
+            dispatchIdleEditorHover({
+              e,
+              editorToolMode,
+              activeBuildBrush,
+              raycastHoverOwnedRef,
+              pickEditorTargetAtClientRef,
+              clientToCanonCoords,
+              resolveSurfaceHit,
+              raycastWallAtClientRef,
+              raycastPlaneAtClientRef,
+              onEditorFloorHover,
+              onEditorHoverTarget,
+            });
+          }
         }
         return false;
       }
@@ -347,6 +276,28 @@ export function useWorld1EditorDrag({
         onEditorDragGuidesChange?.(null);
         onEditorDragUndoGroupChange?.(false);
         return true;
+      }
+
+      // Sweep single 64px tiles across 2F/3F upper slabs when dragging in ERASE mode
+      if (session.kind === 'SWEEP_BRUSH' && session.mode === 'ERASE') {
+        const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
+          allowWallPanels: true,
+        });
+        if (picked?.target.kind === 'ELEVATION') {
+          const zoneId = picked.target.zoneId;
+          const slab = customizationExtra?.floorSlabs?.find((s) => s.id === zoneId);
+          if (slab && (slab.kind === 'UPPER' || slab.story === '2F' || slab.story === '3F')) {
+            const hit =
+              raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, slab.elevationY) ??
+              resolveSurfaceCoords(e.clientX, e.clientY);
+            const cellKey = `elev_cell:${zoneId}:${Math.floor(hit.x / 64)},${Math.floor(hit.y / 64)}`;
+            if (!session.visitedKeys.has(cellKey)) {
+              session.visitedKeys.add(cellKey);
+              onEditorBrushTapTarget?.(picked.target, hit.x, hit.y);
+            }
+            return true;
+          }
+        }
       }
 
       if (
@@ -374,7 +325,8 @@ export function useWorld1EditorDrag({
       if (isInitialDrag) {
         session.didDrag = true;
         onEditorDragUndoGroupChange?.(true);
-        onEditorSelectTarget?.(null);
+        // Keep selection alive (or select immediately) so white glow & ground aura stay active during and after drag!
+        onEditorSelectTarget?.(session.target);
       }
 
       stepEditorTargetDragMove({
@@ -385,12 +337,16 @@ export function useWorld1EditorDrag({
         customLayout,
         slots,
         customizationExtra,
+        editorSnapGrid,
+        editorInteractionStore,
+        getActiveCameraAndRectRef,
         projectorRef,
         raycastPlaneAtClientRef,
         resolveSurfaceHit,
         clientToCanonCoords,
         clientToSvgCoords,
         onEditorDragGuidesChange,
+        onEditorUpdateDeckGeom,
         onEditorMoveTarget,
       });
       return true;
@@ -405,12 +361,15 @@ export function useWorld1EditorDrag({
       customizationExtra,
       projectorRef,
       pickEditorTargetAtClientRef,
+      raycastWallAtClientRef,
       raycastPlaneAtClientRef,
       buildBrushDrag.handleBuildPointerMove,
       buildBrushDrag.isActiveBuildDrag,
       resolveSurfaceHit,
+      resolveSurfaceCoords,
       clientToCanonCoords,
       clientToSvgCoords,
+      onEditorBrushTapTarget,
       onEditorFloorHover,
       onEditorHoverTarget,
       onEditorStretchTable,
@@ -433,6 +392,7 @@ export function useWorld1EditorDrag({
       setIsDraggingEditorTarget(false);
       onEditorDragGuidesChange?.(null);
       onEditorDragUndoGroupChange?.(false);
+      editorInteractionStore?.setDragBadge(null);
 
       if (session.kind === 'TARGET') {
         if (!session.didDrag) {
@@ -440,6 +400,10 @@ export function useWorld1EditorDrag({
           onEditorTargetTap?.(session.target, e.clientX, e.clientY);
         } else if (session.isTossReady) {
           onEditorTossTarget?.(session.target, session.lastRawX, session.lastRawY);
+        } else {
+          // Refresh cursor smoothly on drop so the 4-way move / halo cursor stays responsive
+          const post = evaluateUnifiedHoverAtClient(e.clientX, e.clientY);
+          editorInteractionStore?.setCursor3D(post.cursor3D);
         }
         return true;
       }
@@ -456,12 +420,31 @@ export function useWorld1EditorDrag({
     ]
   );
 
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent): boolean => {
+      if (!tableEditorMode) return false;
+      const picked = pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
+        allowWallPanels: true,
+      });
+      if (picked && onEditorTargetContextMenu) {
+        e.preventDefault();
+        e.stopPropagation();
+        onEditorTargetContextMenu(picked.target, e.clientX, e.clientY);
+        return true;
+      }
+      return false;
+    },
+    [tableEditorMode, pickEditorTargetAtClientRef, onEditorTargetContextMenu]
+  );
+
   const handleSvgPointerLeave = useCallback(() => {
     raycastHoverOwnedRef.current = false;
     if (!sessionRef.current) {
+      editorInteractionStore?.setCursor3D(null);
+      editorInteractionStore?.setDragBadge(null);
       onEditorFloorLeave?.();
     }
-  }, [onEditorFloorLeave]);
+  }, [editorInteractionStore, onEditorFloorLeave]);
 
   return {
     isDraggingEditorTarget,
@@ -469,6 +452,7 @@ export function useWorld1EditorDrag({
     handleTargetPointerDown,
     handleStretchTableStart,
     handleFloorPointerDown,
+    handleContextMenu,
     handleSvgPointerMove,
     handleSvgPointerEnd,
     handleSvgPointerLeave,

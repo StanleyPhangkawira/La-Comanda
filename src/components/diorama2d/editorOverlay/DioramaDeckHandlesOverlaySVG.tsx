@@ -1,31 +1,33 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import { useRoomProjection } from '../perspective/RoomProjectionContext';
 import type { RoomElevationZone } from '../../../utils/roomCustomizationTypes';
 import type { DeckResizeHandle } from '../../diorama3d/editor/useDeckHandleDrag';
-import { getDeckElevationTierLabel } from '../../../utils/editor/editorSmartSnap';
+import { Editor3DCursorKind, getEditor3DCursor } from '../../../utils/editor/editorCursors3D';
+import type { EditorHoverArrow3DSpec } from '../../diorama3d/editor/editorHoverArrows3D';
+import { buildHoverTrapezoidZones } from './hoverZoneTrapezoids';
 
 export interface DioramaDeckHandlesOverlaySVGProps {
   roomSize: DioramaRoomSize;
   zone: RoomElevationZone;
   onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckResizeHandle) => void;
   onDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
+  onSetHoverArrow3D?: (spec: EditorHoverArrow3DSpec | null) => void;
 }
 
 /**
- * Clean, minimal diegetic grips on a selected Floor Slab / Raised Deck / Sunken Bay:
- * - 4 sleek rounded pill bars (matching Wall resize bars) for live 60fps resizing
- * - 1 clean Height handle pill (▲▼) to drag floor elevation freely
+ * Hover-only diegetic edge & elevation zones on a selected Floor Slab / Raised Deck / Sunken Bay:
+ * - Zero resting pill bars; reveals stylized 3D directional arrow + custom cursor only on hover.
  */
 export const DioramaDeckHandlesOverlaySVG: React.FC<DioramaDeckHandlesOverlaySVGProps> = ({
   roomSize,
   zone,
   onDeckEdgeStart,
   onDeckHeightStart,
+  onSetHoverArrow3D,
 }) => {
   const proj = useRoomProjection();
-  const [hovered, setHovered] = useState<string | null>(null);
-  const elevY = Math.max(0, zone.elevation);
+  const elevY = zone.elevation;
   const hw = zone.w * 0.5;
   const hd = zone.d * 0.5;
 
@@ -34,83 +36,96 @@ export const DioramaDeckHandlesOverlaySVG: React.FC<DioramaDeckHandlesOverlaySVG
       ? proj.projectFloorAtHeight(cx, cy, elevY + extraY, roomSize)
       : proj.projectFloor(cx, cy, roomSize);
 
+  const dBL = projectRim(zone.x - hw, zone.y + hd, 4);
+  const dBR = projectRim(zone.x + hw, zone.y + hd, 4);
+  const dTR = projectRim(zone.x + hw, zone.y - hd, 4);
+  const dTL = projectRim(zone.x - hw, zone.y - hd, 4);
+  const deckZones = buildHoverTrapezoidZones(dBL, dBR, dTR, dTL, 16, 22);
+
   const edgeHandles: Array<{
     edge: DeckResizeHandle;
-    pt: { x: number; y: number };
-    cursor: string;
-    vertical: boolean;
+    pts: string;
+    cursorKind: Editor3DCursorKind;
+    arrowSpec: EditorHoverArrow3DSpec;
     title: string;
   }> = [
-    { edge: 'left', pt: projectRim(zone.x - hw, zone.y, 4), cursor: 'cursor-ew-resize', vertical: true, title: 'Drag to resize left edge' },
-    { edge: 'right', pt: projectRim(zone.x + hw, zone.y, 4), cursor: 'cursor-ew-resize', vertical: true, title: 'Drag to resize right edge' },
-    { edge: 'back', pt: projectRim(zone.x, zone.y - hd, 4), cursor: 'cursor-ns-resize', vertical: false, title: 'Drag to resize back edge' },
-    { edge: 'front', pt: projectRim(zone.x, zone.y + hd, 4), cursor: 'cursor-ns-resize', vertical: false, title: 'Drag to resize front edge' },
+    {
+      edge: 'left',
+      pts: deckZones.leftPts,
+      cursorKind: 'arrow-left',
+      arrowSpec: { kind: 'arrow', canonX: zone.x - hw - 14, canonY: zone.y, elevY, dirX: -1, dirY: 0, dirZ: 0 },
+      title: 'Drag to resize left edge',
+    },
+    {
+      edge: 'right',
+      pts: deckZones.rightPts,
+      cursorKind: 'arrow-right',
+      arrowSpec: { kind: 'arrow', canonX: zone.x + hw + 14, canonY: zone.y, elevY, dirX: 1, dirY: 0, dirZ: 0 },
+      title: 'Drag to resize right edge',
+    },
+    {
+      edge: 'back',
+      pts: deckZones.topPts,
+      cursorKind: 'arrow-up',
+      arrowSpec: { kind: 'arrow', canonX: zone.x, canonY: zone.y - hd - 14, elevY, dirX: 0, dirY: 0, dirZ: -1 },
+      title: 'Drag to resize back edge',
+    },
+    {
+      edge: 'front',
+      pts: deckZones.bottomPts,
+      cursorKind: 'arrow-down',
+      arrowSpec: { kind: 'arrow', canonX: zone.x, canonY: zone.y + hd + 14, elevY, dirX: 0, dirY: 0, dirZ: 1 },
+      title: 'Drag to resize front edge',
+    },
   ];
 
-  const heightOrbPt = projectRim(zone.x + hw + 18, zone.y + hd + 8, 16);
-  const elevLabel = getDeckElevationTierLabel(zone.elevation);
-  const isCustomShaped = Boolean(zone.cells && zone.cells.length > 0);
+  const heightOrbPt = projectRim(zone.x + hw + 14, zone.y + hd + 6, 14);
+  const isCustomShaped = Boolean(zone.cells?.length || (zone.contour && zone.contour.length > 4));
 
   return (
     <g data-deck-handles="true">
       {!isCustomShaped &&
         onDeckEdgeStart &&
-        edgeHandles.map((h) => {
-          const isHov = hovered === h.edge;
-          return (
-            <g
-              key={`deck-edge-${zone.id}-${h.edge}`}
-              transform={`translate(${h.pt.x.toFixed(1)}, ${h.pt.y.toFixed(1)})`}
-              className={h.cursor}
-              data-diorama-interactive="true"
-              onPointerEnter={() => setHovered(h.edge)}
-              onPointerLeave={() => setHovered((p) => (p === h.edge ? null : p))}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                e.stopPropagation();
-                e.preventDefault();
-                onDeckEdgeStart(e, zone.id, h.edge);
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <title>{h.title}</title>
-              <rect x="-14" y="-14" width="28" height="28" fill="transparent" />
-              {h.vertical ? (
-                <rect
-                  x={isHov ? -5 : -4}
-                  y={isHov ? -13 : -11}
-                  width={isHov ? 10 : 8}
-                  height={isHov ? 26 : 22}
-                  rx="4"
-                  fill={isHov ? '#FBBF24' : '#18111C'}
-                  fillOpacity="0.95"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.8"
-                />
-              ) : (
-                <rect
-                  x={isHov ? -15 : -13}
-                  y={isHov ? -5 : -4}
-                  width={isHov ? 30 : 26}
-                  height={isHov ? 10 : 8}
-                  rx="4"
-                  fill={isHov ? '#FBBF24' : '#18111C'}
-                  fillOpacity="0.95"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.8"
-                />
-              )}
-            </g>
-          );
-        })}
+        edgeHandles.map((h) => (
+          <polygon
+            key={`deck-edge-${zone.id}-${h.edge}`}
+            points={h.pts}
+            fill="#FFFFFF"
+            fillOpacity={0.001}
+            stroke="transparent"
+            style={{ cursor: 'none' }}
+            data-diorama-interactive="true"
+            onPointerEnter={() => onSetHoverArrow3D?.(h.arrowSpec)}
+            onPointerLeave={() => onSetHoverArrow3D?.(null)}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              e.preventDefault();
+              onDeckEdgeStart(e, zone.id, h.edge);
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <title>{h.title}</title>
+          </polygon>
+        ))}
 
       {onDeckHeightStart && (
         <g
           transform={`translate(${heightOrbPt.x.toFixed(1)}, ${heightOrbPt.y.toFixed(1)})`}
-          className="cursor-ns-resize"
+          style={{ cursor: 'none' }}
           data-diorama-interactive="true"
-          onPointerEnter={() => setHovered('height')}
-          onPointerLeave={() => setHovered((p) => (p === 'height' ? null : p))}
+          onPointerEnter={() =>
+            onSetHoverArrow3D?.({
+              kind: 'arrow',
+              canonX: zone.x + hw + 14,
+              canonY: zone.y + hd + 6,
+              elevY: elevY + 14,
+              dirX: 0,
+              dirY: 1,
+              dirZ: 0,
+            })
+          }
+          onPointerLeave={() => onSetHoverArrow3D?.(null)}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.stopPropagation();
@@ -120,40 +135,7 @@ export const DioramaDeckHandlesOverlaySVG: React.FC<DioramaDeckHandlesOverlaySVG
           onClick={(e) => e.stopPropagation()}
         >
           <title>Drag up or down to change floor height</title>
-          <rect
-            x="-28"
-            y="-12"
-            width="56"
-            height="24"
-            rx="12"
-            fill={hovered === 'height' ? '#065F46' : '#18111C'}
-            fillOpacity="0.95"
-            stroke="#FFFFFF"
-            strokeWidth="1.9"
-          />
-          <text
-            x="0"
-            y="-1.5"
-            textAnchor="middle"
-            fill="#A7F3D0"
-            fontSize="8"
-            fontWeight="900"
-            pointerEvents="none"
-          >
-            ▲▼
-          </text>
-          <text
-            x="0"
-            y="8"
-            textAnchor="middle"
-            fill="#FFF8E7"
-            fontSize="8.5"
-            fontWeight="800"
-            fontFamily="JetBrains Mono, monospace"
-            pointerEvents="none"
-          >
-            {elevLabel}
-          </text>
+          <circle cx="0" cy="0" r="18" fill="transparent" />
         </g>
       )}
     </g>

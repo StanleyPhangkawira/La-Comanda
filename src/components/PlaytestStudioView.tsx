@@ -8,7 +8,6 @@ import { PlaytestStudioHudAndModals } from './playtest/PlaytestStudioHudAndModal
 import { PlaytestStudioEditorAndDock } from './playtest/PlaytestStudioEditorAndDock';
 import { Diorama2DThemeId, Diorama2DThemeSpec } from './diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from './diorama2d/dioramaPerspective';
-import { usePlaytestCaptureAndBg } from '../hooks/usePlaytestCaptureAndBg';
 import { ALL_DIORAMA_THEMES, StudioRenderer } from './diorama2d/viewer/dioramaViewerFixtures';
 import { useDioramaRoomEditor } from './diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from './diorama2d/viewer/useRoomCustomizationState';
@@ -16,6 +15,7 @@ import { useRoomEditorSession } from './diorama3d/editor/useRoomEditorSession';
 import { usePlaytestSandbox } from '../hooks/usePlaytestSandbox';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
 import { CustomRoomLayout, SerializedCustomLevelTable } from '../utils/customRoomLayout';
+import { serializeRoomPresetV2 } from '../utils/editor/roomPresetV2';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 
 interface PlaytestStudioViewProps {
@@ -66,45 +66,28 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
       : 60 + stageInWorld;
 
   const closeRoomEditorRef = useRef<() => void>(NOOP);
-  const handleCloseRoomEditorStable = useCallback(() => closeRoomEditorRef.current(), []);
-  const handleCloseShiftHudStable = useCallback(() => setShowShiftHud(false), []);
-  const capture = usePlaytestCaptureAndBg({
-    renderer,
-    effectiveRoomSize,
-    themeName: currentTheme.name,
-    closeRoomEditor: handleCloseRoomEditorStable,
-    closeShiftHud: handleCloseShiftHudStable,
-  });
-  const {
-    blackoutBg,
-    setBlackoutBg,
-    customBgUrl,
-    customBgInputRef,
-    aiScreenshotMode,
-    setAiScreenshotMode,
-    aiShowLabels,
-    setAiShowLabels,
-    aiExportStatus,
-    handlePlaytestSvgRef,
-    handleCustomBgFileChange,
-    handleClearCustomBg,
-    handleDownloadAiScreenshot,
-    handleEnterAiScreenshot,
-  } = capture;
 
   useEffect(() => {
-    if (renderer === 'CLASSIC_2D') return;
     setRoomSize(getCampaignRoomSizeForLevel(levelNumber, isExperimental));
-  }, [levelNumber, isExperimental, renderer]);
+  }, [levelNumber, isExperimental]);
 
-  const isAiCaptureActive = renderer === 'DIORAMA_2D' && aiScreenshotMode;
+  const isAiCaptureActive = false;
+  const blackoutBg = false;
+  const customBgUrl: string | null = null;
+  const aiShowLabels = false;
+  const aiExportStatus = 'idle' as const;
   const [tableEditorPaused, setTableEditorPaused] = useState<boolean>(false);
+  const editorStore = useMemo(() => createRoomEditorStore('STANDARD'), []);
   const resetRoomLayoutRef = useRef<(size: DioramaRoomSize) => void>(NOOP);
+  const resetCustomizationRef = useRef<() => void>(NOOP);
   const skipNextAutoResetRef = useRef<boolean>(false);
   const sandboxCustomLayoutRef = useRef<CustomRoomLayout | null>(null);
   const sandboxCustomizationRef = useRef<RoomCustomizationExtra | null>(null);
   const handleResetRoomLayoutStable = useCallback((sz: DioramaRoomSize) => {
     resetRoomLayoutRef.current(sz);
+  }, []);
+  const handleResetCustomizationStable = useCallback(() => {
+    resetCustomizationRef.current();
   }, []);
 
   const sandbox = usePlaytestSandbox({
@@ -112,6 +95,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     effectiveRoomSize,
     customLayoutRef: sandboxCustomLayoutRef,
     customizationExtraRef: sandboxCustomizationRef,
+    editorStore,
     worldNumber,
     levelNumber,
     stageInWorld,
@@ -124,6 +108,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     isPausedExternally: isAiCaptureActive || tableEditorPaused,
     isMobileViewportRef,
     onResetRoomLayout: handleResetRoomLayoutStable,
+    onResetCustomization: handleResetCustomizationStable,
     skipNextAutoResetRef,
   });
 
@@ -162,8 +147,6 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     isMenuOpen,
   } = floorController;
 
-  const editorStore = useMemo(() => createRoomEditorStore('STANDARD'), []);
-
   const roomEditor = useDioramaRoomEditor({
     editorStore,
     enabled: renderer !== 'CLASSIC_2D',
@@ -172,8 +155,8 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     worldNumber,
     isExperimental,
     levelNumber,
-    aiScreenshotMode,
-    setAiScreenshotMode,
+    aiScreenshotMode: false,
+    setAiScreenshotMode: NOOP,
     isMobileViewportRef,
     floorStateSlots: floorState.slots,
     floorStateRef,
@@ -193,13 +176,20 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     (
       nextRoomSize: DioramaRoomSize,
       room: CustomRoomLayout,
-      tables: SerializedCustomLevelTable[]
+      tables: SerializedCustomLevelTable[],
+      extra?: RoomCustomizationExtra
     ) => {
       if (nextRoomSize !== roomSize) {
         skipNextAutoResetRef.current = true;
         setRoomSize(nextRoomSize);
       }
-      roomEditor.handleEditorImportJson(JSON.stringify({ version: 1, room, tables }), {
+      const payload = serializeRoomPresetV2({
+        roomSize: nextRoomSize,
+        room,
+        tables,
+        extra,
+      });
+      roomEditor.handleEditorImportJson(JSON.stringify(payload), {
         roomSizeOverride: nextRoomSize,
         skipUndo: true,
       });
@@ -215,6 +205,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     getCurrentTablesSnapshot,
     onApplyPresetRoomAndTables: handleApplyPresetRoomAndTables,
   });
+  resetCustomizationRef.current = () => roomCustomization.handleResetExtra(true);
   sandboxCustomLayoutRef.current = renderer !== 'CLASSIC_2D' ? roomEditor.customRoomLayout : null;
   sandboxCustomizationRef.current = renderer !== 'CLASSIC_2D' ? roomCustomization.extra : null;
 
@@ -232,7 +223,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     setRoomSize,
     themeIdx,
     setThemeIdx,
-    setAiScreenshotMode,
+    setAiScreenshotMode: NOOP,
     setAllowOrbitInspect,
     setShowShiftHud,
     setControlsCollapsed,
@@ -270,14 +261,6 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
       className="fixed inset-0 w-full h-[100dvh] overflow-hidden select-none"
       style={{ backgroundColor: stageBgColor }}
     >
-      <input
-        ref={customBgInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleCustomBgFileChange}
-        className="hidden"
-      />
-
       <PlaytestStudioStageArea
         renderer={renderer}
         floorBuildArgs={{
@@ -313,7 +296,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         setPtScore={setPtScore}
         setPtTips={setPtTips}
         sandbox={sandbox}
-        onSvgElementRef={handlePlaytestSvgRef}
+        onSvgElementRef={NOOP}
       />
 
       <PlaytestStudioHudAndModals
@@ -347,9 +330,9 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         isMenuOpen={isMenuOpen}
         aiShowLabels={aiShowLabels}
         aiExportStatus={aiExportStatus}
-        onToggleAiShowLabels={() => setAiShowLabels((v) => !v)}
-        onDownloadAiScreenshot={handleDownloadAiScreenshot}
-        onExitAiScreenshot={() => setAiScreenshotMode(false)}
+        onToggleAiShowLabels={NOOP}
+        onDownloadAiScreenshot={NOOP}
+        onExitAiScreenshot={NOOP}
         onOpenTableEditor={handleOpenRoomEditor}
         allowOrbitInspect={allowOrbitInspect}
         onToggleAllowOrbitInspect={() => setAllowOrbitInspect((v) => !v)}
@@ -410,11 +393,11 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         forceStylizedTables={forceStylizedTables}
         setForceStylizedTables={setForceStylizedTables}
         blackoutBg={blackoutBg}
-        setBlackoutBg={setBlackoutBg}
+        setBlackoutBg={NOOP}
         customBgUrl={customBgUrl}
-        onClickUploadBg={() => customBgInputRef.current?.click()}
-        onClearCustomBg={handleClearCustomBg}
-        onEnterAiScreenshot={handleEnterAiScreenshot}
+        onClickUploadBg={NOOP}
+        onClearCustomBg={NOOP}
+        onEnterAiScreenshot={NOOP}
       />
     </div>
   );

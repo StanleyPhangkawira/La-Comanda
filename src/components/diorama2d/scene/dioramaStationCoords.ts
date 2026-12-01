@@ -15,7 +15,6 @@ import {
 import {
   buildDioramaStationCoordsFromCustomLayout,
   CustomRoomLayout,
-  getActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 import { getFloorRoomLayoutCoords } from '../../floor/floorCoords';
 
@@ -63,7 +62,7 @@ export function getDioramaStationCoords(
   customLayoutOverride?: CustomRoomLayout | null
 ) {
   const custom =
-    customLayoutOverride !== undefined ? customLayoutOverride : getActiveCustomRoomLayout();
+    customLayoutOverride ?? null;
   if (custom) {
     return buildDioramaStationCoordsFromCustomLayout(custom);
   }

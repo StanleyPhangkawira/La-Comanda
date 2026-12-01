@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  FloorSlab,
   RoomCustomizationExtra,
   RoomCustomProp,
   RoomElevationZone,
@@ -14,6 +15,9 @@ import {
   resolveSmartDeckContext,
   SmartDeckRoomBounds,
 } from '../../utils/editor/cozyContextRules';
+import {
+  floorSlabToElevationZone,
+} from '../../utils/editor/floorSlabModel';
 import { canonToWorld3D } from './world1CameraMath';
 import { createExperimentalPbrFactory } from './experimental/experimentalPbrMaterials';
 import { buildZoneStairsAndRailings3D } from './zoneStairsAndRailings3D';
@@ -25,12 +29,15 @@ import {
   buildSmartElevationZoneGroup3D,
   computeSmartDeckGeomKey,
 } from './world1DeckMeshBuilder';
+import {
+  CustomExtrasPoolStats,
+  CustomExtrasSyncOptions,
+  PooledEntityEntry,
+  pruneInactivePoolEntries,
+  syncPooledFloorSlabs,
+} from './world1SlabPoolHelper';
 
-export interface CustomExtrasPoolStats {
-  propRebuilds: number;
-  elevRebuilds: number;
-  multiFloorRebuilds: number;
-}
+export type { CustomExtrasPoolStats, CustomExtrasSyncOptions };
 
 export interface World1CustomPropsAndElevationsHandle {
   group: THREE.Group;
@@ -43,22 +50,17 @@ export interface World1CustomPropsAndElevationsHandle {
     zonePortals?: readonly ZonePortal[],
     activeMaterials?: RoomCustomizationExtra['activeMaterials'],
     roomBounds?: SmartDeckRoomBounds | null,
-    wallPanels?: readonly RoomWallPanel[]
+    wallPanels?: readonly RoomWallPanel[],
+    syncOptions?: CustomExtrasSyncOptions
   ) => void;
   getPoolStats?: () => CustomExtrasPoolStats;
   dispose: () => void;
 }
 
-interface PooledEntityEntry {
-  group: THREE.Group;
-  geomKey: string;
-  dispose: () => void;
-}
-
 /**
- * Per-ID pooled 3D manager for Room Editor elevation platforms, placeable decorative props,
- * and multi-floor wings/staircases.
- * Dragging/rotating/scaling props or moving decks mutates transforms in-place at 60fps
+ * Per-ID pooled 3D manager for Room Editor FloorSlabs (detached 1F islands, 2F/3F upper
+ * floors, platforms, sunken pits), placeable decorative props, and legacy multi-floor zones.
+ * Dragging/rotating/scaling props or moving slabs mutates transforms in-place at 60fps
  * with zero geometry rebuilds and zero GPU buffer thrashing.
  */
 export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElevationsHandle {
@@ -78,41 +80,50 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     multiFloorRebuilds: 0,
   };
 
-  const syncElevationPool = (
+  const syncLegacyElevationPool = (
     zones: readonly RoomElevationZone[],
     usePbr: boolean,
     activeMaterials?: RoomCustomizationExtra['activeMaterials'],
     roomBounds?: SmartDeckRoomBounds | null,
-    wallPanels?: readonly RoomWallPanel[]
+    wallPanels?: readonly RoomWallPanel[],
+    defaultFloorSwatchId?: string | null
   ) => {
     const activeIds = new Set<string>();
     for (const z of zones) {
       activeIds.add(z.id);
       const smartCtx = resolveSmartDeckContext(z, zones, roomBounds, wallPanels);
-      const geomKey = computeSmartDeckGeomKey(z, usePbr, activeMaterials, smartCtx);
+      const geomKey = computeSmartDeckGeomKey(
+        z,
+        usePbr,
+        activeMaterials,
+        smartCtx,
+        defaultFloorSwatchId
+      );
       const existing = elevPool.get(z.id);
       if (existing && existing.geomKey === geomKey) {
         const [wx, , wz] = canonToWorld3D(z.x, z.y, 0);
         existing.group.position.set(wx, 0, wz);
+        existing.group.userData.storyElevY = z.elevation;
         continue;
       }
       if (existing) {
         group.remove(existing.group);
         existing.dispose();
       }
-      const built = buildSmartElevationZoneGroup3D(z, usePbr, activeMaterials, smartCtx);
+      const built = buildSmartElevationZoneGroup3D(
+        z,
+        usePbr,
+        activeMaterials,
+        smartCtx,
+        defaultFloorSwatchId
+      );
+      built.group.userData.storyElevY = z.elevation;
       group.add(built.group);
       elevPool.set(z.id, { group: built.group, geomKey, dispose: built.dispose });
       stats.elevRebuilds += 1;
     }
 
-    for (const [id, entry] of elevPool.entries()) {
-      if (!activeIds.has(id)) {
-        group.remove(entry.group);
-        entry.dispose();
-        elevPool.delete(id);
-      }
-    }
+    pruneInactivePoolEntries(group, elevPool, activeIds);
   };
 
   const syncPropPool = (props: readonly RoomCustomProp[], usePbr: boolean) => {
@@ -121,13 +132,14 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
       activeIds.add(p.id);
       const geomKey = computePropGeomKey(p, usePbr);
       const existing = propPool.get(p.id);
+      const baseY = p.surfaceElevationY ?? 0;
       if (existing && existing.geomKey === geomKey) {
         const [wx, , wz] = canonToWorld3D(p.x, p.y, 0);
-        const baseY = p.surfaceElevationY ?? 0;
         existing.group.position.set(wx, baseY, wz);
         existing.group.rotation.y = p.rotation;
         existing.group.scale.setScalar(p.scale);
         existing.group.userData.baseY = baseY;
+        existing.group.userData.storyElevY = baseY;
         existing.group.userData.baseScale = p.scale;
         continue;
       }
@@ -136,32 +148,41 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
         existing.dispose();
       }
       const built = buildCustomPropGroup3D(p, usePbr);
+      built.group.userData.storyElevY = baseY;
       group.add(built.group);
       propPool.set(p.id, { group: built.group, geomKey, dispose: built.dispose });
       stats.propRebuilds += 1;
     }
 
-    for (const [id, entry] of propPool.entries()) {
-      if (!activeIds.has(id)) {
-        group.remove(entry.group);
-        entry.dispose();
-        propPool.delete(id);
-      }
-    }
+    pruneInactivePoolEntries(group, propPool, activeIds);
   };
+
+  let prevFloorZonesRef: readonly FloorZoneNode[] | null = null;
+  let prevZonePortalsRef: readonly ZonePortal[] | null = null;
 
   const syncMultiFloor = (
     floorZones: readonly FloorZoneNode[],
     zonePortals: readonly ZonePortal[],
     usePbr: boolean,
-    activeMaterials?: RoomCustomizationExtra['activeMaterials']
+    activeMaterials?: RoomCustomizationExtra['activeMaterials'],
+    revisionKey?: number
   ) => {
     const sig =
       floorZones.length === 0 && zonePortals.length === 0
         ? 'EMPTY'
-        : `${usePbr ? 1 : 0}|${activeMaterials?.floor ?? ''}|${activeMaterials?.wall ?? ''}|${activeMaterials?.trim ?? ''}|${JSON.stringify({ fz: floorZones, zp: zonePortals })}`;
-    if (sig === lastMultiFloorSig) return;
+        : `${usePbr ? 1 : 0}|${revisionKey ?? ''}|${floorZones.length}:${zonePortals.length}|${
+            activeMaterials?.floor ?? ''
+          }|${activeMaterials?.wall ?? ''}|${activeMaterials?.trim ?? ''}`;
+    if (
+      sig === lastMultiFloorSig &&
+      prevFloorZonesRef === floorZones &&
+      prevZonePortalsRef === zonePortals
+    ) {
+      return;
+    }
     lastMultiFloorSig = sig;
+    prevFloorZonesRef = floorZones;
+    prevZonePortalsRef = zonePortals;
 
     if (multiFloorGroup) {
       group.remove(multiFloorGroup);
@@ -206,21 +227,54 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     zonePortals = [],
     activeMaterials,
     roomBounds,
-    wallPanels
+    wallPanels,
+    syncOptions
   ) => {
-    const matKey = `${activeMaterials?.floor ?? ''}|${activeMaterials?.wall ?? ''}|${activeMaterials?.trim ?? ''}`;
+    const floorSlabs = syncOptions?.floorSlabs;
+    const defaultFloorSwatchId = syncOptions?.defaultFloorSwatchId ?? null;
+    const matKey = `${activeMaterials?.floor ?? ''}|${activeMaterials?.wall ?? ''}|${
+      activeMaterials?.trim ?? ''
+    }|${defaultFloorSwatchId ?? ''}`;
     const boundsKey = roomBounds
-      ? `${Math.round(roomBounds.leftX)}:${Math.round(roomBounds.rightX)}:${Math.round(roomBounds.topY)}:${Math.round(roomBounds.botY)}`
+      ? `${Math.round(roomBounds.leftX)}:${Math.round(roomBounds.rightX)}:${Math.round(
+          roomBounds.topY
+        )}:${Math.round(roomBounds.botY)}`
       : '';
     if (revisionKey !== undefined) {
-      const fastSig = `${revisionKey}|${zones.length}|${props.length}|${floorZones.length}|${zonePortals.length}|${wallPanels?.length ?? 0}|${matKey}|${boundsKey}|${usePbr ? 1 : 0}`;
+      const fastSig = `${revisionKey}|${zones.length}|${floorSlabs?.length ?? 0}|${
+        props.length
+      }|${floorZones.length}|${zonePortals.length}|${wallPanels?.length ?? 0}|${matKey}|${boundsKey}|${
+        usePbr ? 1 : 0
+      }`;
       if (fastSig === lastFastSig) return;
       lastFastSig = fastSig;
     }
 
-    syncElevationPool(zones, usePbr, activeMaterials, roomBounds, wallPanels);
+    if (floorSlabs && floorSlabs.length > 0) {
+      syncPooledFloorSlabs({
+        group,
+        elevPool,
+        stats,
+        slabs: floorSlabs,
+        usePbr,
+        activeMaterials,
+        roomBounds,
+        wallPanels,
+        defaultFloorSwatchId,
+      });
+      syncMultiFloor([], [], usePbr, activeMaterials, revisionKey);
+    } else {
+      syncLegacyElevationPool(
+        zones,
+        usePbr,
+        activeMaterials,
+        roomBounds,
+        wallPanels,
+        defaultFloorSwatchId
+      );
+      syncMultiFloor(floorZones, zonePortals, usePbr, activeMaterials, revisionKey);
+    }
     syncPropPool(props, usePbr);
-    syncMultiFloor(floorZones, zonePortals, usePbr, activeMaterials);
   };
 
   const dispose = () => {

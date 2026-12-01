@@ -5,7 +5,6 @@ import type { ShiftContextValue } from '../../state/shift/ShiftContextTypes';
 import type { World1Hybrid3DFloorProps } from '../diorama3d/Hybrid3DFloorProps';
 import type { PlayingShiftStageProps } from '../PlayingShiftStage';
 import type { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
-import type { LegacyFloorExtraProps } from '../floor/LegacyAwareFloorRenderer';
 import { soundFX } from '../../utils/sound';
 import { usePlaytestSandbox } from '../../hooks/usePlaytestSandbox';
 import { useDioramaRoomEditor } from '../diorama2d/viewer/useDioramaRoomEditor';
@@ -265,6 +264,7 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     onRequestEnableOrbit: args.onRequestEnableOrbit,
     onEditorSelectTarget: roomEditor.setEditorSelection,
     onEditorTargetTap: args.editorSession?.handleTargetTap,
+    onEditorTargetContextMenu: args.editorSession?.handleTargetContextMenu,
     onEditorHoverTarget: args.editorSession?.handleHoverTarget,
     onEditorMoveTarget: args.handleCombinedEditorMoveTarget,
     onEditorTossTarget: args.editorSession?.handleTossTarget,
@@ -281,39 +281,11 @@ export function buildPlaytestFloorProps(args: PlaytestFloorBuildArgs): World1Hyb
     onEditorUpdateDeckGeom: args.editorSession?.handleUpdateDeckGeom,
     onEditorUpdatePropTransform: (propId, patch, coalesceUndo) =>
       roomCustomization.handleUpdateCustomProp(propId, patch, Boolean(coalesceUndo)),
+    onEditorUpdateStaircase: (stairId, patch, coalesceUndo) =>
+      roomCustomization.handleUpdateStaircase(stairId, patch, Boolean(coalesceUndo)),
     onEditorSculptRoomCell: args.editorSession?.handleSculptRoomBrush,
     onEditorDragGuidesChange: args.editorSession?.setDragGuides,
     onEditorAnchorScreenUpdate: args.editorSession?.handleAnchorScreenUpdate,
     onStepRoomEdge: roomEditor.handleEditorStepEdge,
-  };
-}
-
-export function toLegacyRendererMode(renderer: StudioRenderer): 'THREE_D' | 'DIORAMA' | 'CLASSIC' {
-  if (renderer === 'THREE_D') return 'THREE_D';
-  return renderer === 'DIORAMA_2D' ? 'DIORAMA' : 'CLASSIC';
-}
-
-export function buildPlaytestLegacyExtras(args: {
-  currentTheme: Diorama2DThemeSpec;
-  stageInWorld: number;
-  isExperimental: boolean;
-  blackoutBg: boolean;
-  customBgUrl: string | null;
-  isAiCaptureActive: boolean;
-  aiShowLabels: boolean;
-  onSvgElementRef: (el: SVGSVGElement | null) => void;
-}): LegacyFloorExtraProps {
-  return {
-    overrideDioramaTheme: args.currentTheme,
-    stageInWorldOverride: args.stageInWorld,
-    overrideWorldTheme: args.isExperimental ? args.currentTheme.worldTheme : undefined,
-    blackoutBg: args.blackoutBg,
-    customBgUrl: args.customBgUrl,
-    tablePerspective: true,
-    exteriorBorder: true,
-    animateMotion: true,
-    aiScreenshotMode: args.isAiCaptureActive,
-    aiShowZoneLabels: args.aiShowLabels,
-    onSvgElementRef: args.onSvgElementRef,
   };
 }

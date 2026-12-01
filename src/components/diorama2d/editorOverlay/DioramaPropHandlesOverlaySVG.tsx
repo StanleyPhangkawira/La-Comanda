@@ -6,6 +6,8 @@ import {
   RoomCustomProp,
 } from '../../../utils/roomCustomizationTypes';
 import type { PropHandleKind } from '../../diorama3d/editor/usePropHandleDrag';
+import { getEditor3DCursor } from '../../../utils/editor/editorCursors3D';
+import type { EditorHoverArrow3DSpec } from '../../diorama3d/editor/editorHoverArrows3D';
 
 export interface DioramaPropHandlesOverlaySVGProps {
   roomSize: DioramaRoomSize;
@@ -15,17 +17,19 @@ export interface DioramaPropHandlesOverlaySVGProps {
     prop: RoomCustomProp,
     kind: PropHandleKind
   ) => void;
+  onSetHoverArrow3D?: (spec: EditorHoverArrow3DSpec | null) => void;
 }
 
 /**
- * Diegetic in-world Prop manipulation handles revealed on hover or selection:
- * - Curved brass Rotation Arc + orb around the prop base (15° detents; Shift freeform)
- * - Front-right corner Scale diamond (`0.7x–1.45x`)
+ * Hover-only in-world Prop manipulation zones (zero resting CAD arcs or diamonds):
+ * - Outer rotate zone with curved 3D rotate cursor
+ * - Corner scale zone with directional 3D arrow indicator + cursor
  */
 export const DioramaPropHandlesOverlaySVG: React.FC<DioramaPropHandlesOverlaySVGProps> = ({
   roomSize,
   prop,
   onPropHandleStart,
+  onSetHoverArrow3D,
 }) => {
   const proj = useRoomProjection();
   if (!proj.env.onUpdatePropTransform) return null;
@@ -41,15 +45,7 @@ export const DioramaPropHandlesOverlaySVG: React.FC<DioramaPropHandlesOverlaySVG
       ? proj.projectFloorAtHeight(cx, cy, elevY + 3, roomSize)
       : proj.projectFloor(cx, cy, roomSize);
 
-  // Project a 120-degree brass rotation arc centered around the prop's current facing angle
-  const arcSteps = 10;
   const baseAngle = prop.rotation;
-  const arcPts: string[] = [];
-  for (let i = 0; i <= arcSteps; i++) {
-    const a = baseAngle - Math.PI / 3 + (i / arcSteps) * ((Math.PI * 2) / 3);
-    const pt = projectPt(prop.x + Math.cos(a) * ringR, prop.y - Math.sin(a) * ringR);
-    arcPts.push(`${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`);
-  }
   const rotOrbPt = projectPt(
     prop.x + Math.cos(baseAngle) * ringR,
     prop.y - Math.sin(baseAngle) * ringR
@@ -59,64 +55,41 @@ export const DioramaPropHandlesOverlaySVG: React.FC<DioramaPropHandlesOverlaySVG
 
   return (
     <g data-prop-handles="true">
-      <path
-        d={arcPts.join(' ')}
-        fill="none"
-        stroke="#FBBF24"
-        strokeOpacity="0.65"
-        strokeWidth="2"
-        strokeDasharray="4 3"
-        pointerEvents="none"
-      />
-
-      {/* Brass Rotation Handle Orb */}
+      {/* Hover-only rotation zone (zero resting CAD arc) */}
       <g
         transform={`translate(${rotOrbPt.x.toFixed(1)}, ${rotOrbPt.y.toFixed(1)})`}
-        className="cursor-grab active:cursor-grabbing"
+        style={{ cursor: getEditor3DCursor('rotate') }}
         data-diorama-interactive="true"
+        onPointerLeave={() => onSetHoverArrow3D?.(null)}
         onPointerDown={(e) => onPropHandleStart(e, prop, 'rotate')}
         onClick={(e) => e.stopPropagation()}
       >
         <title>{`Drag to rotate (${degLabel}) · Hold Shift for freeform`}</title>
-        <circle
-          cx="0"
-          cy="0"
-          r="11"
-          fill="#18111C"
-          fillOpacity="0.95"
-          stroke="#FBBF24"
-          strokeWidth="2"
-        />
-        <text
-          x="0"
-          y="3.5"
-          textAnchor="middle"
-          fill="#FEF08A"
-          fontSize="10.5"
-          fontWeight="900"
-          pointerEvents="none"
-        >
-          ↻
-        </text>
+        <circle cx="0" cy="0" r="16" fill="transparent" />
       </g>
 
-      {/* Corner Scale Diamond */}
+      {/* Hover-only corner scale zone (zero resting diamond) */}
       <g
         transform={`translate(${scaleCornerPt.x.toFixed(1)}, ${scaleCornerPt.y.toFixed(1)})`}
-        className="cursor-nwse-resize"
+        style={{ cursor: 'none' }}
         data-diorama-interactive="true"
+        onPointerEnter={() =>
+          onSetHoverArrow3D?.({
+            kind: 'arrow',
+            canonX: prop.x + hw + 14,
+            canonY: prop.y + hh + 14,
+            elevY,
+            dirX: 0.707,
+            dirY: 0,
+            dirZ: 0.707,
+          })
+        }
+        onPointerLeave={() => onSetHoverArrow3D?.(null)}
         onPointerDown={(e) => onPropHandleStart(e, prop, 'scale')}
         onClick={(e) => e.stopPropagation()}
       >
         <title>{`Drag to scale (${Math.round(prop.scale * 100)}%)`}</title>
-        <polygon
-          points="0,-9 9,0 0,9 -9,0"
-          fill="#18111C"
-          fillOpacity="0.95"
-          stroke="#38BDF8"
-          strokeWidth="1.9"
-        />
-        <circle cx="0" cy="0" r="2.2" fill="#BAE6FD" pointerEvents="none" />
+        <circle cx="0" cy="0" r="16" fill="transparent" />
       </g>
     </g>
   );

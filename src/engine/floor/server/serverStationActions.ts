@@ -31,7 +31,7 @@ function triggerVinylUse(ctx: FloorTickContext): void {
 function triggerAwningUse(ctx: FloorTickContext): void {
   if (ctx.hasIndoorPatio && ctx.awningExtendedSec <= 0 && ctx.awningCooldownSec <= 0) {
     ctx.awningExtendedSec = WORLD11_AWNING_DURATION_SEC;
-    ctx.soundEvents.push(() => soundFX.playUiClick());
+    ctx.soundEvents.push(() => soundFX.playEditorPop(0.86));
     ctx.floatingPopups.push(
       createBadgeFloatingPopup(
         WORLD11_AWNING_CRANK_COORDS.x,

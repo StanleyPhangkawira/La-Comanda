@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { COUNTER_BAR_SEAT_SPACING } from '../../../engine/counterBarLogic';
+import { getStaircaseStyleSpec } from '../../../utils/editor/stairPlacementSolver';
 import { canonToWorld3D, TABLE_3D_TOP_Y } from '../world1CameraMath';
 import type { TableCapacity } from '../../../types/game';
 import type {
   PlaceablePropKind,
   StaircaseStyleId,
-  TableSeatingStyle,
   WallOpeningKind,
 } from '../../../utils/roomCustomizationTypes';
 
@@ -20,7 +20,6 @@ export interface EditorGhostPreviewOptions {
   rotation?: number;
   kind?: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL' | 'CELL' | 'OPENING' | 'STAIR';
   tableCapacity?: TableCapacity;
-  tableSeatingStyle?: TableSeatingStyle;
   isCounterBar?: boolean;
   propKind?: PlaceablePropKind;
   openingKind?: WallOpeningKind;
@@ -28,6 +27,7 @@ export interface EditorGhostPreviewOptions {
   deckElevation?: number;
   deckHasSteps?: boolean;
   deckHasRailing?: boolean;
+  plumbBaseY?: number;
   tintHex?: string;
 }
 
@@ -39,8 +39,8 @@ export interface EditorGhostPreview3DHandle {
 
 /**
  * Calm, translucent Three.js 3D silhouette ghost preview for Tables (2p/4p/6p + unified
- * multi-stool COUNTER_BAR), Props, Raised Decks / Lofts / Sunken Bays, Walls, and
- * 128x128 Freeform Floor Sculpt cells. Soft emerald/amber when valid, coral when blocked.
+ * multi-stool COUNTER_BAR), Props, Platforms / Sunken Pits, Walls, Openings, Stairs,
+ * Fence posts, and 64x64 Floor Sculpt cells.
  */
 export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
   const group = new THREE.Group();
@@ -68,7 +68,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     opacity: 0.78,
   });
 
-  // Subtle vertical plumb line + ground ring when hovering on an elevated loft
   const plumbGeo = new THREE.BufferGeometry().setFromPoints([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0, -1, 0),
@@ -153,7 +152,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
         const seatCount = Math.max(4, Math.min(8, cap === 8 ? 8 : 6));
         const spacing = COUNTER_BAR_SEAT_SPACING;
         const barW = seatCount * spacing + 36;
-        // Unified multi-stool COUNTER_BAR silhouette matching world9CounterBar3D.ts
         addBox(barW + 16, 2.5, 92, 0, 1.5, -4, false, true);
         addBox(barW - 8, TABLE_3D_TOP_Y - 6, 40, 0, (TABLE_3D_TOP_Y - 6) * 0.5, -24, false, false);
         addBox(barW, 9, 46, 0, TABLE_3D_TOP_Y - 2, -24, true, true);
@@ -165,7 +163,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
         }
         return;
       }
-
       const tw = cap >= 6 ? 116 : cap === 4 ? 96 : 78;
       const th = cap >= 6 ? 132 : cap === 4 ? 92 : 66;
       addBox(tw + 72, 2.5, th + 24, 0, 1.5, 0, false, true);
@@ -208,7 +205,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     }
 
     if (kind === 'CELL') {
-      // 128x128 Freeform Floor Sculpt tile preview (with diagonal cross-X when blocked by manifold rules)
       addBox(w - 4, 8, d - 4, 0, 4.5, 0, false, true);
       if (!opts.valid) {
         const crossGeo = track(
@@ -227,7 +223,6 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     if (kind === 'OPENING') {
       const oh = Math.max(64, opts.deckElevation ?? (opts.openingKind === 'WINDOW' ? 128 : 180));
       addBox(w, oh, d + 10, 0, oh * 0.5, 0, false, true);
-      // Side jamb posts + header bar
       addBox(8, oh + 4, d + 14, -w * 0.5 + 4, oh * 0.5, 0, true, false);
       addBox(8, oh + 4, d + 14, w * 0.5 - 4, oh * 0.5, 0, true, false);
       addBox(w + 10, 8, d + 14, 0, oh + 2, 0, true, false);
@@ -240,14 +235,16 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     }
 
     if (kind === 'STAIR') {
-      const rise = Math.max(48, opts.deckElevation ?? 128);
-      const steps = Math.max(4, Math.min(10, Math.round(rise / 18)));
+      const spec = getStaircaseStyleSpec(opts.stairStyleId);
+      const rise = Math.max(24, opts.deckElevation ?? 128);
+      const steps = Math.max(3, Math.min(14, Math.round(rise / 18)));
       const stepH = rise / steps;
       const stepD = d / steps;
+      const isGlass = spec.motif === 'GLASS_CANTILEVER';
       for (let i = 0; i < steps; i++) {
         const sy = (i + 1) * stepH;
         const sz = d * 0.5 - (i + 0.5) * stepD;
-        addBox(w, Math.min(stepH + 4, sy), stepD + 1, 0, sy - stepH * 0.5, sz, i === steps - 1, i === 0);
+        addBox(w, isGlass ? 6 : Math.min(stepH + 4, sy), stepD + 1, 0, sy - stepH * 0.5, sz, i === steps - 1, i === 0);
       }
       addBox(5, 36, 5, -w * 0.5 + 4, 18, d * 0.5 - 4, true, false);
       addBox(5, 36, 5, w * 0.5 - 4, 18, d * 0.5 - 4, true, false);
@@ -256,7 +253,7 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
       return;
     }
 
-    if (kind === 'WALL' || (kind === 'DECK' && opts.tintHex === '#F59E0B')) {
+    if (kind === 'WALL') {
       const wallH = Math.max(120, opts.deckElevation ?? 360);
       addBox(w, wallH, d, 0, wallH * 0.5, 0, false, true);
       addBox(w + 6, 18, d + 4, 0, wallH + 9, 0, true, false);
@@ -264,21 +261,19 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     }
 
     if (kind === 'DECK' || kind === 'WING') {
-      const elev = opts.deckElevation ?? 28;
+      const elev = opts.deckElevation ?? 24;
       if (elev < 0) {
-        // Sunken bay rim preview
-        const rim = 14;
-        const rimH = 14;
-        addBox(w, 4, d, 0, 2.5, 0, false, true);
-        addBox(w + rim * 2, rimH, rim, 0, rimH * 0.5, -d * 0.5 - rim * 0.5, true, false);
-        addBox(w + rim * 2, rimH, rim, 0, rimH * 0.5, d * 0.5 + rim * 0.5, true, false);
-        addBox(rim, rimH, d, -w * 0.5 - rim * 0.5, rimH * 0.5, 0, true, false);
-        addBox(rim, rimH, d, w * 0.5 + rim * 0.5, rimH * 0.5, 0, true, false);
+        const pitDepth = Math.abs(elev);
+        const rim = 10;
+        addBox(w, 4, d, 0, elev + 2, 0, false, true);
+        addBox(w + rim * 2, pitDepth, rim, 0, elev * 0.5, -d * 0.5 - rim * 0.5, true, false);
+        addBox(w + rim * 2, pitDepth, rim, 0, elev * 0.5, d * 0.5 + rim * 0.5, true, false);
+        addBox(rim, pitDepth, d, -w * 0.5 - rim * 0.5, elev * 0.5, 0, true, false);
+        addBox(rim, pitDepth, d, w * 0.5 + rim * 0.5, elev * 0.5, 0, true, false);
         return;
       }
       const h = Math.max(12, elev);
       if (h > 112) {
-        // Walk-under Loft preview: slab + 4 open corner pillars
         addBox(w, 14, d, 0, h - 7, 0, true, true);
         const ix = Math.max(14, Math.min(22, w * 0.14));
         const iz = Math.max(14, Math.min(22, d * 0.14));
@@ -307,7 +302,12 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
       return;
     }
 
-    addBox(w, 6, d, 0, 3.5, 0, false, true);
+    // RING (Fence post start marker): upright post + finial + horizontal rail stub
+    addBox(w + 4, 2, d + 4, 0, 1.5, 0, false, true);
+    addBox(12, 46, 12, 0, 23, 0, true, true);
+    addSphere(6.5, 0, 50, 0, true);
+    addBox(34, 4.5, 5, 17, 36, 0, false, false);
+    addBox(34, 4.5, 5, 17, 16, 0, false, false);
   };
 
   const update = (opts: EditorGhostPreviewOptions, elapsedSec = 0) => {
@@ -317,7 +317,7 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     const kind = opts.kind ?? 'RING';
     const quantW = Math.round(opts.w / 4) * 4;
     const quantD = Math.round(opts.d / 4) * 4;
-    const key = `${kind}|${opts.valid ? 1 : 0}|${opts.tintHex ?? ''}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.isCounterBar ? 1 : 0}|${opts.propKind ?? ''}|${opts.openingKind ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
+    const key = `${kind}|${opts.valid ? 1 : 0}|${opts.tintHex ?? ''}|${quantW}|${quantD}|${opts.tableCapacity ?? ''}|${opts.isCounterBar ? 1 : 0}|${opts.propKind ?? ''}|${opts.openingKind ?? ''}|${opts.stairStyleId ?? ''}|${opts.deckElevation ?? ''}|${opts.deckHasSteps ? 1 : 0}|${opts.deckHasRailing ? 1 : 0}`;
     if (key !== lastBuildKey) {
       lastBuildKey = key;
       rebuildSilhouette(opts);
@@ -329,10 +329,12 @@ export function createEditorGhostPreview3D(): EditorGhostPreview3DHandle {
     group.rotation.y = opts.rotation ?? 0;
     contentGroup.scale.set(pulse, 1, pulse);
 
-    if (opts.elevationY > 12) {
+    const dropToY = opts.plumbBaseY ?? 0;
+    const dropDist = opts.elevationY - dropToY;
+    if (dropDist > 12) {
       const pAttr = plumbGeo.getAttribute('position') as THREE.BufferAttribute;
       pAttr.setXYZ(0, 0, 0, 0);
-      pAttr.setXYZ(1, 0, -opts.elevationY, 0);
+      pAttr.setXYZ(1, 0, -dropDist, 0);
       pAttr.needsUpdate = true;
       plumbLine.visible = true;
     } else {

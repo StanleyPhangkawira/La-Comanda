@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloorSimState } from '../../../engine/floorSimHelpers';
 import { TableSlot } from '../../../types/game';
-import { DioramaRoomSize } from '../dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds } from '../dioramaPerspective';
 import { soundFX } from '../../../utils/sound';
 import {
   clampTablePosition,
@@ -17,6 +17,12 @@ import {
   syncDefaultPerimeterWallPanels,
   syncRidersOnDeckDeleted,
 } from '../../../utils/editor/deckRiderSync';
+import {
+  floorSlabToElevationZone,
+  resolveCanonicalFloorSlabs,
+  syncExtraWithFloorSlabs,
+} from '../../../utils/editor/floorSlabModel';
+import { deriveGroundWallsIfAutoWrapped } from './editor/floorSlabActionHelpers';
 import { EditorCommand } from '../../../utils/editor/editorCommandStack';
 import {
   createRoomEditorStore,
@@ -28,10 +34,7 @@ import {
 import { useEditorSlotCommit } from './editor/useEditorSlotCommit';
 import { useEditorTableActions } from './editor/useEditorTableActions';
 import { useEditorLayoutActions } from './editor/useEditorLayoutActions';
-import {
-  useEditorKeyboardShortcuts,
-  useEditorPresetJsonActions,
-} from './editor/useEditorPresetJsonActions';
+import { useEditorPresetJsonActions } from './editor/useEditorPresetJsonActions';
 
 interface UseDioramaRoomEditorParams {
   editorStore?: RoomEditorStore;
@@ -79,8 +82,10 @@ export function useDioramaRoomEditor({
   const doc = useRoomEditorDocument(store);
   const history = useRoomEditorHistory(store);
 
-  // Keep unified store mirrored with live floor slots before any edit snapshot
-  store.syncExternalSlots(floorStateSlots);
+  // Keep unified store synced with live floor slots outside render
+  useEffect(() => {
+    store.syncExternalSlots(floorStateSlots);
+  }, [store, floorStateSlots]);
 
   const enabledRef = useRef<boolean>(enabled);
   enabledRef.current = enabled;
@@ -249,63 +254,6 @@ export function useDioramaRoomEditor({
     [store, floorStateRef]
   );
 
-  const deletePropViaStore = useCallback(
-    (propId: string) => {
-      if (onDeleteCustomProp) {
-        onDeleteCustomProp(propId);
-        return;
-      }
-      soundFX.playEditorToss();
-      store.setExtra((prev) => ({
-        ...prev,
-        customProps: prev.customProps.filter((p) => p.id !== propId),
-      }));
-    },
-    [onDeleteCustomProp, store]
-  );
-
-  const deleteZoneViaStore = useCallback(
-    (zoneId: string) => {
-      if (onDeleteElevationZone) {
-        onDeleteElevationZone(zoneId);
-        return;
-      }
-      soundFX.playEditorToss();
-      const prevExtra = store.getExtra();
-      const ez = prevExtra.elevationZones.find((z) => z.id === zoneId);
-      const fz = (prevExtra.floorZones ?? []).find((z) => z.id === zoneId);
-      const deckRect = ez
-        ? ez
-        : fz
-        ? {
-            id: fz.id,
-            x: (fz.bounds.left + fz.bounds.right) * 0.5,
-            y: (fz.bounds.top + fz.bounds.bottom) * 0.5,
-            w: fz.bounds.right - fz.bounds.left,
-            d: fz.bounds.bottom - fz.bounds.top,
-            elevation: fz.elevationY,
-          }
-        : null;
-      const riders = deckRect
-        ? syncRidersOnDeckDeleted(floorStateRef.current.slots, prevExtra, deckRect)
-        : { nextSlots: null, nextProps: null };
-      store.syncExternalSlots(floorStateRef.current.slots);
-      store.setExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.filter((z) => z.id !== zoneId),
-        floorZones: (prev.floorZones ?? []).filter((z) => z.id !== zoneId),
-        zonePortals: (prev.zonePortals ?? []).filter(
-          (p) => p.fromZoneId !== zoneId && p.toZoneId !== zoneId
-        ),
-        ...(riders.nextProps ? { customProps: riders.nextProps } : {}),
-      }));
-      if (riders.nextSlots) {
-        commitEditedSlots(riders.nextSlots, false);
-      }
-    },
-    [onDeleteElevationZone, store, floorStateRef, commitEditedSlots]
-  );
-
   const getCustomContour = useCallback(() => store.getExtra().customContour, [store]);
   const getCustomizationExtra = useCallback(() => store.getExtra(), [store]);
 
@@ -351,28 +299,6 @@ export function useDioramaRoomEditor({
     setEditorSelection,
   });
 
-  useEditorKeyboardShortcuts({
-    editorStore: store,
-    isTableEditorActive,
-    roomSize,
-    editorSelection,
-    setEditorSelection,
-    floorStateRef,
-    customRoomLayoutRef,
-    commitEditedSlots,
-    handleCloseTableEditor,
-    handleEditorDeleteTable: tableActions.handleEditorDeleteTable,
-    handleEditorDuplicateTable: tableActions.handleEditorDuplicateTable,
-    handleEditorMoveTarget: layoutActions.handleEditorMoveTarget,
-    handleEditorResetTargetPosition: layoutActions.handleEditorResetTargetPosition,
-    handleEditorHideWallItem: layoutActions.handleEditorHideWallItem,
-    handleEditorUndo,
-    handleEditorRedo,
-    pushUndoSnapshot,
-    onDeleteCustomProp: deletePropViaStore,
-    onDeleteElevationZone: deleteZoneViaStore,
-  });
-
   return {
     editorStore: store,
     roomSize,
@@ -403,7 +329,5 @@ export function useDioramaRoomEditor({
     canRedo: history.canRedo,
     lastUndoLabel: history.lastUndoLabel,
     nextRedoLabel: history.nextRedoLabel,
-    canUndoCommand: history.canUndo,
-    canRedoCommand: history.canRedo,
   };
 }

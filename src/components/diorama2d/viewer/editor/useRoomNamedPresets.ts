@@ -28,7 +28,8 @@ export interface UseRoomNamedPresetsOptions {
   onApplyPresetRoomAndTables: (
     roomSize: DioramaRoomSize,
     room: CustomRoomLayout,
-    tables: SerializedCustomLevelTable[]
+    tables: SerializedCustomLevelTable[],
+    extra?: RoomCustomizationExtra
   ) => void;
 }
 
@@ -67,9 +68,10 @@ export function useRoomNamedPresets({
     (preset: NamedRoomPreset) => {
       soundFX.playUiNode();
       onBeforeLoadPreset?.();
-      onApplyExtra(cloneRoomCustomizationExtra(preset.extra));
+      const clonedExtra = cloneRoomCustomizationExtra(preset.extra);
+      onApplyExtra(clonedExtra);
       setActivePresetId(preset.id);
-      onApplyPresetRoomAndTables(preset.roomSize, preset.room, preset.tables);
+      onApplyPresetRoomAndTables(preset.roomSize, preset.room, preset.tables, clonedExtra);
     },
     [onBeforeLoadPreset, onApplyExtra, onApplyPresetRoomAndTables]
   );

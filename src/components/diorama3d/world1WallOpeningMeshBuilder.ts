@@ -18,26 +18,35 @@ function createTiledWallSegmentGeo(
   localCenterX: number,
   localBottomY: number,
   panelLen: number,
-  panelH: number,
-  uvOffsetX: number
+  panelH: number
 ): THREE.BoxGeometry {
   const geo = new THREE.BoxGeometry(segW, segH, segT);
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
   const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const norm = geo.getAttribute('normal') as THREE.BufferAttribute;
   const repeatX = computeWallTileRepeatX(panelLen);
+  // Note: `bodyMat.map.offset.x` already applies `uvOffsetX`, so vertex UVs stay purely panel-local
   const uStart =
-    ((localCenterX - segW * 0.5 + panelLen * 0.5) / WALL_TILE_WORLD_W + uvOffsetX) /
+    (localCenterX - segW * 0.5 + panelLen * 0.5) /
+    WALL_TILE_WORLD_W /
     Math.max(0.001, repeatX);
   const uSpan = segW / WALL_TILE_WORLD_W / Math.max(0.001, repeatX);
+  const capUSpan = segT / WALL_TILE_WORLD_W / Math.max(0.001, repeatX);
   const vStart = localBottomY / Math.max(1, panelH);
   const vSpan = segH / Math.max(1, panelH);
 
   for (let i = 0; i < uv.count; i++) {
     const px = pos.getX(i);
     const py = pos.getY(i);
-    const uLocal = px / Math.max(1, segW) + 0.5;
+    const pz = pos.getZ(i);
     const vLocal = py / Math.max(1, segH) + 0.5;
-    uv.setXY(i, uStart + uLocal * uSpan, vStart + vLocal * vSpan);
+    if (Math.abs(norm.getX(i)) > 0.5) {
+      const zLocal = pz / Math.max(1, segT) + 0.5;
+      uv.setXY(i, uStart + zLocal * capUSpan, vStart + vLocal * vSpan);
+    } else {
+      const uLocal = px / Math.max(1, segW) + 0.5;
+      uv.setXY(i, uStart + uLocal * uSpan, vStart + vLocal * vSpan);
+    }
   }
   uv.needsUpdate = true;
   return geo;
@@ -45,11 +54,7 @@ function createTiledWallSegmentGeo(
 
 /**
  * Builds a true pierced 3D architectural wall body for a `RoomWallPanel` with `>= 1` resolved
- * openings (`WINDOW`, `ARCHWAY`, `DOOR`, `PASS_WINDOW`):
- * - Every opening sits inside its own directly selectable `wall_opening_3d_${panel.id}__${op.id}`
- *   group with an invisible double-sided click plane so clicking a Wall Window or Archway
- *   ALWAYS selects the opening itself (never the wall behind it!).
- * - Carved Wall Windows support all 8 unified World Window Styles + custom frame & shutter colors!
+ * openings (`WINDOW`, `ARCHWAY`, `DOOR`, `PASS_WINDOW`).
  */
 export function buildPiercedWallBody3D(params: {
   panel: RoomWallPanel;
@@ -59,7 +64,7 @@ export function buildPiercedWallBody3D(params: {
   uvOffsetX: number;
   usePbr: boolean;
 }): PiercedWallBody3D {
-  const { panel, openings, bodyMat, trimMat, uvOffsetX, usePbr } = params;
+  const { panel, openings, bodyMat, trimMat, usePbr } = params;
   const group = new THREE.Group();
   group.name = `pierced_wall_body_${panel.id}`;
 
@@ -69,8 +74,10 @@ export function buildPiercedWallBody3D(params: {
     geos.push(g);
     return g;
   };
-  const makeSolidMat = (hex: string) => {
-    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
+  const makeSolidMat = (hex: string, roughness = 0.58, metalness = 0.14) => {
+    const m = usePbr
+      ? new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness })
+      : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
     mats.push(m);
     return m;
   };
@@ -82,7 +89,7 @@ export function buildPiercedWallBody3D(params: {
 
   const addBodySeg = (segW: number, segH: number, cx: number, bottomY: number) => {
     if (segW < 2 || segH < 2) return;
-    const geo = trackGeo(createTiledWallSegmentGeo(segW, segH, t, cx, bottomY, len, h, uvOffsetX));
+    const geo = trackGeo(createTiledWallSegmentGeo(segW, segH, t, cx, bottomY, len, h));
     const mesh = new THREE.Mesh(geo, bodyMat);
     mesh.position.set(cx, bottomY + segH * 0.5, 0);
     mesh.receiveShadow = usePbr;
@@ -91,7 +98,6 @@ export function buildPiercedWallBody3D(params: {
     group.add(mesh);
   };
 
-  // 1. Full-height solid piers between openings
   const gaps = openings.map((op) => ({
     a: op.offsetAlong - op.width * 0.5,
     b: op.offsetAlong + op.width * 0.5,
@@ -100,16 +106,26 @@ export function buildPiercedWallBody3D(params: {
     addBodySeg(s1 - s0, h, (s0 + s1) * 0.5, 0);
   }
 
-  let glassMat: THREE.MeshBasicMaterial | null = null;
+  let glassMat: THREE.Material | null = null;
   const getGlassMat = () => {
     if (!glassMat) {
-      glassMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color('#E0F7FA'),
-        transparent: true,
-        opacity: 0.36,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
+      glassMat = usePbr
+        ? new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#E0F7FA'),
+            roughness: 0.12,
+            metalness: 0.1,
+            transparent: true,
+            opacity: 0.36,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          })
+        : new THREE.MeshBasicMaterial({
+            color: new THREE.Color('#E0F7FA'),
+            transparent: true,
+            opacity: 0.36,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          });
       mats.push(glassMat);
     }
     return glassMat;
@@ -124,7 +140,6 @@ export function buildPiercedWallBody3D(params: {
   });
   mats.push(hitPlaneMat);
 
-  // 2. Per-opening sill/header body segments + directly selectable opening assembly
   for (const op of openings) {
     const cx = op.offsetAlong;
     const ow = op.width;
@@ -157,7 +172,6 @@ export function buildPiercedWallBody3D(params: {
       return mesh;
     };
 
-    // Invisible double-sided click plane covering entire opening area (excluded from cartoon outline!)
     if (!op.autoGenerated) {
       const hitMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(ow + 8, oh + 8)), hitPlaneMat);
       hitMesh.position.set(cx, sillY + oh * 0.5, 0);
@@ -202,13 +216,11 @@ export function buildPiercedWallBody3D(params: {
     } else if (op.kind === 'WINDOW') {
       const wStyle = op.windowStyle ?? 'café';
 
-      // Unified 8 World Window Styles on carved Wall Windows
       if (wStyle === 'porthole') {
         const r = Math.max(22, Math.min(ow, oh) * 0.44);
         const cy = sillY + oh * 0.5;
-        const brassMat = makeSolidMat(op.frameColor ?? '#D4A548');
-        const hullMat = makeSolidMat('#3A261B');
-        // Circular nautical casing + inner brass bezel + round glass + cross mullions
+        const brassMat = makeSolidMat(op.frameColor ?? '#D4A548', 0.34, 0.7);
+        const hullMat = makeSolidMat('#3A261B', 0.68, 0.1);
         const outerHousing = new THREE.Mesh(
           trackGeo(new THREE.CylinderGeometry(r + 10, r + 10, casingD + 2, 28, 1, true)),
           hullMat
@@ -232,13 +244,23 @@ export function buildPiercedWallBody3D(params: {
         const paneMat =
           wStyle === 'starry'
             ? (() => {
-                const m = new THREE.MeshBasicMaterial({
-                  color: new THREE.Color('#1E2952'),
-                  transparent: true,
-                  opacity: 0.72,
-                  side: THREE.DoubleSide,
-                  depthWrite: false,
-                });
+                const m = usePbr
+                  ? new THREE.MeshStandardMaterial({
+                      color: new THREE.Color('#1E2952'),
+                      roughness: 0.2,
+                      metalness: 0.1,
+                      transparent: true,
+                      opacity: 0.72,
+                      side: THREE.DoubleSide,
+                      depthWrite: false,
+                    })
+                  : new THREE.MeshBasicMaterial({
+                      color: new THREE.Color('#1E2952'),
+                      transparent: true,
+                      opacity: 0.72,
+                      side: THREE.DoubleSide,
+                      depthWrite: false,
+                    });
                 mats.push(m);
                 return m;
               })()
@@ -253,11 +275,11 @@ export function buildPiercedWallBody3D(params: {
         if (wStyle === 'arched' || wStyle === 'stained' || wStyle === 'greenhouse') {
           const archR = Math.min(ow * 0.5, 96);
           const arch = new THREE.Mesh(
-            trackGeo(new THREE.CylinderGeometry(archR, archR, casingD, 22, 1, false, 0, Math.PI)),
+            trackGeo(new THREE.CylinderGeometry(archR, archR, casingD, 22, 1, false, Math.PI / 2, Math.PI)),
             opTrimMat
           );
-          arch.rotation.z = Math.PI / 2;
           arch.rotation.x = Math.PI / 2;
+          arch.rotation.z = 0;
           arch.position.set(cx, topY + 2, 0);
           opGrp.add(arch);
         }
@@ -284,7 +306,7 @@ export function buildPiercedWallBody3D(params: {
         }
 
         if (wStyle === 'clockwork') {
-          const goldMat = makeSolidMat('#EAB308');
+          const goldMat = makeSolidMat('#EAB308', 0.32, 0.72);
           const r = Math.min(ow, oh) * 0.28;
           const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(r, 3.8, 8, 22)), goldMat);
           ring.position.set(cx, sillY + oh * 0.52, 2);
@@ -335,7 +357,7 @@ export function buildPiercedWallBody3D(params: {
       }
 
       if (!isPortholeWin && design.hasJulietteBalcony) {
-        const ironMat = makeSolidMat('#2A1F2D');
+        const ironMat = makeSolidMat('#2A1F2D', 0.42, 0.55);
         const railH = 38;
         const railZ = t * 0.5 + 11;
         addOpBox(ow + 10, 4, 4, cx, sillY + railH, railZ, ironMat);
@@ -346,9 +368,9 @@ export function buildPiercedWallBody3D(params: {
           addOpBox(2.6, railH, 2.6, px, sillY + railH * 0.5, railZ, ironMat);
         }
       } else if (!isPortholeWin && design.hasFlowerBox) {
-        const boxMat = makeSolidMat('#8C4A27');
-        const leafMat = makeSolidMat('#3B8C3F');
-        const bloomMat = makeSolidMat('#F43F5E');
+        const boxMat = makeSolidMat('#8C4A27', 0.72, 0.04);
+        const leafMat = makeSolidMat('#3B8C3F', 0.72, 0.02);
+        const bloomMat = makeSolidMat('#F43F5E', 0.65, 0.02);
         const boxZ = t * 0.5 + 11;
         addOpBox(ow - 6, 16, 16, cx, sillY - 4, boxZ, boxMat);
         const tuftCount = Math.max(3, Math.round((ow - 16) / 26));

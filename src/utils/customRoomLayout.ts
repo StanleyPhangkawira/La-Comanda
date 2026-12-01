@@ -29,8 +29,6 @@ export type {
 export {
   STATION_META,
   ALL_EDITABLE_STATIONS,
-  setActiveCustomRoomLayout,
-  getActiveCustomRoomLayout,
   createDefaultCustomRoomLayout,
 } from './roomLayout/stationMeta';
 

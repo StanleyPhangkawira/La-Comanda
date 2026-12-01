@@ -22,7 +22,7 @@ import {
   TicketQuestion,
 } from '../types/game';
 import { HighlightableSpanishText } from './HighlightableSpanishText';
-import { BistroSuitEmblemSVG } from './IsometricCafeFloor';
+import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 
 export interface FeedbackBannerState {

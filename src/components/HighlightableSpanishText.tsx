@@ -185,21 +185,6 @@ function segmentEnglishText(text: string): TextSegment[] {
   return segments;
 }
 
-export function findUndiscoveredItemsInChoice(
-  text: string,
-  discoveredWordIds: string[]
-): VocabItem[] {
-  const discSet = new Set(discoveredWordIds);
-  const segs = segmentSpanishText(text);
-  const seen = new Map<string, VocabItem>();
-  for (const s of segs) {
-    if (s.vocabItem && !discSet.has(s.vocabItem.id)) {
-      seen.set(s.vocabItem.id, s.vocabItem);
-    }
-  }
-  return Array.from(seen.values());
-}
-
 function formatPartOfSpeech(item: VocabItem, hideGenderHint: boolean): string {
   if (hideGenderHint && item.wordType === 'noun') {
     return 'noun';
@@ -279,10 +264,13 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
     setPlaceBelow(wordRect.top - tipRect.height - 14 < bounds.top + 4);
   }, [openKey]);
 
-  const discSet = new Set(discoveredWordIds);
-  const shiftNewSet = new Set(shiftNewWordIds);
-  const suppressSet = new Set(suppressWordIds);
-  const segments = language === 'en' ? segmentEnglishText(text) : segmentSpanishText(text);
+  const discSet = React.useMemo(() => new Set(discoveredWordIds), [discoveredWordIds]);
+  const shiftNewSet = React.useMemo(() => new Set(shiftNewWordIds), [shiftNewWordIds]);
+  const suppressSet = React.useMemo(() => new Set(suppressWordIds), [suppressWordIds]);
+  const segments = React.useMemo(
+    () => (language === 'en' ? segmentEnglishText(text) : segmentSpanishText(text)),
+    [language, text]
+  );
 
   return (
     <span ref={containerRef} className={className}>
@@ -385,6 +373,4 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
     </span>
   );
 };
-
-export const HighlightableBilingualText = HighlightableSpanishText;
 

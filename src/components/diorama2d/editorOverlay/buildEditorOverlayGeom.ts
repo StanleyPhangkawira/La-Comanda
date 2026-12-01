@@ -5,14 +5,13 @@ import {
   deriveKitchenGeometry,
   deriveWaitingSlotYs,
   deriveWaitingZoneRect,
-  getActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 import { DioramaRoomSize } from '../dioramaPerspective';
 import type { RoomProjectionApi } from '../perspective/RoomProjectionContext';
 
 export function buildEditorOverlayGeom(proj: RoomProjectionApi, roomSize: DioramaRoomSize) {
   const room = proj.getFloorRoomLayoutCoords(roomSize);
-  const custom = proj.hasProvider ? proj.env.customLayout : getActiveCustomRoomLayout();
+  const custom = proj.hasProvider ? proj.env.customLayout : null;
 
   const diningBoundsPts = proj.projectQuadPoints(
     [

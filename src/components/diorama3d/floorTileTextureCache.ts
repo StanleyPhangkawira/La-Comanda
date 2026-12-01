@@ -1,11 +1,5 @@
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
-import {
-  getDioramaThemeById,
-  getDioramaThemeForWorld,
-  Diorama2DThemeSpec,
-} from '../diorama2d/diorama2dThemes';
 import { FloorProjectorDelegate } from '../diorama2d/dioramaPerspective';
 import { RoomProjectionProvider } from '../diorama2d/perspective/RoomProjectionContext';
 import { getCrossWorldMaterialById } from '../../utils/editor/crossWorldMaterials';
@@ -13,6 +7,11 @@ import {
   getSeamlessFloorTileSpec,
   World1SeamlessFloorTileSvg,
 } from './World1FloorAssetSvg';
+import {
+  enforceCacheLimit,
+  rasterizeReactSvgToCanvas,
+  resolveDioramaThemeForSwatch,
+} from './svgTextureRasterizer';
 
 interface CachedTileEntry {
   canvas: HTMLCanvasElement | null;
@@ -21,25 +20,13 @@ interface CachedTileEntry {
   pending: Array<(canvas: HTMLCanvasElement, tileW: number, tileH: number) => void>;
 }
 
+const MAX_FLOOR_TILE_CACHE = 48;
 const tileCache = new Map<string, CachedTileEntry>();
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
   unprojectFloor: (x, y) => ({ x, y }),
 };
-
-function resolveFloorThemeForSwatch(swatchId: string): Diorama2DThemeSpec | null {
-  const sw = getCrossWorldMaterialById(swatchId);
-  if (!sw) return null;
-  if (sw.sourceWorld >= 1 && sw.sourceWorld <= 12) {
-    return getDioramaThemeForWorld(sw.sourceWorld);
-  }
-  if (sw.id.includes('abyss')) return getDioramaThemeById('underwater');
-  if (sw.id.includes('neon')) return getDioramaThemeById('neon');
-  if (sw.id.includes('rooftop')) return getDioramaThemeById('rooftop');
-  if (sw.id.includes('futuristic')) return getDioramaThemeById('futuristic');
-  return null;
-}
 
 function makeRepeatTextureFromCanvas(
   canvas: HTMLCanvasElement,
@@ -85,7 +72,7 @@ export function bindCachedFloorTileToMaterial(params: {
   }
 
   const sw = getCrossWorldMaterialById(swatchId);
-  const theme = resolveFloorThemeForSwatch(swatchId);
+  const theme = resolveDioramaThemeForSwatch(swatchId, null);
   if (!theme) return () => {};
 
   const isUpgraded = Boolean(sw?.isUpgraded);
@@ -124,6 +111,7 @@ export function bindCachedFloorTileToMaterial(params: {
     tileH: tileSpec.tileH,
     pending: [applyCanvas],
   };
+  enforceCacheLimit(tileCache, MAX_FLOOR_TILE_CACHE);
   tileCache.set(swatchId, entry);
 
   const svgEl = React.createElement(World1SeamlessFloorTileSvg, {
@@ -137,29 +125,19 @@ export function bindCachedFloorTileToMaterial(params: {
     { env: { projector: FLAT_IDENTITY_PROJECTOR, customLayout: null }, children: svgEl },
     svgEl
   );
-  const markup = renderToStaticMarkup(wrapped);
-  const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, 512, 512);
-    ctx.drawImage(img, 0, 0, 512, 512);
-    entry!.canvas = canvas;
-    const waiters = entry!.pending.splice(0, entry!.pending.length);
-    waiters.forEach((fn) => fn(canvas, entry!.tileW, entry!.tileH));
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-    tileCache.delete(swatchId);
-  };
-  img.src = url;
+  rasterizeReactSvgToCanvas({
+    element: wrapped,
+    width: 512,
+    height: 512,
+    onReady: (canvas) => {
+      entry!.canvas = canvas;
+      const waiters = entry!.pending.splice(0, entry!.pending.length);
+      waiters.forEach((fn) => fn(canvas, entry!.tileW, entry!.tileH));
+    },
+    onError: () => {
+      tileCache.delete(swatchId);
+    },
+  });
 
   return () => {
     cancelled = true;

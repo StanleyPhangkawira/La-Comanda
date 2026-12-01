@@ -1,6 +1,6 @@
 import React from 'react';
 import { PlaytestStudioBottomDock } from '../diorama2d/viewer/PlaytestStudioBottomDock';
-import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds } from '../diorama2d/dioramaPerspective';
 import { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
 import { useDioramaRoomEditor } from '../diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from '../diorama2d/viewer/useRoomCustomizationState';
@@ -11,6 +11,7 @@ import { EditorVisualPreviewCards } from '../diorama3d/editor/EditorVisualPrevie
 import { EditorRadialMenuBridge } from '../diorama3d/editor/EditorRadialMenuBridge';
 import { EditorPaintSwatchArc } from '../diorama3d/editor/EditorPaintSwatchArc';
 import { EditorPresetsSlideDrawer } from '../diorama3d/editor/EditorPresetsSlideDrawer';
+import { EditorCursorDragBadge } from '../diorama3d/editor/EditorCursorDragBadge';
 import { buildEditorRadialCallbacks } from './buildEditorRadialCallbacks';
 import { TableSlot } from '../../types/game';
 import { soundFX } from '../../utils/sound';
@@ -116,6 +117,21 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
   <>
     {isTableEditorActive && (
       <>
+        <EditorCursorDragBadge interactionStore={editorSession.interactionStore} />
+        <div
+          className="contents"
+          onPointerOver={(e) => {
+            if ((e.target as HTMLElement | null)?.closest?.('button, input, select, [role="dialog"], [data-editor-hud="true"]')) {
+              editorSession.interactionStore.setOverHud(true);
+            }
+          }}
+          onPointerOut={(e) => {
+            const rel = e.relatedTarget as HTMLElement | null;
+            if (!rel || !rel.closest?.('button, input, select, [role="dialog"], [data-editor-hud="true"]')) {
+              editorSession.interactionStore.setOverHud(false);
+            }
+          }}
+        >
         <EditorTopCornerPills
           canUndo={roomEditor.canUndo}
           canRedo={roomEditor.canRedo}
@@ -166,8 +182,12 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           toolMode={editorSession.toolMode}
           buildBrush={editorSession.buildBrush}
           onSelectBuildBrush={editorSession.setBuildBrush}
-          floorBuildLevelY={editorSession.floorBuildLevelY}
-          onSelectFloorBuildLevelY={editorSession.setFloorBuildLevelY}
+          floorBuildStory={editorSession.floorBuildStory}
+          onSelectFloorBuildStory={editorSession.setFloorBuildStory}
+          storyXRayFade={editorSession.storyXRayFade}
+          onToggleStoryXRayFade={editorSession.toggleStoryXRayFade}
+          needsStairsBeacons={editorSession.needsStairsBeacons}
+          onJumpToStairBeacon={editorSession.handleJumpToStairBeacon}
           onRestoreScenicWindows={() => {
             if (roomEditor.handleEditorRestoreScenicWindows()) {
               editorSession.showToast('Restored Scenic Windows');
@@ -179,8 +199,21 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           onSelectStairStyle={editorSession.setStairStyle}
           activeRoomShape={roomCustomization.extra.roomShape ?? 'RECT'}
           onSelectRoomShape={(sh) => {
-            roomCustomization.handleSetRoomShape(sh);
-            editorSession.showToast(`Shape · ${sh.replace('_', ' ')}`);
+            const b = getRoomBounds(effectiveRoomSize, roomEditor.customRoomLayout);
+            roomCustomization.handleStampStoryShape({
+              shape: sh,
+              story: editorSession.floorBuildStory,
+              mode: 'REPLACE_STORY',
+              roomBounds: {
+                leftX: b.canonLeftX,
+                rightX: b.canonRightX,
+                topY: b.canonTopY,
+                botY: b.canonBotY,
+              },
+            });
+            editorSession.showToast(
+              `${editorSession.floorBuildStory} Shape · ${sh.replace('_', ' ')}`
+            );
           }}
           autoWrapContourWalls={roomCustomization.extra.autoWrapContourWalls !== false}
           onToggleAutoWrapContourWalls={() => {
@@ -199,14 +232,6 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
             editorSession.setGhostRotation((r) => +(r + Math.PI / 4).toFixed(3));
             soundFX.playEditorPop(1.1);
           }}
-          paintBrush={editorSession.paintBrush}
-          onSelectPaintBrush={editorSession.setPaintBrush}
-          onApplyMaterialImmediate={(cat, swatchId, label, hex) => {
-            roomCustomization.handleSetCrossWorldMaterial(cat, swatchId);
-            soundFX.playEditorPaint();
-            editorSession.triggerFx('PAINT', 640, 400, 12, hex);
-            editorSession.showToast(`Painted ${cat.toLowerCase()} · ${label}`);
-          }}
           onSelectToolMode={editorSession.setToolMode}
           isOrbiting={editorSession.isOrbiting}
         />
@@ -214,7 +239,6 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
         <EditorBottomToolDock
           toolMode={editorSession.toolMode}
           onSelectTool={editorSession.setToolMode}
-          paintSwatchHex={editorSession.paintBrush.hex}
           isOrbiting={editorSession.isOrbiting}
         />
 
@@ -235,6 +259,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           anchor={editorSession.paintArcAnchor}
           slots={slots}
           extra={roomCustomization.extra}
+          customLayout={roomEditor.customRoomLayout}
           isOrbiting={editorSession.isOrbiting}
           onApplySwatch={editorSession.handleApplyPaintArcSwatch}
           onClose={() => editorSession.setPaintArcAnchor(null)}
@@ -285,6 +310,7 @@ export const PlaytestStudioEditorAndDock: React.FC<PlaytestStudioEditorAndDockPr
           }}
           onImportJson={roomEditor.handleEditorImportJson}
         />
+        </div>
       </>
     )}
 

@@ -151,6 +151,7 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   onRequestEnableOrbit?: () => void;
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
   onEditorTargetTap?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
+  onEditorTargetContextMenu?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
   onEditorHoverTarget?: (
     target: RoomEditorTarget | null,
     label: string | null,
@@ -193,6 +194,11 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   onEditorUpdatePropTransform?: (
     propId: string,
     patch: { rotation?: number; scale?: number; surfaceElevationY?: number },
+    coalesceUndo?: boolean
+  ) => void;
+  onEditorUpdateStaircase?: (
+    stairId: string,
+    patch: { width?: number; run?: number; bottomY?: number; topY?: number; rotationY?: number },
     coalesceUndo?: boolean
   ) => void;
   onEditorSculptRoomCell?: (

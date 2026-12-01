@@ -9,9 +9,10 @@ import {
   getRoomBounds,
 } from '../../diorama2d/dioramaPerspective';
 import {
-  canonPointToCell,
-  FREEFORM_CELL_SIZE,
-} from '../../../utils/editor/freeformRoomGrid';
+  floorSlabToElevationZone,
+  snapPointToCell64,
+  storyFromElevation,
+} from '../../../utils/editor/floorSlabModel';
 import { useDioramaRoomEditor } from '../../diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from '../../diorama2d/viewer/useRoomCustomizationState';
 import {
@@ -64,38 +65,37 @@ export function useDeckAndRoomSculptActions({
     (payload: LiveDeckStartPayload): string | null => {
       const isWallLoftOnFloorBrush =
         buildBrush === 'ADD_ROOM' && Boolean(payload.anchorWall);
-      const isFreeFloor = buildBrush === 'FREE_FLOOR';
       if (
-        !isFreeFloor &&
         buildBrush !== 'RAISED_DECK' &&
         buildBrush !== 'SUNKEN_BAY' &&
+        buildBrush !== 'MEZZ_LOFT' &&
         !isWallLoftOnFloorBrush
       ) {
         return null;
       }
       interactionStore.setLiveGhost(null);
       const isSunken = buildBrush === 'SUNKEN_BAY';
-      const elev = payload.elevationOverride ?? (isFreeFloor ? 0 : isSunken ? -24 : 28);
-      const zone = roomCustomization.handleAddElevationZoneAt(
-        isSunken ? 'SUNKEN' : 'RAISED',
-        { x: payload.x, y: payload.y, w: payload.w, d: payload.d },
-        {
-          elevation: elev,
-          supportStyle: isFreeFloor ? 'SOLID' : 'AUTO',
-          floorMaterialId: roomCustomization.extra.activeMaterials?.floor,
-          ...(isFreeFloor ? { isFreeFloor: true, hasSteps: false, hasRailing: false } : {}),
-        }
-      );
-      editorSoundFX.playPlace(elev > 112 ? 'METAL' : 'WOOD', isSunken ? 1.1 : 1.0);
+      const isMezz = buildBrush === 'MEZZ_LOFT';
+      const elev = payload.elevationOverride ?? (isSunken ? -24 : isMezz ? 64 : 24);
+      const slab = roomCustomization.handleAddPlatformOrPitSlab({
+        kind: isSunken ? 'SUNKEN' : 'PLATFORM',
+        rect: { x: payload.x, y: payload.y, w: payload.w, d: payload.d },
+        elevationY: elev,
+        supportStyle: isMezz ? 'SUPPORTS' : 'AUTO',
+        railingMode: isSunken ? 'NONE' : 'AUTO',
+        hasSteps: !isSunken && elev > 0,
+        floorMaterialId: roomCustomization.extraRef.current.activeMaterials?.floor,
+      });
+      editorSoundFX.playPlace(elev >= 64 ? 'METAL' : 'WOOD', isSunken ? 1.1 : 1.0);
       triggerFx(
         'STAMP',
-        zone.x,
-        zone.y,
-        Math.max(0, zone.elevation),
-        isFreeFloor ? '#34D399' : isSunken ? '#38BDF8' : '#C084FC',
-        `elev:${zone.id}`
+        payload.x,
+        payload.y,
+        Math.max(0, slab.elevationY),
+        isSunken ? '#38BDF8' : '#C084FC',
+        `elev:${slab.id}`
       );
-      return zone.id;
+      return slab.id;
     },
     [buildBrush, interactionStore, roomCustomization, triggerFx]
   );
@@ -254,75 +254,57 @@ export function useDeckAndRoomSculptActions({
       coalesceUndo = false,
       elevationY = 0
     ): boolean => {
-      if (Math.abs(elevationY) > 4) {
-        const res = roomCustomization.handleSculptUpperFloorCell(
-          canonX,
-          canonY,
-          elevationY,
-          mode,
-          coalesceUndo
-        );
-        if (res.changed) {
-          if (res.removedZone) {
-            const curExtra = roomCustomization.extraRef.current;
-            const riders = syncRidersOnDeckDeleted(
-              roomEditor.editorStore.getSlots(),
-              curExtra,
-              res.removedZone
-            );
-            if (riders.nextProps) {
-              roomEditor.editorStore.setExtra(
-                (prev) => ({ ...prev, customProps: riders.nextProps! }),
-                { skipUndo: true }
-              );
-            }
-            if (riders.nextSlots) {
-              roomEditor.commitEditedSlots(riders.nextSlots, false);
-            }
-            roomEditor.setEditorSelection(null);
-          }
-          editorSoundFX.playBrushStep(mode);
-          const [col, row] = canonPointToCell(canonX, canonY);
-          const cx = (col + 0.5) * FREEFORM_CELL_SIZE;
-          const cy = (row + 0.5) * FREEFORM_CELL_SIZE;
-          triggerFx(
-            mode === 'ADD' ? 'STAMP' : 'TOSS',
-            cx,
-            cy,
-            Math.max(6, elevationY + 4),
-            mode === 'ADD' ? '#34D399' : '#FB7185'
-          );
-        }
-        return res.changed;
-      }
-
       const b = getRoomBounds(roomSize, roomEditor.customRoomLayout);
-      const changed = roomCustomization.handleSculptRoomCell(
+      const story = storyFromElevation(elevationY);
+      const storyParam: '1F' | '2F' | '3F' =
+        story === '2F' || story === '3F' ? story : '1F';
+      const res = roomCustomization.handleSculptStoryCell({
         canonX,
         canonY,
+        story: storyParam,
+        elevationY,
         mode,
-        {
+        roomBounds: {
           leftX: b.canonLeftX,
           rightX: b.canonRightX,
           topY: b.canonTopY,
           botY: b.canonBotY,
         },
-        coalesceUndo
-      );
-      if (changed) {
-        editorSoundFX.playBrushStep(mode);
-        const [col, row] = canonPointToCell(canonX, canonY);
-        const cx = (col + 0.5) * FREEFORM_CELL_SIZE;
-        const cy = (row + 0.5) * FREEFORM_CELL_SIZE;
-        triggerFx(
-          mode === 'ADD' ? 'STAMP' : 'TOSS',
-          cx,
-          cy,
-          6,
-          mode === 'ADD' ? '#34D399' : '#FB7185'
-        );
+        coalesceUndo,
+      });
+      if (!res.changed) return false;
+
+      if (res.removedSlabs.length > 0) {
+        const curExtra = roomCustomization.extraRef.current;
+        for (const removedSlab of res.removedSlabs) {
+          const riders = syncRidersOnDeckDeleted(
+            roomEditor.editorStore.getSlots(),
+            curExtra,
+            floorSlabToElevationZone(removedSlab)
+          );
+          if (riders.nextProps) {
+            roomEditor.editorStore.setExtra(
+              (prev) => ({ ...prev, customProps: riders.nextProps! }),
+              { skipUndo: true }
+            );
+          }
+          if (riders.nextSlots) {
+            roomEditor.commitEditedSlots(riders.nextSlots, false);
+          }
+        }
+        roomEditor.setEditorSelection(null);
       }
-      return changed;
+
+      editorSoundFX.playBrushStep(mode);
+      const cell = snapPointToCell64(canonX, canonY);
+      triggerFx(
+        mode === 'ADD' ? 'STAMP' : 'TOSS',
+        cell.cx,
+        cell.cy,
+        Math.max(6, elevationY + 4),
+        mode === 'ADD' ? '#34D399' : '#FB7185'
+      );
+      return true;
     },
     [roomSize, roomEditor, roomCustomization, triggerFx]
   );

@@ -17,6 +17,7 @@ import {
 import { useWorld1LockedPanLoop } from './useWorld1LockedPanLoop';
 import { useWorld1EditorDrag } from './useWorld1EditorDrag';
 import { useDeckHandleDrag } from './editor/useDeckHandleDrag';
+import { useUnifiedObjectHandleDrag } from './editor/useUnifiedObjectHandleDrag';
 import { useWorld1EditorAnchorSync } from './useWorld1EditorAnchorSync';
 import { World1Hybrid3DFloorProps } from './Hybrid3DFloorProps';
 import {
@@ -47,35 +48,16 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     worldNumber,
     levelNumber,
     slots,
-    waitingQueue,
-    selectedSlotIndex,
-    selectedTrayId,
-    isDrinkArmed,
     server,
-    chef,
-    passSlots,
     hasDrinkCooler,
-    coolerReady,
     hasDessertStand,
-    isDessertArmed,
     hasTapasStand,
-    isTapasArmed,
     hasVinylPlayer,
-    podiumActiveSec,
-    vinylActiveSec,
-    hasIndoorPatio,
-    patioWeather,
-    awningExtendedSec,
-    awningCooldownSec,
     stylistAvailable,
-    isStylistArmed,
     hasElectricityPanel,
     electricityOutage,
     hasPhoneOrders,
-    activePhoneCall,
-    packagingSlot,
     startingPeriodSec,
-    floorDiff,
     isMobileLayout,
     floorSimStore,
     bonusThemeId,
@@ -84,11 +66,9 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     roomLayoutRev,
     customizationExtra,
     customizationRev,
-    forceStylizedTables,
     allowOrbitInspect,
     resetCameraSignal,
     showAllStations,
-    peopleMode,
     tableEditorMode,
     onEditorSelectTarget,
     onEditorMoveTarget,
@@ -181,25 +161,59 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
   const raycastPlaneRef = useRef<
     ((clientX: number, clientY: number, elevationY: number) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['raycastPlaneAtClient']>) | null
   >(null);
+  const getActiveCameraAndRectRef = useRef<
+    (() => { camera: THREE.Camera; rect: DOMRect } | null) | null
+  >(null);
+
+  const unifiedHandleDrag = useUnifiedObjectHandleDrag({
+    tableEditorMode: Boolean(tableEditorMode),
+    roomSize,
+    worldNumber,
+    bonusThemeId,
+    isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    isExperimental: dioramaTheme.kind === 'EXPERIMENTAL',
+    customLayout: customRoomLayout,
+    slots: upgradeFlags.displaySlots,
+    extra: customizationExtra ?? null,
+    snapGrid: Boolean(p.editorSnapGrid),
+    interactionStore: p.editorInteractionStore,
+    getActiveCameraAndRectRef,
+    onEditorUpdateDeckGeom: p.onEditorUpdateDeckGeom,
+    onEditorStretchTable: p.onEditorStretchTable,
+    onEditorUpdatePropTransform: p.onEditorUpdatePropTransform,
+    onEditorUpdateStaircase: p.onEditorUpdateStaircase,
+    onEditorDragUndoGroupChange: p.onEditorDragUndoGroupChange,
+  });
 
   const editorDrag = useWorld1EditorDrag({
     tableEditorMode,
     allowOrbitInspect,
+    worldNumber,
+    bonusThemeId,
+    isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    isExperimental: dioramaTheme.kind === 'EXPERIMENTAL',
     roomSize,
     customLayout: customRoomLayout,
     slots: upgradeFlags.displaySlots,
     customizationExtra,
+    editorSnapGrid: Boolean(p.editorSnapGrid),
     editorToolMode: p.editorToolMode,
     activeBuildBrush: p.activeBuildBrush,
+    editorInteractionStore: p.editorInteractionStore,
     projectorRef,
+    getActiveCameraAndRectRef,
     pickEditorTargetAtClientRef: pickEditorTargetRef,
     raycastSurfaceAtClientRef: raycastSurfaceRef,
     raycastWallAtClientRef: raycastWallRef,
     raycastPlaneAtClientRef: raycastPlaneRef,
     clientToCanonCoords,
     clientToSvgCoords,
+    onStartUnifiedHandleDrag: unifiedHandleDrag.startHandleDrag,
+    onEditorUpdateDeckGeom: p.onEditorUpdateDeckGeom,
     onEditorSelectTarget,
     onEditorTargetTap: p.onEditorTargetTap,
+    onEditorTargetContextMenu: p.onEditorTargetContextMenu,
+    editorSelection: p.editorSelection,
     onEditorHoverTarget: p.onEditorHoverTarget,
     onEditorMoveTarget,
     onEditorTossTarget: p.onEditorTossTarget,
@@ -289,6 +303,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     raycastSurfaceAtClient,
     raycastWallAtClient,
     raycastPlaneAtClient,
+    getActiveCameraAndRect,
   } = useWorld1ThreeStage({
       floorSimStore,
       editorInteractionStore: p.editorInteractionStore,
@@ -318,6 +333,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
   raycastSurfaceRef.current = raycastSurfaceAtClient;
   raycastWallRef.current = raycastWallAtClient;
   raycastPlaneRef.current = raycastPlaneAtClient;
+  getActiveCameraAndRectRef.current = getActiveCameraAndRect;
 
   const viewBox = useWorld1LockedPanLoop({
     floorSimStore,
@@ -355,6 +371,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       raycastPlaneAtClient: (cx: number, cy: number, ey: number) =>
         raycastPlaneRef.current?.(cx, cy, ey) ?? null,
       onUpdatePropTransform: p.onEditorUpdatePropTransform,
+      onUpdateStaircase: p.onEditorUpdateStaircase,
       onDragUndoGroupChange: p.onEditorDragUndoGroupChange,
     }),
     [
@@ -364,6 +381,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       effShape,
       expId,
       p.onEditorUpdatePropTransform,
+      p.onEditorUpdateStaircase,
       p.onEditorDragUndoGroupChange,
     ]
   );
@@ -388,7 +406,10 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     <div
       ref={stageRef}
       onContextMenu={(e) => {
-        if (tableEditorMode) e.preventDefault();
+        if (tableEditorMode) {
+          e.preventDefault();
+          editorDrag.handleContextMenu(e);
+        }
       }}
       className="relative w-full h-full touch-none select-none overflow-hidden"
       style={{ backgroundColor: dioramaTheme.exterior.backdropTop }}

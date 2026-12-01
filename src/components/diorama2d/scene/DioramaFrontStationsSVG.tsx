@@ -4,44 +4,10 @@ import {
   PackagingOrderState,
   ServerDirection,
 } from '../../../types/game';
-import { VINYL_COOLDOWN_SEC, VINYL_MAX_USES } from '../../../engine/floorSimHelpers';
 import { WorldThemePalette } from '../../../data/worldThemes';
 import { ProjectedPoint } from '../dioramaPerspective';
-import { ExtrudedStationPlinthSVG } from '../DioramaExtrudedEntitiesSVG';
-import {
-  AcousticVinylStationSVG,
-  BistroEntranceDoorSVG,
-  HostLecternSVG,
-  PackagingTableSVG,
-  PhoneStationSVG,
-  WorldPlanterArtSVG,
-} from '../../WorldDecorSVGs';
 import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import { DioramaStaticGeo } from './dioramaStationCoords';
-
-export interface DioramaPlanterItemSVGProps {
-  proj: ProjectedPoint;
-  worldTheme: WorldThemePalette;
-  isDecorUpgraded: boolean;
-  didDecorUpgrade: boolean;
-}
-
-export const DioramaPlanterItemSVG: React.FC<DioramaPlanterItemSVGProps> = React.memo(
-  ({ proj, worldTheme, isDecorUpgraded, didDecorUpgrade }) => (
-    <g
-      transform={`translate(${proj.x.toFixed(1)}, ${proj.y.toFixed(1)}) scale(${proj.scale.toFixed(3)})`}
-    >
-      <ellipse cx="3" cy="24" rx="28" ry="10" fill="url(#softFloorEllipseShadow)" />
-      <WorldPlanterArtSVG
-        x={0}
-        y={0}
-        worldTheme={worldTheme}
-        isDecorUpgraded={isDecorUpgraded}
-        highlightUpgrade={didDecorUpgrade}
-      />
-    </g>
-  )
-);
 
 export interface DioramaVinylStationItemSVGProps {
   vinylPt: ProjectedPoint;
@@ -147,29 +113,6 @@ export const DioramaVinylStationItemSVG: React.FC<DioramaVinylStationItemSVGProp
           strokeWidth="3.5"
           pointerEvents="none"
         />
-      )}
-      {!hide3DProps && (
-        <ExtrudedStationPlinthSVG
-          width={68}
-          height={52}
-          rx={14}
-          projectedX={vinylPt.x}
-          sideColor={worldTheme.tableSide}
-          offsetY={8}
-          blackoutBg={hideShadows}
-        >
-          <AcousticVinylStationSVG
-            x={0}
-            y={0}
-            worldTheme={worldTheme}
-            usesRemaining={aiScreenshotMode ? VINYL_MAX_USES : vinylUsesRemaining}
-            maxUses={VINYL_MAX_USES}
-            activeSec={aiScreenshotMode ? 0 : vinylActiveSec}
-            cooldownSec={aiScreenshotMode ? 0 : vinylCooldownSec}
-            cooldownTotalSec={VINYL_COOLDOWN_SEC}
-            highlightUnlock={!aiScreenshotMode && didVinylUnlock}
-          />
-        </ExtrudedStationPlinthSVG>
       )}
     </g>
   )
@@ -296,27 +239,6 @@ export const DioramaPackagingStationItemSVG: React.FC<DioramaPackagingStationIte
             pointerEvents="none"
           />
         )}
-        {!hide3DProps && (
-          <ExtrudedStationPlinthSVG
-            width={78}
-            height={52}
-            rx={14}
-            projectedX={packagingPt.x}
-            sideColor={worldTheme.tableSide}
-            offsetY={8}
-            blackoutBg={hideShadows}
-          >
-            <PackagingTableSVG
-              x={0}
-              y={0}
-              worldTheme={worldTheme}
-              packagingSlot={aiScreenshotMode ? null : packagingSlot}
-              isValidTarget={isValidPackagingTarget}
-              isHoveredTarget={isHoveredPackagingTarget}
-              highlightUnlock={!aiScreenshotMode && didPhoneUnlock}
-            />
-          </ExtrudedStationPlinthSVG>
-        )}
       </g>
     )
   );
@@ -422,25 +344,6 @@ export const DioramaPhoneStationItemSVG: React.FC<DioramaPhoneStationItemSVGProp
           pointerEvents="none"
         />
       )}
-      {!hide3DProps && (
-        <ExtrudedStationPlinthSVG
-          width={68}
-          height={52}
-          rx={14}
-          projectedX={phonePt.x}
-          sideColor={worldTheme.tableSide}
-          offsetY={8}
-          blackoutBg={hideShadows}
-        >
-          <PhoneStationSVG
-            x={0}
-            y={0}
-            worldTheme={worldTheme}
-            stage={aiScreenshotMode ? null : (activePhoneCall?.stage ?? null)}
-            highlightUnlock={!aiScreenshotMode && didPhoneUnlock}
-          />
-        </ExtrudedStationPlinthSVG>
-      )}
     </g>
   )
 );
@@ -490,32 +393,9 @@ export const DioramaDoorAndPodiumSVG: React.FC<DioramaDoorAndPodiumSVGProps> = R
     onClickPodium,
     onSelectWalkTarget,
   }) => {
-    const { coords, shiftWalkCoords, doorPt, podiumPt } = staticGeo;
+    const { coords, shiftWalkCoords, podiumPt } = staticGeo;
     return (
       <>
-        {(!hideRoomShell || aiScreenshotMode) && !hide3DProps && (
-          <g
-            transform={`translate(${doorPt.x.toFixed(1)}, ${doorPt.y.toFixed(1)}) scale(${doorPt.scale.toFixed(3)}) translate(-106, -774)`}
-            data-diorama-interactive={tableEditorMode ? 'true' : undefined}
-            className={tableEditorMode ? 'cursor-grab active:cursor-grabbing' : undefined}
-            onPointerDown={(e) => {
-              if (tableEditorMode && onEditorTargetPointerDown) {
-                onEditorTargetPointerDown(
-                  e,
-                  { kind: 'STATION', stationId: 'door' },
-                  coords.doorX,
-                  coords.doorY
-                );
-              }
-            }}
-            onClick={(e) => {
-              if (tableEditorMode) e.stopPropagation();
-            }}
-          >
-            <BistroEntranceDoorSVG worldTheme={worldTheme} hasMoreCustomers={doorOpenFlag} />
-          </g>
-        )}
-
         {showPodium && (
           <g
             transform={`translate(${podiumPt.x.toFixed(1)}, ${podiumPt.y.toFixed(1)}) scale(${podiumPt.scale.toFixed(3)})`}
@@ -553,28 +433,6 @@ export const DioramaDoorAndPodiumSVG: React.FC<DioramaDoorAndPodiumSVGProps> = R
             }}
           >
             <rect x="-40" y="-34" width="80" height="66" rx="12" fill="transparent" />
-            {!hide3DProps && (
-              <ExtrudedStationPlinthSVG
-                width={58}
-                height={44}
-                rx={12}
-                projectedX={podiumPt.x}
-                sideColor={worldTheme.chairLeg}
-                offsetY={7}
-                blackoutBg={hideShadows}
-              >
-                <HostLecternSVG
-                  x={0}
-                  y={0}
-                  worldTheme={worldTheme}
-                  hasPodium={true}
-                  podiumReady={aiScreenshotMode ? false : podiumReady}
-                  podiumCooldownProgress={aiScreenshotMode ? 100 : podiumCooldownProgress}
-                  podiumActiveSec={aiScreenshotMode ? 0 : podiumActiveSec}
-                  highlightUnlock={!aiScreenshotMode && didPodiumUnlock}
-                />
-              </ExtrudedStationPlinthSVG>
-            )}
           </g>
         )}
       </>
@@ -690,38 +548,6 @@ export const DioramaBreakerPanelSVG: React.FC<DioramaBreakerPanelSVGProps> = Rea
               className="animate-pulse"
               pointerEvents="none"
             />
-          )}
-          {!hide3DProps && (
-            <>
-              <rect x="-6" y="-82" width="6" height="40" rx="3" fill="#B45309" />
-              <rect x="-5" y="-82" width="2.2" height="40" rx="1.1" fill="#FDE68A" fillOpacity="0.45" />
-              <rect x="-6" y="6" width="6" height="28" rx="3" fill="#B45309" />
-              <rect x="-25" y="-44" width="42" height="58" rx="8" fill="#1E293B" />
-              <rect
-                x="-25"
-                y="-48"
-                width="42"
-                height="56"
-                rx="8"
-                fill={!aiScreenshotMode && electricityOutage ? '#7F1D1D' : '#475569'}
-              />
-              <rect x="-19" y="-41" width="30" height="42" rx="5" fill="#334155" />
-              <rect x="14" y="-36" width="4" height="10" rx="1.5" fill="#F7BA55" />
-              <rect x="14" y="-16" width="4" height="10" rx="1.5" fill="#F7BA55" />
-              <rect x="-23" y="-23" width="3.5" height="12" rx="1.5" fill="#FDE68A" />
-              <circle cx="-4" cy="-31" r="5.4" fill="#1E141C" />
-              <circle
-                cx="-4"
-                cy="-31.4"
-                r="4"
-                fill={!aiScreenshotMode && electricityOutage ? '#F43F5E' : '#34D399'}
-              />
-              <circle cx="-5.2" cy="-32.6" r="1.4" fill="#FFFDF7" fillOpacity="0.7" />
-              <path
-                d="M -2 -22 L -10 -10 L -3 -10 L -6 1 L 4 -12 L -3 -12 Z"
-                fill={!aiScreenshotMode && electricityOutage ? '#FACC15' : '#94A3B8'}
-              />
-            </>
           )}
           {!aiScreenshotMode && electricityOutage && (
             <g pointerEvents="none">

@@ -78,22 +78,27 @@ export function useEditorShortcutsAndKeys(params: UseEditorShortcutsParams): voi
     if (!isActive) return;
 
     const clearOpenContext = (): boolean => {
-      const hasOpen =
+      const hasTransient =
         presetsDrawerOpen ||
         radialAnchor !== null ||
         hasPaintArcOpen ||
         roomEditorRef.current.editorSelection !== null ||
-        toolMode !== 'MOVE' ||
         interactionStore.getState().liveGhost !== null;
-      if (!hasOpen) return false;
-      setRadialAnchor(null);
-      closePaintArc();
-      roomEditorRef.current.setEditorSelection(null);
-      setPresetsDrawerOpen(false);
-      setToolModeRaw('MOVE');
-      interactionStore.setLiveGhost(null);
-      soundFX.playUiClick();
-      return true;
+      if (hasTransient) {
+        setRadialAnchor(null);
+        closePaintArc();
+        roomEditorRef.current.setEditorSelection(null);
+        setPresetsDrawerOpen(false);
+        interactionStore.setLiveGhost(null);
+        soundFX.playUiClick();
+        return true;
+      }
+      if (toolMode !== 'MOVE') {
+        setToolModeRaw('MOVE');
+        soundFX.playUiClick();
+        return true;
+      }
+      return false;
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -109,7 +114,8 @@ export function useEditorShortcutsAndKeys(params: UseEditorShortcutsParams): voi
         );
         rightDownRef.current = null;
         // Quick right-click tap (not an orbit drag) cleanly cancels brush / closes floating arc
-        if (dist < 6) {
+        // unless a 3D object context menu already handled this right-click.
+        if (dist < 6 && !e.defaultPrevented) {
           clearOpenContext();
         }
       }
@@ -151,6 +157,77 @@ export function useEditorShortcutsAndKeys(params: UseEditorShortcutsParams): voi
           showToast(tr.label ? `Redid · ${tr.label}` : 'Redone');
           if (tr.affectedKeys[0]) {
             triggerFx('STRETCH', 720, 436, 16, '#FDE68A', tr.affectedKeys[0]);
+          }
+        }
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        const sel = roomEditorRef.current.editorSelection;
+        if (!sel) return;
+        setRadialAnchor(null);
+        closePaintArc();
+        if (sel.kind === 'TABLE') {
+          const dupIdx = roomEditorRef.current.handleEditorDuplicateTable(sel.slotIndex);
+          editorSoundFX.playPlace('WOOD', 1.0);
+          const tSlot = slots[sel.slotIndex];
+          triggerFx('STAMP', (tSlot?.x ?? 720) + 32, (tSlot?.y ?? 436) + 20, tSlot?.surfaceElevationY ?? 0, '#34D399');
+          if (typeof dupIdx === 'number' && dupIdx >= 0) {
+            roomEditorRef.current.setEditorSelection({ kind: 'TABLE', slotIndex: dupIdx });
+          }
+          showToast('Duplicated table');
+        } else if (sel.kind === 'PROP') {
+          const cloned = roomCustomization.handleCloneProp(sel.propId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({ kind: 'PROP', propId: cloned.id });
+            editorSoundFX.playPlace('SOFT', 0.9);
+            triggerFx('STAMP', cloned.x, cloned.y, cloned.surfaceElevationY ?? 0, '#38BDF8', `prop:${cloned.id}`);
+            showToast('Duplicated prop');
+          }
+        } else if (sel.kind === 'ELEVATION') {
+          const cloned = roomCustomization.handleCloneElevationZone(sel.zoneId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({ kind: 'ELEVATION', zoneId: cloned.id });
+            editorSoundFX.playPlace('STONE', 1.1);
+            triggerFx('STAMP', cloned.x, cloned.y, Math.max(0, cloned.elevation), '#C084FC', `elev:${cloned.id}`);
+            showToast('Duplicated floor');
+          }
+        } else if (sel.kind === 'WALL_PANEL') {
+          const cloned = roomCustomization.handleCloneWallPanel(sel.wallId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({ kind: 'WALL_PANEL', wallId: cloned.id });
+            editorSoundFX.playPlace('STONE', 1.1);
+            triggerFx('STAMP', cloned.x, cloned.y, cloned.bottomY + 12, '#FDE68A', `wall_panel:${cloned.id}`);
+            showToast('Duplicated wall');
+          }
+        } else if (sel.kind === 'WALL_OPENING') {
+          const cloned = roomCustomization.handleCloneWallOpening(sel.wallId, sel.openingId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({
+              kind: 'WALL_OPENING',
+              wallId: sel.wallId,
+              openingId: cloned.id,
+            });
+            editorSoundFX.playPlace('WOOD', 1.04);
+            showToast(cloned.kind === 'ARCHWAY' ? 'Duplicated archway' : 'Duplicated window');
+          }
+        } else if (sel.kind === 'STAIR') {
+          const cloned = roomCustomization.handleCloneStaircase(sel.stairId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({ kind: 'STAIR', stairId: cloned.id });
+            editorSoundFX.playPlace('WOOD', 1.08);
+            triggerFx('STAMP', cloned.x, cloned.y, cloned.bottomY, '#FDE68A', `stair:${cloned.id}`);
+            showToast('Duplicated staircase');
+          }
+        } else if (sel.kind === 'FENCE') {
+          const cloned = roomCustomization.handleCloneFenceRun(sel.fenceId);
+          if (cloned) {
+            roomEditorRef.current.setEditorSelection({ kind: 'FENCE', fenceId: cloned.id });
+            editorSoundFX.playPlace('WOOD', 1.0);
+            const pt = cloned.points[0];
+            if (pt) triggerFx('STAMP', pt.x, pt.y, cloned.elevationY, '#FDE68A', `fence:${cloned.id}`);
+            showToast('Duplicated fence');
           }
         }
         return;

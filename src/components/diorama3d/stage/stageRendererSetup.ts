@@ -7,7 +7,6 @@ import {
   ORBIT_DEFAULT_TARGET,
 } from '../world1CameraMath';
 import { createPbrLightingRig, PbrLightingRigHandle } from '../pbrLightingRig';
-import { createWorld1SeatingStyleOverlay } from '../world1SeatingStyleBuilder';
 import { createWorld1CustomPropsAndElevations } from '../world1CustomPropsAndElevations';
 import { createWorld1StairsManager } from '../world1StairsMeshBuilder';
 import { createWorld1FencesManager } from '../world1FencesBuilder';
@@ -15,6 +14,7 @@ import { createWorld1ShadowCatcher3D } from '../world1ShadowCatcher3D';
 import { createEditorGhostPreview3D } from '../editor/ghostPreview3D';
 import { createEditorTactileFx3D } from '../editor/editorTactileFx3D';
 import { createEditorShapeOutline3D } from '../editor/editorShapeOutline3D';
+import { createEditorHoverArrows3D } from '../editor/editorHoverArrows3D';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 
 export interface StageRendererContext {
@@ -138,10 +138,6 @@ export function mountStageRendererAndControls(params: {
   const pbrRig = createPbrLightingRig(renderer, scene, IS_SOFTWARE_GL);
   scene.add(pbrRig.group);
 
-  const seatingStylesMgr = createWorld1SeatingStyleOverlay();
-  scene.add(seatingStylesMgr.group);
-  handlesRef.current.seatingStylesMgr = seatingStylesMgr;
-
   const customExtrasMgr = createWorld1CustomPropsAndElevations();
   scene.add(customExtrasMgr.group);
   handlesRef.current.customExtrasMgr = customExtrasMgr;
@@ -169,6 +165,10 @@ export function mountStageRendererAndControls(params: {
   const shapeOutlineMgr = createEditorShapeOutline3D();
   scene.add(shapeOutlineMgr.group);
   handlesRef.current.shapeOutlineMgr = shapeOutlineMgr;
+
+  const hoverArrowsMgr = createEditorHoverArrows3D();
+  scene.add(hoverArrowsMgr.group);
+  handlesRef.current.hoverArrowsMgr = hoverArrowsMgr;
 
   applyOrbitPoseToCamera(orbitCam, stageWidth, stageHeight);
   const controlsEl = container.parentElement ?? renderer.domElement;
@@ -291,7 +291,7 @@ export function mountStageRendererAndControls(params: {
     h.ghostPreviewMgr?.dispose();
     h.tactileFxMgr?.dispose();
     h.shapeOutlineMgr?.dispose();
-    h.seatingStylesMgr?.dispose();
+    h.hoverArrowsMgr?.dispose();
     h.tablesMgr?.dispose();
     h.archProps?.dispose();
     h.floorZones?.dispose();
@@ -303,7 +303,6 @@ export function mountStageRendererAndControls(params: {
       floorZones: null,
       archProps: null,
       tablesMgr: null,
-      seatingStylesMgr: null,
       customExtrasMgr: null,
       stairsMgr: null,
       fencesMgr: null,
@@ -311,6 +310,7 @@ export function mountStageRendererAndControls(params: {
       ghostPreviewMgr: null,
       tactileFxMgr: null,
       shapeOutlineMgr: null,
+      hoverArrowsMgr: null,
       stationsMgr: null,
       patioAwningMgr: null,
       people3DMgr: null,

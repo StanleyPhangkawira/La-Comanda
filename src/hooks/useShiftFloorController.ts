@@ -300,6 +300,12 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     let cancelled = false;
     let rafId = 0;
     let lastTimestamp = performance.now();
+    let cachedTopo: {
+      roomSize: FloorRoomSize;
+      customLayout: CustomRoomLayout | null;
+      customizationExtra: RoomCustomizationExtra | null;
+      ctx: FloorTopologyContext | undefined;
+    } | null = null;
 
     const stepSimulation = (now: number) => {
       if (cancelled) return;
@@ -325,16 +331,29 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
 
       const customLayout = customLayoutRef?.current ?? null;
       const customizationExtra = customizationExtraRef?.current ?? null;
-      const topologyOverride: FloorTopologyContext | undefined =
-        customLayout || customizationExtra
-          ? buildFloorTopologyContext(
-              roomSize,
-              customizationExtra,
-              null,
-              customizationExtra?.roomShape ?? null,
-              customLayout
-            )
-          : undefined;
+      if (
+        !cachedTopo ||
+        cachedTopo.roomSize !== roomSize ||
+        cachedTopo.customLayout !== customLayout ||
+        cachedTopo.customizationExtra !== customizationExtra
+      ) {
+        cachedTopo = {
+          roomSize,
+          customLayout,
+          customizationExtra,
+          ctx:
+            customLayout || customizationExtra
+              ? buildFloorTopologyContext(
+                  roomSize,
+                  customizationExtra,
+                  null,
+                  customizationExtra?.roomShape ?? null,
+                  customLayout
+                )
+              : undefined,
+        };
+      }
+      const topologyOverride = cachedTopo.ctx;
 
       for (let s = 0; s < sliceCount; s++) {
         const out = stepFloorTick({

@@ -41,10 +41,31 @@ export interface ThreeEditorPickResult {
   originX: number;
   originY: number;
   distance: number;
+  hitPointWorld?: [number, number, number];
+  hitNormalWorld?: [number, number, number];
 }
 
 const _raycaster = new THREE.Raycaster();
 const _ndc = new THREE.Vector2();
+const _normalMat = new THREE.Matrix3();
+const _worldNormal = new THREE.Vector3();
+
+function computeHitWorldNormal(
+  hit: THREE.Intersection,
+  rayDirection: THREE.Vector3
+): [number, number, number] {
+  if (hit.face?.normal) {
+    _normalMat.getNormalMatrix(hit.object.matrixWorld);
+    _worldNormal.copy(hit.face.normal).applyMatrix3(_normalMat).normalize();
+    if (_worldNormal.dot(rayDirection) > 0) {
+      _worldNormal.negate();
+    }
+    if (_worldNormal.lengthSq() > 0.25) {
+      return [_worldNormal.x, _worldNormal.y, _worldNormal.z];
+    }
+  }
+  return [0, 1, 0];
+}
 
 function resolveWallSideFromItemName(name: string): WallSide | null {
   if (
@@ -340,13 +361,25 @@ export function pickEditorTarget3DFromNdc(params: {
     if (resolved.target.kind === 'WALL_PANEL' && !allowWallPanels) {
       continue;
     }
+    const hitPointWorld: [number, number, number] = [hit.point.x, hit.point.y, hit.point.z];
+    const hitNormalWorld = computeHitWorldNormal(hit, _raycaster.ray.direction);
     if (resolved.target.kind === 'WALL_PANEL' && isDuckedCutawayWall(hit.object)) {
       if (!fallbackDuckedWall) {
-        fallbackDuckedWall = { ...resolved, distance: hit.distance };
+        fallbackDuckedWall = {
+          ...resolved,
+          distance: hit.distance,
+          hitPointWorld,
+          hitNormalWorld,
+        };
       }
       continue;
     }
-    return { ...resolved, distance: hit.distance };
+    return {
+      ...resolved,
+      distance: hit.distance,
+      hitPointWorld,
+      hitNormalWorld,
+    };
   }
   return fallbackDuckedWall;
 }

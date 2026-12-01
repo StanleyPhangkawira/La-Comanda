@@ -6,14 +6,11 @@ import {
   getBarGroupId,
   isCounterBarSlot,
 } from '../../engine/counterBarLogic';
+import { resolveTableSurfaceElevationY } from '../../engine/floorTopology';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
-import { RoomEditorTarget } from '../../utils/customRoomLayout';
 import { DioramaRoomSize } from './dioramaPerspective';
 import { useRoomProjection } from './perspective/RoomProjectionContext';
-import {
-  makeEditorTargetKey,
-  RoomEditorToolMode,
-} from './viewer/editor/editorToolTypes';
+import { RoomEditorToolMode } from './viewer/editor/editorToolTypes';
 
 interface DioramaTableFootprintsOverlaySVGProps {
   roomSize: DioramaRoomSize;
@@ -23,50 +20,31 @@ interface DioramaTableFootprintsOverlaySVGProps {
   editorToolMode: RoomEditorToolMode;
   hoveredTargetKey: string | null;
   cursorClass: string;
-  onEditorHoverTarget?: (
-    target: RoomEditorTarget | null,
-    label: string | null,
-    clientX?: number,
-    clientY?: number
-  ) => void;
-  onEditorTargetPointerDown?: (
-    e: React.PointerEvent,
-    target: RoomEditorTarget,
-    originX: number,
-    originY: number
-  ) => void;
-  onEditorStretchTableStart?: (
-    e: React.PointerEvent,
-    slotIndex: number,
-    originX: number,
-    originY: number,
-    currentCapacity: number
-  ) => void;
 }
 
+/**
+ * Purely visual blocked-table validation highlight (`pointerEvents="none"`).
+ * All table selection, 4-way center move, and left/right seat-stretch arrows run natively in 3D.
+ */
 export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOverlaySVGProps> = ({
   roomSize,
   slots,
-  selectedTableIdx,
   validationBySlot,
-  editorToolMode,
-  hoveredTargetKey,
-  cursorClass,
-  onEditorHoverTarget,
-  onEditorTargetPointerDown,
-  onEditorStretchTableStart,
 }) => {
   const proj = useRoomProjection();
+  const topology = proj.hasProvider ? proj.buildTopologyContext(roomSize) : undefined;
 
   return (
-    <>
+    <g pointerEvents="none">
       {slots.map((slot) => {
         const isBar = isCounterBarSlot(slot);
-        if (isBar && (slot.barSeatIndex ?? 0) !== 0) {
-          return null;
-        }
+        if (isBar && (slot.barSeatIndex ?? 0) !== 0) return null;
         const barGid = isBar ? getBarGroupId(slot) : null;
         const barBounds = barGid ? getBarGroupBounds(slots, barGid) : null;
+        const isValid = barBounds
+          ? barBounds.stools.every((s) => validationBySlot?.[s.slotIndex]?.isValid ?? true)
+          : validationBySlot?.[slot.slotIndex]?.isValid ?? true;
+        if (isValid) return null;
 
         const rect = barBounds
           ? {
@@ -76,22 +54,7 @@ export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOv
               bottom: barBounds.bottom,
             }
           : getTableObstacleRect(slot);
-        const originX = barBounds ? barBounds.centerX : slot.x;
-        const originY = barBounds ? barBounds.centerY : slot.y;
-        const seatCount = barBounds ? barBounds.seatCount : slot.capacity;
-
-        const isValid = barBounds
-          ? barBounds.stools.every((s) => validationBySlot?.[s.slotIndex]?.isValid ?? true)
-          : validationBySlot?.[slot.slotIndex]?.isValid ?? true;
-        const target: RoomEditorTarget = { kind: 'TABLE', slotIndex: slot.slotIndex };
-        const key = makeEditorTargetKey(target);
-        const isSelected = barBounds
-          ? barBounds.stools.some((s) => s.slotIndex === selectedTableIdx)
-          : selectedTableIdx === slot.slotIndex;
-        const isHov = hoveredTargetKey === key;
-        const showHighlight = !isValid || isSelected || isHov;
-
-        const tableElevY = slot.surfaceElevationY ?? 0;
+        const tableElevY = resolveTableSurfaceElevationY(slot, topology);
         const points =
           tableElevY !== 0
             ? (
@@ -117,92 +80,18 @@ export const DioramaTableFootprintsOverlaySVG: React.FC<DioramaTableFootprintsOv
                 roomSize
               );
 
-        const strokeColor = !isValid ? '#FB7185' : 'transparent';
-        const fillColor = !isValid ? '#F43F5E' : '#FFFFFF';
-
-        const showStretchOrb =
-          editorToolMode === 'MOVE' &&
-          (isSelected || isHov) &&
-          Boolean(onEditorStretchTableStart);
-        const orbPt = showStretchOrb
-          ? tableElevY !== 0
-            ? proj.projectFloorAtHeight(rect.right + 14, originY, tableElevY, roomSize)
-            : proj.projectFloor(rect.right + 14, originY, roomSize)
-          : null;
-
-        const hoverLabel = isBar
-          ? `Counter Bar · ${seatCount}p`
-          : `Table #${slot.slotIndex + 1} · ${seatCount}p`;
-
         return (
-          <g
-            key={`fp-${slot.slotIndex}`}
-            data-diorama-interactive="true"
-            onPointerEnter={(e) =>
-              onEditorHoverTarget?.(target, hoverLabel, e.clientX, e.clientY)
-            }
-            onPointerLeave={() => onEditorHoverTarget?.(null, null)}
-          >
-            <polygon
-              className={cursorClass}
-              points={points}
-              fill={fillColor}
-              fillOpacity={!isValid ? 0.24 : 0.001}
-              stroke={showHighlight && !isValid ? strokeColor : 'transparent'}
-              strokeOpacity={0.95}
-              strokeWidth={2.4}
-              onPointerDown={(e) =>
-                onEditorTargetPointerDown?.(e, target, originX, originY)
-              }
-              onClick={(e) => e.stopPropagation()}
-            />
-            {showStretchOrb && orbPt && (
-              <g
-                transform={`translate(${orbPt.x.toFixed(1)}, ${orbPt.y.toFixed(1)})`}
-                className="cursor-ew-resize"
-                data-diorama-interactive="true"
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  e.stopPropagation();
-                  e.preventDefault();
-                  onEditorStretchTableStart?.(
-                    e,
-                    slot.slotIndex,
-                    originX,
-                    originY,
-                    seatCount
-                  );
-                }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <rect
-                  x="-21"
-                  y="-11"
-                  width="42"
-                  height="22"
-                  rx="11"
-                  fill="#18111C"
-                  fillOpacity="0.94"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.8"
-                />
-                <text
-                  x="0"
-                  y="3.5"
-                  textAnchor="middle"
-                  fill="#FFFFFF"
-                  fontSize="9.5"
-                  fontWeight="900"
-                  fontFamily="JetBrains Mono, monospace"
-                  pointerEvents="none"
-                >
-                  {`${seatCount}p↔`}
-                </text>
-              </g>
-            )}
-          </g>
+          <polygon
+            key={`fp-invalid-${slot.slotIndex}`}
+            points={points}
+            fill="#F43F5E"
+            fillOpacity={0.24}
+            stroke="#FB7185"
+            strokeOpacity={0.95}
+            strokeWidth={2.4}
+          />
         );
       })}
-    </>
+    </g>
   );
 };

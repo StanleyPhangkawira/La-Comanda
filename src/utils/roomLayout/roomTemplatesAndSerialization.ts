@@ -176,10 +176,6 @@ export function sanitizeRoomCustomizationExtra(
       : def.lighting,
     elevationZones: Array.isArray(e.elevationZones) ? e.elevationZones.map((z) => ({ ...z })) : [],
     customProps: Array.isArray(e.customProps) ? e.customProps.map((p) => ({ ...p })) : [],
-    tableStylesBySlot:
-      e.tableStylesBySlot && typeof e.tableStylesBySlot === 'object'
-        ? { ...e.tableStylesBySlot }
-        : {},
     ...(e.activeMaterials && typeof e.activeMaterials === 'object'
       ? { activeMaterials: { ...e.activeMaterials } }
       : {}),
@@ -217,6 +213,28 @@ export function sanitizeRoomCustomizationExtra(
               ? f.points.map((pt) => ({ x: Number(pt.x) || 0, y: Number(pt.y) || 0 }))
               : [],
           })),
+        }
+      : {}),
+    ...(Array.isArray(e.floorSlabs)
+      ? {
+          floorSlabs: e.floorSlabs
+            .filter((s) => s && typeof s === 'object' && Array.isArray(s.contour) && s.contour.length >= 3)
+            .map((s) => ({
+              ...s,
+              contour: s.contour.map(
+                (pt) => [Number(pt[0]) || 0, Number(pt[1]) || 0] as [number, number]
+              ),
+              ...(Array.isArray(s.holes)
+                ? {
+                    holes: s.holes
+                      .filter((h) => Array.isArray(h) && h.length >= 3)
+                      .map((h) =>
+                        h.map((pt) => [Number(pt[0]) || 0, Number(pt[1]) || 0] as [number, number])
+                      ),
+                  }
+                : {}),
+              ...(Array.isArray(s.cells) ? { cells: [...s.cells] } : {}),
+            })),
         }
       : {}),
   };

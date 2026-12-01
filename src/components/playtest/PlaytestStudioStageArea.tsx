@@ -2,12 +2,10 @@ import React from 'react';
 import { soundFX } from '../../utils/sound';
 import { ShiftProvider, buildShiftContextValueFromController } from '../../state/shift/ShiftProvider';
 import { usePlaytestSandbox } from '../../hooks/usePlaytestSandbox';
-import { LegacyAwareFloorRenderer } from '../floor/LegacyAwareFloorRenderer';
+import { World1Hybrid3DFloor } from '../diorama3d/World1Hybrid3DFloor';
 import {
   buildPlaytestFloorProps,
-  buildPlaytestLegacyExtras,
   PlaytestFloorBuildArgs,
-  toLegacyRendererMode,
 } from './buildPlaytestFloorProps';
 import type { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
 import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
@@ -87,20 +85,7 @@ export const PlaytestStudioStageArea: React.FC<PlaytestStudioStageAreaProps> = (
   return (
     <ShiftProvider value={shiftContextValue}>
       <main className="fixed inset-0 w-full h-[100dvh] overflow-hidden touch-none flex items-center justify-center">
-        <LegacyAwareFloorRenderer
-          mode={toLegacyRendererMode(renderer)}
-          floorProps={commonPlaytestFloorProps}
-          legacyExtras={buildPlaytestLegacyExtras({
-            currentTheme,
-            stageInWorld,
-            isExperimental,
-            blackoutBg,
-            customBgUrl,
-            isAiCaptureActive,
-            aiShowLabels,
-            onSvgElementRef,
-          })}
-        />
+        <World1Hybrid3DFloor {...commonPlaytestFloorProps} />
 
         {!isAiCaptureActive && !isTableEditorActive && (
           <PowerOutageOverlay

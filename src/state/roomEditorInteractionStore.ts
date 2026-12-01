@@ -1,10 +1,19 @@
 import { useSyncExternalStore } from 'react';
 import type { EditorGhostPreviewOptions } from '../components/diorama3d/editor/ghostPreview3D';
+import type { EditorHoverArrow3DSpec } from '../components/diorama3d/editor/editorHoverArrows3D';
+import type { EditorCursor3DSpec } from '../components/diorama3d/editor/editorCursor3D';
 import type {
   EditorDragGuides,
   EditorHoverWhisper,
   EditorTactileFxEvent,
 } from '../components/diorama2d/viewer/editor/editorToolTypes';
+
+export interface EditorDragBadgeState {
+  visible: boolean;
+  text: string;
+  clientX: number;
+  clientY: number;
+}
 
 export interface RoomEditorInteractionState {
   liveGhost: EditorGhostPreviewOptions | null;
@@ -12,8 +21,15 @@ export interface RoomEditorInteractionState {
   hoveredTargetKey: string | null;
   selectedTargetKey: string | null;
   hoverWhisper: EditorHoverWhisper | null;
+  hoverArrow3D: EditorHoverArrow3DSpec | null;
+  cursor3D: EditorCursor3DSpec | null;
+  dragBadge: EditorDragBadgeState | null;
+  overHud: boolean;
+  hideOsCursor: boolean;
   tactileFx: EditorTactileFxEvent | null;
   isTossReady: boolean;
+  activeStoryElevY: number;
+  storyXRayFade: boolean;
 }
 
 export interface RoomEditorInteractionStore {
@@ -22,17 +38,27 @@ export interface RoomEditorInteractionStore {
   getHoveredTargetKey: () => string | null;
   getSelectedTargetKey: () => string | null;
   getHoverWhisper: () => EditorHoverWhisper | null;
+  getDragBadge: () => EditorDragBadgeState | null;
+  getHideOsCursor: () => boolean;
   getIsTossReady: () => boolean;
   setLiveGhost: (ghost: EditorGhostPreviewOptions | null) => void;
   setDragGuides: (guides: EditorDragGuides | null) => void;
   setHoveredTarget: (key: string | null, whisper: EditorHoverWhisper | null) => void;
   setSelectedTargetKey: (key: string | null) => void;
   setHoverWhisper: (whisper: EditorHoverWhisper | null) => void;
+  setHoverArrow3D: (spec: EditorHoverArrow3DSpec | null) => void;
+  setCursor3D: (spec: EditorCursor3DSpec | null) => void;
+  setDragBadge: (badge: EditorDragBadgeState | null) => void;
+  setOverHud: (overHud: boolean) => void;
+  updateHoverArrowCursor: (clientX: number, clientY: number) => void;
   pushTactileFx: (ev: EditorTactileFxEvent | null) => void;
+  setStoryViewState: (activeStoryElevY: number, storyXRayFade: boolean) => void;
   reset: () => void;
   subscribeFrame: (listener: () => void) => () => void;
   subscribeHoveredTargetKey: (listener: () => void) => () => void;
   subscribeHoverWhisper: (listener: () => void) => () => void;
+  subscribeDragBadge: (listener: () => void) => () => void;
+  subscribeHideOsCursor: (listener: () => void) => () => void;
   subscribeIsTossReady: (listener: () => void) => () => void;
 }
 
@@ -42,8 +68,15 @@ const EMPTY_STATE: RoomEditorInteractionState = {
   hoveredTargetKey: null,
   selectedTargetKey: null,
   hoverWhisper: null,
+  hoverArrow3D: null,
+  cursor3D: null,
+  dragBadge: null,
+  overHud: false,
+  hideOsCursor: false,
   tactileFx: null,
   isTossReady: false,
+  activeStoryElevY: 0,
+  storyXRayFade: false,
 };
 
 function whispersEqual(a: EditorHoverWhisper | null, b: EditorHoverWhisper | null): boolean {
@@ -58,24 +91,54 @@ function whispersEqual(a: EditorHoverWhisper | null, b: EditorHoverWhisper | nul
   );
 }
 
+function badgesEqual(a: EditorDragBadgeState | null, b: EditorDragBadgeState | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.visible === b.visible &&
+    a.text === b.text &&
+    Math.abs(a.clientX - b.clientX) < 1 &&
+    Math.abs(a.clientY - b.clientY) < 1
+  );
+}
+
+function computeHideOsCursor(s: RoomEditorInteractionState): boolean {
+  if (s.overHud) return false;
+  if (s.cursor3D && s.cursor3D.mode !== 'none') return true;
+  if (s.hoverArrow3D) return true;
+  return false;
+}
+
 /**
  * External ref-backed interaction store for the 3D Room Editor (mirroring `FloorSimStore`).
- * Keeps 60fps cursor ghost previews, drag alignment guides, hover target highlights, and
- * tactile FX events out of top-level React `useState` so hovering and dragging trigger
- * zero `PlaytestStudioView` re-renders.
+ * Keeps 60fps cursor poses, active face highlights, drag guides, floating drag badges,
+ * hover highlights, and tactile FX out of top-level React `useState` so hovering and dragging
+ * trigger zero `PlaytestStudioView` re-renders.
  */
 export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
   let state: RoomEditorInteractionState = { ...EMPTY_STATE };
   let cachedGuides: EditorDragGuides | null = null;
   let cachedGuidesDirty = true;
+  let lastCursorX: number | undefined;
+  let lastCursorY: number | undefined;
 
   const frameListeners = new Set<() => void>();
   const hoveredKeyListeners = new Set<() => void>();
   const whisperListeners = new Set<() => void>();
+  const badgeListeners = new Set<() => void>();
+  const hideCursorListeners = new Set<() => void>();
   const tossReadyListeners = new Set<() => void>();
 
   const emit = (set: Set<() => void>) => {
     set.forEach((fn) => fn());
+  };
+
+  const syncHideOsCursor = () => {
+    const nextHide = computeHideOsCursor(state);
+    if (nextHide !== state.hideOsCursor) {
+      state = { ...state, hideOsCursor: nextHide };
+      emit(hideCursorListeners);
+    }
   };
 
   const getActiveDragGuides = (): EditorDragGuides | null => {
@@ -102,6 +165,8 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
     getHoveredTargetKey: () => state.hoveredTargetKey,
     getSelectedTargetKey: () => state.selectedTargetKey,
     getHoverWhisper: () => state.hoverWhisper,
+    getDragBadge: () => state.dragBadge,
+    getHideOsCursor: () => state.hideOsCursor,
     getIsTossReady: () => state.isTossReady,
 
     setLiveGhost: (ghost) => {
@@ -125,9 +190,7 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
       const whisperChanged = !whispersEqual(state.hoverWhisper, whisper);
       if (!keyChanged && !whisperChanged) return;
       state = { ...state, hoveredTargetKey: key, hoverWhisper: whisper };
-      if (keyChanged) {
-        cachedGuidesDirty = true;
-      }
+      if (keyChanged) cachedGuidesDirty = true;
       emit(frameListeners);
       if (keyChanged) emit(hoveredKeyListeners);
       if (whisperChanged) emit(whisperListeners);
@@ -146,15 +209,63 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
       emit(whisperListeners);
     },
 
+    setHoverArrow3D: (spec) => {
+      if (state.hoverArrow3D === null && spec === null) return;
+      const next =
+        spec && spec.clientX === undefined && lastCursorX !== undefined
+          ? { ...spec, clientX: lastCursorX, clientY: lastCursorY }
+          : spec;
+      state = { ...state, hoverArrow3D: next };
+      syncHideOsCursor();
+      emit(frameListeners);
+    },
+
+    setCursor3D: (spec) => {
+      if (state.cursor3D === null && spec === null) return;
+      state = { ...state, cursor3D: spec };
+      syncHideOsCursor();
+      emit(frameListeners);
+    },
+
+    setDragBadge: (badge) => {
+      if (badgesEqual(state.dragBadge, badge)) return;
+      state = { ...state, dragBadge: badge };
+      emit(badgeListeners);
+    },
+
+    setOverHud: (overHud) => {
+      if (state.overHud === overHud) return;
+      state = { ...state, overHud };
+      syncHideOsCursor();
+      emit(frameListeners);
+    },
+
+    updateHoverArrowCursor: (clientX, clientY) => {
+      lastCursorX = clientX;
+      lastCursorY = clientY;
+      if (!state.hoverArrow3D) return;
+      state.hoverArrow3D = { ...state.hoverArrow3D, clientX, clientY };
+    },
+
     pushTactileFx: (ev) => {
       if (state.tactileFx === ev) return;
       state = { ...state, tactileFx: ev };
       emit(frameListeners);
     },
 
+    setStoryViewState: (activeStoryElevY, storyXRayFade) => {
+      if (state.activeStoryElevY === activeStoryElevY && state.storyXRayFade === storyXRayFade) {
+        return;
+      }
+      state = { ...state, activeStoryElevY, storyXRayFade };
+      emit(frameListeners);
+    },
+
     reset: () => {
       const prevKey = state.hoveredTargetKey;
       const prevWhisper = state.hoverWhisper;
+      const prevBadge = state.dragBadge;
+      const prevHide = state.hideOsCursor;
       const prevToss = state.isTossReady;
       state = { ...EMPTY_STATE };
       cachedGuides = null;
@@ -162,6 +273,8 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
       emit(frameListeners);
       if (prevKey !== null) emit(hoveredKeyListeners);
       if (prevWhisper !== null) emit(whisperListeners);
+      if (prevBadge !== null) emit(badgeListeners);
+      if (prevHide !== false) emit(hideCursorListeners);
       if (prevToss !== false) emit(tossReadyListeners);
     },
 
@@ -181,6 +294,18 @@ export function createRoomEditorInteractionStore(): RoomEditorInteractionStore {
       whisperListeners.add(listener);
       return () => {
         whisperListeners.delete(listener);
+      };
+    },
+    subscribeDragBadge: (listener) => {
+      badgeListeners.add(listener);
+      return () => {
+        badgeListeners.delete(listener);
+      };
+    },
+    subscribeHideOsCursor: (listener) => {
+      hideCursorListeners.add(listener);
+      return () => {
+        hideCursorListeners.delete(listener);
       };
     },
     subscribeIsTossReady: (listener) => {
@@ -218,6 +343,26 @@ export function useEditorHoverWhisper(
     store ? store.getHoverWhisper : RETURN_NULL
   );
   return store ? val : fallback;
+}
+
+export function useEditorDragBadge(
+  store?: RoomEditorInteractionStore | null
+): EditorDragBadgeState | null {
+  return useSyncExternalStore(
+    store ? store.subscribeDragBadge : NOOP_SUBSCRIBE,
+    store ? store.getDragBadge : RETURN_NULL,
+    store ? store.getDragBadge : RETURN_NULL
+  );
+}
+
+export function useEditorHideOsCursor(
+  store?: RoomEditorInteractionStore | null
+): boolean {
+  return useSyncExternalStore(
+    store ? store.subscribeHideOsCursor : NOOP_SUBSCRIBE,
+    store ? store.getHideOsCursor : RETURN_FALSE,
+    store ? store.getHideOsCursor : RETURN_FALSE
+  );
 }
 
 export function useEditorIsTossReady(

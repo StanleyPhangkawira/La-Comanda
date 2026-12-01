@@ -65,28 +65,24 @@ function addMotifBalustrade(params: {
   for (const side of [-1, 1] as const) {
     const sx = side * (halfW - 4);
 
-    // Sloped handrail cap (except rope style which drapes catenary segments between posts)
     if (spec.motif !== 'HARBOR_ROPE') {
       const railBar = f.box(6.5, 5.5, slopeLen + 8, railMat, sx, midY + railH, 0);
       railBar.rotation.x = slopeAngle;
       root.add(railBar);
     }
 
-    // Sloped stringer beam on outer cheek (non-cantilevered styles)
     if (spec.motif !== 'GLASS_CANTILEVER') {
       const stringer = f.box(8, 16, slopeLen + 6, stringerMat, sx, midY - 4, 0);
       stringer.rotation.x = slopeAngle;
       root.add(stringer);
     }
 
-    // Glass infill panel for Downtown Loft W6
     if (spec.motif === 'GLASS_CANTILEVER') {
       const glassPane = f.box(2.5, railH - 8, slopeLen - 4, glassMat, sx, midY + railH * 0.5, 0);
       glassPane.rotation.x = slopeAngle;
       root.add(glassPane);
     }
 
-    // Twin horizontal marine cables for San Sebastián Harbor W11
     if (spec.motif === 'MARINE_CABLE') {
       for (const frac of [0.35, 0.65]) {
         const cable = f.box(2.2, 2.2, slopeLen, accentMat, sx, midY + railH * frac, 0);
@@ -95,7 +91,6 @@ function addMotifBalustrade(params: {
       }
     }
 
-    // Newel & intermediate posts along slope
     for (let i = 0; i < postCount; i++) {
       const t = i / (postCount - 1);
       const pz = run * 0.5 - t * run;
@@ -128,7 +123,6 @@ function addMotifBalustrade(params: {
         }
       }
 
-      // Segment motifs between consecutive posts
       if (i < postCount - 1) {
         const tNext = (i + 1) / (postCount - 1);
         const midZ = run * 0.5 - ((t + tNext) * 0.5) * run;
@@ -156,7 +150,6 @@ function addMotifBalustrade(params: {
           scroll.position.set(sx, segMidY + railH * 0.5, midZ);
           root.add(scroll);
         } else if (spec.motif === 'HARBOR_ROPE') {
-          // Draped catenary rope between post i and post i+1
           const p0 = new THREE.Vector3(sx, py + railH - 4, pz);
           const p2 = new THREE.Vector3(sx, bottomY + tNext * rise + railH - 4, run * 0.5 - tNext * run);
           const p1 = p0.clone().lerp(p2, 0.5);
@@ -210,6 +203,7 @@ export function buildSingleStaircaseGroup3D(
   root.name = `stair_3d_${s.id}`;
   root.userData.editorStairId = s.id;
   root.userData.baseY = 0;
+  root.userData.storyElevY = s.bottomY;
   root.userData.baseScale = 1;
 
   const rise = Math.max(24, s.topY - s.bottomY);
@@ -218,7 +212,6 @@ export function buildSingleStaircaseGroup3D(
   const stepD = s.run / steps;
   const isCantilever = spec.motif === 'GLASS_CANTILEVER';
 
-  // Central steel spine for W6 cantilevered loft stairs
   if (isCantilever) {
     const slopeLen = Math.hypot(s.run, rise);
     const spine = f.box(14, 16, slopeLen + 6, stringerMat, 0, s.bottomY + rise * 0.5 - 8, 0);
@@ -231,12 +224,10 @@ export function buildSingleStaircaseGroup3D(
     const zCenter = s.run * 0.5 - (i + 0.5) * stepD;
     const riserH = isCantilever ? 7 : Math.min(stepH + 10, stepTopY - s.bottomY);
 
-    // Riser / solid step body
     if (!isCantilever) {
       root.add(
         f.box(s.width - 8, riserH, stepD + 1.5, riserMat, 0, stepTopY - riserH * 0.5, zCenter)
       );
-      // Azulejo patterned tile center strip on W2 risers
       if (spec.id === 'stair_w2') {
         root.add(
           f.box(s.width * 0.62, Math.max(4, stepH * 0.48), 2.5, accentMat, 0, stepTopY - stepH * 0.5, zCenter + stepD * 0.5 + 0.4)
@@ -244,22 +235,18 @@ export function buildSingleStaircaseGroup3D(
       }
     }
 
-    // Overhanging beveled tread nosing
     root.add(f.box(s.width, 5.5, stepD + 4, treadMat, 0, stepTopY - 2.2, zCenter + 1));
 
-    // Plush carpet runner + metallic brass stair rod (W1, W3, W8, W12)
     if (runnerMat) {
       const runnerW = s.width * 0.56;
       root.add(f.box(runnerW, 2.2, stepD + 2.5, runnerMat, 0, stepTopY + 1.1, zCenter + 0.6));
       if (!isCantilever) {
         root.add(f.box(runnerW, stepH, 2.4, runnerMat, 0, stepTopY - stepH * 0.5, zCenter + stepD * 0.5 + 1.1));
       }
-      // Brass stair rod nestled in tread crease
       root.add(f.cyl(1.4, 1.4, runnerW + 6, 6, accentMat, 0, stepTopY + 1.4, zCenter - stepD * 0.42, { rotZ: Math.PI / 2 }));
     }
   }
 
-  // Side architectural balustrades & world motifs
   addMotifBalustrade({
     root,
     f,
@@ -278,6 +265,7 @@ export function buildSingleStaircaseGroup3D(
 
   const [wx, , wz] = canonToWorld3D(s.x, s.y, 0);
   root.position.set(wx, 0, wz);
+  // Local steps climb toward -Z; rotating by -s.rotationY aligns local -Z exactly with (+sin(rotY), -cos(rotY)) topX/topY
   root.rotation.y = -s.rotationY;
 
   return { group: root, dispose: () => f.dispose() };
@@ -309,6 +297,7 @@ export function createWorld1StairsManager(): World1StairsManagerHandle {
         const [wx, , wz] = canonToWorld3D(s.x, s.y, 0);
         entry.group.position.set(wx, 0, wz);
         entry.group.rotation.y = -s.rotationY;
+        entry.group.userData.storyElevY = s.bottomY;
       }
     }
 

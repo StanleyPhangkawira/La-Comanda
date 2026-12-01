@@ -8,12 +8,6 @@ import {
   createDefaultRoomCustomizationExtra,
   RoomElevationZone,
 } from '../../utils/roomCustomizationTypes';
-import {
-  createCellsFromRoomBounds,
-  extractClockwiseContourFromCells,
-  FREEFORM_CELL_SIZE,
-  mutateRoomCells,
-} from '../../utils/editor/freeformRoomGrid';
 import { buildEditorRadialPetals } from '../../components/diorama3d/editor/editorRadialPetalsBuilder';
 
 describe('Cozy Building Phases C & D + Loft Tables/Walkability', () => {
@@ -79,7 +73,6 @@ describe('Cozy Building Phases C & D + Loft Tables/Walkability', () => {
       extra,
       onClose: vi.fn(),
       onUpdateCapacity: vi.fn(),
-      onSetTableSeatingStyle: vi.fn(),
       onSetSeatColor: vi.fn(),
       onToggleDecorated: vi.fn(),
       onDuplicateTable: vi.fn(),
@@ -117,49 +110,5 @@ describe('Cozy Building Phases C & D + Loft Tables/Walkability', () => {
     expect(onNudgeZoneElev).toHaveBeenCalledWith('deck-1', 32);
     expect(onCycleZoneSupport).toHaveBeenCalledWith('deck-1');
     expect(onCycleZoneFloorTheme).toHaveBeenCalledWith('deck-1');
-  });
-
-  it('sculpts freeform rooms with ADD/CARVE while preventing disconnected islands, holes, and diagonal pinches', () => {
-    const baseCells = createCellsFromRoomBounds({
-      leftX: 128,
-      rightX: 640,
-      topY: 128,
-      botY: 512,
-    });
-    // 4 cols (1..4) x 3 rows (1..3) = 12 cells
-    expect(baseCells.length).toBe(12);
-
-    // Reject adding a floating disconnected cell far away
-    const floating = mutateRoomCells(baseCells, 10 * FREEFORM_CELL_SIZE + 10, 10, 'ADD');
-    expect(floating.changed).toBe(false);
-
-    // Add an adjacent wing on the right (col 5, row 1) -> L-shape!
-    const added = mutateRoomCells(baseCells, 5 * FREEFORM_CELL_SIZE + 20, 1 * FREEFORM_CELL_SIZE + 20, 'ADD');
-    expect(added.changed).toBe(true);
-    expect(added.cells.length).toBe(13);
-
-    const contour = extractClockwiseContourFromCells(added.cells);
-    // An L-shape orthogonal polygon has exactly 6 simplified vertices
-    expect(contour.length).toBe(6);
-
-    // Reject carving an interior cell (would create a donut hole)
-    const hole = mutateRoomCells(baseCells, 2 * FREEFORM_CELL_SIZE + 20, 2 * FREEFORM_CELL_SIZE + 20, 'CARVE');
-    expect(hole.changed).toBe(false);
-
-    // Carve an exterior corner cell -> valid 6-vertex notched room
-    const carved = mutateRoomCells(baseCells, 1 * FREEFORM_CELL_SIZE + 20, 3 * FREEFORM_CELL_SIZE + 20, 'CARVE');
-    expect(carved.changed).toBe(true);
-    const carvedContour = extractClockwiseContourFromCells(carved.cells);
-    expect(carvedContour.length).toBe(6);
-
-    // Build topology from customContour and verify it adopts the sculpted polygon & bounds
-    const extra = {
-      ...createDefaultRoomCustomizationExtra(),
-      roomCells: added.cells,
-      customContour: contour,
-    };
-    const topo = buildFloorTopologyContext('STANDARD', extra);
-    expect(topo.contour).toEqual(contour);
-    expect(topo.rightX).toBe(6 * FREEFORM_CELL_SIZE);
   });
 });

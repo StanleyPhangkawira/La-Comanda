@@ -65,6 +65,32 @@ export function hasPlushBoothsForLevel(levelNumber: number, isCustomSession = fa
   return !isCustomSession && levelNumber >= 112 && levelNumber <= 120;
 }
 
+export interface StationUnlocksForLevel {
+  hasElectricityPanel: boolean;
+  hasPhoneOrders: boolean;
+  hasDrinkCooler: boolean;
+  hasPodium: boolean;
+  hasVinylPlayer: boolean;
+  hasDessertStand: boolean;
+  hasTapasStand: boolean;
+}
+
+export function getStationUnlocksForLevel(
+  levelNumber: number,
+  isCustomSession = false,
+  coolerUnlockedFromStart = false
+): StationUnlocksForLevel {
+  return {
+    hasElectricityPanel: !isCustomSession && levelNumber >= 5,
+    hasPhoneOrders: !isCustomSession && levelNumber >= 7,
+    hasDrinkCooler: coolerUnlockedFromStart || (!isCustomSession && levelNumber >= 11),
+    hasPodium: !isCustomSession && levelNumber >= 26,
+    hasVinylPlayer: !isCustomSession && levelNumber >= 34,
+    hasDessertStand: !isCustomSession && levelNumber >= 41,
+    hasTapasStand: !isCustomSession && levelNumber >= 55,
+  };
+}
+
 export function getCampaignRoomSizeForLevel(
   levelNumber: number,
   isCustomSession = false

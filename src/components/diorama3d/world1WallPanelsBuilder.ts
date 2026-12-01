@@ -78,12 +78,17 @@ function applyWallPanelScaleInPlace(
   entry.pivot.position.set(panel.x - WORLD1_CANON_CX, panel.bottomY, panel.y - WORLD1_CANON_CY);
   entry.pivot.rotation.y = panel.rotationY;
   entry.pivot.userData.baseY = panel.bottomY;
+  entry.pivot.userData.storyElevY = panel.bottomY;
 
+  const repeatX = computeWallTileRepeatX(len);
+  const uvOffsetX = meta?.uvOffsetX ?? 0;
+  entry.bodyMat.userData.wallRepeatX = repeatX;
+  entry.bodyMat.userData.wallUvOffsetX = uvOffsetX;
   entry.bodyMesh.scale.set(len, h, t);
   entry.bodyMesh.position.set(0, h * 0.5, 0);
   if (entry.bodyMat.map) {
-    entry.bodyMat.map.repeat.x = computeWallTileRepeatX(len);
-    entry.bodyMat.map.offset.x = meta?.uvOffsetX ?? 0;
+    entry.bodyMat.map.repeat.x = repeatX;
+    entry.bodyMat.map.offset.x = uvOffsetX;
   }
 
   entry.leftCap.visible = !meta?.suppressLeftCap;
@@ -177,14 +182,8 @@ function buildWallPanelMeshEntry(
   const trimHex = trimSw?.primaryHex ?? resolvedTheme.worldTheme.wallOuterRim;
 
   const bodyMat = usePbr
-    ? new THREE.MeshStandardMaterial({
-        color: new THREE.Color(resolvedTheme.worldTheme.wallBg),
-        roughness: 0.78,
-        metalness: 0.05,
-      })
-    : new THREE.MeshBasicMaterial({
-        color: new THREE.Color(resolvedTheme.worldTheme.wallBg),
-      });
+    ? new THREE.MeshStandardMaterial({ color: resolvedTheme.worldTheme.wallBg, roughness: 0.78, metalness: 0.05 })
+    : new THREE.MeshBasicMaterial({ color: resolvedTheme.worldTheme.wallBg });
 
   const unbindTex = bindCachedWallTileToMaterial({
     mat: bodyMat,
@@ -195,22 +194,16 @@ function buildWallPanelMeshEntry(
   });
 
   const trimMat = usePbr
-    ? new THREE.MeshStandardMaterial({
-        color: new THREE.Color(trimHex),
-        roughness: 0.6,
-        metalness: 0.14,
-      })
-    : new THREE.MeshBasicMaterial({ color: new THREE.Color(trimHex) });
+    ? new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.6, metalness: 0.14 })
+    : new THREE.MeshBasicMaterial({ color: trimHex });
 
+  const bodyNameMap: Record<string, string> = {
+    wall_back: 'room_back_wall',
+    wall_left: 'room_left_wall',
+    wall_right: 'room_right_wall',
+  };
   const bodyMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, bodyMat);
-  bodyMesh.name =
-    panel.id === 'wall_back'
-      ? 'room_back_wall'
-      : panel.id === 'wall_left'
-      ? 'room_left_wall'
-      : panel.id === 'wall_right'
-      ? 'room_right_wall'
-      : '';
+  bodyMesh.name = bodyNameMap[panel.id] ?? '';
   bodyMesh.receiveShadow = usePbr;
   bodyMesh.userData.isWallPanelBody = true;
   bodyMesh.userData.wallPanelId = panel.id;

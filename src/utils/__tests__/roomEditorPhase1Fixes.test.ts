@@ -237,7 +237,6 @@ describe('Room Editor Phase 1 fixes (dispatchCombinedEditorMoveTarget)', () => {
       extra,
       onClose: vi.fn(),
       onUpdateCapacity: vi.fn(),
-      onSetTableSeatingStyle: vi.fn(),
       onSetSeatColor: vi.fn(),
       onToggleDecorated: vi.fn(),
       onDuplicateTable: vi.fn(),

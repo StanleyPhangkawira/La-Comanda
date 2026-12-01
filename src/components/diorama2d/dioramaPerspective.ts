@@ -2,8 +2,6 @@ export {
   STANDARD_ROOM_BOUNDS,
   EXPANDED_ROOM_BOUNDS,
   getRoomBounds,
-  setActiveFloorProjector,
-  getActiveFloorProjector,
   getFloorProjectorVersion,
   DIORAMA_3D_ELEVATIONS,
 } from './perspective/perspectiveTypes';

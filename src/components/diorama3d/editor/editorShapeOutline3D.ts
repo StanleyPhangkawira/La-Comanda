@@ -1,4 +1,14 @@
 import * as THREE from 'three';
+import {
+  buildEllipseRibbonGeo,
+  buildRoundedRectRibbonGeo,
+  createCartoonHullMaterial,
+  createFresnelRimMaterial,
+  createGroundAuraMesh,
+  getSmoothHullGeo,
+  isOutlineableMesh,
+  measureZoneOutlineExtents,
+} from './editorOutlineHullHelpers';
 
 export interface EditorShapeOutline3DHandle {
   group: THREE.Group;
@@ -6,12 +16,16 @@ export interface EditorShapeOutline3DHandle {
     active: boolean;
     hoveredTargetKey: string | null;
     selectedTargetKey: string | null;
+    dt?: number;
+    elapsedSec?: number;
     groups: {
       tablesGroup?: THREE.Group | null;
       extrasGroup?: THREE.Group | null;
       stationsGroup?: THREE.Group | null;
       archPropsGroup?: THREE.Group | null;
       floorZonesGroup?: THREE.Group | null;
+      floorSlabsGroup?: THREE.Group | null;
+      roomGroup?: THREE.Group | null;
       wallPanelsGroup?: THREE.Group | null;
       fencesGroup?: THREE.Group | null;
       stairsGroup?: THREE.Group | null;
@@ -20,197 +34,21 @@ export interface EditorShapeOutline3DHandle {
   dispose: () => void;
 }
 
-const SKIP_NAME_RE = /shadow|halo|beam|outline|glow|hitbox|drop_ring/i;
-
-const smoothHullGeoCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-
-/**
- * Clones a source geometry and computes welded smooth vertex normals (`smoothNormal`) by
- * averaging face normals across vertices sharing the same quantized position. This makes
- * hard-edged boxes, cylinders, and extrusions expand into a watertight, rounded cartoon hull
- * with zero split corners and zero internal wireframe lines.
- */
-function getSmoothHullGeo(src: THREE.BufferGeometry): THREE.BufferGeometry | null {
-  const existing = smoothHullGeoCache.get(src);
-  if (existing) return existing;
-
-  const posAttr = src.getAttribute('position');
-  if (!posAttr || posAttr.count < 3) return null;
-
-  const clone = src.clone();
-  if (!clone.getAttribute('normal')) {
-    clone.computeVertexNormals();
-  }
-  const normAttr = clone.getAttribute('normal');
-  if (!normAttr) {
-    clone.dispose();
-    return null;
-  }
-
-  const acc = new Map<string, [number, number, number]>();
-  const quant = (v: number) => Math.round(v * 200);
-  const count = posAttr.count;
-
-  for (let i = 0; i < count; i++) {
-    const key = `${quant(posAttr.getX(i))},${quant(posAttr.getY(i))},${quant(posAttr.getZ(i))}`;
-    const nx = normAttr.getX(i);
-    const ny = normAttr.getY(i);
-    const nz = normAttr.getZ(i);
-    const cur = acc.get(key);
-    if (cur) {
-      cur[0] += nx;
-      cur[1] += ny;
-      cur[2] += nz;
-    } else {
-      acc.set(key, [nx, ny, nz]);
+function findNamedInRoots(
+  names: readonly string[],
+  roots: Array<THREE.Group | null | undefined>
+): THREE.Object3D | null {
+  for (const r of roots) {
+    if (!r) continue;
+    for (const n of names) {
+      const hit = r.getObjectByName(n);
+      if (hit) return hit;
     }
   }
-
-  const smoothArr = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const key = `${quant(posAttr.getX(i))},${quant(posAttr.getY(i))},${quant(posAttr.getZ(i))}`;
-    const sum = acc.get(key);
-    let sx = sum ? sum[0] : normAttr.getX(i);
-    let sy = sum ? sum[1] : normAttr.getY(i);
-    let sz = sum ? sum[2] : normAttr.getZ(i);
-    const len = Math.hypot(sx, sy, sz);
-    if (len > 1e-5) {
-      sx /= len;
-      sy /= len;
-      sz /= len;
-    } else {
-      sx = 0;
-      sy = 1;
-      sz = 0;
-    }
-    smoothArr[i * 3] = sx;
-    smoothArr[i * 3 + 1] = sy;
-    smoothArr[i * 3 + 2] = sz;
-  }
-
-  clone.setAttribute('smoothNormal', new THREE.BufferAttribute(smoothArr, 3));
-  smoothHullGeoCache.set(src, clone);
-  return clone;
+  return null;
 }
 
-function createCartoonHullMaterial(thickness: number, opacity: number): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color('#FFFFFF') },
-      uThickness: { value: thickness },
-      uOpacity: { value: opacity },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 smoothNormal;
-      uniform float uThickness;
-      void main() {
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-        // Extract orthonormalized view-space basis so non-uniformly scaled walls/boxes
-        // inflate evenly along every axis into a crisp, chunky cartoon outer silhouette!
-        vec3 c0 = modelViewMatrix[0].xyz;
-        vec3 c1 = modelViewMatrix[1].xyz;
-        vec3 c2 = modelViewMatrix[2].xyz;
-        float l0 = length(c0);
-        float l1 = length(c1);
-        float l2 = length(c2);
-        vec3 n0 = l0 > 1e-5 ? c0 / l0 : vec3(1.0, 0.0, 0.0);
-        vec3 n1 = l1 > 1e-5 ? c1 / l1 : vec3(0.0, 1.0, 0.0);
-        vec3 n2 = l2 > 1e-5 ? c2 / l2 : vec3(0.0, 0.0, 1.0);
-        vec3 viewDir = normalize(n0 * smoothNormal.x + n1 * smoothNormal.y + n2 * smoothNormal.z);
-        float distScale = clamp(length(mvPos.xyz) / 1400.0, 0.55, 2.35);
-        mvPos.xyz += viewDir * (uThickness * distScale);
-        mvPos.z += 2.2;
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      uniform float uOpacity;
-      void main() {
-        gl_FragColor = vec4(uColor, uOpacity);
-      }
-    `,
-    side: THREE.DoubleSide,
-    transparent: opacity < 0.99,
-    depthTest: true,
-    depthWrite: false,
-    stencilWrite: true,
-    stencilRef: 1,
-    stencilFunc: THREE.NotEqualStencilFunc,
-    stencilFail: THREE.KeepStencilOp,
-    stencilZFail: THREE.KeepStencilOp,
-    stencilZPass: THREE.KeepStencilOp,
-  });
-}
-
-function buildEllipseRibbonGeo(rx: number, rz: number, width: number, segments = 56): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.absellipse(0, 0, rx + width, rz + width, 0, Math.PI * 2, false, 0);
-  const hole = new THREE.Path();
-  hole.absellipse(0, 0, Math.max(4, rx - width * 0.25), Math.max(4, rz - width * 0.25), 0, Math.PI * 2, true, 0);
-  shape.holes.push(hole);
-  const geo = new THREE.ShapeGeometry(shape, segments);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 3.2, 0);
-  return geo;
-}
-
-function appendRoundedRectPath(path: THREE.Shape | THREE.Path, hw: number, hd: number, r: number): void {
-  const cr = Math.min(r, hw * 0.45, hd * 0.45);
-  path.moveTo(-hw + cr, -hd);
-  path.lineTo(hw - cr, -hd);
-  path.quadraticCurveTo(hw, -hd, hw, -hd + cr);
-  path.lineTo(hw, hd - cr);
-  path.quadraticCurveTo(hw, hd, hw - cr, hd);
-  path.lineTo(-hw + cr, hd);
-  path.quadraticCurveTo(-hw, hd, -hw, hd - cr);
-  path.lineTo(-hw, -hd + cr);
-  path.quadraticCurveTo(-hw, -hd, -hw + cr, -hd);
-}
-
-function buildRoundedRectRibbonGeo(hw: number, hd: number, r: number, width: number): THREE.BufferGeometry {
-  const outer = new THREE.Shape();
-  appendRoundedRectPath(outer, hw + width, hd + width, r + width * 0.6);
-  const hole = new THREE.Path();
-  appendRoundedRectPath(hole, Math.max(4, hw - width * 0.2), Math.max(4, hd - width * 0.2), Math.max(2, r - width * 0.15));
-  outer.holes.push(hole);
-  const geo = new THREE.ShapeGeometry(outer, 16);
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 3.2, 0);
-  return geo;
-}
-
-function isChainVisible(obj: THREE.Object3D, stopAt: THREE.Object3D): boolean {
-  let cur: THREE.Object3D | null = obj;
-  while (cur) {
-    if (!cur.visible) return false;
-    if (cur === stopAt) return true;
-    cur = cur.parent;
-  }
-  return true;
-}
-
-function isOutlineableMesh(mesh: THREE.Mesh, root: THREE.Object3D): boolean {
-  if (!mesh.geometry || !isChainVisible(mesh, root)) return false;
-  if (mesh.userData?.skipEditorOutline === true || mesh.userData?.isClickHitbox === true) return false;
-  if (SKIP_NAME_RE.test(mesh.name)) return false;
-
-  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  for (let i = 0; i < mats.length; i++) {
-    const m = mats[i] as THREE.Material | undefined;
-    if (!m) continue;
-    if (m.blending === THREE.AdditiveBlending) return false;
-    const opacity = (m as THREE.MeshBasicMaterial).opacity;
-    if (m.transparent && typeof opacity === 'number' && opacity < 0.35) return false;
-  }
-  // Skip flat thin ground shadow planes / paper decals so only real solid silhouettes get outlined
-  if (mesh.geometry instanceof THREE.PlaneGeometry || mesh.geometry instanceof THREE.CircleGeometry) {
-    return false;
-  }
-  return true;
-}
-
-function findObjectByEditorKey(
+export function findObjectByEditorKey(
   key: string,
   groups: Parameters<EditorShapeOutline3DHandle['sync']>[0]['groups']
 ): THREE.Object3D | null {
@@ -220,8 +58,13 @@ function findObjectByEditorKey(
   if (key.startsWith('prop:')) {
     return groups.extrasGroup?.getObjectByName(`prop_3d_${key.slice(5)}`) ?? null;
   }
-  if (key.startsWith('elev:')) {
-    return groups.extrasGroup?.getObjectByName(`elev_3d_${key.slice(5)}`) ?? null;
+  if (key.startsWith('elev:') || key.startsWith('slab:') || key.startsWith('floor_slab:')) {
+    const sep = key.indexOf(':');
+    const id = sep >= 0 ? key.slice(sep + 1) : key;
+    return findNamedInRoots(
+      [`elev_3d_${id}`, `floor_slab_3d_${id}`, `slab_3d_${id}`],
+      [groups.extrasGroup, groups.floorSlabsGroup, groups.floorZonesGroup, groups.roomGroup]
+    );
   }
   if (key.startsWith('wall_opening:')) {
     const rest = key.slice('wall_opening:'.length);
@@ -237,10 +80,9 @@ function findObjectByEditorKey(
   }
   if (key.startsWith('wall_panel:')) {
     const id = key.slice('wall_panel:'.length);
-    return (
-      groups.wallPanelsGroup?.getObjectByName(`wall_panel_3d_${id}`) ??
-      groups.extrasGroup?.getObjectByName(`wall_panel_3d_${id}`) ??
-      null
+    return findNamedInRoots(
+      [`wall_panel_3d_${id}`],
+      [groups.wallPanelsGroup, groups.extrasGroup, groups.roomGroup]
     );
   }
   if (key.startsWith('fence:')) {
@@ -249,14 +91,19 @@ function findObjectByEditorKey(
   if (key.startsWith('stair:')) {
     return groups.stairsGroup?.getObjectByName(`stair_3d_${key.slice(6)}`) ?? null;
   }
-  if (key.startsWith('wall:')) {
-    return groups.archPropsGroup?.getObjectByName(key.slice(5)) ?? null;
+  if (key.startsWith('wall:') || key.startsWith('wall_item:')) {
+    const raw = key.startsWith('wall_item:') ? key.slice('wall_item:'.length) : key.slice(5);
+    const itemName = raw.includes(':') ? raw.slice(raw.indexOf(':') + 1) : raw;
+    return groups.archPropsGroup?.getObjectByName(itemName) ?? null;
   }
   if (key === 'door' || key === 'station:door') {
     return groups.archPropsGroup?.getObjectByName('entrance_door_3d') ?? null;
   }
   if (key.startsWith('station:planter_')) {
-    return groups.archPropsGroup?.getObjectByName(`planter_3d_${key.slice('station:planter_'.length)}`) ?? null;
+    return (
+      groups.archPropsGroup?.getObjectByName(`planter_3d_${key.slice('station:planter_'.length)}`) ??
+      null
+    );
   }
   if (key.startsWith('station:') && groups.stationsGroup) {
     let found: THREE.Object3D | null = null;
@@ -277,169 +124,279 @@ function findObjectByEditorKey(
   return null;
 }
 
+function isFloorZoneRibbonKey(key: string): boolean {
+  return (
+    key === 'decor:middleCarpet' ||
+    key === 'waiting_zone' ||
+    key === 'waiting_line' ||
+    key === 'decor:kitchenFloor' ||
+    key === 'kitchen'
+  );
+}
+
+interface OutlineLayerSlot {
+  container: THREE.Group;
+  dynamicRibbonGeo: THREE.BufferGeometry | null;
+  currentSig: string;
+  trackedTarget: THREE.Object3D | null;
+  trackedPairs: Array<{ src: THREE.Object3D; hull: THREE.Object3D }>;
+}
+
+function createLayerSlot(name: string): OutlineLayerSlot {
+  const container = new THREE.Group();
+  container.name = name;
+  return {
+    container,
+    dynamicRibbonGeo: null,
+    currentSig: '',
+    trackedTarget: null,
+    trackedPairs: [],
+  };
+}
+
 /**
- * Cozy, chunky, rounded cartoon white silhouette outline rig for the Room Editor:
- * - Zero thin wireframe/CAD lines or internal mesh seams
- * - Uses smooth-normal inverted-hull inflation so only the solid outer silhouette rim appears
- * - Respects full ancestor visibility so hidden dirty dishes/decals never produce ghost lines
- * - Renders thick rounded white ribbons for flat floor rugs & waiting carpets
+ * Dual-layer 3D Room Editor Glow Envelope:
+ * - Selected layer: crisp breathing white inverted-hull silhouette + additive Fresnel rim-glow
+ *   + soft white ambient ground aura beneath the selected object's footprint.
+ * - Unselected hover layer: subtle translucent white Fresnel shimmer + gentle thin outline,
+ *   kept completely independent so hovering another object never turns off the selected glow.
  */
 export function createEditorShapeOutline3D(): EditorShapeOutline3DHandle {
   const group = new THREE.Group();
   group.name = 'editor_shape_outline_3d';
   group.renderOrder = 950;
 
-  const stencilMaskMat = new THREE.MeshBasicMaterial({
-    colorWrite: false,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+  const selectedSlot = createLayerSlot('editor_selected_outline_slot');
+  const hoverSlot = createLayerSlot('editor_hover_outline_slot');
+  group.add(selectedSlot.container, hoverSlot.container);
+
+  const groundAura = createGroundAuraMesh();
+  group.add(groundAura.mesh);
+
+  const makeStencilMaskMat = (stencilRef: number) =>
+    new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      side: THREE.DoubleSide,
+      stencilWrite: true,
+      stencilRef,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.ReplaceStencilOp,
+    });
+
+  const selectMaskMat = makeStencilMaskMat(1);
+  const hoverMaskMat = makeStencilMaskMat(2);
+
+  const selectHullMat = createCartoonHullMaterial(6.8, 0.96);
+  selectHullMat.stencilRef = 1;
+  const hoverHullMat = createCartoonHullMaterial(4.2, 0.42);
+  hoverHullMat.stencilRef = 2;
+
+  const selectFresnelMat = createFresnelRimMaterial(0.5);
+  const hoverFresnelMat = createFresnelRimMaterial(0.24);
+
+  const selectRibbonMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#FFFFFF'),
+    transparent: true,
+    opacity: 0.96,
     side: THREE.DoubleSide,
-    stencilWrite: true,
-    stencilRef: 1,
-    stencilFunc: THREE.AlwaysStencilFunc,
-    stencilFail: THREE.KeepStencilOp,
-    stencilZFail: THREE.KeepStencilOp,
-    stencilZPass: THREE.ReplaceStencilOp,
+    depthWrite: false,
+    toneMapped: false,
   });
-  const hoverHullMat = createCartoonHullMaterial(5.4, 0.92);
-  const selectHullMat = createCartoonHullMaterial(7.2, 1.0);
   const hoverRibbonMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#FFFFFF'),
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.46,
     side: THREE.DoubleSide,
     depthWrite: false,
-  });
-  const selectRibbonMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#FFFFFF'),
-    transparent: false,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    toneMapped: false,
   });
 
-  const rugRibbonGeo = buildEllipseRibbonGeo(282, 204, 7.5, 56);
-  const waitingRibbonGeo = buildRoundedRectRibbonGeo(86, 290, 26, 7.5);
-  const kitchenRibbonGeo = buildRoundedRectRibbonGeo(152, 300, 14, 7.5);
+  const _box = new THREE.Box3();
+  const _boxSize = new THREE.Vector3();
+  const _boxCenter = new THREE.Vector3();
+  let selectionGlow = 0;
 
-  let currentSig = '';
-  let trackedTarget: THREE.Object3D | null = null;
-  let trackedPairs: Array<{ src: THREE.Object3D; hull: THREE.Object3D }> = [];
-
-  const clearOutline = () => {
-    group.clear();
-    trackedPairs = [];
-    trackedTarget = null;
-    currentSig = '';
+  const clearSlot = (slot: OutlineLayerSlot) => {
+    slot.container.clear();
+    if (slot.dynamicRibbonGeo) {
+      slot.dynamicRibbonGeo.dispose();
+      slot.dynamicRibbonGeo = null;
+    }
+    slot.trackedPairs = [];
+    slot.trackedTarget = null;
+    slot.currentSig = '';
+    slot.container.visible = false;
   };
 
-  const syncMatrices = () => {
-    if (!trackedTarget) return;
-    trackedTarget.updateMatrixWorld(true);
-    for (let i = 0; i < trackedPairs.length; i++) {
-      const { src, hull } = trackedPairs[i];
+  const syncSlotMatrices = (slot: OutlineLayerSlot) => {
+    if (!slot.trackedTarget) return;
+    slot.trackedTarget.updateMatrixWorld(true);
+    for (let i = 0; i < slot.trackedPairs.length; i++) {
+      const { src, hull } = slot.trackedPairs[i];
       hull.matrixAutoUpdate = false;
       hull.matrix.copy(src.matrixWorld);
       hull.matrixWorld.copy(src.matrixWorld);
     }
   };
 
-  const sync: EditorShapeOutline3DHandle['sync'] = ({
-    active,
-    hoveredTargetKey,
-    selectedTargetKey,
-    groups,
-  }) => {
-    if (!active) {
-      if (currentSig) clearOutline();
-      group.visible = false;
-      return;
+  const syncSlot = (
+    slot: OutlineLayerSlot,
+    key: string | null,
+    groups: Parameters<EditorShapeOutline3DHandle['sync']>[0]['groups'],
+    isSelected: boolean
+  ): THREE.Object3D | null => {
+    if (!key) {
+      if (slot.currentSig) clearSlot(slot);
+      return null;
     }
-
-    const activeKey = hoveredTargetKey || selectedTargetKey || null;
-    if (!activeKey) {
-      if (currentSig) clearOutline();
-      group.visible = false;
-      return;
-    }
-
-    const targetObj = findObjectByEditorKey(activeKey, groups);
+    const targetObj = findObjectByEditorKey(key, groups);
     if (!targetObj || !targetObj.visible) {
-      if (currentSig) clearOutline();
-      group.visible = false;
-      return;
+      if (slot.currentSig) clearSlot(slot);
+      return null;
     }
 
-    const isSelected = activeKey === selectedTargetKey;
-    const hullMat = isSelected ? selectHullMat : hoverHullMat;
-    const ribbonMat = isSelected ? selectRibbonMat : hoverRibbonMat;
     let visHash = 0;
     targetObj.traverse((c) => {
       if (c.visible) visHash = (visHash * 31 + 1) | 0;
     });
-    const sig = `${activeKey}|${targetObj.uuid}|${isSelected ? 1 : 0}|${visHash}`;
+    const zoneExt = isFloorZoneRibbonKey(key) ? measureZoneOutlineExtents(key, targetObj) : null;
+    const dimSig = zoneExt ? `${zoneExt.hw}x${zoneExt.hd}` : '';
+    const sig = `${key}|${targetObj.uuid}|${isSelected ? 1 : 0}|${visHash}|${dimSig}`;
 
-    if (sig !== currentSig) {
-      clearOutline();
-      currentSig = sig;
-      trackedTarget = targetObj;
+    if (sig !== slot.currentSig) {
+      clearSlot(slot);
+      slot.currentSig = sig;
+      slot.trackedTarget = targetObj;
 
-      if (activeKey === 'decor:middleCarpet') {
-        const ribbon = new THREE.Mesh(rugRibbonGeo, ribbonMat);
-        ribbon.renderOrder = 950;
-        group.add(ribbon);
-        trackedPairs.push({ src: targetObj, hull: ribbon });
-      } else if (activeKey === 'waiting_zone' || activeKey === 'waiting_line') {
-        const ribbon = new THREE.Mesh(waitingRibbonGeo, ribbonMat);
-        ribbon.renderOrder = 950;
-        group.add(ribbon);
-        trackedPairs.push({ src: targetObj, hull: ribbon });
-      } else if (activeKey === 'decor:kitchenFloor' || activeKey === 'kitchen') {
-        const ribbon = new THREE.Mesh(kitchenRibbonGeo, ribbonMat);
-        ribbon.renderOrder = 950;
-        group.add(ribbon);
-        trackedPairs.push({ src: targetObj, hull: ribbon });
+      const maskMat = isSelected ? selectMaskMat : hoverMaskMat;
+      const hullMat = isSelected ? selectHullMat : hoverHullMat;
+      const fresnelMat = isSelected ? selectFresnelMat : hoverFresnelMat;
+      const ribbonMat = isSelected ? selectRibbonMat : hoverRibbonMat;
+      const baseOrder = isSelected ? 980 : 972;
+
+      if (zoneExt) {
+        slot.dynamicRibbonGeo =
+          zoneExt.kind === 'ELLIPSE'
+            ? buildEllipseRibbonGeo(zoneExt.hw, zoneExt.hd, isSelected ? 7.5 : 5.2, 56)
+            : buildRoundedRectRibbonGeo(
+                zoneExt.hw,
+                zoneExt.hd,
+                zoneExt.radius,
+                isSelected ? 7.5 : 5.2
+              );
+        const ribbon = new THREE.Mesh(slot.dynamicRibbonGeo, ribbonMat);
+        ribbon.renderOrder = baseOrder;
+        slot.container.add(ribbon);
+        slot.trackedPairs.push({ src: targetObj, hull: ribbon });
       } else {
         targetObj.updateMatrixWorld(true);
         targetObj.traverse((child) => {
-          if (!(child instanceof THREE.Mesh)) return;
-          if (!isOutlineableMesh(child, targetObj)) return;
+          if (!(child instanceof THREE.Mesh) || !isOutlineableMesh(child, targetObj)) return;
           const hullGeo = getSmoothHullGeo(child.geometry);
           if (!hullGeo) return;
-          // Pass 1: Stamp exact object silhouette into stencil buffer so ZERO internal seams draw!
-          const maskMesh = new THREE.Mesh(child.geometry, stencilMaskMat);
-          maskMesh.renderOrder = 980;
-          maskMesh.frustumCulled = false;
-          group.add(maskMesh);
-          trackedPairs.push({ src: child, hull: maskMesh });
 
-          // Pass 2: Draw chunky rounded white cartoon outer silhouette ONLY where stencil != 1!
+          const maskMesh = new THREE.Mesh(child.geometry, maskMat);
+          maskMesh.renderOrder = baseOrder;
+          maskMesh.frustumCulled = false;
+          slot.container.add(maskMesh);
+          slot.trackedPairs.push({ src: child, hull: maskMesh });
+
           const hullMesh = new THREE.Mesh(hullGeo, hullMat);
-          hullMesh.renderOrder = 981;
+          hullMesh.renderOrder = baseOrder + 1;
           hullMesh.frustumCulled = false;
-          group.add(hullMesh);
-          trackedPairs.push({ src: child, hull: hullMesh });
+          slot.container.add(hullMesh);
+          slot.trackedPairs.push({ src: child, hull: hullMesh });
+
+          const fresnelMesh = new THREE.Mesh(child.geometry, fresnelMat);
+          fresnelMesh.renderOrder = baseOrder + 2;
+          fresnelMesh.frustumCulled = false;
+          slot.container.add(fresnelMesh);
+          slot.trackedPairs.push({ src: child, hull: fresnelMesh });
         });
       }
     }
 
-    group.visible = trackedPairs.length > 0;
-    if (group.visible) syncMatrices();
+    slot.container.visible = slot.trackedPairs.length > 0;
+    if (slot.container.visible) syncSlotMatrices(slot);
+    return targetObj;
+  };
+
+  const sync: EditorShapeOutline3DHandle['sync'] = ({
+    active,
+    hoveredTargetKey,
+    selectedTargetKey,
+    dt = 1 / 60,
+    elapsedSec = 0,
+    groups,
+  }) => {
+    if (!active) {
+      if (selectedSlot.currentSig) clearSlot(selectedSlot);
+      if (hoverSlot.currentSig) clearSlot(hoverSlot);
+      groundAura.mesh.visible = false;
+      selectionGlow = 0;
+      group.visible = false;
+      return;
+    }
+
+    const selObj = syncSlot(selectedSlot, selectedTargetKey, groups, true);
+    const hoverOnlyKey =
+      hoveredTargetKey && hoveredTargetKey !== selectedTargetKey ? hoveredTargetKey : null;
+    syncSlot(hoverSlot, hoverOnlyKey, groups, false);
+
+    // Smooth breathing glow envelope on the selected object + ambient ground aura
+    const medSpring = 1 - Math.exp(-14 * Math.min(0.05, Math.max(0.001, dt)));
+    const targetGlow = selObj ? 1.0 : 0.0;
+    selectionGlow += (targetGlow - selectionGlow) * medSpring;
+    const breath = 0.94 + 0.06 * Math.sin(elapsedSec * 2.6);
+
+    selectHullMat.uniforms.uOpacity.value = Math.max(0.01, selectionGlow * 0.96 * breath);
+    selectFresnelMat.uniforms.uIntensity.value = selectionGlow * 0.48 * breath;
+    selectRibbonMat.opacity = Math.max(0.01, selectionGlow * 0.96 * breath);
+
+    if (selObj && selectionGlow > 0.02 && !isFloorZoneRibbonKey(selectedTargetKey ?? '')) {
+      _box.setFromObject(selObj);
+      if (!_box.isEmpty()) {
+        _box.getSize(_boxSize);
+        _box.getCenter(_boxCenter);
+        groundAura.mesh.visible = true;
+        groundAura.mesh.position.set(_boxCenter.x, Math.max(1.8, _box.min.y + 1.8), _boxCenter.z);
+        groundAura.mesh.scale.set(
+          Math.max(90, _boxSize.x * 1.48 + 48),
+          Math.max(90, _boxSize.z * 1.48 + 48),
+          1
+        );
+        groundAura.material.opacity = selectionGlow * 0.42 * breath;
+      } else {
+        groundAura.mesh.visible = false;
+      }
+    } else {
+      groundAura.mesh.visible = false;
+    }
+
+    group.visible =
+      selectedSlot.container.visible || hoverSlot.container.visible || groundAura.mesh.visible;
   };
 
   const dispose = () => {
-    clearOutline();
-    rugRibbonGeo.dispose();
-    waitingRibbonGeo.dispose();
-    kitchenRibbonGeo.dispose();
-    stencilMaskMat.dispose();
-    hoverHullMat.dispose();
+    clearSlot(selectedSlot);
+    clearSlot(hoverSlot);
+    groundAura.dispose();
+    selectMaskMat.dispose();
+    hoverMaskMat.dispose();
     selectHullMat.dispose();
-    hoverRibbonMat.dispose();
+    hoverHullMat.dispose();
+    selectFresnelMat.dispose();
+    hoverFresnelMat.dispose();
     selectRibbonMat.dispose();
+    hoverRibbonMat.dispose();
   };
 
   return { group, sync, dispose };

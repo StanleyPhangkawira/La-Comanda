@@ -129,8 +129,27 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
   const [feedbackBanner, setFeedbackBanner] = useState<FeedbackBannerState | null>(null);
   const [showCluelessConfirm, setShowCluelessConfirm] = useState<boolean>(false);
   const clozeInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingTimeoutsRef = useRef<Set<number>>(new Set());
+
+  const clearPendingTimeouts = useCallback(() => {
+    for (const id of pendingTimeoutsRef.current) {
+      window.clearTimeout(id);
+    }
+    pendingTimeoutsRef.current.clear();
+  }, []);
+
+  const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      pendingTimeoutsRef.current.delete(id);
+      fn();
+    }, ms);
+    pendingTimeoutsRef.current.add(id);
+  }, []);
+
+  useEffect(() => () => clearPendingTimeouts(), [clearPendingTimeouts]);
 
   const resetTicketInputState = useCallback(() => {
+    clearPendingTimeouts();
     setClozeInput('');
     setSelectedScrambleIndices([]);
     setActiveBlankIdx(0);
@@ -139,18 +158,20 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     setPressedChoiceIdx(null);
     setFeedbackBanner(null);
     setShowCluelessConfirm(false);
-  }, []);
+  }, [clearPendingTimeouts]);
 
   useEffect(() => {
+    clearPendingTimeouts();
     setClozeInput('');
     setSelectedScrambleIndices([]);
     setActiveBlankIdx(0);
     setFilledBlanks([]);
+    setIsPenaltyLocked(false);
     setPressedChoiceIdx(null);
     setFeedbackBanner(null);
     setShowCluelessConfirm(false);
     if (activeTicketQuestion?.inputMode === 'CLOZE' && isMenuOpen && !isTutorialOpen) {
-      setTimeout(() => clozeInputRef.current?.focus(), 60);
+      scheduleTimeout(() => clozeInputRef.current?.focus(), 60);
     }
   }, [
     selectedSlotIndex,
@@ -158,6 +179,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     activeTicketQuestion?.inputMode,
     isMenuOpen,
     isTutorialOpen,
+    clearPendingTimeouts,
+    scheduleTimeout,
   ]);
 
   const { finalizePartyOrder, finalizePhoneOrder } = useOrderTicketFinalize({
@@ -214,7 +237,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
 
       if (typeof choiceIdx === 'number') {
         setPressedChoiceIdx(choiceIdx);
-        setTimeout(() => setPressedChoiceIdx(null), 150);
+        scheduleTimeout(() => setPressedChoiceIdx(null), 150);
       }
 
       const question = isTableSource ? activeParty!.question : activePhoneCall!.question;
@@ -309,10 +332,10 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
           revealed: false,
           isFreeReveal,
         });
-        setTimeout(() => {
+        scheduleTimeout(() => {
           setIsPenaltyLocked(false);
           if (question.inputMode === 'CLOZE') {
-            setTimeout(() => {
+            scheduleTimeout(() => {
               clozeInputRef.current?.focus();
               clozeInputRef.current?.select();
             }, 20);

@@ -14,6 +14,8 @@ import type {
   RoomFenceRun,
   RoomStaircase,
 } from '../../../utils/roomCustomizationTypes';
+import type { RoomEditorTarget } from '../../../utils/customRoomLayout';
+import type { EditorRadialAnchor } from '../../diorama2d/viewer/editor/editorToolTypes';
 import {
   getStaircaseStyleSpec,
   STAIRCASE_STYLE_CATALOG,
@@ -27,13 +29,15 @@ import type { PetalAction } from './editorRadialPetalsBuilder';
 /** Builds floating top-bar selection actions for standalone 12-world staircases. */
 export function buildStairRadialPetals(params: {
   stairId: string;
+  anchor?: EditorRadialAnchor;
   extra: RoomCustomizationExtra;
   onUpdateStair?: (stairId: string, patch: Partial<RoomStaircase>) => void;
+  onOpenPaintArc?: (target: RoomEditorTarget, screenX: number, screenY: number) => void;
   onCloneStair?: (stairId: string) => void;
   onDeleteStair?: (stairId: string) => void;
   onClose: () => void;
 }): { title: string; actions: PetalAction[] } {
-  const { stairId, extra, onUpdateStair, onCloneStair, onDeleteStair, onClose } = params;
+  const { stairId, anchor, extra, onUpdateStair, onOpenPaintArc, onCloneStair, onDeleteStair, onClose } = params;
   const st = (extra.staircases ?? []).find((s) => s.id === stairId);
   const spec = getStaircaseStyleSpec(st?.styleId);
   const actions: PetalAction[] = [];
@@ -84,6 +88,14 @@ export function buildStairRadialPetals(params: {
       }
     );
   }
+  if (onOpenPaintArc && anchor) {
+    actions.push({
+      id: 'paint',
+      label: 'Paint',
+      icon: <Paintbrush className="h-3.5 w-3.5" />,
+      onClick: () => onOpenPaintArc(anchor.target, anchor.screenX, anchor.screenY),
+    });
+  }
   if (onCloneStair) {
     actions.push({
       id: 'clone',
@@ -111,13 +123,15 @@ export function buildStairRadialPetals(params: {
 /** Builds floating top-bar selection actions for painted restaurant fences. */
 export function buildFenceRadialPetals(params: {
   fenceId: string;
+  anchor?: EditorRadialAnchor;
   extra: RoomCustomizationExtra;
   onUpdateFence?: (fenceId: string, patch: Partial<RoomFenceRun>) => void;
+  onOpenPaintArc?: (target: RoomEditorTarget, screenX: number, screenY: number) => void;
   onCloneFence?: (fenceId: string) => void;
   onDeleteFence?: (fenceId: string) => void;
   onClose: () => void;
 }): { title: string; actions: PetalAction[] } {
-  const { fenceId, extra, onUpdateFence, onCloneFence, onDeleteFence, onClose } = params;
+  const { fenceId, anchor, extra, onUpdateFence, onOpenPaintArc, onCloneFence, onDeleteFence, onClose } = params;
   const fc = (extra.fences ?? []).find((f) => f.id === fenceId);
   const spec = getFenceStyleSpec(fc?.styleId);
   const actions: PetalAction[] = [];
@@ -145,6 +159,14 @@ export function buildFenceRadialPetals(params: {
         onClick: () => onUpdateFence(fc.id, { elevationY: Math.max(-128, fc.elevationY - 32) }),
       }
     );
+  }
+  if (onOpenPaintArc && anchor) {
+    actions.push({
+      id: 'paint',
+      label: 'Paint',
+      icon: <Paintbrush className="h-3.5 w-3.5" />,
+      onClick: () => onOpenPaintArc(anchor.target, anchor.screenX, anchor.screenY),
+    });
   }
   if (onCloneFence) {
     actions.push({

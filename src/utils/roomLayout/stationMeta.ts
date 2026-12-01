@@ -36,21 +36,6 @@ export const ALL_EDITABLE_STATIONS: readonly EditableStationId[] = [
   'panel',
 ];
 
-// ============================================================================
-// ACTIVE PLAYTEST OVERRIDE REGISTRY
-// ============================================================================
-// Kept strictly null outside of Playtest custom-room sessions so Campaign,
-// Shift, and Inspect modes preserve 100% original geometry & pathfinding.
-let activeCustomRoomLayout: CustomRoomLayout | null = null;
-
-export function setActiveCustomRoomLayout(layout: CustomRoomLayout | null): void {
-  activeCustomRoomLayout = layout;
-}
-
-export function getActiveCustomRoomLayout(): CustomRoomLayout | null {
-  return activeCustomRoomLayout;
-}
-
 function clampVal(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }

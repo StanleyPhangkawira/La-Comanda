@@ -4,7 +4,6 @@ import type {
   LightingMoodSpec,
   PlaceablePropKind,
   RoomLightingConfig,
-  TableSeatingStyle,
 } from './roomCustomizationTypes';
 
 /**
@@ -130,10 +129,6 @@ export const PLACEABLE_PROP_CATALOG: ReadonlyArray<{
   { kind: 'PARTITION', label: 'Divider', halfW: 66, halfH: 18 },
   { kind: 'LAMP_POST', label: 'Lamp', halfW: 24, halfH: 24 },
   { kind: 'LOUNGE_SOFA', label: 'Sofa', halfW: 62, halfH: 32 },
-];
-
-export const SEATING_STYLE_OPTIONS: ReadonlyArray<{ id: TableSeatingStyle; label: string }> = [
-  { id: 'STANDARD', label: 'Standard' },
 ];
 
 export function createDefaultRoomLighting(

@@ -4,7 +4,7 @@ import {
   DioramaRoomSize,
   ProjectionOverrides,
 } from '../dioramaPerspective';
-import { CustomRoomLayout, getActiveCustomRoomLayout } from '../../../utils/customRoomLayout';
+import { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import { createBoundFloorProjectors } from './floorTileUtils';
 import { renderWaitingCarpetWorlds7to12 } from './waitingCarpetsWorlds7to12';
 
@@ -23,7 +23,7 @@ export function renderProjectedWaitingCarpetByWorld(
       ? customLayoutOverride
       : projEnv?.customLayout !== undefined
       ? projEnv.customLayout
-      : getActiveCustomRoomLayout();
+      : null;
   const {
     projectEllipsePathD,
     projectFloor,

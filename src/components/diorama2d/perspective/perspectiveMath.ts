@@ -2,7 +2,6 @@ import type { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import {
   DioramaRoomSize,
   FloorProjectorDelegate,
-  getActiveFloorProjector,
   getRoomBounds,
   ProjectedPoint,
 } from './perspectiveTypes';
@@ -21,7 +20,7 @@ export function clamp(v: number, min: number, max: number): number {
 }
 
 function resolveProjector(env?: ProjectionOverrides): FloorProjectorDelegate | null {
-  return env?.projector !== undefined ? env.projector : getActiveFloorProjector();
+  return env?.projector ?? null;
 }
 
 /**

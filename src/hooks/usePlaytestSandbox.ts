@@ -1,31 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CAMPAIGN_LEVELS, getDifficultyProfile } from '../data/curriculum';
 import { createSeededRng } from '../engine/tableProgression';
-import {
-  FloorSimState,
-  PODIUM_RECHARGE_SEC,
-  PendingPartySpec,
-} from '../engine/floorSimHelpers';
+import { PendingPartySpec } from '../engine/floorSimHelpers';
 import {
   PartyFactoryContext,
   buildIncomingPhoneCallEntity,
   buildWaitingPartyEntity,
 } from '../engine/shiftInitialization';
-import { ShiftSessionTracker, createShiftSessionTracker } from '../engine/shiftSession';
+import { ShiftSessionTracker } from '../engine/shiftSession';
 import { getUpgradeEffects, loadProgressState } from '../utils/progressStorage';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
+import type { RoomEditorStore } from '../state/editor/roomEditorStore';
 import { useShiftFloorController } from './useShiftFloorController';
 import { useOrderTicketController } from './useOrderTicketController';
 import { usePlaytestDebugActions } from './usePlaytestDebugActions';
-import { buildPlaytestResetState } from './playtestResetBuilder';
+import {
+  buildPlaytestHintText,
+  computePlaytestProgressMetrics,
+  derivePlaytestSandboxFlags,
+  executePlaytestSandboxReset,
+} from './playtestSandboxResetHelper';
 import { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective';
 import { StudioRenderer } from '../components/diorama2d/viewer/dioramaViewerFixtures';
 import {
   CustomerParty,
   CustomPracticeSession,
   LevelConfig,
-  StarDifficulty,
   TicketQuestion,
 } from '../types/game';
 
@@ -34,8 +34,9 @@ const NOOP = () => {};
 interface UsePlaytestSandboxParams {
   renderer: StudioRenderer;
   effectiveRoomSize: DioramaRoomSize;
-  customLayoutRef?: React.RefObject<CustomRoomLayout | null>;
-  customizationExtraRef?: React.RefObject<RoomCustomizationExtra | null>;
+  customLayoutRef?: React.MutableRefObject<CustomRoomLayout | null>;
+  customizationExtraRef?: React.MutableRefObject<RoomCustomizationExtra | null>;
+  editorStore?: RoomEditorStore;
   worldNumber: number;
   levelNumber: number;
   stageInWorld: number;
@@ -48,6 +49,7 @@ interface UsePlaytestSandboxParams {
   isPausedExternally: boolean;
   isMobileViewportRef: React.MutableRefObject<boolean>;
   onResetRoomLayout: (size: DioramaRoomSize) => void;
+  onResetCustomization?: () => void;
   skipNextAutoResetRef?: React.MutableRefObject<boolean>;
 }
 
@@ -56,6 +58,7 @@ export function usePlaytestSandbox({
   effectiveRoomSize,
   customLayoutRef,
   customizationExtraRef,
+  editorStore,
   worldNumber,
   levelNumber,
   stageInWorld,
@@ -68,40 +71,37 @@ export function usePlaytestSandbox({
   isPausedExternally,
   isMobileViewportRef,
   onResetRoomLayout,
+  onResetCustomization,
   skipNextAutoResetRef,
 }: UsePlaytestSandboxParams) {
   const onResetRoomLayoutRef = useRef(onResetRoomLayout);
   onResetRoomLayoutRef.current = onResetRoomLayout;
+  const onResetCustomizationRef = useRef(onResetCustomization);
+  onResetCustomizationRef.current = onResetCustomization;
 
-  const selectedDifficulty: StarDifficulty = 2;
   const progressSnapshot = useMemo(() => loadProgressState(), []);
   const upgradeEffects = useMemo(
     () => getUpgradeEffects(progressSnapshot.activeUpgrades),
     [progressSnapshot.activeUpgrades]
   );
 
-  const playtestLevelConfig: LevelConfig = useMemo(() => {
-    const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, levelNumber - 1));
-    return CAMPAIGN_LEVELS[idx] ?? CAMPAIGN_LEVELS[0];
-  }, [levelNumber]);
-
-  const difficultyProfile = useMemo(
-    () => getDifficultyProfile(playtestLevelConfig, selectedDifficulty),
-    [playtestLevelConfig, selectedDifficulty]
+  const flags = useMemo(
+    () => derivePlaytestSandboxFlags({ levelNumber, showAllStations, upgradeEffects }),
+    [levelNumber, showAllStations, upgradeEffects]
   );
-  const activeHeartIntervalSec = useMemo(
-    () => Math.max(5, difficultyProfile.heartLossSeconds + upgradeEffects.extraHeartIntervalSec),
-    [difficultyProfile.heartLossSeconds, upgradeEffects.extraHeartIntervalSec]
-  );
-
-  const hasElectricityPanel = showAllStations || levelNumber >= 5;
-  const hasPhoneOrders = showAllStations || levelNumber >= 7;
-  const hasDrinkCooler =
-    showAllStations || upgradeEffects.coolerUnlockedFromStart || levelNumber >= 11;
-  const hasPodium = showAllStations || levelNumber >= 26;
-  const hasVinylPlayer = showAllStations || levelNumber >= 34;
-  const hasDessertStand = showAllStations || levelNumber >= 41;
-  const hasTapasStand = showAllStations || levelNumber >= 55;
+  const {
+    selectedDifficulty,
+    playtestLevelConfig,
+    difficultyProfile,
+    activeHeartIntervalSec,
+    hasElectricityPanel,
+    hasPhoneOrders,
+    hasDrinkCooler,
+    hasPodium,
+    hasVinylPlayer,
+    hasDessertStand,
+    hasTapasStand,
+  } = flags;
 
   const [ptScore, setPtScore] = useState<number>(0);
   const [ptTips, setPtTips] = useState<number>(0);
@@ -226,71 +226,25 @@ export function usePlaytestSandbox({
   });
 
   const {
-    floorState,
-    floorStateRef,
-    commitFloorState,
-    selectedSlotIndex,
-    setSelectedSlotIndex,
-    isPhoneMenuOpen,
-    setIsPhoneMenuOpen,
-    selectedTrayId,
-    isDrinkArmed,
-    setIsDrinkArmed,
-    isDessertArmed,
-    setIsDessertArmed,
-    isTapasArmed,
-    setIsTapasArmed,
-    isStylistArmed,
-    setIsStylistArmed,
-    isWiringModalOpen,
-    setIsWiringModalOpen,
-    panelAnchor,
-    setPanelAnchor,
-    activeSlot,
-    activeParty,
-    activeMenuSource,
-    activeTicketQuestion,
-    isMenuOpen,
-    resetFloorSelectionForNewShift,
+    floorState, floorStateRef, commitFloorState, selectedSlotIndex, setSelectedSlotIndex,
+    isPhoneMenuOpen, setIsPhoneMenuOpen, isDrinkArmed, isDessertArmed, isTapasArmed,
+    isStylistArmed, setIsWiringModalOpen, activeSlot, activeParty, activeMenuSource,
+    activeTicketQuestion, isMenuOpen, resetFloorSelectionForNewShift,
   } = floorController;
 
   const ticketController = useOrderTicketController({
-    roomSize: effectiveRoomSize,
-    customLayoutRef,
-    screen: 'PLAYING',
-    shiftStatus: ptShiftStatus,
-    setShiftStatus: setPtShiftStatus,
-    showServerIntro: ptShowServerIntro,
-    setShowServerIntro: setPtShowServerIntro,
-    isTutorialOpen: ptIsTutorialOpen,
-    setIsTutorialOpen: setPtIsTutorialOpen,
-    isPreShiftTutorial: ptIsPreShiftTutorial,
-    setIsPreShiftTutorial: setPtIsPreShiftTutorial,
-    shiftHasNewMaterial: false,
-    combo: ptCombo,
-    setCombo: setPtCombo,
-    setMaxCombo: setPtMaxCombo,
-    setScore: setPtScore,
-    scoreRef,
-    setCorrectAnswersCount: setPtCorrect,
-    setWrongAnswersCount: setPtWrong,
-    cookDurationSec: upgradeEffects.cookDurationSec,
-    floorStateRef,
-    commitFloorState,
-    activeMenuSource,
-    selectedSlotIndex,
-    setSelectedSlotIndex,
-    isPhoneMenuOpen,
-    setIsPhoneMenuOpen,
-    activeSlot,
-    activeParty,
-    activePhoneCall: floorState.activePhoneCall,
-    activeTicketQuestion,
-    isMenuOpen,
-    discoveredIdsRef,
-    onAddDiscoveredWords: NOOP,
-    onRecordWrongQuestion: NOOP,
-    onRemoveWrongQuestion: NOOP,
+    roomSize: effectiveRoomSize, customLayoutRef, screen: 'PLAYING', shiftStatus: ptShiftStatus,
+    setShiftStatus: setPtShiftStatus, showServerIntro: ptShowServerIntro,
+    setShowServerIntro: setPtShowServerIntro, isTutorialOpen: ptIsTutorialOpen,
+    setIsTutorialOpen: setPtIsTutorialOpen, isPreShiftTutorial: ptIsPreShiftTutorial,
+    setIsPreShiftTutorial: setPtIsPreShiftTutorial, shiftHasNewMaterial: false,
+    combo: ptCombo, setCombo: setPtCombo, setMaxCombo: setPtMaxCombo, setScore: setPtScore,
+    scoreRef, setCorrectAnswersCount: setPtCorrect, setWrongAnswersCount: setPtWrong,
+    cookDurationSec: upgradeEffects.cookDurationSec, floorStateRef, commitFloorState,
+    activeMenuSource, selectedSlotIndex, setSelectedSlotIndex, isPhoneMenuOpen,
+    setIsPhoneMenuOpen, activeSlot, activeParty, activePhoneCall: floorState.activePhoneCall,
+    activeTicketQuestion, isMenuOpen, discoveredIdsRef,
+    onAddDiscoveredWords: NOOP, onRecordWrongQuestion: NOOP, onRemoveWrongQuestion: NOOP,
   });
 
   finalizePartyOrderRef.current = (slotIdx: number) => {
@@ -315,33 +269,25 @@ export function usePlaytestSandbox({
   };
 
   const resetPlaytestFloor = useCallback(() => {
-    onResetRoomLayoutRef.current(effectiveRoomSize);
-
-    const seed = 700 + levelNumber * 17 + (effectiveRoomSize === 'EXPANDED' ? 99 : 0);
-    const rng = createSeededRng(seed);
-    rngRef.current = rng;
     partyCounterRef.current = 1;
-
-    shiftTrackerRef.current = createShiftSessionTracker(
-      playtestLevelConfig,
-      28,
-      null,
-      difficultyProfile.targetWeight,
-      null
-    );
-
-    const freshState = buildPlaytestResetState({
+    const { freshState, rng, tracker } = executePlaytestSandboxReset({
       effectiveRoomSize,
-      customLayout: customLayoutRef?.current ?? null,
+      customLayoutRef,
+      customizationExtraRef,
+      editorStore,
       stageInWorld,
       worldNumber,
       isExperimental,
       levelNumber,
       playtestLevelConfig,
+      difficultyTargetWeight: difficultyProfile.targetWeight,
       activeHeartIntervalSec,
-      rng,
       createWaitingParty,
+      onResetRoomLayout: (sz) => onResetRoomLayoutRef.current(sz),
+      onResetCustomization: () => onResetCustomizationRef.current?.(),
     });
+    rngRef.current = rng;
+    shiftTrackerRef.current = tracker;
 
     resetFloorSelectionForNewShift();
     ticketController.resetTicketInputState();
@@ -358,6 +304,8 @@ export function usePlaytestSandbox({
   }, [
     effectiveRoomSize,
     customLayoutRef,
+    customizationExtraRef,
+    editorStore,
     stageInWorld,
     worldNumber,
     isExperimental,
@@ -379,14 +327,7 @@ export function usePlaytestSandbox({
     resetPlaytestFloor();
   }, [resetPlaytestFloor, skipNextAutoResetRef]);
 
-  const {
-    handleSpawnGuest,
-    handlePopulateDemoGuests,
-    handleFastCook,
-    handleTriggerPhone,
-    handleToggleOutage,
-    handleBusAll,
-  } = usePlaytestDebugActions({
+  const debugActions = usePlaytestDebugActions({
     floorStateRef,
     commitFloorState,
     rngRef,
@@ -397,70 +338,34 @@ export function usePlaytestSandbox({
     setIsWiringModalOpen,
   });
 
-  const coolerCooldownProgress = floorState.coolerReady
-    ? 100
-    : Math.max(
-        0,
-        Math.min(
-          100,
-          ((upgradeEffects.drinkCooldownSec - floorState.coolerCooldownSec) /
-            Math.max(0.5, upgradeEffects.drinkCooldownSec)) *
-            100
-        )
-      );
-  const podiumCooldownProgress = floorState.podiumReady
-    ? 100
-    : Math.max(
-        0,
-        Math.min(
-          100,
-          ((PODIUM_RECHARGE_SEC - floorState.podiumCooldownSec) / PODIUM_RECHARGE_SEC) * 100
-        )
-      );
+  const metrics = computePlaytestProgressMetrics({
+    floorState,
+    drinkCooldownSec: upgradeEffects.drinkCooldownSec,
+    ptScore,
+    expertScore: difficultyProfile.expertScore,
+  });
 
-  const expertScore = difficultyProfile.expertScore;
-  const isExpertAchieved = ptScore >= expertScore;
-  const expertProgressPct = Math.min(100, Math.round((ptScore / Math.max(1, expertScore)) * 100));
-  const hasIncomingCustomers =
-    floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0;
-
-  const playtestHintText = useMemo(() => {
-    if (renderer === 'THREE_D' && allowOrbitInspect) {
-      return '3D Orbit Active — Drag to rotate, scroll to zoom, or toggle Cam: Locked to interact';
-    }
-    if (floorState.electricityOutage) {
-      return 'Power Outage — Click the Breaker Panel to restore power';
-    }
-    if (isStylistArmed) return 'Stylist Armed — Click or drag onto any empty table to decorate';
-    if (isDrinkArmed || floorState.server.carryingDrink) {
-      return 'Drink Armed — Click or drag onto any guest or waiting party';
-    }
-    if (isDessertArmed || floorState.server.carryingDessert) {
-      return 'Dessert Armed — Click or drag onto a table craving dessert';
-    }
-    if (isTapasArmed || floorState.server.carryingTapas) {
-      return 'Tapas Armed — Click or drag onto a table craving tapas';
-    }
-    if (floorState.server.heldTrays.some((t) => t.targetType === 'PACKAGING')) {
-      return 'Takeout Tray Held — Click the Packaging Table to wrap & collect';
-    }
-    if (floorState.server.heldTrays.length > 0) {
-      return `Holding ${floorState.server.heldTrays.map((t) => `T${t.tableNumber}`).join(', ')} — Click matching table to serve`;
-    }
-    return null;
-  }, [
-    renderer,
-    allowOrbitInspect,
-    floorState.electricityOutage,
-    floorState.server.carryingDrink,
-    floorState.server.carryingDessert,
-    floorState.server.carryingTapas,
-    floorState.server.heldTrays,
-    isStylistArmed,
-    isDrinkArmed,
-    isDessertArmed,
-    isTapasArmed,
-  ]);
+  const playtestHintText = useMemo(
+    () =>
+      buildPlaytestHintText({
+        renderer,
+        allowOrbitInspect,
+        floorState,
+        isStylistArmed,
+        isDrinkArmed,
+        isDessertArmed,
+        isTapasArmed,
+      }),
+    [
+      renderer,
+      allowOrbitInspect,
+      floorState,
+      isStylistArmed,
+      isDrinkArmed,
+      isDessertArmed,
+      isTapasArmed,
+    ]
+  );
 
   return {
     progressSnapshot,
@@ -478,12 +383,7 @@ export function usePlaytestSandbox({
     ptCombo,
     ptShiftStatus,
     setPtShiftStatus,
-    coolerCooldownProgress,
-    podiumCooldownProgress,
-    expertScore,
-    isExpertAchieved,
-    expertProgressPct,
-    hasIncomingCustomers,
+    ...metrics,
     hasElectricityPanel,
     hasPhoneOrders,
     hasDrinkCooler,
@@ -493,11 +393,6 @@ export function usePlaytestSandbox({
     hasTapasStand,
     playtestHintText,
     resetPlaytestFloor,
-    handleSpawnGuest,
-    handlePopulateDemoGuests,
-    handleFastCook,
-    handleTriggerPhone,
-    handleToggleOutage,
-    handleBusAll,
+    ...debugActions,
   };
 }

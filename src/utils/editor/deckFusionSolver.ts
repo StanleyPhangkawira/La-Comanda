@@ -1,5 +1,10 @@
 import type { RoomElevationZone, RoomWallPanel } from '../roomCustomizationTypes';
 import type { AutoJoinedDeckEdges, DeckEdgeSide } from './cozyContextRules';
+import {
+  computePolygonBounds,
+  ensureRingOrientation,
+  rectToContour,
+} from './polygonBoolean2d';
 import { resolveWallPanelEndpoints } from './wallFixtureAttachment';
 
 export interface EdgeIntervalGap {
@@ -25,6 +30,13 @@ export interface DeckEdgeFusionResult {
   openEdgeIntervals: Record<DeckEdgeSide, EdgeIntervalGap[]>;
   bridgeStairs: DeckBridgeStair[];
   joinedNeighborIds: string[];
+}
+
+interface AxisEdgeSeg {
+  side: DeckEdgeSide;
+  coord: number;
+  a: number;
+  b: number;
 }
 
 const DECK_JOIN_GAP_TOL = 28;
@@ -56,13 +68,69 @@ function isFullyCovered(
   return coveredEnd >= edgeMax - FULL_EDGE_COVER_MARGIN;
 }
 
+function extractZoneEdges(zone: RoomElevationZone): {
+  edges: AxisEdgeSeg[];
+  bounds: { left: number; right: number; top: number; bottom: number };
+} {
+  if (zone.contour && zone.contour.length >= 4) {
+    const cw = ensureRingOrientation(
+      zone.contour.map(([x, y]) => [x, y]),
+      true
+    );
+    const b = computePolygonBounds(cw);
+    const edges: AxisEdgeSeg[] = [];
+    for (let i = 0; i < cw.length; i++) {
+      const [ax, ay] = cw[i];
+      const [bx, by] = cw[(i + 1) % cw.length];
+      const dx = bx - ax;
+      const dy = by - ay;
+      if (Math.abs(dy) <= 4 && Math.abs(dx) >= 12) {
+        edges.push({
+          side: dx > 0 ? 'back' : 'front',
+          coord: (ay + by) * 0.5,
+          a: Math.min(ax, bx),
+          b: Math.max(ax, bx),
+        });
+      } else if (Math.abs(dx) <= 4 && Math.abs(dy) >= 12) {
+        edges.push({
+          side: dy > 0 ? 'right' : 'left',
+          coord: (ax + bx) * 0.5,
+          a: Math.min(ay, by),
+          b: Math.max(ay, by),
+        });
+      }
+    }
+    return {
+      edges,
+      bounds: { left: b.left, right: b.right, top: b.top, bottom: b.bottom },
+    };
+  }
+
+  const left = zone.x - zone.w * 0.5;
+  const right = zone.x + zone.w * 0.5;
+  const top = zone.y - zone.d * 0.5;
+  const bottom = zone.y + zone.d * 0.5;
+  return {
+    edges: [
+      { side: 'back', coord: top, a: left, b: right },
+      { side: 'front', coord: bottom, a: left, b: right },
+      { side: 'left', coord: left, a: top, b: bottom },
+      { side: 'right', coord: right, a: top, b: bottom },
+    ],
+    bounds: { left, right, top, bottom },
+  };
+}
+
+function oppositeSide(side: DeckEdgeSide): DeckEdgeSide {
+  if (side === 'back') return 'front';
+  if (side === 'front') return 'back';
+  if (side === 'left') return 'right';
+  return 'left';
+}
+
 /**
- * Computes partial-span edge auto-fusion intervals AND stepped deck-to-deck bridge stairs
- * for a `RoomElevationZone` against all neighboring decks:
- * - Same-height touching decks (`|Δelev| <= 8`) open only their exact shared overlap span
- *   so overhangs keep railings/colliders while shared seams fuse wide open.
- * - Stepped touching decks (`16 <= Δelev <= 128`) automatically synthesize a compact
- *   connecting stair flight on the higher deck and carve open railing mouths on both decks.
+ * Computes contour-aware partial-span edge auto-fusion intervals AND stepped deck-to-deck
+ * bridge stairs for a `RoomElevationZone` against all neighboring decks/slabs.
  */
 export function computeDeckEdgeFusion(
   zone: RoomElevationZone,
@@ -93,10 +161,7 @@ export function computeDeckEdgeFusion(
     };
   }
 
-  const aLeft = zone.x - zone.w * 0.5;
-  const aRight = zone.x + zone.w * 0.5;
-  const aTop = zone.y - zone.d * 0.5;
-  const aBot = zone.y + zone.d * 0.5;
+  const aInfo = extractZoneEdges(zone);
 
   const tryHandleSide = (
     side: DeckEdgeSide,
@@ -131,7 +196,6 @@ export function computeDeckEdgeFusion(
     openEdgeIntervals[side].push(gap);
     joinedNeighbors.add(other.id);
 
-    // Higher deck owns the connecting bridge stair flight descending onto the lower deck
     if (elevDiff > 0) {
       const steps = Math.max(2, Math.min(6, Math.round(absDiff / 18)));
       bridgeStairs.push({
@@ -153,28 +217,25 @@ export function computeDeckEdgeFusion(
 
     const elevDiff = zone.elevation - other.elevation;
     const isSameHeight = Math.abs(elevDiff) <= DECK_JOIN_HEIGHT_TOL;
-    const bLeft = other.x - other.w * 0.5;
-    const bRight = other.x + other.w * 0.5;
-    const bTop = other.y - other.d * 0.5;
-    const bBot = other.y + other.d * 0.5;
+    const bInfo = extractZoneEdges(other);
 
-    const xOv = overlapBounds(aLeft, aRight, bLeft, bRight);
-    const yOv = overlapBounds(aTop, aBot, bTop, bBot);
+    for (const ae of aInfo.edges) {
+      const opp = oppositeSide(ae.side);
+      const maxOverlapDepth = isSameHeight
+        ? ae.side === 'back' || ae.side === 'front'
+          ? bInfo.bounds.bottom - bInfo.bounds.top
+          : bInfo.bounds.right - bInfo.bounds.left
+        : DECK_JOIN_GAP_TOL * 2;
+      const isMinSide = ae.side === 'back' || ae.side === 'left';
 
-    if (xOv) {
-      if (bBot >= aTop - DECK_JOIN_GAP_TOL && bTop < aTop && (isSameHeight || bBot <= aTop + DECK_JOIN_GAP_TOL * 2)) {
-        tryHandleSide('back', other, xOv, isSameHeight, elevDiff);
-      }
-      if (bTop <= aBot + DECK_JOIN_GAP_TOL && bBot > aBot && (isSameHeight || bTop >= aBot - DECK_JOIN_GAP_TOL * 2)) {
-        tryHandleSide('front', other, xOv, isSameHeight, elevDiff);
-      }
-    }
-    if (yOv) {
-      if (bRight >= aLeft - DECK_JOIN_GAP_TOL && bLeft < aLeft && (isSameHeight || bRight <= aLeft + DECK_JOIN_GAP_TOL * 2)) {
-        tryHandleSide('left', other, yOv, isSameHeight, elevDiff);
-      }
-      if (bLeft <= aRight + DECK_JOIN_GAP_TOL && bRight > aRight && (isSameHeight || bLeft >= aRight - DECK_JOIN_GAP_TOL * 2)) {
-        tryHandleSide('right', other, yOv, isSameHeight, elevDiff);
+      for (const be of bInfo.edges) {
+        if (be.side !== opp) continue;
+        const ov = overlapBounds(ae.a, ae.b, be.a, be.b);
+        if (!ov) continue;
+        const delta = isMinSide ? be.coord - ae.coord : ae.coord - be.coord;
+        if (delta >= -DECK_JOIN_GAP_TOL && delta <= maxOverlapDepth) {
+          tryHandleSide(ae.side, other, ov, isSameHeight, elevDiff);
+        }
       }
     }
   }
@@ -182,10 +243,10 @@ export function computeDeckEdgeFusion(
   return {
     joinedEdges,
     fullSuppress: {
-      back: isFullyCovered(aLeft, aRight, openEdgeIntervals.back),
-      front: isFullyCovered(aLeft, aRight, openEdgeIntervals.front),
-      left: isFullyCovered(aTop, aBot, openEdgeIntervals.left),
-      right: isFullyCovered(aTop, aBot, openEdgeIntervals.right),
+      back: isFullyCovered(aInfo.bounds.left, aInfo.bounds.right, openEdgeIntervals.back),
+      front: isFullyCovered(aInfo.bounds.left, aInfo.bounds.right, openEdgeIntervals.front),
+      left: isFullyCovered(aInfo.bounds.top, aInfo.bounds.bottom, openEdgeIntervals.left),
+      right: isFullyCovered(aInfo.bounds.top, aInfo.bounds.bottom, openEdgeIntervals.right),
     },
     openEdgeIntervals,
     bridgeStairs,
@@ -194,8 +255,8 @@ export function computeDeckEdgeFusion(
 }
 
 /**
- * Checks whether a deck/loft touches any custom `RoomWallPanel` along its back, left, or right edge
- * so interior-wall-mounted lofts auto-suppress wall-side railings and spawn cantilever brackets.
+ * Checks whether a deck/loft contour touches any custom `RoomWallPanel` along its back, left,
+ * or right edges so interior-wall-mounted lofts suppress wall-side railings & add brackets.
  */
 export function detectDeckCustomWallContacts(
   zone: RoomElevationZone,
@@ -204,10 +265,7 @@ export function detectDeckCustomWallContacts(
   const out = { back: false, left: false, right: false };
   if (!wallPanels || wallPanels.length === 0) return out;
 
-  const aLeft = zone.x - zone.w * 0.5;
-  const aRight = zone.x + zone.w * 0.5;
-  const aTop = zone.y - zone.d * 0.5;
-  const aBot = zone.y + zone.d * 0.5;
+  const { edges } = extractZoneEdges(zone);
   const tol = 28;
 
   for (const panel of wallPanels) {
@@ -221,21 +279,19 @@ export function detectDeckCustomWallContacts(
     const maxY = Math.max(a.y, b.y);
     const halfT = panel.thickness * 0.5;
 
-    // Horizontal wall touching back edge
-    if (Math.abs(ty) < 0.25 && Math.abs(panel.y + halfT - aTop) <= tol) {
-      if (Math.min(aRight, maxX) - Math.max(aLeft, minX) >= zone.w * 0.55) {
-        out.back = true;
-      }
-    }
-    // Vertical wall touching left or right edge
-    if (Math.abs(tx) < 0.25) {
-      const yCover = Math.min(aBot, maxY) - Math.max(aTop, minY);
-      if (yCover >= zone.d * 0.55) {
-        if (Math.abs(panel.x + halfT - aLeft) <= tol || Math.abs(panel.x - halfT - aLeft) <= tol) {
-          out.left = true;
+    for (const e of edges) {
+      const span = Math.max(24, e.b - e.a);
+      if (e.side === 'back' && Math.abs(ty) < 0.25 && Math.abs(panel.y + halfT - e.coord) <= tol) {
+        if (Math.min(e.b, maxX) - Math.max(e.a, minX) >= span * 0.55) {
+          out.back = true;
         }
-        if (Math.abs(panel.x - halfT - aRight) <= tol || Math.abs(panel.x + halfT - aRight) <= tol) {
-          out.right = true;
+      }
+      if ((e.side === 'left' || e.side === 'right') && Math.abs(tx) < 0.25) {
+        const yCover = Math.min(e.b, maxY) - Math.max(e.a, minY);
+        if (yCover >= span * 0.55) {
+          if (Math.abs(panel.x + halfT - e.coord) <= tol || Math.abs(panel.x - halfT - e.coord) <= tol) {
+            out[e.side] = true;
+          }
         }
       }
     }

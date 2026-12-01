@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { TableSlot } from '../../../types/game';
+import type { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
 import {
   PaintArcSwatch,
@@ -17,6 +18,7 @@ export interface EditorPaintSwatchArcProps {
   } | null;
   slots: readonly TableSlot[];
   extra: RoomCustomizationExtra;
+  customLayout?: CustomRoomLayout | null;
   isOrbiting: boolean;
   onApplySwatch: (swatch: PaintArcSwatch) => void;
   onClose: () => void;
@@ -104,15 +106,26 @@ export const EditorPaintSwatchArc: React.FC<EditorPaintSwatchArcProps> = ({
   anchor,
   slots,
   extra,
+  customLayout,
   isOrbiting,
   onApplySwatch,
 }) => {
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [activeTabIdx, setActiveTabIdx] = useState(0);
+
+  useEffect(() => {
+    setHoveredLabel(null);
+    setActiveTabIdx(0);
+  }, [anchor]);
 
   if (!anchor || isOrbiting) return null;
 
-  const palette = resolveContextualPaintSwatches(anchor.target, slots, extra);
-  if (!palette || (palette.outer.length === 0 && palette.inner.length === 0)) {
+  const palette = resolveContextualPaintSwatches(anchor.target, slots, extra, customLayout);
+  if (!palette) return null;
+  const activeTab = palette.tabs?.[activeTabIdx] ?? null;
+  const outerRing = activeTab ? activeTab.outer : palette.outer;
+  const innerRing = activeTab ? activeTab.inner : palette.inner;
+  if (outerRing.length === 0 && innerRing.length === 0) {
     return null;
   }
 
@@ -170,32 +183,57 @@ export const EditorPaintSwatchArc: React.FC<EditorPaintSwatchArcProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-40">
-      {/* Subtle hovered swatch name pill right above the arc — zero clutter */}
+      {/* Subtle hovered swatch name pill + contextual floor/trim/support tab bar */}
       <div
         style={{
           left: `${cx}px`,
-          top: `${Math.max(58, cy - 118)}px`,
+          top: `${Math.max(58, cy - (palette.tabs ? 136 : 118))}px`,
         }}
-        className="fixed -translate-x-1/2 rounded-full border border-white/20 bg-[#18111C]/90 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FFF8E7] shadow-md backdrop-blur-sm"
+        className="fixed flex -translate-x-1/2 flex-col items-center gap-1"
       >
-        {hoveredLabel ?? palette.title}
+        <div className="rounded-full border border-white/20 bg-[#18111C]/90 px-2.5 py-0.5 text-[10px] font-bold tracking-wide text-[#FFF8E7] shadow-md backdrop-blur-sm">
+          {hoveredLabel ?? palette.title}
+        </div>
+        {palette.tabs && palette.tabs.length > 1 && (
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-[#18111C]/92 p-0.5 shadow-md backdrop-blur-sm">
+            {palette.tabs.map((tab, idx) => (
+              <button
+                key={tab.id}
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setHoveredLabel(null);
+                  setActiveTabIdx(idx);
+                }}
+                className={`rounded-full px-2 py-0.5 text-[9px] font-bold transition-colors ${
+                  idx === activeTabIdx
+                    ? 'bg-amber-400 text-[#1E130A]'
+                    : 'text-[#FFF8E7]/75 hover:bg-white/10'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Outer curved swatch arc (widens cleanly for 12–14 floor designs) */}
       {renderArcRing(
-        palette.outer,
-        palette.outer.length > 10 ? 132 : 118,
-        palette.outer.length > 10 ? -78 : -58,
-        palette.outer.length > 10 ? 148 : 128
+        outerRing,
+        outerRing.length > 10 ? 132 : 118,
+        outerRing.length > 10 ? -78 : -58,
+        outerRing.length > 10 ? 148 : 128
       )}
 
       {/* Inner concentric curved swatch arc (upgraded floors, tints, trims, wood finishes) */}
-      {palette.inner.length > 0 &&
+      {innerRing.length > 0 &&
         renderArcRing(
-          palette.inner,
-          palette.inner.length > 8 ? 90 : 80,
-          palette.inner.length > 8 ? -68 : -32,
-          palette.inner.length > 8 ? 138 : 108
+          innerRing,
+          innerRing.length > 8 ? 90 : 80,
+          innerRing.length > 8 ? -68 : -32,
+          innerRing.length > 8 ? 138 : 108
         )}
     </div>
   );

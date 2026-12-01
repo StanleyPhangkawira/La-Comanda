@@ -24,7 +24,7 @@ import { LevelFloorDiffSummary } from '../engine/tableProgression';
 import { LevelIntroBrief } from '../engine/levelIntroBriefs';
 import { OstTrackInfo, soundFX } from '../utils/sound';
 import { ServerBriefingBubble } from './ServerBriefingBubble';
-import { LegacyAwareFloorRenderer } from './floor/LegacyAwareFloorRenderer';
+import { World1Hybrid3DFloor } from './diorama3d/World1Hybrid3DFloor';
 import { buildCampaignFloorProps } from './playtest/buildPlaytestFloorProps';
 import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import { TutorialRecipeModal } from './TutorialRecipeModal';
@@ -309,15 +309,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
           WebkitTouchCallout: 'none',
         }}
       >
-        <LegacyAwareFloorRenderer
-          mode={visualStyle}
-          floorProps={commonFloorProps}
-          legacyExtras={
-            playtestMode
-              ? { blackoutBg: playtestBlackoutBg, customBgUrl: playtestCustomBgUrl }
-              : undefined
-          }
-        />
+        <World1Hybrid3DFloor {...commonFloorProps} />
       </main>
 
       <ShiftHudConsole

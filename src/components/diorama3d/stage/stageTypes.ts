@@ -27,11 +27,11 @@ import type { World1CustomPropsAndElevationsHandle } from '../world1CustomPropsA
 import type { World1StairsManagerHandle } from '../world1StairsMeshBuilder';
 import type { World1FencesManagerHandle } from '../world1FencesBuilder';
 import type { World1ShadowCatcherHandle } from '../world1ShadowCatcher3D';
-import type { World1SeatingStyleOverlayHandle } from '../world1SeatingStyleBuilder';
 import type { World11PatioAndAwningHandle } from '../world11PatioAndAwning3D';
 import type { EditorGhostPreview3DHandle, EditorGhostPreviewOptions } from '../editor/ghostPreview3D';
 import type { EditorTactileFx3DHandle } from '../editor/editorTactileFx3D';
 import type { EditorShapeOutline3DHandle } from '../editor/editorShapeOutline3D';
+import type { EditorHoverArrows3DHandle } from '../editor/editorHoverArrows3D';
 import type {
   ThreeEditorPickResult,
   ThreeEditorWallHit,
@@ -122,7 +122,11 @@ export interface UseWorld1ThreeStageOptions {
 
 export interface World1ThreeStageHandle {
   applyLockedViewBox: (vx: number, vy: number, vbW: number, vbH: number) => void;
-  pickEditorTargetAtClient: (clientX: number, clientY: number) => ThreeEditorPickResult | null;
+  pickEditorTargetAtClient: (
+    clientX: number,
+    clientY: number,
+    opts?: { allowWallPanels?: boolean }
+  ) => ThreeEditorPickResult | null;
   raycastSurfaceAtClient: (
     clientX: number,
     clientY: number,
@@ -135,6 +139,7 @@ export interface World1ThreeStageHandle {
     clientY: number,
     elevationY: number
   ) => { x: number; y: number } | null;
+  getActiveCameraAndRect: () => { camera: THREE.Camera; rect: DOMRect } | null;
 }
 
 export interface ActiveStageHandles {
@@ -143,7 +148,6 @@ export interface ActiveStageHandles {
   floorZones: World1FloorZones3DHandle | null;
   archProps: World1ArchPropsHandle | null;
   tablesMgr: World1TablesManagerHandle | null;
-  seatingStylesMgr: World1SeatingStyleOverlayHandle | null;
   customExtrasMgr: World1CustomPropsAndElevationsHandle | null;
   stairsMgr?: World1StairsManagerHandle | null;
   fencesMgr?: World1FencesManagerHandle | null;
@@ -155,6 +159,7 @@ export interface ActiveStageHandles {
   ghostPreviewMgr?: EditorGhostPreview3DHandle | null;
   tactileFxMgr?: EditorTactileFx3DHandle | null;
   shapeOutlineMgr?: EditorShapeOutline3DHandle | null;
+  hoverArrowsMgr?: EditorHoverArrows3DHandle | null;
 }
 
 export const IS_SOFTWARE_GL = (() => {

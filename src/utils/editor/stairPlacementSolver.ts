@@ -1,199 +1,35 @@
 import type {
+  FloorSlab,
   RoomElevationZone,
   RoomStaircase,
-  StaircaseStyleId,
 } from '../roomCustomizationTypes';
 import { DECK_ELEVATION_MAX, DECK_ELEVATION_MIN } from '../roomCustomizationTypes';
 import type { StairPortal } from '../../engine/topology/topologyTypesAndMeta';
+import { computePolygonBounds, isPointInRing } from './polygonBoolean2d';
+import {
+  getDefaultStairStyleForWorld,
+  getStaircaseStyleSpec,
+  STAIRCASE_STYLE_CATALOG,
+  StaircaseStyleSpec,
+  StairRailMotif,
+} from './staircaseCatalog';
 
-export type StairRailMotif =
-  | 'TURNED_BRASS'
-  | 'WROUGHT_SCROLL'
-  | 'CLOCKWORK_GEARS'
-  | 'STAINED_NOUVEAU'
-  | 'HARBOR_ROPE'
-  | 'GLASS_CANTILEVER'
-  | 'BOTANICAL_TRELLIS'
-  | 'GALA_GLOBES'
-  | 'PAPER_LANTERNS'
-  | 'CHALET_XBRACE'
-  | 'MARINE_CABLE'
-  | 'ROYAL_BALUSTER';
+export {
+  getDefaultStairStyleForWorld,
+  getStaircaseStyleSpec,
+  STAIRCASE_STYLE_CATALOG,
+  type StaircaseStyleSpec,
+  type StairRailMotif,
+};
 
-export interface StaircaseStyleSpec {
-  id: StaircaseStyleId;
-  worldNumber: number;
+export interface NeedsStairsBeacon {
+  slabId: string;
   label: string;
-  shortLabel: string;
-  treadHex: string;
-  riserHex: string;
-  stringerHex: string;
-  railHex: string;
-  accentHex: string;
-  runnerHex?: string;
-  motif: StairRailMotif;
-}
-
-export const STAIRCASE_STYLE_CATALOG: readonly StaircaseStyleSpec[] = [
-  {
-    id: 'stair_w1',
-    worldNumber: 1,
-    label: 'W1 Terracotta Café',
-    shortLabel: 'W1 Café',
-    treadHex: '#C97544',
-    riserHex: '#FBC04E',
-    stringerHex: '#412435',
-    railHex: '#F7BA55',
-    accentHex: '#FDE68A',
-    runnerHex: '#8C4853',
-    motif: 'TURNED_BRASS',
-  },
-  {
-    id: 'stair_w2',
-    worldNumber: 2,
-    label: 'W2 Patio Andaluz',
-    shortLabel: 'W2 Patio',
-    treadHex: '#E59F71',
-    riserHex: '#2563EB',
-    stringerHex: '#5C4337',
-    railHex: '#29201B',
-    accentHex: '#F6E6D0',
-    motif: 'WROUGHT_SCROLL',
-  },
-  {
-    id: 'stair_w3',
-    worldNumber: 3,
-    label: 'W3 Clockwork Brasserie',
-    shortLabel: 'W3 Brass',
-    treadHex: '#854D27',
-    riserHex: '#452412',
-    stringerHex: '#1D382D',
-    railHex: '#FBBF24',
-    accentHex: '#FCD34D',
-    runnerHex: '#B91C1C',
-    motif: 'CLOCKWORK_GEARS',
-  },
-  {
-    id: 'stair_w4',
-    worldNumber: 4,
-    label: 'W4 Barcelona Velvet',
-    shortLabel: 'W4 Velvet',
-    treadHex: '#FCE4D8',
-    riserHex: '#E89B9E',
-    stringerHex: '#4E224A',
-    railHex: '#FDE047',
-    accentHex: '#F472B6',
-    motif: 'STAINED_NOUVEAU',
-  },
-  {
-    id: 'stair_w5',
-    worldNumber: 5,
-    label: 'W5 Coastal Cantina',
-    shortLabel: 'W5 Coast',
-    treadHex: '#E5CFAA',
-    riserHex: '#D5BA90',
-    stringerHex: '#1D3550',
-    railHex: '#F3E4CA',
-    accentHex: '#38BDF8',
-    motif: 'HARBOR_ROPE',
-  },
-  {
-    id: 'stair_w6',
-    worldNumber: 6,
-    label: 'W6 Downtown Loft',
-    shortLabel: 'W6 Loft',
-    treadHex: '#6B4F41',
-    riserHex: '#3F2E26',
-    stringerHex: '#27272A',
-    railHex: '#2DD4BF',
-    accentHex: '#C7D2FE',
-    motif: 'GLASS_CANTILEVER',
-  },
-  {
-    id: 'stair_w7',
-    worldNumber: 7,
-    label: 'W7 Invernadero',
-    shortLabel: 'W7 Garden',
-    treadHex: '#E3E5CE',
-    riserHex: '#CED6B6',
-    stringerHex: '#274231',
-    railHex: '#166534',
-    accentHex: '#F472B6',
-    motif: 'BOTANICAL_TRELLIS',
-  },
-  {
-    id: 'stair_w8',
-    worldNumber: 8,
-    label: 'W8 Gran Gala Rooftop',
-    shortLabel: 'W8 Gala',
-    treadHex: '#F7EBD5',
-    riserHex: '#D1B990',
-    stringerHex: '#2F1D42',
-    railHex: '#FACC15',
-    accentHex: '#FEF08A',
-    runnerHex: '#DC2626',
-    motif: 'GALA_GLOBES',
-  },
-  {
-    id: 'stair_w9',
-    worldNumber: 9,
-    label: 'W9 Night Market',
-    shortLabel: 'W9 Market',
-    treadHex: '#C79B63',
-    riserHex: '#8C6239',
-    stringerHex: '#4A341E',
-    railHex: '#92400E',
-    accentHex: '#F59E0B',
-    motif: 'PAPER_LANTERNS',
-  },
-  {
-    id: 'stair_w10',
-    worldNumber: 10,
-    label: 'W10 Sierra Chalet',
-    shortLabel: 'W10 Chalet',
-    treadHex: '#C89D72',
-    riserHex: '#784421',
-    stringerHex: '#2A3D3A',
-    railHex: '#5C3419',
-    accentHex: '#34D399',
-    motif: 'CHALET_XBRACE',
-  },
-  {
-    id: 'stair_w11',
-    worldNumber: 11,
-    label: 'W11 Harbor Terrace',
-    shortLabel: 'W11 Harbor',
-    treadHex: '#F1F6FA',
-    riserHex: '#BCCCD8',
-    stringerHex: '#1C2F4A',
-    railHex: '#60A5FA',
-    accentHex: '#2563EB',
-    motif: 'MARINE_CABLE',
-  },
-  {
-    id: 'stair_w12',
-    worldNumber: 12,
-    label: 'W12 Plaza Real',
-    shortLabel: 'W12 Royal',
-    treadHex: '#FFF8EB',
-    riserHex: '#DAC6A4',
-    stringerHex: '#401F3E',
-    railHex: '#CA8A04',
-    accentHex: '#FACC15',
-    runnerHex: '#A21CAF',
-    motif: 'ROYAL_BALUSTER',
-  },
-];
-
-export function getStaircaseStyleSpec(styleId?: string | null): StaircaseStyleSpec {
-  return (
-    STAIRCASE_STYLE_CATALOG.find((s) => s.id === styleId) ?? STAIRCASE_STYLE_CATALOG[0]
-  );
-}
-
-export function getDefaultStairStyleForWorld(worldNumber: number): StaircaseStyleId {
-  const clamped = Math.max(1, Math.min(12, Math.round(worldNumber)));
-  return `stair_w${clamped}` as StaircaseStyleId;
+  x: number;
+  y: number;
+  bottomY: number;
+  topY: number;
+  rotationY: number;
 }
 
 export function clampStaircaseDimensions(s: RoomStaircase): RoomStaircase {
@@ -204,15 +40,47 @@ export function clampStaircaseDimensions(s: RoomStaircase): RoomStaircase {
   return { ...s, bottomY, topY, width, run };
 }
 
+function nearestEdgeToContour(
+  x: number,
+  y: number,
+  contour: ReadonlyArray<readonly [number, number]>
+): { dist: number; rotY: number } {
+  let bestDist = Infinity;
+  let bestRotY = 0;
+  for (let i = 0; i < contour.length; i++) {
+    const [ax, ay] = contour[i];
+    const [bx, by] = contour[(i + 1) % contour.length];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / lenSq));
+    const px = ax + dx * t;
+    const py = ay + dy * t;
+    const d = Math.hypot(x - px, y - py);
+    if (d < bestDist) {
+      bestDist = d;
+      // Clockwise Y-down: inward normal into slab is (-dy, dx)
+      const inX = -dy / Math.sqrt(lenSq);
+      const inY = dx / Math.sqrt(lenSq);
+      bestRotY = Math.atan2(inX, -inY);
+    }
+  }
+  return { dist: bestDist, rotY: bestRotY };
+}
+
 /**
- * Inspects nearby elevated floors/decks when stamping a standalone staircase and snaps
- * its bottom/top elevation (and climb direction if right against a slab edge) cleanly.
+ * Inspects nearby elevated floors/decks/pits (`FloorSlab[]` or `RoomElevationZone[]`) when stamping
+ * a staircase and snaps `bottomY` / `topY` between the lower and upper floor levels
+ * (supporting `Pit <-> 1F`, `1F <-> Mezz/2F`, AND `2F <-> 3F`!).
  */
 export function autoSnapStaircaseToFloors(params: {
   x: number;
   y: number;
   rotationY: number;
   zones: readonly RoomElevationZone[];
+  slabs?: readonly FloorSlab[];
+  baseElevY?: number;
   defaultRise?: number;
 }): {
   x: number;
@@ -222,51 +90,129 @@ export function autoSnapStaircaseToFloors(params: {
   run: number;
   rotationY: number;
 } {
-  const { x, y, rotationY, zones, defaultRise = 128 } = params;
+  const { x, y, rotationY, zones, slabs, baseElevY, defaultRise = 128 } = params;
   const SNAP_DIST = 148;
 
-  let bestZone: RoomElevationZone | null = null;
+  interface CandidateSlab {
+    id: string;
+    elevation: number;
+    left: number;
+    right: number;
+    top: number;
+    bot: number;
+    contour?: Array<[number, number]>;
+  }
+
+  const cands: CandidateSlab[] =
+    slabs && slabs.length > 0
+      ? slabs.map((s) => {
+          const b = computePolygonBounds(s.contour);
+          return {
+            id: s.id,
+            elevation: s.elevationY,
+            left: b.left,
+            right: b.right,
+            top: b.top,
+            bot: b.bottom,
+            contour: s.contour,
+          };
+        })
+      : zones.map((z) => ({
+          id: z.id,
+          elevation: z.elevation,
+          left: z.x - z.w * 0.5,
+          right: z.x + z.w * 0.5,
+          top: z.y - z.d * 0.5,
+          bot: z.y + z.d * 0.5,
+          contour: z.contour,
+        }));
+
+  // Find lower surface height directly under cursor (or baseElevY if passed)
+  let lowerFootElev = typeof baseElevY === 'number' ? Math.round(baseElevY) : 0;
+  if (typeof baseElevY !== 'number') {
+    for (const c of cands) {
+      const inside =
+        c.contour && c.contour.length >= 4
+          ? isPointInRing(x, y, c.contour)
+          : x >= c.left && x <= c.right && y >= c.top && y <= c.bot;
+      if (inside && c.elevation > lowerFootElev && c.elevation < 240) {
+        lowerFootElev = Math.round(c.elevation);
+      }
+    }
+  }
+
+  let bestZone: CandidateSlab | null = null;
   let bestDist = SNAP_DIST;
   let bestEdgeRot = rotationY;
 
-  for (const z of zones) {
+  for (const z of cands) {
     if (Math.abs(z.elevation) < 16) continue;
-    const left = z.x - z.w * 0.5;
-    const right = z.x + z.w * 0.5;
-    const top = z.y - z.d * 0.5;
-    const bot = z.y + z.d * 0.5;
-    const clampedX = Math.max(left, Math.min(right, x));
-    const clampedY = Math.max(top, Math.min(bot, y));
-    const dist = Math.hypot(x - clampedX, y - clampedY);
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestZone = z;
-      // Compute which edge of the slab the cursor is nearest so the top of the stairs meets that edge
-      const dFront = Math.abs(y - bot);
-      const dBack = Math.abs(y - top);
-      const dLeft = Math.abs(x - left);
-      const dRight = Math.abs(x - right);
+    let dist = Infinity;
+    let rotY = rotationY;
+
+    if (z.contour && z.contour.length >= 4) {
+      const inside = isPointInRing(x, y, z.contour);
+      const edge = nearestEdgeToContour(x, y, z.contour);
+      dist = inside && Math.abs(z.elevation - lowerFootElev) >= 16 ? Math.min(edge.dist, 32) : edge.dist;
+      rotY = edge.rotY;
+    } else {
+      const clampedX = Math.max(z.left, Math.min(z.right, x));
+      const clampedY = Math.max(z.top, Math.min(z.bot, y));
+      dist = Math.hypot(x - clampedX, y - clampedY);
+      const dFront = Math.abs(y - z.bot);
+      const dBack = Math.abs(y - z.top);
+      const dLeft = Math.abs(x - z.left);
+      const dRight = Math.abs(x - z.right);
       const m = Math.min(dFront, dBack, dLeft, dRight);
-      if (m === dFront) bestEdgeRot = 0; // climbs toward -Y (into back of room / slab)
-      else if (m === dBack) bestEdgeRot = Math.PI; // climbs toward +Y
-      else if (m === dLeft) bestEdgeRot = Math.PI / 2; // climbs toward +X
-      else bestEdgeRot = -Math.PI / 2; // climbs toward -X
+      if (m === dFront) rotY = 0;
+      else if (m === dBack) rotY = Math.PI;
+      else if (m === dLeft) rotY = Math.PI / 2;
+      else rotY = -Math.PI / 2;
+    }
+
+    // Prefer a slab at a different height than lowerFootElev (e.g., 2F -> 3F)
+    const heightDiff = Math.abs(z.elevation - lowerFootElev);
+    const score = heightDiff < 16 ? dist + 200 : dist;
+    if (dist < SNAP_DIST && score < bestDist) {
+      bestDist = score;
+      bestZone = z;
+      bestEdgeRot = rotY;
     }
   }
 
   if (!bestZone) {
+    const startY = Math.max(0, lowerFootElev);
     return {
       x: Math.round(x),
       y: Math.round(y),
-      bottomY: 0,
-      topY: Math.max(32, defaultRise),
+      bottomY: startY,
+      topY: startY + Math.max(32, defaultRise),
       run: Math.max(120, Math.min(240, Math.round(defaultRise * 1.15))),
       rotationY,
     };
   }
 
-  const bottomY = Math.min(0, bestZone.elevation);
-  const topY = Math.max(0, bestZone.elevation);
+  let partnerElev = 0;
+  if (bestZone.elevation > 0) {
+    // Check if another lower slab (e.g. 2F at +128) sits under the stair foot when targeting 3F (+256)
+    const dirX = Math.sin(bestEdgeRot);
+    const dirY = -Math.cos(bestEdgeRot);
+    const footX = x - dirX * 64;
+    const footY = y - dirY * 64;
+    let bestBelow = 0;
+    for (const c of cands) {
+      if (c.id === bestZone.id || c.elevation >= bestZone.elevation - 16 || c.elevation < 0) continue;
+      const inside =
+        c.contour && c.contour.length >= 4
+          ? isPointInRing(footX, footY, c.contour) || isPointInRing(x, y, c.contour)
+          : (footX >= c.left - 24 && footX <= c.right + 24 && footY >= c.top - 24 && footY <= c.bot + 24);
+      if (inside && c.elevation > bestBelow) bestBelow = Math.round(c.elevation);
+    }
+    partnerElev = bestBelow;
+  }
+
+  const bottomY = Math.min(partnerElev, bestZone.elevation);
+  const topY = Math.max(partnerElev, bestZone.elevation);
   const rise = Math.max(24, topY - bottomY);
   const run = Math.max(96, Math.min(260, Math.round(rise * 1.15)));
   return {
@@ -275,17 +221,17 @@ export function autoSnapStaircaseToFloors(params: {
     bottomY,
     topY,
     run,
-    rotationY: bestEdgeRot,
+    rotationY: Number(bestEdgeRot.toFixed(3)),
   };
 }
 
 /**
  * Converts standalone staircases touching a floor tier into walkable `StairPortal`s so
- * servers & guests smoothly walk up and down player-placed staircases.
+ * servers & guests smoothly walk up and down player-placed staircases (including 2F <-> 3F).
  */
 export function buildStairPortalsForTier(
   tierId: string,
-  tierBounds: { x: number; y: number; w: number; d: number; elevation: number },
+  tierBounds: { x: number; y: number; w: number; d: number; elevation: number; contour?: Array<[number, number]> },
   staircases: readonly RoomStaircase[] | undefined
 ): StairPortal[] {
   if (!staircases || staircases.length === 0) return [];
@@ -309,14 +255,15 @@ export function buildStairPortalsForTier(
     const topY = st.y + dirY * (st.run * 0.5);
 
     const margin = 84;
-    if (
-      topX < left - margin ||
-      topX > right + margin ||
-      topY < top - margin ||
-      topY > bot + margin
-    ) {
-      continue;
-    }
+    const nearContour =
+      tierBounds.contour && tierBounds.contour.length >= 4
+        ? isPointInRing(topX, topY, tierBounds.contour) ||
+          nearestEdgeToContour(topX, topY, tierBounds.contour).dist <= margin
+        : topX >= left - margin &&
+          topX <= right + margin &&
+          topY >= top - margin &&
+          topY <= bot + margin;
+    if (!nearContour) continue;
 
     const dFront = Math.abs(topY - bot);
     const dBack = Math.abs(topY - top);
@@ -338,4 +285,115 @@ export function buildStairPortalsForTier(
     });
   }
   return out;
+}
+
+/**
+ * Finds elevated or sunken `FloorSlab`s that are not yet reachable from `1F` (`Y = 0`)
+ * via staircases or built-in steps, returning ideal edge positions for subtle `"Needs Stairs"` beacons.
+ */
+export function findNeedsStairsBeacons(
+  slabs: readonly FloorSlab[],
+  staircases: readonly RoomStaircase[] | undefined
+): NeedsStairsBeacon[] {
+  const nonGround = slabs.filter((s) => Math.abs(s.elevationY) > 16);
+  if (nonGround.length === 0) return [];
+  const stairs = staircases ?? [];
+
+  const connected = new Set<string>();
+  // Ground (0) is the root; seed slabs that touch ground via built-in steps or staircases
+  const groundSlabs = slabs.filter((s) => Math.abs(s.elevationY) <= 16);
+  const queue: FloorSlab[] = [];
+
+  const slabMatchesElevAndNear = (s: FloorSlab, elevY: number, px: number, py: number): boolean => {
+    if (Math.abs(s.elevationY - elevY) > 28) return false;
+    if (isPointInRing(px, py, s.contour)) return true;
+    return nearestEdgeToContour(px, py, s.contour).dist <= 84;
+  };
+
+  for (const s of nonGround) {
+    if (s.hasSteps && Math.abs(s.elevationY) <= 96) {
+      connected.add(s.id);
+      queue.push(s);
+      continue;
+    }
+    const reachesGround = stairs.some((st) => {
+      const dirX = Math.sin(st.rotationY);
+      const dirY = -Math.cos(st.rotationY);
+      const topX = st.x + dirX * (st.run * 0.5);
+      const topY = st.y + dirY * (st.run * 0.5);
+      const botX = st.x - dirX * (st.run * 0.5);
+      const botY = st.y - dirY * (st.run * 0.5);
+      if (s.elevationY > 0) {
+        return Math.abs(st.bottomY) <= 20 && slabMatchesElevAndNear(s, st.topY, topX, topY);
+      }
+      return Math.abs(st.topY) <= 20 && slabMatchesElevAndNear(s, st.bottomY, botX, botY);
+    });
+    if (reachesGround) {
+      connected.add(s.id);
+      queue.push(s);
+    }
+  }
+
+  // BFS multi-story stair connections (e.g. 2F -> 3F) and same-level adjacency
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of nonGround) {
+      if (connected.has(next.id)) continue;
+      const curB = computePolygonBounds(cur.contour);
+      const nextB = computePolygonBounds(next.contour);
+      const sameHeightTouch =
+        Math.abs(cur.elevationY - next.elevationY) <= 12 &&
+        curB.left <= nextB.right + 28 &&
+        curB.right >= nextB.left - 28 &&
+        curB.top <= nextB.bottom + 28 &&
+        curB.bottom >= nextB.top - 28;
+      const stairLinked = stairs.some((st) => {
+        const dirX = Math.sin(st.rotationY);
+        const dirY = -Math.cos(st.rotationY);
+        const topX = st.x + dirX * (st.run * 0.5);
+        const topY = st.y + dirY * (st.run * 0.5);
+        const botX = st.x - dirX * (st.run * 0.5);
+        const botY = st.y - dirY * (st.run * 0.5);
+        return (
+          (slabMatchesElevAndNear(cur, st.bottomY, botX, botY) &&
+            slabMatchesElevAndNear(next, st.topY, topX, topY)) ||
+          (slabMatchesElevAndNear(next, st.bottomY, botX, botY) &&
+            slabMatchesElevAndNear(cur, st.topY, topX, topY))
+        );
+      });
+      if (sameHeightTouch || stairLinked) {
+        connected.add(next.id);
+        queue.push(next);
+      }
+    }
+  }
+
+  // Also check detached 1F islands? Ground islands have elevationY === 0 so they're walkable on 1F level
+  const beacons: NeedsStairsBeacon[] = [];
+  for (const s of nonGround) {
+    if (connected.has(s.id)) continue;
+    const b = computePolygonBounds(s.contour);
+    // Find best lower floor under or near south edge of slab
+    let lowerElev = 0;
+    const probeX = Math.round(b.centerX);
+    const probeY = Math.round(b.bottom + 44);
+    for (const cand of [...groundSlabs, ...nonGround]) {
+      if (cand.id === s.id || cand.elevationY >= s.elevationY - 16) continue;
+      if (isPointInRing(probeX, probeY, cand.contour) && cand.elevationY > lowerElev) {
+        lowerElev = Math.round(cand.elevationY);
+      }
+    }
+    const bottomY = Math.min(lowerElev, s.elevationY);
+    const topY = Math.max(lowerElev, s.elevationY);
+    beacons.push({
+      slabId: s.id,
+      label: s.label,
+      x: probeX,
+      y: s.kind === 'SUNKEN' ? Math.round(b.bottom - 24) : probeY,
+      bottomY,
+      topY,
+      rotationY: 0,
+    });
+  }
+  return beacons;
 }

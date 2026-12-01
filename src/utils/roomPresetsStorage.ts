@@ -3,32 +3,12 @@ import {
   createDefaultRoomCustomizationExtra,
   NamedRoomPreset,
   RoomCustomizationExtra,
-  TableSeatingStyle,
 } from './roomCustomizationTypes';
 import { CustomRoomLayout, SerializedCustomLevelTable } from './customRoomLayout';
 import { sanitizeRoomCustomizationExtra } from './roomLayout/roomTemplatesAndSerialization';
 import { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective';
 
 const NAMED_PRESETS_STORAGE_KEY = 'la_comanda_room_presets_v1';
-
-// ============================================================================
-// ACTIVE PLAYTEST CUSTOMIZATION OVERRIDE REGISTRY
-// ============================================================================
-// Kept strictly null outside Playtest Studio so campaign shifts & inspect mode
-// preserve 100% original geometry, lighting, and table styles.
-let activeRoomCustomizationExtra: RoomCustomizationExtra | null = null;
-
-export function setActiveRoomCustomizationExtra(extra: RoomCustomizationExtra | null): void {
-  activeRoomCustomizationExtra = extra ? cloneRoomCustomizationExtra(extra) : null;
-}
-
-export function getActiveRoomCustomizationExtra(): RoomCustomizationExtra | null {
-  return activeRoomCustomizationExtra;
-}
-
-export function getActiveTableSeatingStyle(slotIndex: number): TableSeatingStyle {
-  return activeRoomCustomizationExtra?.tableStylesBySlot[slotIndex] ?? 'STANDARD';
-}
 
 // ============================================================================
 // LOCAL STORAGE NAMED PRESETS CRUD
@@ -88,8 +68,8 @@ export function saveNamedRoomPreset(params: {
     name: cleanName,
     updatedAt: now,
     roomSize: params.roomSize,
-    room: JSON.parse(JSON.stringify(params.room)) as CustomRoomLayout,
-    tables: JSON.parse(JSON.stringify(params.tables)) as SerializedCustomLevelTable[],
+    room: structuredClone(params.room) as CustomRoomLayout,
+    tables: structuredClone(params.tables) as SerializedCustomLevelTable[],
     extra: cloneRoomCustomizationExtra(params.extra),
   };
 
@@ -122,7 +102,7 @@ export function duplicateNamedRoomPreset(id: string): {
   if (!src) return { presets: existing, duplicated: null };
   const now = Date.now();
   const copy: NamedRoomPreset = {
-    ...JSON.parse(JSON.stringify(src)),
+    ...structuredClone(src),
     id: `preset_${now}_${Math.random().toString(36).slice(2, 6)}`,
     name: `${src.name} Copy`,
     updatedAt: now,

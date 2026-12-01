@@ -1,22 +1,22 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   cloneRoomCustomizationExtra,
-  createDefaultRoomCustomizationExtra,
   createDefaultRoomLighting,
   CustomRoomShape,
   LIGHTING_MOOD_SPECS,
   LightingMoodPreset,
   RoomCustomizationExtra,
   RoomLightingConfig,
-  TableSeatingStyle,
 } from '../../../utils/roomCustomizationTypes';
 import {
   CustomRoomLayout,
   SerializedCustomLevelTable,
 } from '../../../utils/customRoomLayout';
-import { DioramaRoomSize } from '../dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds } from '../dioramaPerspective';
 import { soundFX } from '../../../utils/sound';
 import type { CrossWorldMaterialCategory } from '../../../utils/editor/crossWorldMaterials';
+import { syncExtraWithFloorSlabs } from '../../../utils/editor/floorSlabModel';
+import { applyShapeToStorySlabs } from '../../../utils/editor/floorSlabSculpt';
 import {
   createRoomEditorStore,
   RoomEditorStore,
@@ -37,7 +37,8 @@ export interface UseRoomCustomizationStateOptions {
   onApplyPresetRoomAndTables: (
     roomSize: DioramaRoomSize,
     room: CustomRoomLayout,
-    tables: SerializedCustomLevelTable[]
+    tables: SerializedCustomLevelTable[],
+    extra?: RoomCustomizationExtra
   ) => void;
   onBeforeMutate?: (coalesceMove?: boolean) => void;
 }
@@ -56,13 +57,31 @@ export function useRoomCustomizationState({
   const extra = doc.customizationExtra;
   const extraRef = useRef<RoomCustomizationExtra>(extra);
   extraRef.current = extra;
+  const customLayoutRef = useRef<CustomRoomLayout>(customRoomLayout);
+  customLayoutRef.current = customRoomLayout;
   const [, setFallbackRev] = useState(0);
   const customizationRev = store.getCustomizationRev();
+
+  const getBaseBounds = useCallback(() => {
+    const b = getRoomBounds(roomSize, customLayoutRef.current);
+    return {
+      leftX: b.canonLeftX,
+      rightX: b.canonRightX,
+      topY: b.canonTopY,
+      botY: b.canonBotY,
+    };
+  }, [roomSize]);
 
   const commitExtra = useCallback(
     (
       updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra,
-      opts?: { skipUndo?: boolean; coalesceUndo?: boolean }
+      opts?: {
+        skipUndo?: boolean;
+        coalesceUndo?: boolean;
+        label?: string;
+        coalesceKey?: string;
+        affectedKeys?: string[];
+      }
     ) => {
       if (!externalStore && !opts?.skipUndo) {
         onBeforeMutate?.(Boolean(opts?.coalesceUndo));
@@ -70,6 +89,9 @@ export function useRoomCustomizationState({
       const next = store.setExtra(updater, {
         skipUndo: externalStore ? opts?.skipUndo : true,
         coalesceUndo: opts?.coalesceUndo,
+        label: opts?.label,
+        coalesceKey: opts?.coalesceKey,
+        affectedKeys: opts?.affectedKeys,
       });
       extraRef.current = next;
       if (!externalStore) setFallbackRev((v) => v + 1);
@@ -91,13 +113,13 @@ export function useRoomCustomizationState({
     customRoomLayout,
     extra,
     getCurrentTablesSnapshot,
-    onBeforeLoadPreset: () => store.pushUndoSnapshot(false),
+    onBeforeLoadPreset: () => store.pushUndoSnapshot(false, 'Load Preset'),
     onApplyExtra: handleRestoreExtraSnapshot,
     onApplyPresetRoomAndTables,
   });
 
   const propActions = usePropCustomizationActions({ extraRef, commitExtra });
-  const zoneActions = useZoneCustomizationActions({ extraRef, commitExtra });
+  const zoneActions = useZoneCustomizationActions({ extraRef, commitExtra, getBaseBounds });
   const stairFenceActions = useStairAndFenceActions({ extraRef, commitExtra });
   const wallActions = useWallPanelActions({
     roomSize,
@@ -109,62 +131,99 @@ export function useRoomCustomizationState({
   const handleSetRoomShape = useCallback(
     (shape: CustomRoomShape | null) => {
       soundFX.playEditorPop(1.06);
-      commitExtra((prev) => {
-        const hasAutoWalls = Boolean(prev.wallPanels?.some((w) => w.autoContour));
-        const cleanedWalls = hasAutoWalls
-          ? prev.wallPanels!.filter((w) => !w.autoContour)
-          : prev.wallPanels;
-        return {
-          ...prev,
-          roomShape: shape,
-          roomCells: undefined,
-          customContour: undefined,
-          wallPanels: hasAutoWalls && cleanedWalls && cleanedWalls.length === 0 ? undefined : cleanedWalls,
-        };
-      });
+      commitExtra(
+        (prev) => {
+          const hasAutoWalls = Boolean(prev.wallPanels?.some((w) => w.autoContour));
+          const cleanedWalls = hasAutoWalls
+            ? prev.wallPanels!.filter((w) => !w.autoContour)
+            : prev.wallPanels;
+          let next: RoomCustomizationExtra = {
+            ...prev,
+            roomShape: shape,
+            roomCells: undefined,
+            customContour: undefined,
+            wallPanels:
+              hasAutoWalls && cleanedWalls && cleanedWalls.length === 0 ? undefined : cleanedWalls,
+          };
+          if (prev.floorSlabs && prev.floorSlabs.length > 0) {
+            const hasNonGround = prev.floorSlabs.some((s) => s.kind !== 'GROUND');
+            if (!shape && !hasNonGround) {
+              next = { ...next, floorSlabs: undefined };
+            } else {
+              const nextSlabs = applyShapeToStorySlabs({
+                slabs: prev.floorSlabs,
+                shape: shape ?? 'RECT',
+                bounds: getBaseBounds(),
+                story: '1F',
+                mode: 'REPLACE_STORY',
+                defaultFloorMaterialId: prev.activeMaterials?.floor,
+              });
+              next = syncExtraWithFloorSlabs(next, nextSlabs);
+              if (!shape) next = { ...next, customContour: undefined };
+            }
+          }
+          return next;
+        },
+        { label: `Room Shape ${shape ?? 'Default'}` }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleSetLightingPreset = useCallback(
     (preset: LightingMoodPreset) => {
       soundFX.playUiClick();
       const spec = LIGHTING_MOOD_SPECS[preset];
-      commitExtra((prev) => ({
-        ...prev,
-        lighting: {
-          ...prev.lighting,
-          preset,
-          keyIntensity: spec.defaultKey,
-          ambientIntensity: spec.defaultAmbient,
-          fixtureGlow: spec.defaultGlow,
-        },
-      }));
+      commitExtra(
+        (prev) => ({
+          ...prev,
+          lighting: {
+            ...prev.lighting,
+            preset,
+            keyIntensity: spec.defaultKey,
+            ambientIntensity: spec.defaultAmbient,
+            fixtureGlow: spec.defaultGlow,
+          },
+        }),
+        { label: 'Set Lighting' }
+      );
     },
     [commitExtra]
   );
 
   const handleUpdateLighting = useCallback(
     (patch: Partial<RoomLightingConfig>) => {
-      commitExtra((prev) => ({
-        ...prev,
-        lighting: { ...prev.lighting, ...patch },
-      }));
+      commitExtra(
+        (prev) => ({
+          ...prev,
+          lighting: { ...prev.lighting, ...patch },
+        }),
+        { label: 'Adjust Lighting', coalesceUndo: true, coalesceKey: 'lighting' }
+      );
     },
     [commitExtra]
   );
 
   const handleClearCustomPropsAndZones = useCallback(() => {
     soundFX.playEditorToss();
-    commitExtra((prev) => ({
-      ...prev,
-      elevationZones: [],
-      customProps: [],
-      staircases: [],
-      fences: [],
-      floorZones: [],
-      zonePortals: [],
-    }));
+    commitExtra(
+      (prev) => {
+        const groundOnly = prev.floorSlabs?.filter((s) => s.kind === 'GROUND');
+        return {
+          ...prev,
+          elevationZones: [],
+          customProps: [],
+          staircases: [],
+          fences: [],
+          floorZones: [],
+          zonePortals: [],
+          ...(prev.floorSlabs
+            ? { floorSlabs: groundOnly && groundOnly.length > 0 ? groundOnly : undefined }
+            : {}),
+        };
+      },
+      { label: 'Clear Props & Decks' }
+    );
   }, [commitExtra]);
 
   const handleSetCrossWorldMaterial = useCallback(
@@ -182,26 +241,25 @@ export function useRoomCustomizationState({
           : category === 'WAITING'
           ? 'waiting'
           : 'trim';
-      commitExtra((prev) => ({
-        ...prev,
-        activeMaterials: { ...(prev.activeMaterials ?? {}), [field]: swatchId },
-      }));
-    },
-    [commitExtra]
-  );
-
-  const handleSetTableSeatingStyle = useCallback(
-    (slotIndex: number, style: TableSeatingStyle) => {
-      soundFX.playEditorPop(1.06);
-      commitExtra((prev) => {
-        const nextStyles = { ...prev.tableStylesBySlot };
-        if (style === 'STANDARD') {
-          delete nextStyles[slotIndex];
-        } else {
-          nextStyles[slotIndex] = style;
-        }
-        return { ...prev, tableStylesBySlot: nextStyles };
-      });
+      commitExtra(
+        (prev) => {
+          const prevFloorMat = prev.activeMaterials?.floor;
+          const nextSlabs =
+            category === 'FLOOR' && prev.floorSlabs
+              ? prev.floorSlabs.map((s) =>
+                  s.kind === 'GROUND' && (!s.floorMaterialId || s.floorMaterialId === prevFloorMat)
+                    ? { ...s, floorMaterialId: swatchId }
+                    : s
+                )
+              : prev.floorSlabs;
+          return {
+            ...prev,
+            activeMaterials: { ...(prev.activeMaterials ?? {}), [field]: swatchId },
+            ...(nextSlabs !== prev.floorSlabs ? { floorSlabs: nextSlabs } : {}),
+          };
+        },
+        { label: `Paint ${category.toLowerCase()}`, affectedKeys: [`material:${field}`] }
+      );
     },
     [commitExtra]
   );
@@ -231,7 +289,6 @@ export function useRoomCustomizationState({
     handleSetCrossWorldMaterial,
     handleRestoreExtraSnapshot,
     handleClearCustomPropsAndZones,
-    handleSetTableSeatingStyle,
     handleResetExtra,
     handleSavePreset: namedPresets.handleSavePreset,
     handleLoadPreset: namedPresets.handleLoadPreset,

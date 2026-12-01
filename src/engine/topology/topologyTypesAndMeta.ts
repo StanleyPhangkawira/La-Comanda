@@ -1,4 +1,4 @@
-import type { CustomRoomShape } from '../../utils/roomCustomizationTypes';
+import type { CustomRoomShape, FloorSlab } from '../../utils/roomCustomizationTypes';
 import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import type { DioramaRoomSize } from '../../components/diorama2d/dioramaPerspective';
 import {
@@ -47,6 +47,8 @@ export interface FloorTierZone {
   walkableUnderneath?: boolean;
   /** Optional custom polygon contour when upper floor was sculpted into L/U/custom shapes. */
   contour?: Array<[number, number]>;
+  /** Optional interior cutout holes (atriums/stairwells) in canonical coordinates. */
+  holes?: Array<Array<[number, number]>>;
   /** Edges whose railings are suppressed (auto-joined same-height neighbors or touching walls). */
   suppressedRailingEdges?: {
     front?: boolean;
@@ -73,6 +75,10 @@ export interface FloorTopologyContext {
   botY: number;
   roomShape: CustomRoomShape;
   contour: Array<[number, number]>;
+  holes?: Array<Array<[number, number]>>;
+  hasSculptedGround?: boolean;
+  groundSlabs?: FloorSlab[];
+  allSlabs?: FloorSlab[];
   tiers: FloorTierZone[];
   solidObstacles: ObstacleRect[];
   zoneGraph?: FloorZoneGraph;
@@ -87,26 +93,6 @@ export const DEFAULT_TOPOLOGY_META: ActiveTopologyMeta = {
   roomShape: 'RECT',
   experimentalWorldId: null,
 };
-
-let activeTopologyMeta: ActiveTopologyMeta = { ...DEFAULT_TOPOLOGY_META };
-
-/**
- * @deprecated Legacy fallback shim retained only for frozen/static callers.
- * Active 3D/editor code should pass `topologyMeta` via `RoomProjectionEnv`.
- */
-export function setActiveFloorTopologyMeta(
-  roomShape: CustomRoomShape,
-  experimentalWorldId: ExperimentalWorldId | null
-): void {
-  activeTopologyMeta = { roomShape, experimentalWorldId };
-}
-
-/**
- * @deprecated Legacy fallback shim retained only for frozen/static callers.
- */
-export function getActiveFloorTopologyMeta(): ActiveTopologyMeta {
-  return activeTopologyMeta;
-}
 
 export function isExperimentalWorldThemeId(
   id: string | null | undefined
@@ -144,8 +130,16 @@ export function getEffectiveFloorWalkBounds(
   topology?: FloorTopologyContext
 ) {
   const room = getFloorRoomLayoutCoords(roomSize, false, topology?.customLayout);
+  const hasHolesOrIslands = Boolean(
+    topology &&
+      ((topology.holes?.length ?? 0) > 0 || (topology.groundSlabs?.length ?? 0) > 1)
+  );
   const hasSculptedContour = Boolean(
-    topology && topology.contour.length >= 4 && (topology.customLayout || topology.contour.length > 4)
+    topology &&
+      (topology.hasSculptedGround ||
+        hasHolesOrIslands ||
+        (topology.contour.length >= 4 &&
+          (topology.customLayout || topology.contour.length > 4)))
   );
   if (!hasSculptedContour || !topology) {
     return {
@@ -157,7 +151,9 @@ export function getEffectiveFloorWalkBounds(
       clickMaxX: room.floorClickMaxX,
       clickMinY: room.floorClickMinY,
       clickMaxY: room.floorClickMaxY,
-      enforcePolygon: Boolean(topology && topology.roomShape !== 'RECT'),
+      enforcePolygon: Boolean(
+        topology && (topology.roomShape !== 'RECT' || topology.contour.length >= 4 && hasHolesOrIslands)
+      ),
     };
   }
   return {
@@ -169,6 +165,9 @@ export function getEffectiveFloorWalkBounds(
     clickMaxX: Math.max(room.floorClickMaxX, topology.rightX - 10),
     clickMinY: Math.min(room.floorClickMinY, topology.topY + 6),
     clickMaxY: Math.max(room.floorClickMaxY, topology.botY - 8),
-    enforcePolygon: topology.roomShape !== 'RECT' || topology.contour.length > 4,
+    enforcePolygon:
+      topology.roomShape !== 'RECT' ||
+      topology.contour.length >= 4 ||
+      hasHolesOrIslands,
   };
 }

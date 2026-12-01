@@ -4,8 +4,6 @@ import { buildFloorTopologyContext, resolveTableSurfaceElevationY } from '../../
 import { createDefaultRoomCustomizationExtra } from '../roomCustomizationTypes';
 import { CROSS_WORLD_MATERIAL_SWATCHES } from '../editor/crossWorldMaterials';
 import { resolveContextualPaintSwatches } from '../editor/paintContextSwatches';
-import { sculptUpperFloorAtCell } from '../editor/upperFloorSculpt';
-import { isDeckWalkableUnderneath } from '../editor/cozyContextRules';
 import { WORLD_WINDOW_STYLE_CATALOG } from '../editor/windowStyleCatalog';
 import { snapCanonPointToEditorSurface } from '../../components/diorama3d/editor/surfaceRaycastSnap';
 import { getDioramaThemeForWorld } from '../../components/diorama2d/diorama2dThemes';
@@ -66,60 +64,6 @@ describe('Room Editor V2 Polish & Unification + Starting-Level Diff', () => {
     }
     // Staying within the same 0.5s beat does not cause unnecessary re-renders
     expect(hasDiscreteFloorUiChange(makeMinimalSimState(2.9), makeMinimalSimState(2.6))).toBe(false);
-  });
-
-  it('sculpts custom L-shaped 2nd floors, merges touching clusters, carves cleanly, and never teleports ground items', () => {
-    // 1. Paint first 2F tile
-    const s1 = sculptUpperFloorAtCell({
-      zones: [],
-      canonX: 500,
-      canonY: 400,
-      elevationY: 128,
-      mode: 'ADD',
-    });
-    expect(s1.changed).toBe(true);
-    expect(s1.zones).toHaveLength(1);
-    expect(s1.zones[0].isFreeFloor).toBe(true);
-    expect(s1.zones[0].cells).toHaveLength(1);
-    expect(s1.zones[0].contour?.length).toBeGreaterThanOrEqual(4);
-    expect(isDeckWalkableUnderneath(s1.zones[0])).toBe(true);
-
-    // 2. Extend east + south into an L-shape
-    const s2 = sculptUpperFloorAtCell({
-      zones: s1.zones,
-      canonX: 628,
-      canonY: 400,
-      elevationY: 128,
-      mode: 'ADD',
-    });
-    const s3 = sculptUpperFloorAtCell({
-      zones: s2.zones,
-      canonX: 628,
-      canonY: 528,
-      elevationY: 128,
-      mode: 'ADD',
-    });
-    expect(s3.zones).toHaveLength(1);
-    expect(s3.zones[0].cells).toHaveLength(3);
-    expect(s3.zones[0].contour?.length).toBe(6); // True 6-vertex L-shape polygon!
-
-    // 3. Verify ground table beneath the 2nd floor stays at Y=0 (zero teleport!)
-    const extra = { ...createDefaultRoomCustomizationExtra(), elevationZones: s3.zones };
-    const topo = buildFloorTopologyContext('STANDARD', extra);
-    expect(resolveTableSurfaceElevationY({ x: 500, y: 400 }, topo)).toBe(0);
-    // And an upper-floor table explicitly at Y=128 stays at Y=128
-    expect(resolveTableSurfaceElevationY({ x: 500, y: 400, surfaceElevationY: 128 }, topo)).toBe(128);
-
-    // 4. Carve tile back off
-    const s4 = sculptUpperFloorAtCell({
-      zones: s3.zones,
-      canonX: 628,
-      canonY: 528,
-      elevationY: 128,
-      mode: 'CARVE',
-    });
-    expect(s4.changed).toBe(true);
-    expect(s4.zones[0].cells).toHaveLength(2);
   });
 
   it('exposes all 24+ Base and Upgraded world floor designs in Paint mode', () => {
@@ -183,14 +127,24 @@ describe('Room Editor V2 Polish & Unification + Starting-Level Diff', () => {
   });
 
   it('allows furnishing floors built anywhere in the 300% expanded yard without clamping to starting bounds', () => {
-    const farFloor = sculptUpperFloorAtCell({
-      zones: [],
-      canonX: 2400,
-      canonY: 1200,
-      elevationY: 128,
-      mode: 'ADD',
-    });
-    const extra = { ...createDefaultRoomCustomizationExtra(), elevationZones: farFloor.zones };
+    const extra = {
+      ...createDefaultRoomCustomizationExtra(),
+      elevationZones: [
+        {
+          id: 'far_2f',
+          label: 'Far 2F',
+          x: 2400,
+          y: 1200,
+          w: 256,
+          d: 256,
+          elevation: 128,
+          hasSteps: false,
+          hasRailing: false,
+          materialStyle: 'WOOD_DECK' as const,
+          isFreeFloor: true,
+        },
+      ],
+    };
     const topo = buildFloorTopologyContext('STANDARD', extra);
     const snapped = snapCanonPointToEditorSurface({
       rawCanonX: 2400,

@@ -4,6 +4,7 @@ import {
   DECK_ELEVATION_MIN,
   DeckSupportStyle,
   ElevationMaterialStyle,
+  FloorSlab,
   RoomCustomizationExtra,
   RoomElevationZone,
 } from '../../../../utils/roomCustomizationTypes';
@@ -15,23 +16,41 @@ import {
   buildPaintedZoneFromDrag,
 } from '../../../diorama3d/editor/roomPaintDrag3D';
 import { getCrossWorldMaterialsByCategory } from '../../../../utils/editor/crossWorldMaterials';
-import { translateUpperFloorZoneShape } from '../../../../utils/editor/upperFloorSculpt';
+import {
+  floorSlabToElevationZone,
+  resolveCanonicalFloorSlabs,
+  RoomSlabBaseBounds,
+  storyFromElevation,
+  syncExtraWithFloorSlabs,
+} from '../../../../utils/editor/floorSlabModel';
+import { translateFloorSlab } from '../../../../utils/editor/floorSlabSculpt';
+import {
+  applyZonePatchToFloorSlab,
+  buildElevationZoneSlab,
+  deriveGroundWallsIfAutoWrapped,
+  liftZoneCustomProps,
+  patchFloorSlabInExtra,
+} from './floorSlabActionHelpers';
 import { useFloorSculptActions } from './useFloorSculptActions';
 import type { CommitCustomizationExtraFn } from './usePropCustomizationActions';
 
 export interface UseZoneCustomizationActionsParams {
   extraRef: React.MutableRefObject<RoomCustomizationExtra>;
   commitExtra: CommitCustomizationExtraFn;
+  getBaseBounds?: () => RoomSlabBaseBounds;
 }
 
 /**
- * Elevation decks, sunken bays, multi-floor painted wings, and portal auto-joining
- * extracted from `useRoomCustomizationState`.
+ * Elevation decks, sunken bays, unified `FloorSlab` mutations, multi-floor wings,
+ * and portal auto-joining extracted from `useRoomCustomizationState`.
  */
 export function useZoneCustomizationActions({
   extraRef,
   commitExtra,
+  getBaseBounds,
 }: UseZoneCustomizationActionsParams) {
+  const floorSculpt = useFloorSculptActions({ extraRef, commitExtra, getBaseBounds });
+
   const handleAddElevationZoneAt = useCallback(
     (
       kind: 'RAISED' | 'SUNKEN',
@@ -54,40 +73,21 @@ export function useZoneCustomizationActions({
         typeof materialStyleOrOpts === 'string'
           ? { materialStyle: materialStyleOrOpts }
           : materialStyleOrOpts ?? {};
-      const id = `elev_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-      const elevRaw = opts.elevation ?? (opts.isFreeFloor ? 0 : kind === 'RAISED' ? 28 : -20);
-      const elevation = Math.max(DECK_ELEVATION_MIN, Math.min(DECK_ELEVATION_MAX, Math.round(elevRaw)));
-      const nextZone: RoomElevationZone = {
-        id,
-        label:
-          opts.label ??
-          (opts.isFreeFloor
-            ? 'Floor Slab'
-            : elevation < 0
-            ? 'Sunken Bay'
-            : elevation > 112
-            ? 'Loft Floor'
-            : 'Raised Deck'),
-        x: Math.round(rect.x),
-        y: Math.round(rect.y),
-        w: Math.max(96, Math.round(rect.w)),
-        d: Math.max(84, Math.round(rect.d)),
-        elevation,
-        hasSteps: opts.hasSteps ?? (!opts.isFreeFloor && elevation > 0),
-        hasRailing: opts.hasRailing ?? !opts.isFreeFloor,
-        materialStyle:
-          opts.materialStyle ?? (kind === 'RAISED' ? 'WOOD_DECK' : 'BRASS_MEZZANINE'),
-        supportStyle: opts.supportStyle ?? (opts.isFreeFloor ? 'SOLID' : 'AUTO'),
-        ...(opts.floorMaterialId ? { floorMaterialId: opts.floorMaterialId } : {}),
-        ...(opts.isFreeFloor ? { isFreeFloor: true } : {}),
-      };
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: [...prev.elevationZones, nextZone],
-      }));
-      return nextZone;
+      const slab = buildElevationZoneSlab(kind, rect, opts);
+      commitExtra(
+        (prev) => {
+          const baseSlabs = resolveCanonicalFloorSlabs(
+            prev,
+            getBaseBounds?.(),
+            prev.roomShape ?? 'RECT'
+          );
+          return syncExtraWithFloorSlabs(prev, [...baseSlabs, slab]);
+        },
+        { label: `Add ${slab.label}`, affectedKeys: [`elev:${slab.id}`] }
+      );
+      return floorSlabToElevationZone(slab);
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleAddElevationZone = useCallback(
@@ -106,60 +106,62 @@ export function useZoneCustomizationActions({
   const handleUpdateElevationZone = useCallback(
     (zoneId: string, patch: Partial<RoomElevationZone>, coalesceUndo = false) => {
       commitExtra(
-        (prev) => ({
-          ...prev,
-          elevationZones: prev.elevationZones.map((z) => {
-            if (z.id !== zoneId) return z;
-            const translated =
-              typeof patch.x === 'number' &&
-              typeof patch.y === 'number' &&
-              !patch.contour &&
-              z.contour &&
-              z.contour.length >= 4
-                ? translateUpperFloorZoneShape(z, patch.x, patch.y)
-                : {};
-            return { ...z, ...patch, ...translated };
-          }),
-        }),
-        { coalesceUndo }
+        (prev) =>
+          patchFloorSlabInExtra(
+            prev,
+            zoneId,
+            (s) => applyZonePatchToFloorSlab(s, patch),
+            getBaseBounds?.()
+          ),
+        {
+          coalesceUndo,
+          coalesceKey: coalesceUndo ? `elev:${zoneId}` : undefined,
+          label: 'Edit Floor',
+          affectedKeys: [`elev:${zoneId}`],
+        }
       );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
-  const handleDeleteElevationZone = useCallback(
-    (zoneId: string) => {
-      soundFX.playEditorToss();
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.filter((z) => z.id !== zoneId),
-        floorZones: (prev.floorZones ?? []).filter((z) => z.id !== zoneId),
-        zonePortals: (prev.zonePortals ?? []).filter(
-          (p) => p.fromZoneId !== zoneId && p.toZoneId !== zoneId
-        ),
-      }));
-    },
-    [commitExtra]
-  );
+  const handleDeleteElevationZone = floorSculpt.handleDeleteFloorSlab;
 
   const handleCloneElevationZone = useCallback(
     (zoneId: string): RoomElevationZone | null => {
-      const src = extraRef.current.elevationZones.find((z) => z.id === zoneId);
-      if (!src) return null;
+      const cur = extraRef.current;
+      const baseSlabs = resolveCanonicalFloorSlabs(
+        cur,
+        getBaseBounds?.(),
+        cur.roomShape ?? 'RECT'
+      );
+      const srcSlab = baseSlabs.find((s) => s.id === zoneId);
+      if (!srcSlab) return null;
       soundFX.playEditorPop(1.12);
-      const clone: RoomElevationZone = {
-        ...src,
-        id: `elev_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-        x: src.x + 64,
-        y: src.y + 44,
+      const cloneId = `elev_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const clonedSlab: FloorSlab = {
+        ...translateFloorSlab(srcSlab, 64, 44),
+        id: cloneId,
       };
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: [...prev.elevationZones, clone],
-      }));
-      return clone;
+      commitExtra(
+        (prev) => {
+          const prevSlabs = resolveCanonicalFloorSlabs(
+            prev,
+            getBaseBounds?.(),
+            prev.roomShape ?? 'RECT'
+          );
+          const nextSlabs = [...prevSlabs, clonedSlab];
+          const synced = syncExtraWithFloorSlabs(prev, nextSlabs);
+          if (clonedSlab.kind === 'GROUND') {
+            const nextWalls = deriveGroundWallsIfAutoWrapped(prev, nextSlabs);
+            if (nextWalls !== undefined) return { ...synced, wallPanels: nextWalls };
+          }
+          return synced;
+        },
+        { label: 'Clone Floor', affectedKeys: [`elev:${cloneId}`] }
+      );
+      return floorSlabToElevationZone(clonedSlab);
     },
-    [extraRef, commitExtra]
+    [extraRef, commitExtra, getBaseBounds]
   );
 
   const handlePaintMultiFloorZoneRect = useCallback(
@@ -183,11 +185,14 @@ export function useZoneCustomizationActions({
         anchorTarget: { x: ROOM_CENTER_X, y: ROOM_CENTER_Y },
         portalKind,
       });
-      commitExtra((prev) => ({
-        ...prev,
-        floorZones: [...(prev.floorZones ?? []), zone],
-        zonePortals: [...(prev.zonePortals ?? []), portal],
-      }));
+      commitExtra(
+        (prev) => ({
+          ...prev,
+          floorZones: [...(prev.floorZones ?? []), zone],
+          zonePortals: [...(prev.zonePortals ?? []), portal],
+        }),
+        { label: 'Add Zone', affectedKeys: [`elev:${zone.id}`] }
+      );
       return zone;
     },
     [extraRef, commitExtra]
@@ -210,90 +215,41 @@ export function useZoneCustomizationActions({
   const handleNudgeFloorElevation = useCallback(
     (zoneId: string | null, deltaY: number) => {
       soundFX.playEditorPop(deltaY > 0 ? 1.14 : 0.94);
-      commitExtra((prev) => {
-        const isFloorZone = zoneId && (prev.floorZones ?? []).some((z) => z.id === zoneId);
-        if (!zoneId || isFloorZone) {
-          const zones = prev.floorZones ?? [];
-          if (zones.length === 0) return prev;
-          const targetId = zoneId ?? zones[zones.length - 1].id;
-          return {
-            ...prev,
-            floorZones: zones.map((z) =>
-              z.id === targetId
-                ? {
-                    ...z,
-                    elevationY: Math.max(
-                      DECK_ELEVATION_MIN,
-                      Math.min(DECK_ELEVATION_MAX, z.elevationY + deltaY)
-                    ),
-                  }
-                : z
-            ),
-          };
-        }
-        return {
-          ...prev,
-          elevationZones: prev.elevationZones.map((z) =>
-            z.id === zoneId
-              ? {
-                  ...z,
-                  elevation: Math.max(
-                    DECK_ELEVATION_MIN,
-                    Math.min(DECK_ELEVATION_MAX, z.elevation + deltaY)
-                  ),
-                }
-              : z
-          ),
-        };
-      });
+      commitExtra(
+        (prev) => {
+          const baseSlabs = resolveCanonicalFloorSlabs(
+            prev,
+            getBaseBounds?.(),
+            prev.roomShape ?? 'RECT'
+          );
+          const nonGround = baseSlabs.filter((s) => s.kind !== 'GROUND');
+          const targetId = zoneId ?? nonGround[nonGround.length - 1]?.id;
+          if (!targetId) return prev;
+          return patchFloorSlabInExtra(
+            prev,
+            targetId,
+            (s) => {
+              const elev = Math.max(
+                DECK_ELEVATION_MIN,
+                Math.min(DECK_ELEVATION_MAX, s.elevationY + deltaY)
+              );
+              const kind = elev < -4 ? 'SUNKEN' : s.kind === 'SUNKEN' ? 'PLATFORM' : s.kind;
+              return { ...s, elevationY: elev, kind, story: storyFromElevation(elev, kind) };
+            },
+            getBaseBounds?.()
+          );
+        },
+        { label: 'Change Floor Height', affectedKeys: zoneId ? [`elev:${zoneId}`] : undefined }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleMoveFloorZone = useCallback(
     (zoneId: string, nextCx: number, nextCy: number, coalesceUndo = true) => {
-      commitExtra(
-        (prev) => {
-          const zones = prev.floorZones ?? [];
-          const target = zones.find((z) => z.id === zoneId);
-          if (!target) return prev;
-          const hw = (target.bounds.right - target.bounds.left) * 0.5;
-          const hd = (target.bounds.bottom - target.bounds.top) * 0.5;
-          const updatedZone = {
-            ...target,
-            bounds: {
-              left: nextCx - hw,
-              right: nextCx + hw,
-              top: nextCy - hd,
-              bottom: nextCy + hd,
-            },
-            contour: [
-              [nextCx - hw, nextCy - hd],
-              [nextCx + hw, nextCy - hd],
-              [nextCx + hw, nextCy + hd],
-              [nextCx - hw, nextCy + hd],
-            ] as Array<[number, number]>,
-          };
-          const updatedPortals = (prev.zonePortals ?? []).map((p) => {
-            if (p.toZoneId !== zoneId && p.fromZoneId !== zoneId) return p;
-            return autoJoinZonePortal({
-              zone: updatedZone,
-              neighborZoneId: p.fromZoneId === zoneId ? p.toZoneId : p.fromZoneId,
-              anchorTarget: { x: ROOM_CENTER_X, y: ROOM_CENTER_Y },
-              portalKind: p.kind,
-              width: p.width,
-            });
-          });
-          return {
-            ...prev,
-            floorZones: zones.map((z) => (z.id === zoneId ? updatedZone : z)),
-            zonePortals: updatedPortals,
-          };
-        },
-        { coalesceUndo }
-      );
+      handleUpdateElevationZone(zoneId, { x: nextCx, y: nextCy }, coalesceUndo);
     },
-    [commitExtra]
+    [handleUpdateElevationZone]
   );
 
   const handleCycleElevationMaterial = useCallback(
@@ -305,45 +261,63 @@ export function useZoneCustomizationActions({
         'GLASS_SKY',
       ];
       soundFX.playEditorPaint();
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.map((z) => {
-          if (z.id !== zoneId) return z;
-          const idx = order.indexOf(z.materialStyle);
-          return { ...z, materialStyle: order[(idx + 1) % order.length] };
-        }),
-      }));
+      commitExtra(
+        (prev) =>
+          patchFloorSlabInExtra(
+            prev,
+            zoneId,
+            (s) => {
+              const cur = s.materialStyle ?? 'WOOD_DECK';
+              const idx = order.indexOf(cur);
+              return { ...s, materialStyle: order[(idx + 1) % order.length] };
+            },
+            getBaseBounds?.()
+          ),
+        { label: 'Paint Floor Trim', affectedKeys: [`elev:${zoneId}`] }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleCycleDeckSupportStyle = useCallback(
     (zoneId: string) => {
       const order: DeckSupportStyle[] = ['AUTO', 'SUPPORTS', 'SOLID'];
       soundFX.playEditorPop(1.04);
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.map((z) => {
-          if (z.id !== zoneId) return z;
-          const cur = z.supportStyle ?? 'AUTO';
-          return { ...z, supportStyle: order[(order.indexOf(cur) + 1) % order.length] };
-        }),
-      }));
+      commitExtra(
+        (prev) =>
+          patchFloorSlabInExtra(
+            prev,
+            zoneId,
+            (s) => {
+              const cur = s.supportStyle === 'FLOATING' ? 'AUTO' : s.supportStyle;
+              return {
+                ...s,
+                supportStyle: order[(order.indexOf(cur) + 1) % order.length],
+              };
+            },
+            getBaseBounds?.()
+          ),
+        { label: 'Change Supports', affectedKeys: [`elev:${zoneId}`] }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleSetElevationFloorMaterial = useCallback(
     (zoneId: string, swatchId: string) => {
       soundFX.playEditorPaint();
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.map((z) =>
-          z.id === zoneId ? { ...z, floorMaterialId: swatchId } : z
-        ),
-      }));
+      commitExtra(
+        (prev) =>
+          patchFloorSlabInExtra(
+            prev,
+            zoneId,
+            (s) => ({ ...s, floorMaterialId: swatchId }),
+            getBaseBounds?.()
+          ),
+        { label: 'Paint Floor Surface', affectedKeys: [`elev:${zoneId}`] }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleCycleElevationFloorTheme = useCallback(
@@ -351,17 +325,22 @@ export function useZoneCustomizationActions({
       const floorSwatches = getCrossWorldMaterialsByCategory('FLOOR');
       if (floorSwatches.length === 0) return;
       soundFX.playEditorPaint();
-      commitExtra((prev) => ({
-        ...prev,
-        elevationZones: prev.elevationZones.map((z) => {
-          if (z.id !== zoneId) return z;
-          const curIdx = floorSwatches.findIndex((s) => s.id === z.floorMaterialId);
-          const next = floorSwatches[(curIdx + 1) % floorSwatches.length];
-          return { ...z, floorMaterialId: next.id };
-        }),
-      }));
+      commitExtra(
+        (prev) =>
+          patchFloorSlabInExtra(
+            prev,
+            zoneId,
+            (s) => {
+              const curIdx = floorSwatches.findIndex((sw) => sw.id === s.floorMaterialId);
+              const next = floorSwatches[(curIdx + 1) % floorSwatches.length];
+              return { ...s, floorMaterialId: next.id };
+            },
+            getBaseBounds?.()
+          ),
+        { label: 'Paint Floor Surface', affectedKeys: [`elev:${zoneId}`] }
+      );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
 
   const handleUpdateElevationZoneWithProps = useCallback(
@@ -372,38 +351,38 @@ export function useZoneCustomizationActions({
     ) => {
       commitExtra(
         (prev) => {
-          const target = prev.elevationZones.find((z) => z.id === zoneId);
-          if (!target) return prev;
-          const nextElev = patch.elevation;
-          const prevElev = opts?.prevElevation ?? target.elevation;
-          const shouldLiftProps =
-            typeof nextElev === 'number' && prevElev !== 0 && nextElev !== prevElev;
-          const halfW = target.w * 0.5 + 12;
-          const halfD = target.d * 0.5 + 12;
-          const nextProps = shouldLiftProps
-            ? prev.customProps.map((p) => {
-                const inside =
-                  Math.abs(p.x - target.x) <= halfW &&
-                  Math.abs(p.y - target.y) <= halfD;
-                const onSurface = Math.abs((p.surfaceElevationY ?? 0) - prevElev) <= 14;
-                return inside && onSurface ? { ...p, surfaceElevationY: nextElev } : p;
-              })
-            : prev.customProps;
-          return {
-            ...prev,
-            elevationZones: prev.elevationZones.map((z) =>
-              z.id === zoneId ? { ...z, ...patch } : z
-            ),
-            customProps: nextProps,
-          };
+          const baseSlabs = resolveCanonicalFloorSlabs(
+            prev,
+            getBaseBounds?.(),
+            prev.roomShape ?? 'RECT'
+          );
+          const targetSlab = baseSlabs.find((s) => s.id === zoneId);
+          if (!targetSlab) return prev;
+          const targetZone = floorSlabToElevationZone(targetSlab);
+          const prevElev = opts?.prevElevation ?? targetZone.elevation;
+          const nextProps = liftZoneCustomProps(
+            prev.customProps,
+            targetZone,
+            prevElev,
+            patch.elevation
+          );
+          return patchFloorSlabInExtra(
+            { ...prev, customProps: nextProps },
+            zoneId,
+            (s) => applyZonePatchToFloorSlab(s, patch),
+            getBaseBounds?.()
+          );
         },
-        { coalesceUndo: Boolean(opts?.coalesceUndo) }
+        {
+          coalesceUndo: Boolean(opts?.coalesceUndo),
+          coalesceKey: opts?.coalesceUndo ? `elev:${zoneId}` : undefined,
+          label: 'Edit Floor',
+          affectedKeys: [`elev:${zoneId}`],
+        }
       );
     },
-    [commitExtra]
+    [commitExtra, getBaseBounds]
   );
-
-  const floorSculpt = useFloorSculptActions({ extraRef, commitExtra });
 
   return {
     handleAddElevationZone,

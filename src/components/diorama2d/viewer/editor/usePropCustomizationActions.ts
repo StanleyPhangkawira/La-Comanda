@@ -10,7 +10,13 @@ import type { CrossWorldPropEntry } from '../../../../utils/editor/crossWorldPro
 
 export type CommitCustomizationExtraFn = (
   updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra,
-  opts?: { skipUndo?: boolean; coalesceUndo?: boolean }
+  opts?: {
+    skipUndo?: boolean;
+    coalesceUndo?: boolean;
+    label?: string;
+    coalesceKey?: string;
+    affectedKeys?: string[];
+  }
 ) => void;
 
 export interface UsePropCustomizationActionsParams {

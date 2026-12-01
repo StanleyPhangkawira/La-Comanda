@@ -23,10 +23,6 @@ import { computeDioramaTableState } from './dioramaTableLogic';
 import { DioramaTableBubblesSVG } from './DioramaTableBubblesSVG';
 import { DioramaTableSeatsAndMenusSVG } from './DioramaTableSeatsAndMenusSVG';
 import {
-  DioramaTable2DSurfaceAndDishesSVG,
-  DioramaTableAuraAndDiffSVG,
-} from './DioramaTableLegacy2DLayerSVG';
-import {
   getBarSpanCenterOffsetX,
   isCounterBarCompanion,
 } from '../../../engine/counterBarLogic';
@@ -228,32 +224,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
         onClickTableEntity(slot);
       }}
     >
-      {/* Legacy 2D-only Drop Aura & Starting Diff Outline (3D mode renders depth-tested outlines in Three.js) */}
-      {!hide3DProps && (
-        <DioramaTableAuraAndDiffSVG
-          tw={tw}
-          th={th}
-          frontDepth={frontDepth}
-          projectLocal={projectLocal}
-          aiScreenshotMode={aiScreenshotMode}
-          isOldStartingPhase={isOldStartingPhase}
-          isDiffChanged={st.isDiffChanged}
-          diffEntry={diffEntry}
-          didFurnitureUpgrade={didFurnitureUpgrade}
-          showAura={st.showAura}
-          isInvalidHoverDrop={st.isInvalidHoverDrop}
-          isValidDessertTarget={st.isValidDessertTarget}
-          isValidTapasTarget={st.isValidTapasTarget}
-          isValidStylistDrop={st.isValidStylistDrop}
-          isValidDrinkTarget={st.isValidDrinkTarget}
-          previewMatchCount={st.previewMatchCount}
-          isValidTrayDrop={st.isValidTrayDrop}
-          isSelectedTable={isSelectedTable}
-          isHovered={isHovered}
-        />
-      )}
-
-      {/* Seats, Seated Customers & Animated Preview Ghosts */}
+      {/* Seats & Animated Drag Preview Ghosts */}
       <DioramaTableSeatsAndMenusSVG
         slot={slot}
         idx={idx}
@@ -292,39 +263,15 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
         />
       )}
 
-      {/* 3D Transparent Click Hitbox vs Legacy 2D Extruded Surface & Dishes */}
-      {hide3DProps ? (
-        <rect
-          x={isCounterBar ? stoolHitLocalX - 44 : topLocalX - tw / 2 - 42}
-          y={isCounterBar ? stoolHitLocalY - 36 : topLocalY - th / 2 - 14}
-          width={isCounterBar ? 88 : tw + 84}
-          height={isCounterBar ? 112 : th + 68}
-          rx={isCounterBar ? 12 : 24}
-          fill="transparent"
-        />
-      ) : (
-        <DioramaTable2DSurfaceAndDishesSVG
-          slot={slot}
-          worldTheme={worldTheme}
-          tw={tw}
-          th={th}
-          frontDepth={frontDepth}
-          projectedX={p.x}
-          isFurnitureUpgraded={isFurnitureUpgraded}
-          hideShadows={hideShadows}
-          hideActors={hideActors}
-          isEmpty={isEmpty}
-          isDirty={isDirty}
-          roomSize={roomSize}
-          tablePerspective={tablePerspective}
-          projectLocal={projectLocal}
-          party={party}
-          seats={st.seats}
-          seatedList={st.seatedList}
-          eatProgress={st.eatProgress}
-          tapasEatProgress={st.tapasEatProgress}
-        />
-      )}
+      {/* 3D Transparent Click Hitbox */}
+      <rect
+        x={isCounterBar ? stoolHitLocalX - 44 : topLocalX - tw / 2 - 42}
+        y={isCounterBar ? stoolHitLocalY - 36 : topLocalY - th / 2 - 14}
+        width={isCounterBar ? 88 : tw + 84}
+        height={isCounterBar ? 112 : th + 68}
+        rx={isCounterBar ? 12 : 24}
+        fill="transparent"
+      />
 
       {/* Bistro Stylist Orbiting Front/Sides or Celebrating */}
       {!hideActors && !hideSvgPeople && st.isSettingUpDecor && !st.stylistHopPos.behindTable && (

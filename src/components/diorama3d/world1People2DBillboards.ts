@@ -191,7 +191,7 @@ export function buildWorld1People2DBillboards(
       const actor = getOrCreateActor(key, false);
       const cx = chef ? chef.x : coords.chefX;
       const cy = chef ? chef.y : coords.chefY;
-      const elevY = resolveSmoothedActorElevationY(actor, cx, cy, topology, elapsedSec);
+      const elevY = resolveSmoothedActorElevationY(actor, cx, cy, topology, elapsedSec, false);
       const bundle = requestChefBillboardBundle(spriteCache, chef);
       updateActorBillboard(actor, cx, cy, elevY, 28, bundle, -27.2);
     }
@@ -206,7 +206,8 @@ export function buildWorld1People2DBillboards(
         coords.stylistX,
         coords.stylistY,
         topology,
-        elapsedSec
+        elapsedSec,
+        false
       );
       const waving = stylistAvailable && !isStartingPeriod;
       const spriteKey = `sty_idle|${waving ? 1 : 0}|${isStylistArmed ? 1 : 0}`;
@@ -238,7 +239,7 @@ export function buildWorld1People2DBillboards(
         const actor = getOrCreateActor(key, false);
         const gx = coords.waitingX + off.dx;
         const gy = slotY + off.dy;
-        const elevY = resolveSmoothedActorElevationY(actor, gx, gy, topology, elapsedSec);
+        const elevY = resolveSmoothedActorElevationY(actor, gx, gy, topology, elapsedSec, false);
         const isHovered =
           !isStartingPeriod &&
           hoveredWaitingMember?.partyId === party.id &&

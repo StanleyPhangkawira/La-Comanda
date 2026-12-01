@@ -1,7 +1,6 @@
 import {
   buildRoomBoundsFromCustomLayout,
   CustomRoomLayout,
-  getActiveCustomRoomLayout,
 } from '../../../utils/customRoomLayout';
 
 export type DioramaRoomSize = 'STANDARD' | 'EXPANDED';
@@ -80,10 +79,8 @@ export function getRoomBounds(
   roomSize: DioramaRoomSize,
   customLayoutOverride?: CustomRoomLayout | null
 ): RoomBoundsSpec {
-  const custom =
-    customLayoutOverride !== undefined ? customLayoutOverride : getActiveCustomRoomLayout();
-  if (custom) {
-    return buildRoomBoundsFromCustomLayout(custom);
+  if (customLayoutOverride) {
+    return buildRoomBoundsFromCustomLayout(customLayoutOverride);
   }
   return roomSize === 'EXPANDED' ? EXPANDED_ROOM_BOUNDS : STANDARD_ROOM_BOUNDS;
 }
@@ -105,22 +102,7 @@ export interface FloorProjectorDelegate {
   ) => { x: number; y: number };
 }
 
-let activeFloorProjector: FloorProjectorDelegate | null = null;
 let floorProjectorVersion = 0;
-
-export function setActiveFloorProjector(
-  delegate: FloorProjectorDelegate | null,
-  bumpVersion = true
-): void {
-  activeFloorProjector = delegate;
-  if (bumpVersion) {
-    floorProjectorVersion += 1;
-  }
-}
-
-export function getActiveFloorProjector(): FloorProjectorDelegate | null {
-  return activeFloorProjector;
-}
 
 export function getFloorProjectorVersion(): number {
   return floorProjectorVersion;

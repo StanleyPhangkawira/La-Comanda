@@ -27,8 +27,6 @@ const RENDERER_OPTIONS: Array<{
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'THREE_D', label: '3D Diorama', icon: Box },
-  { id: 'DIORAMA_2D', label: '2D Diorama', icon: Layers },
-  { id: 'CLASSIC_2D', label: 'Classic 2D', icon: Grid2x2 },
 ];
 
 export const StudioWorldStageModal: React.FC<StudioWorldStageModalProps> = ({

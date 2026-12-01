@@ -5,7 +5,12 @@ import {
 } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from './customRoomLayout';
 import { ObstacleRect } from '../engine/floorPathfinding';
-import { isPointInsidePolygon } from '../engine/floorTopology';
+import type { FloorSlab, RoomCustomizationExtra } from './roomCustomizationTypes';
+import { isPointInSlab } from './editor/floorSlabModel';
+import {
+  computePolygonBounds,
+  isPointInPolygonRegion,
+} from './editor/polygonBoolean2d';
 
 export type ContourPolygon = ReadonlyArray<readonly [number, number]>;
 
@@ -15,26 +20,39 @@ export function getContourBoundingBox(contour: ContourPolygon): {
   topY: number;
   botY: number;
 } {
-  let leftX = Infinity;
-  let rightX = -Infinity;
-  let topY = Infinity;
-  let botY = -Infinity;
-  for (let i = 0; i < contour.length; i++) {
-    const [cx, cy] = contour[i];
-    if (cx < leftX) leftX = cx;
-    if (cx > rightX) rightX = cx;
-    if (cy < topY) topY = cy;
-    if (cy > botY) botY = cy;
-  }
-  return { leftX, rightX, topY, botY };
+  const b = computePolygonBounds(contour);
+  return { leftX: b.left, rightX: b.right, topY: b.top, botY: b.bottom };
 }
 
 export function getEffectiveWalkBounds(
   roomSize: FloorRoomSize,
   customLayout?: CustomRoomLayout | null,
-  customContour?: ContourPolygon | null
+  customContour?: ContourPolygon | null,
+  extra?: RoomCustomizationExtra | null
 ): { walkMinX: number; walkMaxX: number; walkMinY: number; walkMaxY: number } {
   const room = getFloorRoomLayoutCoords(roomSize, false, customLayout);
+  const groundSlabs = extra?.floorSlabs?.filter((s) => s.kind === 'GROUND') ?? [];
+  if (groundSlabs.length > 0) {
+    let leftX = Infinity;
+    let rightX = -Infinity;
+    let topY = Infinity;
+    let botY = -Infinity;
+    for (const s of groundSlabs) {
+      const box = computePolygonBounds(s.contour);
+      if (box.left < leftX) leftX = box.left;
+      if (box.right > rightX) rightX = box.right;
+      if (box.top < topY) topY = box.top;
+      if (box.bottom > botY) botY = box.bottom;
+    }
+    if (Number.isFinite(leftX)) {
+      return {
+        walkMinX: Math.round(leftX + 26),
+        walkMaxX: Math.round(rightX - 26),
+        walkMinY: Math.round(topY + 14),
+        walkMaxY: Math.round(botY - 18),
+      };
+    }
+  }
   if (!customContour || customContour.length < 4) {
     return {
       walkMinX: room.walkMinX,
@@ -53,45 +71,63 @@ export function getEffectiveWalkBounds(
 }
 
 /**
- * Projects `(x, y)` inside `contour` (if outside) by clamping to the nearest polygon edge
+ * Projects `(x, y)` inside `contour` minus any `holes` by clamping to the nearest polygon edge
  * and nudging inward by `inwardPad` so items stay cleanly on non-rectangular sculpted floors.
  */
 export function clampPointInsideContour(
   x: number,
   y: number,
   contour?: ContourPolygon | null,
-  inwardPad = 24
+  inwardPad = 24,
+  holes?: ReadonlyArray<ContourPolygon> | null
 ): { x: number; y: number } {
   if (!contour || contour.length < 4) return { x, y };
-  if (isPointInsidePolygon(x, y, contour)) return { x, y };
+  const region = {
+    contour: contour.map(([px, py]) => [px, py] as [number, number]),
+    ...(holes?.length
+      ? { holes: holes.map((h) => h.map(([px, py]) => [px, py] as [number, number])) }
+      : {}),
+  };
+  if (isPointInPolygonRegion(x, y, region)) return { x, y };
 
   let bestDistSq = Infinity;
   let bestX = x;
   let bestY = y;
-  const n = contour.length;
-  for (let i = 0; i < n; i++) {
-    const [ax, ay] = contour[i];
-    const [bx, by] = contour[(i + 1) % n];
-    const abx = bx - ax;
-    const aby = by - ay;
-    const lenSq = abx * abx + aby * aby;
-    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * abx + (y - ay) * aby) / lenSq)) : 0;
-    const qx = ax + abx * t;
-    const qy = ay + aby * t;
-    const dSq = (x - qx) * (x - qx) + (y - qy) * (y - qy);
-    if (dSq < bestDistSq) {
-      bestDistSq = dSq;
-      bestX = qx;
-      bestY = qy;
+  const rings = [region.contour, ...(region.holes ?? [])];
+  for (const ring of rings) {
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[(i + 1) % n];
+      const abx = bx - ax;
+      const aby = by - ay;
+      const lenSq = abx * abx + aby * aby;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - ax) * abx + (y - ay) * aby) / lenSq)) : 0;
+      const qx = ax + abx * t;
+      const qy = ay + aby * t;
+      const dSq = (x - qx) * (x - qx) + (y - qy) * (y - qy);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestX = qx;
+        bestY = qy;
+      }
     }
   }
 
   const dist = Math.sqrt(bestDistSq);
   if (dist > 0.01 && inwardPad > 0) {
-    const nx = bestX + ((bestX - x) / dist) * inwardPad;
-    const ny = bestY + ((bestY - y) / dist) * inwardPad;
-    if (isPointInsidePolygon(nx, ny, contour)) {
+    // Check inward direction (across edge normal away from cursor/hole)
+    const dirX = (bestX - x) / dist;
+    const dirY = (bestY - y) / dist;
+    const nx = bestX + dirX * inwardPad;
+    const ny = bestY + dirY * inwardPad;
+    if (isPointInPolygonRegion(nx, ny, region)) {
       return { x: Math.round(nx), y: Math.round(ny) };
+    }
+    const oppX = bestX - dirX * inwardPad;
+    const oppY = bestY - dirY * inwardPad;
+    if (isPointInPolygonRegion(oppX, oppY, region)) {
+      return { x: Math.round(oppX), y: Math.round(oppY) };
     }
   }
   return { x: Math.round(bestX), y: Math.round(bestY) };
@@ -133,9 +169,10 @@ export function getTablePlacementBounds(
   capacity: TableCapacity,
   roomSize: FloorRoomSize,
   customLayout?: CustomRoomLayout | null,
-  customContour?: ContourPolygon | null
+  customContour?: ContourPolygon | null,
+  extra?: RoomCustomizationExtra | null
 ): { minX: number; maxX: number; minY: number; maxY: number } {
-  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour);
+  const walk = getEffectiveWalkBounds(roomSize, customLayout, customContour, extra);
   const halfW = capacity === 6 ? 146 : capacity === 4 ? 143 : 134;
   const topH = capacity === 6 ? 80 : capacity === 4 ? 72 : 58;
   const bottomH = capacity === 6 ? 98 : capacity === 4 ? 90 : 74;
@@ -154,11 +191,30 @@ export function clampTablePosition(
   roomSize: FloorRoomSize,
   snapStep = 0,
   customLayout?: CustomRoomLayout | null,
-  customContour?: ContourPolygon | null
+  customContour?: ContourPolygon | null,
+  extra?: RoomCustomizationExtra | null
 ): { x: number; y: number } {
-  const bounds = getTablePlacementBounds(capacity, roomSize, customLayout, customContour);
   const snappedX = snapStep > 1 ? Math.round(x / snapStep) * snapStep : Math.round(x);
   const snappedY = snapStep > 1 ? Math.round(y / snapStep) * snapStep : Math.round(y);
+  const groundSlabs: FloorSlab[] = extra?.floorSlabs?.filter((s) => s.kind === 'GROUND') ?? [];
+
+  if (groundSlabs.length > 0) {
+    const inside = groundSlabs.find((gs) => isPointInSlab(snappedX, snappedY, gs));
+    if (inside) return { x: snappedX, y: snappedY };
+    let bestPt = { x: snappedX, y: snappedY };
+    let bestDist = Infinity;
+    for (const gs of groundSlabs) {
+      const pt = clampPointInsideContour(snappedX, snappedY, gs.contour, 44, gs.holes);
+      const d = Math.hypot(pt.x - snappedX, pt.y - snappedY);
+      if (d < bestDist) {
+        bestDist = d;
+        bestPt = pt;
+      }
+    }
+    return bestPt;
+  }
+
+  const bounds = getTablePlacementBounds(capacity, roomSize, customLayout, customContour, extra);
   const cx = Math.max(bounds.minX, Math.min(bounds.maxX, snappedX));
   const cy = Math.max(bounds.minY, Math.min(bounds.maxY, snappedY));
   return clampPointInsideContour(cx, cy, customContour, 44);
@@ -223,15 +279,18 @@ export function resizeTableSlot(
     { length: nextCapacity },
     (_, i) => slot.seatStreaks?.[i] ?? 0
   );
-  const clamped = clampTablePosition(
-    slot.x,
-    slot.y,
-    nextCapacity,
-    roomSize,
-    0,
-    customLayout,
-    customContour
-  );
+  const clamped =
+    Math.abs(slot.surfaceElevationY ?? 0) > 10
+      ? { x: slot.x, y: slot.y }
+      : clampTablePosition(
+          slot.x,
+          slot.y,
+          nextCapacity,
+          roomSize,
+          0,
+          customLayout,
+          customContour
+        );
 
   const shouldClearParty =
     slot.party !== null && slot.party.customers.length > nextCapacity;

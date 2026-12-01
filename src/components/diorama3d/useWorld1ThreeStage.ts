@@ -26,8 +26,13 @@ import {
   syncStageOrbitControlsMode,
 } from './stage/stageRendererSetup';
 import { startStageTickLoop } from './stage/stageTickLoop';
+import { createEmptyStageHandles } from './stage/stageTickHelpers';
 import { useStageEditorRaycasters } from './stage/useStageEditorRaycasters';
-import { getCustomContourKey } from '../../utils/editor/freeformRoomGrid';
+import { getCustomContourKey } from '../../utils/editor/floorSlabModel';
+import {
+  extractGroundCutoutHoles,
+  getGroundContourHolesKey,
+} from './world1FloorGeometry';
 import {
   applyStagePbrLighting,
   rebuildStageRoomAndArchProps,
@@ -70,21 +75,7 @@ export function useWorld1ThreeStage({
   const pbrRigRef = useRef<PbrLightingRigHandle | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
 
-  const handlesRef = useRef<ActiveStageHandles>({
-    mats: null,
-    room: null,
-    floorZones: null,
-    archProps: null,
-    tablesMgr: null,
-    seatingStylesMgr: null,
-    customExtrasMgr: null,
-    ghostPreviewMgr: null,
-    tactileFxMgr: null,
-    stationsMgr: null,
-    patioAwningMgr: null,
-    people3DMgr: null,
-    people2DMgr: null,
-  });
+  const handlesRef = useRef<ActiveStageHandles>(createEmptyStageHandles());
 
   const allowOrbitRef = useRef(allowOrbitInspect);
   allowOrbitRef.current = allowOrbitInspect;
@@ -108,9 +99,16 @@ export function useWorld1ThreeStage({
   const isExperimental = isExperimental3DWorldId(bonusThemeId);
   const customShape = customizationExtra?.roomShape ?? null;
   const customContour = customizationExtra?.customContour ?? null;
-  const customContourKey = getCustomContourKey(customContour);
+  const groundHoles = extractGroundCutoutHoles(customizationExtra);
+  const floorGeometryKey = `${getCustomContourKey(customContour)}#${getGroundContourHolesKey(
+    customizationExtra
+  )}`;
   const customContourRef = useRef<Array<[number, number]> | null>(customContour);
   customContourRef.current = customContour;
+  const groundHolesRef = useRef<Array<Array<[number, number]>>>(groundHoles);
+  groundHolesRef.current = groundHoles;
+  const isFloorUpgradedRef = useRef(isFloorUpgraded);
+  isFloorUpgradedRef.current = isFloorUpgraded;
   const lightingPreset = customizationExtra?.lighting.preset ?? 'DEFAULT';
   const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT';
 
@@ -182,6 +180,7 @@ export function useWorld1ThreeStage({
       bonusThemeIdRef,
       worldNumberRef,
       customShapeRef,
+      isFloorUpgradedRef,
       cachedTopologyRef,
     });
 
@@ -244,6 +243,7 @@ export function useWorld1ThreeStage({
       roomSize,
       customShape,
       customContour: customContourRef.current,
+      groundHoles: groundHolesRef.current,
       customLayout: customRoomLayoutRef.current,
       usePbrLighting,
       isExperimental,
@@ -258,10 +258,13 @@ export function useWorld1ThreeStage({
     forceRoomRebuildRev,
   ]);
 
-  // 3a. Zero-reload 60fps in-place floor contour sculpting (floor + fascia + plinth only; walls untouched)
+  // 3a. Zero-reload 60fps in-place floor contour & hole sculpting (floor + fascia + plinth only; walls untouched)
   useEffect(() => {
-    handlesRef.current.room?.updateFloorContourInPlace?.(customContourRef.current ?? null);
-  }, [customContourKey]);
+    handlesRef.current.room?.updateFloorContourInPlace?.(
+      customContourRef.current ?? null,
+      groundHolesRef.current
+    );
+  }, [floorGeometryKey]);
 
   // 3b. Instant 60fps GPU sync for 3D Center Rug, Waiting Carpet, and Kitchen Floor (no debounce, no floor re-bake)
   useEffect(() => {
@@ -415,6 +418,7 @@ export function useWorld1ThreeStage({
     raycastSurfaceAtClient,
     raycastWallAtClient,
     raycastPlaneAtClient,
+    getActiveCameraAndRect,
   } = useStageEditorRaycasters({
     canvasMountRef,
     allowOrbitRef,
@@ -434,5 +438,6 @@ export function useWorld1ThreeStage({
     raycastSurfaceAtClient,
     raycastWallAtClient,
     raycastPlaneAtClient,
+    getActiveCameraAndRect,
   };
 }

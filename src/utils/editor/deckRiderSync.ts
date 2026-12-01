@@ -1,6 +1,5 @@
 import type { TableSlot } from '../../types/game';
 import { getBarGroupId } from '../../engine/counterBarLogic';
-import { isPointInsidePolygon } from '../../engine/floorTopology';
 import {
   CustomRoomLayout,
   getCustomRoomCanonicalExtents,
@@ -11,6 +10,11 @@ import type {
   RoomElevationZone,
   RoomWallPanel,
 } from '../roomCustomizationTypes';
+import {
+  isPointInSlab,
+  queryFloorSurfaceAt,
+  resolveCanonicalFloorSlabs,
+} from './floorSlabModel';
 
 export interface DeckRectLike {
   id: string;
@@ -20,6 +24,7 @@ export interface DeckRectLike {
   d: number;
   elevation: number;
   contour?: Array<[number, number]>;
+  holes?: Array<Array<[number, number]>>;
 }
 
 const RIDER_FOOTPRINT_PAD = 14;
@@ -28,18 +33,11 @@ const RIDER_ELEV_TOL = 18;
 export function isPointInsideDeckRect(
   x: number,
   y: number,
-  rect: Pick<DeckRectLike, 'x' | 'y' | 'w' | 'd' | 'contour'>,
+  rect: Pick<DeckRectLike, 'x' | 'y' | 'w' | 'd' | 'contour' | 'holes'>,
   pad = 0
 ): boolean {
   if (rect.contour && rect.contour.length >= 4) {
-    if (isPointInsidePolygon(x, y, rect.contour)) return true;
-    if (pad <= 0) return false;
-    return (
-      isPointInsidePolygon(x + pad, y, rect.contour) ||
-      isPointInsidePolygon(x - pad, y, rect.contour) ||
-      isPointInsidePolygon(x, y + pad, rect.contour) ||
-      isPointInsidePolygon(x, y - pad, rect.contour)
-    );
+    return isPointInSlab(x, y, { contour: rect.contour, holes: rect.holes }, pad);
   }
   return (
     Math.abs(x - rect.x) <= rect.w * 0.5 + pad &&
@@ -48,7 +46,8 @@ export function isPointInsideDeckRect(
 }
 
 /**
- * Returns true if `(x, y)` lies inside any custom elevation deck or mezzanine/archway floor zone.
+ * Returns true if `(x, y)` lies inside any custom elevation deck, upper/detached floor slab,
+ * or mezzanine/archway floor zone (honoring polygon contours + holes).
  */
 export function isPointInsideAnyZone(
   x: number,
@@ -57,11 +56,24 @@ export function isPointInsideAnyZone(
   pad = 0
 ): boolean {
   if (!extra) return false;
+  if (extra.floorSlabs && extra.floorSlabs.length > 0) {
+    const primaryGround =
+      extra.floorSlabs.find((s) => s.id === 'ground_main') ??
+      extra.floorSlabs.find((s) => s.kind === 'GROUND') ??
+      null;
+    for (const s of extra.floorSlabs) {
+      if (s.id === primaryGround?.id) continue;
+      if (isPointInSlab(x, y, s, pad)) return true;
+    }
+    return false;
+  }
   for (const ez of extra.elevationZones) {
     if (isPointInsideDeckRect(x, y, ez, pad)) return true;
   }
   for (const fz of extra.floorZones ?? []) {
-    if (
+    if (fz.contour && fz.contour.length >= 4) {
+      if (isPointInSlab(x, y, { contour: fz.contour }, pad)) return true;
+    } else if (
       x >= fz.bounds.left - pad &&
       x <= fz.bounds.right + pad &&
       y >= fz.bounds.top - pad &&
@@ -74,7 +86,8 @@ export function isPointInsideAnyZone(
 }
 
 /**
- * Computes the remaining resting surface elevation under `(x, y)` after excluding `excludeZoneId`.
+ * Computes the remaining resting surface elevation under `(x, y)` after excluding `excludeZoneId`,
+ * using `queryFloorSurfaceAt` so sunken pits beat `Y=0` and upper stories stack accurately.
  */
 export function computeRemainingSurfaceElevationAt(
   x: number,
@@ -82,25 +95,19 @@ export function computeRemainingSurfaceElevationAt(
   excludeZoneId: string,
   extra: RoomCustomizationExtra
 ): number {
-  let best = 0;
-  for (const ez of extra.elevationZones) {
-    if (ez.id === excludeZoneId) continue;
-    if (isPointInsideDeckRect(x, y, ez, 4)) {
-      if (Math.abs(ez.elevation) > Math.abs(best)) best = ez.elevation;
-    }
-  }
-  for (const fz of extra.floorZones ?? []) {
-    if (fz.id === excludeZoneId) continue;
-    if (
-      x >= fz.bounds.left &&
-      x <= fz.bounds.right &&
-      y >= fz.bounds.top &&
-      y <= fz.bounds.bottom
-    ) {
-      if (Math.abs(fz.elevationY) > Math.abs(best)) best = fz.elevationY;
-    }
-  }
-  return best;
+  const remainingSlabs = resolveCanonicalFloorSlabs(extra).filter((s) => s.id !== excludeZoneId);
+  return queryFloorSurfaceAt(x, y, remainingSlabs, 'TOP').elevationY;
+}
+
+function resolveDeckWithHoles(deck: DeckRectLike, extra?: RoomCustomizationExtra | null): DeckRectLike {
+  if (deck.holes?.length || !extra?.floorSlabs?.length) return deck;
+  const slab = extra.floorSlabs.find((s) => s.id === deck.id);
+  if (!slab) return deck;
+  return {
+    ...deck,
+    contour: slab.contour,
+    ...(slab.holes?.length ? { holes: slab.holes } : {}),
+  };
 }
 
 function isRidingOnDeck(
@@ -126,9 +133,10 @@ export function syncRidersOnDeckDeleted(
   extra: RoomCustomizationExtra,
   deletedDeck: DeckRectLike
 ): { nextSlots: TableSlot[] | null; nextProps: RoomCustomProp[] | null } {
+  const deck = resolveDeckWithHoles(deletedDeck, extra);
   const affectedBarGroups = new Set<string>();
   for (const s of slots) {
-    if (isRidingOnDeck(s.x, s.y, s.surfaceElevationY, deletedDeck)) {
+    if (isRidingOnDeck(s.x, s.y, s.surfaceElevationY, deck)) {
       const gid = getBarGroupId(s);
       if (gid) affectedBarGroups.add(gid);
     }
@@ -138,10 +146,10 @@ export function syncRidersOnDeckDeleted(
   const nextSlots = slots.map((s) => {
     const gid = getBarGroupId(s);
     const riding =
-      isRidingOnDeck(s.x, s.y, s.surfaceElevationY, deletedDeck) ||
+      isRidingOnDeck(s.x, s.y, s.surfaceElevationY, deck) ||
       (gid !== null && affectedBarGroups.has(gid));
     if (!riding) return s;
-    const dropY = computeRemainingSurfaceElevationAt(s.x, s.y, deletedDeck.id, extra);
+    const dropY = computeRemainingSurfaceElevationAt(s.x, s.y, deck.id, extra);
     if ((s.surfaceElevationY ?? 0) === dropY) return s;
     slotsChanged = true;
     return { ...s, surfaceElevationY: dropY === 0 ? undefined : dropY };
@@ -149,8 +157,8 @@ export function syncRidersOnDeckDeleted(
 
   let propsChanged = false;
   const nextProps = extra.customProps.map((p) => {
-    if (!isRidingOnDeck(p.x, p.y, p.surfaceElevationY, deletedDeck)) return p;
-    const dropY = computeRemainingSurfaceElevationAt(p.x, p.y, deletedDeck.id, extra);
+    if (!isRidingOnDeck(p.x, p.y, p.surfaceElevationY, deck)) return p;
+    const dropY = computeRemainingSurfaceElevationAt(p.x, p.y, deck.id, extra);
     if ((p.surfaceElevationY ?? 0) === dropY) return p;
     propsChanged = true;
     return { ...p, surfaceElevationY: dropY === 0 ? undefined : dropY };
@@ -208,7 +216,7 @@ export function syncRidersOnDeckMoved(
 
 /**
  * Syncs riders when a deck is resized/reshaped or changes height: items still inside track
- * the new elevation, while items left overhanging outside drop cleanly to the surface below.
+ * the new elevation, while items left overhanging outside (or over holes) drop cleanly below.
  */
 export function syncRidersOnDeckResized(
   slots: TableSlot[],
@@ -216,6 +224,8 @@ export function syncRidersOnDeckResized(
   prevDeck: RoomElevationZone,
   nextDeck: RoomElevationZone
 ): { nextSlots: TableSlot[] | null; nextProps: RoomCustomProp[] | null } {
+  const prevLike = resolveDeckWithHoles(prevDeck, extra);
+  const nextLike = resolveDeckWithHoles(nextDeck, extra);
   const ridingBarGroups = new Map<string, TableSlot[]>();
   for (const s of slots) {
     const gid = getBarGroupId(s);
@@ -228,15 +238,15 @@ export function syncRidersOnDeckResized(
   const barGroupTargetElev = new Map<string, number>();
   for (const [gid, members] of ridingBarGroups.entries()) {
     const wasRiding = members.some((m) =>
-      isRidingOnDeck(m.x, m.y, m.surfaceElevationY, prevDeck)
+      isRidingOnDeck(m.x, m.y, m.surfaceElevationY, prevLike)
     );
     if (!wasRiding) continue;
     const avgX = members.reduce((sum, m) => sum + m.x, 0) / members.length;
     const avgY = members.reduce((sum, m) => sum + m.y, 0) / members.length;
-    const centerInside = isPointInsideDeckRect(avgX, avgY, nextDeck, RIDER_FOOTPRINT_PAD);
+    const centerInside = isPointInsideDeckRect(avgX, avgY, nextLike, RIDER_FOOTPRINT_PAD);
     const anyInside =
       centerInside ||
-      members.some((m) => isPointInsideDeckRect(m.x, m.y, nextDeck, RIDER_FOOTPRINT_PAD));
+      members.some((m) => isPointInsideDeckRect(m.x, m.y, nextLike, RIDER_FOOTPRINT_PAD));
     const targetElev = anyInside
       ? nextDeck.elevation
       : computeRemainingSurfaceElevationAt(avgX, avgY, nextDeck.id, extra);
@@ -252,8 +262,8 @@ export function syncRidersOnDeckResized(
       slotsChanged = true;
       return { ...s, surfaceElevationY: targetElev === 0 ? undefined : targetElev };
     }
-    if (!isRidingOnDeck(s.x, s.y, s.surfaceElevationY, prevDeck)) return s;
-    const stillInside = isPointInsideDeckRect(s.x, s.y, nextDeck, RIDER_FOOTPRINT_PAD);
+    if (!isRidingOnDeck(s.x, s.y, s.surfaceElevationY, prevLike)) return s;
+    const stillInside = isPointInsideDeckRect(s.x, s.y, nextLike, RIDER_FOOTPRINT_PAD);
     const targetElev = stillInside
       ? nextDeck.elevation
       : computeRemainingSurfaceElevationAt(s.x, s.y, nextDeck.id, extra);
@@ -264,8 +274,8 @@ export function syncRidersOnDeckResized(
 
   let propsChanged = false;
   const nextProps = extra.customProps.map((p) => {
-    if (!isRidingOnDeck(p.x, p.y, p.surfaceElevationY, prevDeck)) return p;
-    const stillInside = isPointInsideDeckRect(p.x, p.y, nextDeck, RIDER_FOOTPRINT_PAD);
+    if (!isRidingOnDeck(p.x, p.y, p.surfaceElevationY, prevLike)) return p;
+    const stillInside = isPointInsideDeckRect(p.x, p.y, nextLike, RIDER_FOOTPRINT_PAD);
     const targetElev = stillInside
       ? nextDeck.elevation
       : computeRemainingSurfaceElevationAt(p.x, p.y, nextDeck.id, extra);

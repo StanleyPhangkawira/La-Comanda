@@ -72,6 +72,9 @@ export function dispatchCombinedEditorMoveTarget(
       freeform: Boolean(opts?.freeform),
       elevationOverride,
       allowOutsideMainRoom: isPointInsideAnyZone(rawCanonX, rawCanonY, extra, 16),
+      wallPanels: extra.wallPanels,
+      existingProps: extra.customProps,
+      ignorePropId: target.propId,
     });
     roomCustomization.handleUpdateCustomProp(
       target.propId,

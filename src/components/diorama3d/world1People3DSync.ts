@@ -10,7 +10,11 @@ import { getSeatOffsetsForTableSlot } from '../../engine/worldMechanics';
 import { isCounterBarCompanion } from '../../engine/counterBarLogic';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
-import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
+import {
+  FloorTopologyContext,
+  getFloorElevationAt,
+  resolveTableSurfaceElevationY,
+} from '../../engine/floorTopology';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 import {
@@ -302,7 +306,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     // 2. Chef
     const cx = chef ? chef.x : liveCoords.chefX;
     const cy = chef ? chef.y : liveCoords.chefY;
-    const chElev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
+    const chElev = topology ? getFloorElevationAt(cx, cy, topology, false) : 0;
     const [chX, , chZ] = canonToWorld3D(cx, cy, 0);
     chefRoot.position.set(chX, chElev, chZ);
     chefBody.rotation.y = directionToYaw(chef?.direction ?? 'left');
@@ -318,7 +322,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     stylistRoot.visible = stylistAvailable || showAllStations;
     if (stylistRoot.visible) {
       const styElev = topology
-        ? getFloorElevationAt(liveCoords.stylistX, liveCoords.stylistY, topology)
+        ? getFloorElevationAt(liveCoords.stylistX, liveCoords.stylistY, topology, false)
         : 0;
       const [stWx, , stWz] = canonToWorld3D(liveCoords.stylistX, liveCoords.stylistY, 0);
       stylistRoot.position.set(stWx, styElev, stWz);
@@ -349,7 +353,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
 
         const wxCanon = liveCoords.waitingX + off.dx;
         const wyCanon = wy + off.dy;
-        const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology) : 0;
+        const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology, false) : 0;
         const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
         rig.root.position.set(wx, wElev, wz);
         rig.bodyGrp.rotation.y = 0;
@@ -362,7 +366,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
       if (isCounterBarCompanion(slot)) return;
       const party = slot.party;
       if (!party) return;
-      const tableElev = topology ? getFloorElevationAt(slot.x, slot.y, topology) : 0;
+      const tableElev = resolveTableSurfaceElevationY(slot, topology);
       const seats = getSeatOffsetsForTableSlot(slot);
       const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
       const isAngry = party.hearts <= 1;

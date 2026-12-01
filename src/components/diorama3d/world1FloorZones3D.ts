@@ -13,6 +13,11 @@ import { renderCenterRugByWorld } from '../diorama2d/floors/centerRugsByWorld';
 import { renderProjectedWaitingCarpetByWorld } from '../diorama2d/floors/waitingCarpetsByWorld';
 import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import { canonToWorld3D } from './world1CameraMath';
+import {
+  createKitchenCheckerTexture,
+  makeFloorDecalMaterial,
+  rasterizeStandaloneSvgToTexture,
+} from './floorZoneTextureUtils';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
@@ -53,93 +58,6 @@ export interface World1FloorZones3DHandle {
     waitingThemeOverride?: Diorama2DThemeSpec | null;
   }) => void;
   dispose: () => void;
-}
-
-function createKitchenCheckerTexture(
-  tileA: string,
-  tileB: string,
-  maxAnisotropy: number
-): THREE.CanvasTexture {
-  const size = 128;
-  const half = size / 2;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = tileB;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = tileA;
-    ctx.fillRect(0, 0, half, half);
-    ctx.fillRect(half, half, half, half);
-    // Subtle grout lines for crispness
-    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(0, 0, half, half);
-    ctx.strokeRect(half, 0, half, half);
-    ctx.strokeRect(0, half, half, half);
-    ctx.strokeRect(half, half, half, half);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function rasterizeStandaloneSvgToTexture(
-  svgMarkup: string,
-  width: number,
-  height: number,
-  maxAnisotropy: number,
-  onReady: (tex: THREE.CanvasTexture) => void,
-  signal: { cancelled: boolean }
-): void {
-  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    if (signal.cancelled) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-    tex.needsUpdate = true;
-    onReady(tex);
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-  };
-  img.src = url;
-}
-
-function makeDecalMaterial(usePbr: boolean): THREE.MeshBasicMaterial | THREE.MeshStandardMaterial {
-  const common = {
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  };
-  return usePbr
-    ? new THREE.MeshStandardMaterial({ ...common, color: 0xffffff, roughness: 0.85, metalness: 0.02 })
-    : new THREE.MeshBasicMaterial({ ...common, color: 0xffffff });
 }
 
 /**
@@ -224,7 +142,7 @@ export function buildWorld1FloorZones3D(options: {
   group.add(kitchenGroup);
 
   // 2. 3D Center Rug Decal Mesh
-  const rugMat = trackMat(makeDecalMaterial(usePbr));
+  const rugMat = trackMat(makeFloorDecalMaterial(usePbr));
   const rugGeo = trackGeo(new THREE.PlaneGeometry(RUG_VIEW_W, RUG_VIEW_H));
   rugGeo.rotateX(-Math.PI / 2);
   const rugMesh = new THREE.Mesh(rugGeo, rugMat);
@@ -235,7 +153,7 @@ export function buildWorld1FloorZones3D(options: {
   group.add(rugMesh);
 
   // 3. 3D Waiting Line Carpet Runner Mesh
-  const waitingMat = trackMat(makeDecalMaterial(usePbr));
+  const waitingMat = trackMat(makeFloorDecalMaterial(usePbr));
   const waitingGeo = trackGeo(new THREE.PlaneGeometry(WAITING_VIEW_W, WAITING_VIEW_H));
   waitingGeo.rotateX(-Math.PI / 2);
   const waitingMesh = new THREE.Mesh(waitingGeo, waitingMat);
@@ -253,9 +171,10 @@ export function buildWorld1FloorZones3D(options: {
 
   const bakeRugIfNeeded = (
     isFloorUpgraded: boolean,
-    rugTheme: Diorama2DThemeSpec
+    rugTheme: Diorama2DThemeSpec,
+    hasPaintedRug: boolean
   ) => {
-    if (!isFloorUpgraded) {
+    if (!isFloorUpgraded && !hasPaintedRug) {
       rugMesh.visible = false;
       return;
     }
@@ -415,15 +334,13 @@ export function buildWorld1FloorZones3D(options: {
     curbBot.scale.set(kW, 1, curbThick);
     curbBot.position.set(0, 1.1, kD * 0.5);
 
-    // Center Rug position
     const middleCarpetOverride = customLayout?.decorZones?.middleCarpet;
     const rugCX = middleCarpetOverride?.x ?? (roomSize === 'EXPANDED' ? 660 : 670);
     const rugCY = middleCarpetOverride?.y ?? (roomSize === 'EXPANDED' ? 425 : 405);
     const [rugWx, , rugWz] = canonToWorld3D(rugCX, rugCY, 0);
     rugMesh.position.set(rugWx, 0.9, rugWz);
-    bakeRugIfNeeded(isFloorUpgraded, rugThemeOverride ?? theme);
+    bakeRugIfNeeded(isFloorUpgraded, rugThemeOverride ?? theme, Boolean(rugThemeOverride));
 
-    // Waiting Line Carpet position
     const qX = customLayout
       ? customLayout.waitingZone.x
       : roomSize === 'EXPANDED'

@@ -135,54 +135,6 @@ export const PlaytestShiftToolbar: React.FC<PlaytestShiftToolbarProps> = ({
           >
             Win Shift
           </button>
-          {visualStyle === 'DIORAMA' && (
-            <>
-              <input
-                ref={playtestBgInputRef}
-                type="file"
-                accept="image/*"
-                onChange={onUploadCustomBg}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  onToggleBlackoutBg();
-                }}
-                className={`min-h-[30px] px-2 rounded-lg font-display font-bold text-[11px] whitespace-nowrap cursor-pointer ${
-                  playtestBlackoutBg && !playtestCustomBgUrl
-                    ? 'bg-[#09090B] text-[#FDE047] ring-1 ring-[#FDE047]/70'
-                    : 'bg-[#311B29] text-[#D7C4AB] hover:bg-[#422638]'
-                }`}
-              >
-                Black BG
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  soundFX.playUiClick();
-                  playtestBgInputRef.current?.click();
-                }}
-                className={`min-h-[30px] px-2 rounded-lg font-display font-bold text-[11px] whitespace-nowrap cursor-pointer ${
-                  playtestCustomBgUrl
-                    ? 'bg-[#38BDF8] text-[#0F172A]'
-                    : 'bg-[#311B29] text-[#E8D8C0] hover:bg-[#422638]'
-                }`}
-              >
-                {playtestCustomBgUrl ? 'Change BG' : 'Upload BG'}
-              </button>
-              {playtestCustomBgUrl && (
-                <button
-                  type="button"
-                  onClick={onClearCustomBg}
-                  className="min-h-[30px] px-2 rounded-lg bg-[#7F1D1D] hover:bg-[#991B1B] text-white font-display font-bold text-[11px] whitespace-nowrap cursor-pointer"
-                >
-                  Clear BG
-                </button>
-              )}
-            </>
-          )}
         </div>
       )}
     </div>

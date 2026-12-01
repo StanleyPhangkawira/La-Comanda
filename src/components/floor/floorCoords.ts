@@ -8,7 +8,6 @@ import {
 import {
   buildFloorCoordsFromCustomLayout,
   CustomRoomLayout,
-  getActiveCustomRoomLayout,
 } from '../../utils/customRoomLayout';
 export {
   buildPerspectiveFloorTiles,
@@ -233,7 +232,7 @@ export function getFloorRoomLayoutCoords(
   customLayoutOverride?: CustomRoomLayout | null
 ): FloorRoomLayoutCoords {
   const custom =
-    customLayoutOverride !== undefined ? customLayoutOverride : getActiveCustomRoomLayout();
+    customLayoutOverride ?? null;
   if (custom) {
     return buildFloorCoordsFromCustomLayout(custom, roomSize);
   }

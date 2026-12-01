@@ -17,7 +17,6 @@ import { renderWorlds1to6DiningFloorPattern } from './floors/floorPatternsWorlds
 import { renderWorlds7to12DiningFloorPattern } from './floors/floorPatternsWorlds7to12';
 import { renderCenterRugByWorld } from './floors/centerRugsByWorld';
 import { renderProjectedWaitingCarpetByWorld } from './floors/waitingCarpetsByWorld';
-import { getActiveCustomRoomLayout } from '../../utils/customRoomLayout';
 
 interface DioramaProjectedFloorAndCarpetsSVGProps {
   theme: Diorama2DThemeSpec;
@@ -99,7 +98,7 @@ export const DioramaProjectedFloorAndCarpetsSVG: React.FC<
     return { mainD: mainParts.join(''), altD: altParts.join('') };
   }, [bounds, roomSize, roomLayoutRev, projEnv]);
 
-  const customLayout = proj.hasProvider ? proj.env.customLayout : getActiveCustomRoomLayout();
+  const customLayout = proj.hasProvider ? proj.env.customLayout : null;
   const kitchenFloorOverride = customLayout?.decorZones?.kitchenFloor;
   const kLeft = bounds.kitchenLeftX;
   const kRight = bounds.kitchenRightX;

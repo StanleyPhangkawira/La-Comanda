@@ -141,7 +141,7 @@ describe('Room Editor V2 Milestone 6 — Contextual Curved Paint Swatch Arc', ()
     );
     expect(tablePal?.outer.some((s) => s.payload.kind === 'SEAT_COLOR')).toBe(true);
     expect(tablePal?.outer.some((s) => s.payload.kind === 'TABLE_CANDLE')).toBe(true);
-    expect(tablePal?.inner.length).toBeGreaterThan(0);
+    expect(tablePal?.inner.length).toBe(0);
 
     // Fence -> all 12 restaurant fence designs + paint tints
     const fencePal = resolveContextualPaintSwatches(

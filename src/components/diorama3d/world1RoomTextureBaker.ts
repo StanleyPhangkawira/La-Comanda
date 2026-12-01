@@ -1,5 +1,4 @@
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import * as THREE from 'three';
 import {
   Diorama2DThemeSpec,
@@ -16,7 +15,10 @@ import {
   World1FlatFloorSvg,
   World1SeamlessFloorTileSvg,
 } from './World1FloorAssetSvg';
+import { Active3DRoomDims, getActive3DRoomDims } from './world1CameraMath';
+import { applyFloorGeometryUvs } from './world1FloorGeometry';
 import type { World1RoomMaterials } from './world1RoomBuilder';
+import { rasterizeReactSvgToCanvas } from './svgTextureRasterizer';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
@@ -44,41 +46,28 @@ function rasterizeSvgElementToTexture(
     },
     element
   );
-  const markup = renderToStaticMarkup(wrapped);
-
-  const blob = new Blob([markup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const img = new Image();
-  img.decoding = 'async';
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    if (signal.cancelled) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = THREE.ClampToEdgeWrapping;
-    texture.wrapT = THREE.ClampToEdgeWrapping;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-    texture.needsUpdate = true;
-    onReady(texture);
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-  };
-  img.src = url;
+  rasterizeReactSvgToCanvas({
+    element: wrapped,
+    width,
+    height,
+    onReady: (canvas) => {
+      if (signal.cancelled) return;
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
+      texture.needsUpdate = true;
+      onReady(texture);
+    },
+  });
 }
 
 /**
- * Bakes world-faithful SVG floor & wall textures onto the active 3D room shell materials.
- * Extracted from `world1RoomBuilder.ts` to keep room geometry & texture baking cleanly separated.
+ * Bakes world-faithful SVG floor textures onto the active 3D room shell materials,
+ * preserving live `scaleX`/`scaleZ` repeats and switching UVs cleanly between repeating & bespoke worlds.
  */
 export function bakeWorld1RoomTextures(options: {
   theme?: Diorama2DThemeSpec;
@@ -88,6 +77,7 @@ export function bakeWorld1RoomTextures(options: {
   customLayout?: CustomRoomLayout | null;
   materials: World1RoomMaterials;
   floorMesh?: THREE.Mesh;
+  roomDims?: Active3DRoomDims;
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;
   isDecorUpgraded: boolean;
@@ -102,6 +92,7 @@ export function bakeWorld1RoomTextures(options: {
     customLayout = null,
     materials,
     floorMesh,
+    roomDims,
     isFloorUpgraded,
     isCarpetUpgraded,
     waitingSlotY,
@@ -127,7 +118,13 @@ export function bakeWorld1RoomTextures(options: {
     onTextureApplied();
   };
 
+  const activeFloorMesh = floorMesh ?? materials.floorMesh;
+  const baseDims =
+    (materials.floorMat.userData?.baseDims as Active3DRoomDims | undefined) ??
+    roomDims ??
+    getActive3DRoomDims(roomSize, customLayout);
   const tileSpec = getSeamlessFloorTileSpec(effectiveFloorTheme, isFloorUpgraded);
+
   if (tileSpec.nonRepeating) {
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatFloorSvg, {
@@ -141,6 +138,9 @@ export function bakeWorld1RoomTextures(options: {
       512,
       maxAnisotropy,
       (tex) => {
+        if (activeFloorMesh?.geometry && !activeFloorMesh.geometry.userData.nonRepeating) {
+          applyFloorGeometryUvs(activeFloorMesh.geometry, baseDims, tileSpec);
+        }
         materials.floorMat.userData = {
           ...materials.floorMat.userData,
           tileW: tileSpec.tileW,
@@ -154,20 +154,10 @@ export function bakeWorld1RoomTextures(options: {
       customLayout
     );
   } else {
-    const activeFloorMesh = floorMesh ?? materials.floorMesh;
-    const geoUserData = activeFloorMesh?.geometry?.userData;
-    const uvTileW =
-      typeof geoUserData?.uvTileW === 'number' && geoUserData.uvTileW > 0
-        ? geoUserData.uvTileW
-        : tileSpec.tileW;
-    const uvTileH =
-      typeof geoUserData?.uvTileH === 'number' && geoUserData.uvTileH > 0
-        ? geoUserData.uvTileH
-        : tileSpec.tileH;
     rasterizeSvgElementToTexture(
       React.createElement(World1SeamlessFloorTileSvg, {
         theme: effectiveFloorTheme,
-        roomSize,
+        roomSize: 'STANDARD',
         isFloorUpgraded,
         isCarpetUpgraded,
         waitingSlotY,
@@ -176,9 +166,26 @@ export function bakeWorld1RoomTextures(options: {
       512,
       maxAnisotropy,
       (tex) => {
+        if (activeFloorMesh?.geometry && activeFloorMesh.geometry.userData.nonRepeating) {
+          applyFloorGeometryUvs(activeFloorMesh.geometry, baseDims, tileSpec);
+        }
+        const geoUserData = activeFloorMesh?.geometry?.userData;
+        const uvTileW =
+          typeof geoUserData?.uvTileW === 'number' && geoUserData.uvTileW > 0
+            ? geoUserData.uvTileW
+            : tileSpec.tileW;
+        const uvTileH =
+          typeof geoUserData?.uvTileH === 'number' && geoUserData.uvTileH > 0
+            ? geoUserData.uvTileH
+            : tileSpec.tileH;
+        const sx =
+          Number(materials.floorMat.userData?.scaleX ?? activeFloorMesh?.parent?.scale.x ?? 1) || 1;
+        const sz =
+          Number(materials.floorMat.userData?.scaleZ ?? activeFloorMesh?.parent?.scale.z ?? 1) || 1;
+
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(uvTileW / tileSpec.tileW, uvTileH / tileSpec.tileH);
+        tex.repeat.set((sx * uvTileW) / tileSpec.tileW, (sz * uvTileH) / tileSpec.tileH);
         tex.needsUpdate = true;
         materials.floorMat.userData = {
           ...materials.floorMat.userData,
@@ -190,12 +197,9 @@ export function bakeWorld1RoomTextures(options: {
       },
       signal,
       true,
-      customLayout
+      null
     );
   }
-
-  // Indoor walls now render via `world1WallPanelsBuilder.ts` + `wallTileTextureCache.ts`
-  // (`RepeatWrapping` 280px seamless wall strips), so legacy stretched wall SVG baking is skipped.
 
   return () => {
     signal.cancelled = true;

@@ -38,6 +38,11 @@ export interface RoomProjectionEnv {
     patch: { rotation?: number; scale?: number; surfaceElevationY?: number },
     coalesceUndo?: boolean
   ) => void;
+  onUpdateStaircase?: (
+    stairId: string,
+    patch: { width?: number; run?: number; bottomY?: number; topY?: number; rotationY?: number },
+    coalesceUndo?: boolean
+  ) => void;
   onDragUndoGroupChange?: (active: boolean) => void;
 }
 

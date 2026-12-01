@@ -21,26 +21,28 @@ import {
   TableBrushSpec,
 } from '../../diorama2d/viewer/editor/editorToolTypes';
 import type { FenceStyleId, StaircaseStyleId } from '../../../utils/roomCustomizationTypes';
-import { getDefaultStairStyleForWorld } from '../../../utils/editor/stairPlacementSolver';
-import { setActiveFloorBuildLevelY } from '../../../utils/editor/upperFloorSculpt';
+import {
+  resolveCanonicalFloorSlabs,
+  setActiveFloorBuildLevelY,
+  STORY_ELEVATION_Y,
+} from '../../../utils/editor/floorSlabModel';
+import {
+  findNeedsStairsBeacons,
+  getDefaultStairStyleForWorld,
+  NeedsStairsBeacon,
+} from '../../../utils/editor/stairPlacementSolver';
 import { setActiveFenceBrushBridge } from './useFenceBrushDrag';
 import { usePaintArcController } from './usePaintArcController';
 import { useEditorShortcutsAndKeys } from './useEditorShortcutsAndKeys';
 import { createRoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import { useRoomEditorBrushActions } from './useRoomEditorBrushActions';
 import { useEditorWallPanelBridge } from './useEditorWallPanelBridge';
-import {
-  Diorama2DThemeId,
-  getDioramaThemeById,
-  getDioramaThemeForWorld,
-} from '../../diorama2d/diorama2dThemes';
+import type { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
 import { getRoomBounds } from '../../diorama2d/dioramaPerspective';
 import {
-  getCocinaHoodCanonPose,
-  getWallSpecCanonPose,
-  isFixtureSupportedByWallPanels,
-} from '../../../utils/editor/wallFixtureAttachment';
-import { getWorldWallItemSpecs } from '../world1DecorZoneSync';
+  resolveEditorHoverWhisperInfo,
+  useFixtureBreakFx,
+} from './useFixtureBreakFx';
 import { soundFX } from '../../../utils/sound';
 import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
 
@@ -67,10 +69,22 @@ export function useRoomEditorSession({
 
   const [toolMode, setToolModeRaw] = useState<RoomEditorToolMode>('MOVE');
   const [buildBrush, setBuildBrush] = useState<BuildBrushKind>('ADD_ROOM');
-  const [floorBuildLevelY, setFloorBuildLevelYRaw] = useState<number>(0);
-  const setFloorBuildLevelY = useCallback((elevY: number) => {
-    setFloorBuildLevelYRaw(elevY);
-    setActiveFloorBuildLevelY(elevY);
+  const [floorBuildStory, setFloorBuildStoryRaw] = useState<'1F' | '2F' | '3F'>('1F');
+  const [storyXRayFade, setStoryXRayFade] = useState<boolean>(false);
+  const floorBuildLevelY = STORY_ELEVATION_Y[floorBuildStory];
+  const setFloorBuildStory = useCallback((story: '1F' | '2F' | '3F') => {
+    setFloorBuildStoryRaw(story);
+    setActiveFloorBuildLevelY(STORY_ELEVATION_Y[story]);
+  }, []);
+  const setFloorBuildLevelY = useCallback(
+    (elevY: number) => {
+      const story: '1F' | '2F' | '3F' = elevY >= 200 ? '3F' : elevY >= 64 ? '2F' : '1F';
+      setFloorBuildStory(story);
+    },
+    [setFloorBuildStory]
+  );
+  const toggleStoryXRayFade = useCallback(() => {
+    setStoryXRayFade((prev) => !prev);
   }, []);
   const [stairStyle, setStairStyle] = useState<StaircaseStyleId>(() =>
     getDefaultStairStyleForWorld(worldNumber)
@@ -89,7 +103,16 @@ export function useRoomEditorSession({
   const [ghostRotation, setGhostRotation] = useState(0);
   const [toastWhisper, setToastWhisper] = useState<string | null>(null);
   const [presetsDrawerOpen, setPresetsDrawerOpen] = useState(false);
-  const [isOrbiting, setIsOrbiting] = useState(false);
+  const [isOrbiting, setIsOrbitingRaw] = useState(false);
+  const setIsOrbiting = useCallback(
+    (next: boolean) => {
+      setIsOrbitingRaw(next);
+      if (next) {
+        interactionStore.setCursor3D(null);
+      }
+    },
+    [interactionStore]
+  );
   const [radialAnchor, setRadialAnchor] = useState<EditorRadialAnchor | null>(null);
 
   const fxSeqRef = useRef(0);
@@ -151,10 +174,11 @@ export function useRoomEditorSession({
       paintArc.setPaintArcAnchor(null);
       if (next === 'BUILD') {
         setBuildBrush((cur) =>
-          cur === 'FREE_FLOOR' || cur === 'ADD_ROOM' || cur === 'CARVE_ROOM' || cur === 'WALL' || cur === 'STAIR'
-            ? cur
-            : 'ADD_ROOM'
+          cur === 'MEZZ_WING' || cur === 'ARCH_WING' ? 'ADD_ROOM' : cur
         );
+      } else {
+        setBuildBrush('ADD_ROOM');
+        setGhostRotation(0);
       }
       if (next !== 'MOVE') {
         roomEditorRef.current.setEditorSelection(null);
@@ -164,6 +188,12 @@ export function useRoomEditorSession({
     [interactionStore, paintArc.setPaintArcAnchor]
   );
 
+  useEffect(() => {
+    const elevY = STORY_ELEVATION_Y[floorBuildStory];
+    setActiveFloorBuildLevelY(elevY);
+    interactionStore.setStoryViewState(elevY, storyXRayFade);
+  }, [floorBuildStory, storyXRayFade, interactionStore]);
+
   // Clear transient editor overlays when closing Room Editor
   useEffect(() => {
     if (!isActive) {
@@ -172,6 +202,10 @@ export function useRoomEditorSession({
       paintArc.setPaintArcAnchor(null);
       setPresetsDrawerOpen(false);
       setToolModeRaw('MOVE');
+      setBuildBrush('ADD_ROOM');
+      setFloorBuildStoryRaw('1F');
+      setActiveFloorBuildLevelY(0);
+      setStoryXRayFade(true);
     }
   }, [isActive, interactionStore, paintArc.setPaintArcAnchor]);
 
@@ -213,67 +247,46 @@ export function useRoomEditorSession({
     return () => setActiveFenceBrushBridge(null);
   }, [isActive, roomCustomization, triggerFx]);
 
-  // Emit subtle break-puff FX whenever a wall mutation causes attached fixtures or COCINA hood to detach
-  const prevSupportedFixturesRef = useRef<Map<string, { x: number; y: number; elevationY: number }>>(
-    new Map()
-  );
-  useEffect(() => {
-    if (!isActive) {
-      prevSupportedFixturesRef.current.clear();
-      return;
-    }
-    const wallPanels = roomCustomization.extra.wallPanels;
-    const layout = roomEditor.customRoomLayout;
-    const bounds = getRoomBounds(roomSize, layout);
-    const activeTheme = bonusThemeId
-      ? getDioramaThemeById(bonusThemeId)
-      : getDioramaThemeForWorld(worldNumber);
-    const specs = getWorldWallItemSpecs(
-      activeTheme,
-      roomSize,
-      roomCustomization.extra.roomShape,
-      true,
-      false,
-      layout
-    );
-    const nextSupported = new Map<string, { x: number; y: number; elevationY: number }>();
-    for (const spec of specs) {
-      const pose = getWallSpecCanonPose(spec, bounds, layout.wallItems);
-      if (wallPanels === undefined || isFixtureSupportedByWallPanels(pose, spec.halfW, spec.halfH, wallPanels)) {
-        nextSupported.set(spec.id, pose);
-      }
-    }
-    const hoodPose = getCocinaHoodCanonPose(bounds);
-    if (
-      wallPanels === undefined ||
-      isFixtureSupportedByWallPanels(hoodPose, hoodPose.halfW, hoodPose.halfH, wallPanels)
-    ) {
-      nextSupported.set('cocina_range_hood', hoodPose);
-    }
-
-    if (prevSupportedFixturesRef.current.size > 0) {
-      let brokeCount = 0;
-      for (const [fid, prevPose] of prevSupportedFixturesRef.current.entries()) {
-        if (!nextSupported.has(fid)) {
-          triggerFx('TOSS', prevPose.x, prevPose.y, prevPose.elevationY, '#FCA5A5');
-          brokeCount += 1;
-        }
-      }
-      if (brokeCount > 0) {
-        soundFX.playEditorToss();
-      }
-    }
-    prevSupportedFixturesRef.current = nextSupported;
-  }, [
+  useFixtureBreakFx({
     isActive,
     roomSize,
     worldNumber,
     bonusThemeId,
-    roomCustomization.extra.wallPanels,
-    roomCustomization.extra.roomShape,
-    roomEditor.customRoomLayout,
+    wallPanels: roomCustomization.extra.wallPanels,
+    roomShape: roomCustomization.extra.roomShape,
+    customRoomLayout: roomEditor.customRoomLayout,
     triggerFx,
-  ]);
+  });
+
+  const needsStairsBeacons = useMemo<NeedsStairsBeacon[]>(() => {
+    if (!isActive) return [];
+    const bounds = getRoomBounds(roomSize, roomEditor.customRoomLayout);
+    const slabs = resolveCanonicalFloorSlabs(
+      roomCustomization.extra,
+      {
+        leftX: bounds.canonLeftX,
+        rightX: bounds.canonRightX,
+        topY: bounds.canonTopY,
+        botY: bounds.canonBotY,
+      },
+      roomCustomization.extra.roomShape ?? 'RECT'
+    );
+    return findNeedsStairsBeacons(slabs, roomCustomization.extra.staircases);
+  }, [isActive, roomSize, roomEditor.customRoomLayout, roomCustomization.extra]);
+
+  const handleJumpToStairBeacon = useCallback(
+    (beacon: NeedsStairsBeacon) => {
+      const targetStory: '1F' | '2F' | '3F' =
+        beacon.topY >= 200 ? '3F' : beacon.topY >= 64 ? '2F' : '1F';
+      setToolMode('BUILD');
+      setBuildBrush('STAIR');
+      setFloorBuildStory(targetStory);
+      setGhostRotation(beacon.rotationY);
+      triggerFx('STAMP', beacon.x, beacon.y, beacon.topY, '#F59E0B', `elev:${beacon.slabId}`);
+      showToast(`Place stairs for ${beacon.label}`);
+    },
+    [setToolMode, setFloorBuildStory, triggerFx, showToast]
+  );
 
   const handleHoverTarget = useCallback(
     (
@@ -289,35 +302,26 @@ export function useRoomEditorSession({
             ? roomEditorRef.current.editorValidation?.bySlotIndex[target.slotIndex]
             : null;
         const invalidReason = tableVal && !tableVal.isValid ? tableVal.reason : null;
-        const sublabel = invalidReason
-          ? invalidReason
-          : toolMode === 'PAINT'
-          ? 'Click to customize'
-          : toolMode === 'CLONE'
-          ? 'Click to clone'
-          : toolMode === 'ERASE'
-          ? 'Click to remove'
-          : target.kind === 'ROOM_EDGE'
-          ? 'Drag to resize room'
-          : 'Drag · Tap for options';
+        const info = resolveEditorHoverWhisperInfo(
+          target,
+          toolMode,
+          invalidReason,
+          paintBrush.hex,
+          roomCustomization.extraRef.current
+        );
         interactionStore.setHoveredTarget(key, {
           target,
           label,
-          sublabel,
+          ...(info.sublabel ? { sublabel: info.sublabel } : {}),
           clientX,
           clientY,
-          accentHex:
-            invalidReason || toolMode === 'ERASE'
-              ? '#FB7185'
-              : toolMode === 'PAINT'
-              ? paintBrush.hex
-              : '#FDE68A',
+          accentHex: info.accentHex,
         });
       } else {
         interactionStore.setHoveredTarget(key, null);
       }
     },
-    [interactionStore, paintBrush.hex, paintBrush.label, toolMode]
+    [interactionStore, paintBrush.hex, roomCustomization, toolMode]
   );
 
   const brushActions = useRoomEditorBrushActions({
@@ -366,13 +370,34 @@ export function useRoomEditorSession({
       soundFX.playUiClick();
       if (toolMode === 'PAINT') {
         setRadialAnchor(null);
+        // Painting tables only paints the currently selected table
+        if (target.kind === 'TABLE') {
+          const sel = roomEditor.editorSelection;
+          if (sel?.kind !== 'TABLE' || sel.slotIndex !== target.slotIndex) {
+            roomEditor.setEditorSelection(target);
+            paintArc.setPaintArcAnchor(null);
+            return;
+          }
+        }
         paintArc.openPaintArcForTarget(target, clientX, clientY);
         return;
       }
+      // Left-click selects only; radial menu opens exclusively on right-click
+      paintArc.setPaintArcAnchor(null);
+      setRadialAnchor(null);
+    },
+    [toolMode, roomEditor, paintArc.openPaintArcForTarget, paintArc.setPaintArcAnchor]
+  );
+
+  const handleTargetContextMenu = useCallback(
+    (target: RoomEditorTarget, clientX: number, clientY: number) => {
+      if (target.kind === 'ROOM_EDGE') return;
+      soundFX.playUiClick();
+      roomEditor.setEditorSelection(target);
       paintArc.setPaintArcAnchor(null);
       setRadialAnchor({ target, screenX: clientX, screenY: clientY });
     },
-    [toolMode, paintArc.openPaintArcForTarget, paintArc.setPaintArcAnchor]
+    [roomEditor, paintArc.setPaintArcAnchor]
   );
 
   const handleAnchorScreenUpdate = useCallback((screenX: number, screenY: number) => {
@@ -395,6 +420,12 @@ export function useRoomEditorSession({
     setToolMode,
     buildBrush,
     setBuildBrush,
+    floorBuildStory,
+    setFloorBuildStory,
+    storyXRayFade,
+    toggleStoryXRayFade,
+    needsStairsBeacons,
+    handleJumpToStairBeacon,
     floorBuildLevelY,
     setFloorBuildLevelY,
     stairStyle,
@@ -425,6 +456,7 @@ export function useRoomEditorSession({
     showToast,
     handleHoverTarget,
     handleTargetTap,
+    handleTargetContextMenu,
     handleAnchorScreenUpdate,
     ...brushActions,
   };

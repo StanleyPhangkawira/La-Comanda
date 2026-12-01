@@ -60,27 +60,6 @@ describe('Room Editor Flaws Fixes', () => {
     expect(store.getHistoryStatus().undoCount).toBe(0);
   });
 
-  it('remaps tableStylesBySlot cleanly when a lower-indexed table is deleted', () => {
-    const store = createRoomEditorStore('STANDARD');
-    store.setExtra(
-      (prev) => ({
-        ...prev,
-        tableStylesBySlot: { 0: 'STANDARD', 2: 'STANDARD' },
-      }),
-      { skipUndo: true }
-    );
-    store.remapTableStyles(
-      new Map<number, number>([
-        [0, 0],
-        [2, 1],
-      ])
-    );
-    expect(store.getExtra().tableStylesBySlot).toEqual({
-      0: 'STANDARD',
-      1: 'STANDARD',
-    });
-  });
-
   it('round-trips JSON export/import with surfaceElevationY, 8-seat Counter Bar, and customization extra', () => {
     const layout = createDefaultCustomRoomLayout('STANDARD');
     const barRes = stampCounterBarAt(

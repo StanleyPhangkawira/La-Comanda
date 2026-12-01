@@ -182,7 +182,7 @@ export function hydrateExtraFromRoomPresetV2(preset: RoomPresetV2): RoomCustomiz
   if (
     (!base.customContour || base.customContour.length < 4) &&
     groundZone?.contour &&
-    groundZone.contour.length > 4
+    groundZone.contour.length >= 4
   ) {
     base.customContour = groundZone.contour.map(([x, y]) => [x, y] as [number, number]);
   }
@@ -216,7 +216,11 @@ export function parseAndMigrateRoomPreset(
       return { ok: false, error: v1Check.error };
     }
     const roomSize: DioramaRoomSize =
-      obj.roomSize === 'EXPANDED' ? 'EXPANDED' : defaultRoomSize;
+      obj.roomSize === 'EXPANDED'
+        ? 'EXPANDED'
+        : obj.roomSize === 'STANDARD'
+        ? 'STANDARD'
+        : defaultRoomSize;
     const zones = Array.isArray(obj.zones) ? (obj.zones as FloorZoneNode[]) : [];
     const portals = Array.isArray(obj.portals) ? (obj.portals as ZonePortal[]) : [];
     const materials =

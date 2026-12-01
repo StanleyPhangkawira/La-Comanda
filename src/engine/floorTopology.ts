@@ -8,10 +8,8 @@ export type {
 
 export {
   DEFAULT_TOPOLOGY_META,
-  getActiveFloorTopologyMeta,
   isExperimentalWorldThemeId,
   isPointInsidePolygon,
-  setActiveFloorTopologyMeta,
 } from './topology/topologyTypesAndMeta';
 
 export { getExperimentalWorldTopology } from './topology/experimentalWorldTopologies';

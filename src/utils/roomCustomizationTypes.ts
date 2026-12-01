@@ -5,8 +5,6 @@ import type { WorldWindowStyle } from '../data/themes/types';
 
 export type CustomRoomShape = 'RECT' | 'OCTAGON' | 'TERRACE' | 'L_LOUNGE' | 'COURTYARD';
 
-export type TableSeatingStyle = 'STANDARD';
-
 export type LightingMoodPreset =
   | 'DEFAULT'
   | 'DAYLIGHT'
@@ -18,6 +16,35 @@ export type LightingMoodPreset =
 export type ElevationMaterialStyle = 'WOOD_DECK' | 'STONE_TERRACE' | 'BRASS_MEZZANINE' | 'GLASS_SKY';
 
 export type DeckSupportStyle = 'AUTO' | 'SOLID' | 'SUPPORTS';
+
+export type FloorSlabKind = 'GROUND' | 'UPPER' | 'PLATFORM' | 'SUNKEN';
+export type StoryId = '1F' | '2F' | '3F' | 'CUSTOM';
+export type FloorSlabRailingMode = 'NONE' | 'AUTO' | 'CUSTOM';
+export type FloorSlabSupportStyle = 'AUTO' | 'SOLID' | 'SUPPORTS' | 'FLOATING';
+
+export interface FloorSlab {
+  id: string;
+  label: string;
+  story: StoryId;
+  kind: FloorSlabKind;
+  /** Exact top walkable Y (0 = 1F, 128 = 2F, 256 = 3F, -24 = Sunken Pit, +24/+64 = Platforms). */
+  elevationY: number;
+  /** Simplified clockwise canonical outer contour polygon. */
+  contour: Array<[number, number]>;
+  /** Counter-clockwise interior polygon cutouts (atriums, stairwells, carved courtyards). */
+  holes?: Array<Array<[number, number]>>;
+  /** Optional 64×64 cell backing for grid-sculpted regions. */
+  cells?: string[];
+  supportStyle: FloorSlabSupportStyle;
+  railingMode: FloorSlabRailingMode;
+  railingStyleId?: FenceStyleId;
+  hasSteps?: boolean;
+  materialStyle?: ElevationMaterialStyle;
+  floorMaterialId?: string;
+  fasciaHex?: string;
+  trimHex?: string;
+  autoWalls?: boolean;
+}
 
 /** Vertical elevation bounds: -128 deep sunken bay up to +1680 (3× expanded 3-story build ceiling). */
 export const DECK_ELEVATION_MIN = -128;
@@ -170,7 +197,6 @@ export interface RoomCustomizationExtra {
   lighting: RoomLightingConfig;
   elevationZones: RoomElevationZone[];
   customProps: RoomCustomProp[];
-  tableStylesBySlot: Record<number, TableSeatingStyle>;
   /** Cross-world material swatch IDs active in Room Editor. */
   activeMaterials?: {
     floor?: string;
@@ -196,6 +222,8 @@ export interface RoomCustomizationExtra {
   staircases?: RoomStaircase[];
   /** Paint-to-draw restaurant fences with repeating modular posts & panels (auto-connecting corners). */
   fences?: RoomFenceRun[];
+  /** Unified canonical floor slabs across 1F, 2F, 3F, Platforms, and Sunken Pits (with polygon holes & islands). */
+  floorSlabs?: FloorSlab[];
 }
 
 export interface NamedRoomPreset {
@@ -230,7 +258,6 @@ import {
   LIGHTING_MOOD_SPECS,
   PLACEABLE_PROP_CATALOG,
   ROOM_SHAPE_OPTIONS,
-  SEATING_STYLE_OPTIONS,
 } from './roomCustomizationCatalogs';
 
 export {
@@ -238,7 +265,6 @@ export {
   LIGHTING_MOOD_SPECS,
   PLACEABLE_PROP_CATALOG,
   ROOM_SHAPE_OPTIONS,
-  SEATING_STYLE_OPTIONS,
 };
 
 export function createDefaultRoomCustomizationExtra(): RoomCustomizationExtra {
@@ -247,7 +273,6 @@ export function createDefaultRoomCustomizationExtra(): RoomCustomizationExtra {
     lighting: createDefaultRoomLighting('DEFAULT'),
     elevationZones: [],
     customProps: [],
-    tableStylesBySlot: {},
   };
 }
 
@@ -263,7 +288,6 @@ export function cloneRoomCustomizationExtra(
       ...(z.contour ? { contour: z.contour.map(([x, y]) => [x, y] as [number, number]) } : {}),
     })),
     customProps: extra.customProps.map((p) => ({ ...p })),
-    tableStylesBySlot: { ...extra.tableStylesBySlot },
     ...(extra.activeMaterials ? { activeMaterials: { ...extra.activeMaterials } } : {}),
     ...(extra.floorZones ? { floorZones: extra.floorZones.map((z) => ({ ...z })) } : {}),
     ...(extra.zonePortals ? { zonePortals: extra.zonePortals.map((p) => ({ ...p })) } : {}),
@@ -288,6 +312,18 @@ export function cloneRoomCustomizationExtra(
           fences: extra.fences.map((f) => ({
             ...f,
             points: f.points.map((pt) => ({ x: pt.x, y: pt.y })),
+          })),
+        }
+      : {}),
+    ...(extra.floorSlabs
+      ? {
+          floorSlabs: extra.floorSlabs.map((s) => ({
+            ...s,
+            contour: s.contour.map(([x, y]) => [x, y] as [number, number]),
+            ...(s.holes
+              ? { holes: s.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number])) }
+              : {}),
+            ...(s.cells ? { cells: [...s.cells] } : {}),
           })),
         }
       : {}),

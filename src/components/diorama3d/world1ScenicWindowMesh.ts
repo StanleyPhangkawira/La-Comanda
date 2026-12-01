@@ -20,7 +20,7 @@ const WIN_H = 316;
 /**
  * Builds the 3D architectural geometry for a single Scenic Window in any of the 8 World
  * Window Styles (`café`, `arched`, `clockwork`, `stained`, `porthole`, `loft`, `greenhouse`,
- * `starry`), supporting live per-window Paint style, frame color, and shutter color overrides.
+ * `starry`), supporting live per-window Paint style, frame color, shutter color, and PBR parity.
  */
 export function buildScenicWindowContent3D(params: {
   mats: World1UnlitMaterialPool;
@@ -28,8 +28,9 @@ export function buildScenicWindowContent3D(params: {
   windowStyle?: WorldWindowStyle;
   frameColor?: string;
   shutterColor?: string;
+  usePbr?: boolean;
 }): BuiltScenicWindowContent {
-  const { mats, theme, frameColor, shutterColor } = params;
+  const { mats, theme, frameColor, shutterColor, usePbr = false } = params;
   const { worldTheme } = theme;
   const winStyle: WorldWindowStyle = params.windowStyle ?? worldTheme.windowStyle;
 
@@ -42,26 +43,30 @@ export function buildScenicWindowContent3D(params: {
     geos.push(g);
     return g;
   };
-  const makeSolid = (hex: string) => {
-    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
+  const makeSolid = (hex: string, roughness = 0.58, metalness = 0.14) => {
+    const m = usePbr
+      ? new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness })
+      : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
     ownedMats.push(m);
     return m;
   };
 
   const frameMat = makeSolid(frameColor ?? worldTheme.windowFrame);
-  const goldMat = makeSolid('#EAB308');
+  const goldMat = makeSolid('#EAB308', 0.32, 0.72);
   const shutterLightMat = makeSolid(shutterColor ?? worldTheme.shutterLight);
   const shutterDarkMat = makeSolid(
     shutterColor ? new THREE.Color(shutterColor).multiplyScalar(0.76).getStyle() : worldTheme.shutterDark
   );
-  const flowerBoxLightMat = makeSolid(worldTheme.flowerBoxLight);
-  const flowerBoxDarkMat = makeSolid(worldTheme.flowerBoxDark);
-  const leafDarkMat = makeSolid('#2E6B34');
-  const leafMidMat = makeSolid('#428C47');
-  const berryAMat = makeSolid('#F43F5E');
-  const berryBMat = makeSolid('#FBBF24');
+  const flowerBoxLightMat = makeSolid(worldTheme.flowerBoxLight, 0.7, 0.04);
+  const flowerBoxDarkMat = makeSolid(worldTheme.flowerBoxDark, 0.74, 0.04);
+  const leafDarkMat = makeSolid('#2E6B34', 0.72, 0.02);
+  const leafMidMat = makeSolid('#428C47', 0.7, 0.02);
+  const berryAMat = makeSolid('#F43F5E', 0.65, 0.02);
+  const berryBMat = makeSolid('#FBBF24', 0.65, 0.02);
 
-  const skyGlassMat = new THREE.MeshBasicMaterial({ map: mats.skyGlassTex });
+  const skyGlassMat = usePbr
+    ? new THREE.MeshStandardMaterial({ map: mats.skyGlassTex, roughness: 0.2, metalness: 0.05 })
+    : new THREE.MeshBasicMaterial({ map: mats.skyGlassTex });
   ownedMats.push(skyGlassMat);
 
   if (winStyle === 'porthole') {
@@ -91,11 +96,11 @@ export function buildScenicWindowContent3D(params: {
 
     if (winStyle === 'arched' || winStyle === 'stained' || winStyle === 'greenhouse') {
       const arch = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(WIN_W * 0.5, WIN_W * 0.5, 16, 24, 1, false, 0, Math.PI)),
+        trackGeo(new THREE.CylinderGeometry(WIN_W * 0.5, WIN_W * 0.5, 16, 24, 1, false, Math.PI / 2, Math.PI)),
         frameMat
       );
-      arch.rotation.z = Math.PI / 2;
       arch.rotation.x = Math.PI / 2;
+      arch.rotation.z = 0;
       arch.position.set(0, WIN_H * 0.5 - 6, 8);
       contentGroup.add(arch);
     }
@@ -118,7 +123,6 @@ export function buildScenicWindowContent3D(params: {
         contentGroup.add(gem);
       });
     } else if (winStyle === 'starry') {
-      // Cozy constellation sparkles embedded in starry night window panes
       const starCoords: Array<[number, number, number]> = [
         [-40, 88, 6],
         [34, 62, 5],
@@ -186,7 +190,6 @@ export function buildScenicWindowContent3D(params: {
     }
   }
 
-  // Soft window halo (excluded from editor outline)
   const haloMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(worldTheme.skyTop),
     map: mats.windowGlowTex,
@@ -201,7 +204,6 @@ export function buildScenicWindowContent3D(params: {
   haloMesh.userData.skipEditorOutline = true;
   contentGroup.add(haloMesh);
 
-  // Cozy flower box + foliage + blooms
   const boxY = -WIN_H * 0.5 - 6;
   const boxBody = new THREE.Mesh(trackGeo(createRoundedBlockGeo(WIN_W + 4, 24, 26, 6)), flowerBoxDarkMat);
   boxBody.position.set(0, boxY, 16);

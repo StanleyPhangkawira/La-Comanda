@@ -6,7 +6,6 @@ import { useRoomProjection } from './perspective/RoomProjectionContext';
 import { VINYL_MAX_USES } from '../../engine/floorSimHelpers';
 import { getWorldPatioDividerObstacles } from '../../engine/worldMechanics';
 import { DioramaProjectedFloorAndCarpetsSVG } from './DioramaProjectedFloorAndCarpetsSVG';
-import { DioramaAiGuidesSVG } from './DioramaAiGuidesSVG';
 import { DioramaTableEditorOverlaySVG } from './DioramaTableEditorOverlaySVG';
 import { getRoomExtraObstacles } from '../floor/floorCoords';
 import { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
@@ -317,11 +316,6 @@ const DioramaPerspectiveSceneSVGInner: React.FC<
         baseSmokePuffs={props.baseSmokePuffs ?? EMPTY_SMOKE_PUFFS} floatingPopups={props.floatingPopups ?? EMPTY_DIORAMA_POPUPS}
         smokePuffs={props.smokePuffs ?? EMPTY_DIORAMA_PUFFS}
       />
-      {aiScreenshotMode && (
-        <DioramaAiGuidesSVG
-          roomSize={roomSize} roomLayoutRev={roomLayoutRev} showLabels={aiShowZoneLabels}
-        />
-      )}
     </g>
   );
 };

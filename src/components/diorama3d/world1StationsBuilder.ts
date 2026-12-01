@@ -47,6 +47,7 @@ export interface World1StationsSyncState {
 
 export interface World1StationsHandle {
   group: THREE.Group;
+  breakerGroup: THREE.Group;
   sync: (state: World1StationsSyncState) => void;
   dispose: () => void;
 }
@@ -305,7 +306,6 @@ export function buildWorld1Stations(
     sparkHalo,
     sparkHaloMat,
     arcLines,
-    panelYShift,
   } = buildWorld1StationsExtras({
     group,
     mats,
@@ -326,8 +326,6 @@ export function buildWorld1Stations(
 
   const frontStations = buildWorld1FrontStations(mats, theme);
   group.add(frontStations.group);
-
-  let lastStationLayoutKey = '';
 
   const sync = (state: World1StationsSyncState) => {
     const {
@@ -456,5 +454,5 @@ export function buildWorld1Stations(
     ownedMats.forEach((m) => m.dispose());
   };
 
-  return { group, sync, dispose };
+  return { group, breakerGroup: panelGrp, sync, dispose };
 }

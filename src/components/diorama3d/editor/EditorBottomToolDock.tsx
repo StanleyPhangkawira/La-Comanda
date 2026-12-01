@@ -13,18 +13,16 @@ import { RoomEditorToolMode } from '../../diorama2d/viewer/editor/editorToolType
 interface EditorBottomToolDockProps {
   toolMode: RoomEditorToolMode;
   onSelectTool: (mode: RoomEditorToolMode) => void;
-  paintSwatchHex: string;
   isOrbiting: boolean;
 }
 
 /**
- * Single centered 6-tool Tiny Glade-inspired bottom dock.
+ * Single centered 7-tool Tiny Glade-inspired bottom dock (`MOVE`, `BUILD`, `TABLES`, `PROPS`, `PAINT`, `CLONE`, `ERASE`).
  * Auto-dims cleanly while orbiting the 3D diorama so the bistro stays unobstructed.
  */
 export const EditorBottomToolDock: React.FC<EditorBottomToolDockProps> = ({
   toolMode,
   onSelectTool,
-  paintSwatchHex,
   isOrbiting,
 }) => {
   const tools: Array<{
@@ -100,7 +98,10 @@ export const EditorBottomToolDock: React.FC<EditorBottomToolDockProps> = ({
         isOrbiting ? 'opacity-35' : 'opacity-100'
       }`}
     >
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#F5E8D0]/22 bg-[#18111C]/96 p-1.5 shadow-[0_12px_32px_rgba(8,4,12,0.58)]">
+      <div
+        data-editor-hud="true"
+        className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#F5E8D0]/22 bg-[#18111C]/96 p-1.5 shadow-[0_12px_32px_rgba(8,4,12,0.58)]"
+      >
         {tools.map((t) => (
           <button
             key={t.label}

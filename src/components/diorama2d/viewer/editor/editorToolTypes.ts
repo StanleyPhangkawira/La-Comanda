@@ -4,7 +4,6 @@ import type {
   ElevationMaterialStyle,
   PlaceablePropKind,
   StaircaseStyleId,
-  TableSeatingStyle,
   WallOpeningKind,
 } from '../../../../utils/roomCustomizationTypes';
 import type { CrossWorldMaterialCategory } from '../../../../utils/editor/crossWorldMaterials';
@@ -20,25 +19,24 @@ export type RoomEditorToolMode =
   | 'ERASE';
 
 export type BuildBrushKind =
-  | 'SELECT'
-  | 'FREE_FLOOR'
   | 'ADD_ROOM'
   | 'CARVE_ROOM'
-  | 'WALL'
-  | 'STAIR'
-  | 'FENCE'
-  | 'WINDOW'
-  | 'ARCHWAY'
   | 'RAISED_DECK'
   | 'SUNKEN_BAY'
+  | 'MEZZ_LOFT'
+  | 'WALL'
+  | 'WINDOW'
+  | 'ARCHWAY'
+  | 'STAIR'
+  | 'FENCE'
+  /** @deprecated Legacy union members kept only for unowned drag helper compatibility. */
   | 'MEZZ_WING'
-  | 'ARCH_WING';
+  | /** @deprecated */ 'ARCH_WING';
 
 export interface TableBrushSpec {
   id: string;
   label: string;
   capacity: TableCapacity;
-  seatingStyle: TableSeatingStyle;
   isCounterBar?: boolean;
   seatColor?: BistroColor | null;
 }
@@ -66,7 +64,6 @@ export interface EditorGhostBrushPayload {
   rotation: number;
   /** Optional specifics so the 3D ghost builds a true furniture/prop/deck silhouette. */
   tableCapacity?: TableCapacity;
-  tableSeatingStyle?: TableSeatingStyle;
   isCounterBar?: boolean;
   propKind?: PlaceablePropKind;
   openingKind?: WallOpeningKind;
@@ -74,6 +71,7 @@ export interface EditorGhostBrushPayload {
   deckElevation?: number;
   deckHasSteps?: boolean;
   deckHasRailing?: boolean;
+  plumbBaseY?: number;
   tintHex?: string;
 }
 
@@ -128,10 +126,10 @@ export interface EditorPaintDeckRect {
 }
 
 export const TABLE_BRUSH_CATALOG: readonly TableBrushSpec[] = [
-  { id: 'tbl-2p', label: '2-Top', capacity: 2, seatingStyle: 'STANDARD' },
-  { id: 'tbl-4p', label: '4-Top', capacity: 4, seatingStyle: 'STANDARD' },
-  { id: 'tbl-6p', label: '6-Top', capacity: 6, seatingStyle: 'STANDARD' },
-  { id: 'tbl-8p', label: '8-Bar', capacity: 8, seatingStyle: 'STANDARD', isCounterBar: true },
+  { id: 'tbl-2p', label: '2-Top', capacity: 2 },
+  { id: 'tbl-4p', label: '4-Top', capacity: 4 },
+  { id: 'tbl-6p', label: '6-Top', capacity: 6 },
+  { id: 'tbl-8p', label: '8-Bar', capacity: 8, isCounterBar: true },
 ];
 
 export const SEAT_PAINT_SWATCHES: ReadonlyArray<{

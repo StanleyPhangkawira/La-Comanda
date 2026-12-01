@@ -1,8 +1,8 @@
 import type { ObstacleRect } from '../floorPathfinding';
+import { computePolygonBounds, isPointInPolygonRegion } from '../../utils/editor/polygonBoolean2d';
 import {
   FloorTierZone,
   FloorTopologyContext,
-  isPointInsidePolygon,
   StairPortal,
 } from './topologyTypesAndMeta';
 import {
@@ -11,6 +11,27 @@ import {
   ZoneEdgeSide,
   ZonePortal,
 } from './floorZoneGraphTypes';
+
+const zoneHolesByNode = new WeakMap<FloorZoneNode, Array<Array<[number, number]>>>();
+
+export function getFloorZoneHoles(
+  zone: FloorZoneNode
+): Array<Array<[number, number]>> | undefined {
+  return zoneHolesByNode.get(zone);
+}
+
+export function isPointInsideZone(x: number, y: number, zone: FloorZoneNode): boolean {
+  const holes = zoneHolesByNode.get(zone);
+  if (zone.contour.length >= 3) {
+    return isPointInPolygonRegion(x, y, { contour: zone.contour, holes });
+  }
+  return (
+    x >= zone.bounds.left &&
+    x <= zone.bounds.right &&
+    y >= zone.bounds.top &&
+    y <= zone.bounds.bottom
+  );
+}
 
 /**
  * Splits `[start, end]` around portal gap segments so walls/railings automatically leave
@@ -68,89 +89,209 @@ function getStairOuterAndInnerPoints(portal: StairPortal): {
 function convertTierToZoneAndPortals(
   tier: FloorTierZone,
   rootZoneId: string
-): { zone: FloorZoneNode; portals: ZonePortal[] } {
+): {
+  zone: FloorZoneNode;
+  rawPortals: Array<{ portal: ZonePortal; fromElevation?: number }>;
+} {
   const left = tier.x - tier.w * 0.5;
   const right = tier.x + tier.w * 0.5;
   const top = tier.y - tier.d * 0.5;
   const bottom = tier.y + tier.d * 0.5;
-  const floorLevel = tier.elevation > 22 ? 1 : tier.elevation < -8 ? -1 : 0;
+  const floorLevel = tier.elevation >= 200 ? 2 : tier.elevation > 22 ? 1 : tier.elevation < -8 ? -1 : 0;
+
+  const contour =
+    tier.contour && tier.contour.length >= 4
+      ? tier.contour.map(([x, y]) => [x, y] as [number, number])
+      : [
+          [left, top] as [number, number],
+          [right, top] as [number, number],
+          [right, bottom] as [number, number],
+          [left, bottom] as [number, number],
+        ];
+  const polyBounds = computePolygonBounds(contour);
 
   const zone: FloorZoneNode = {
     id: tier.id,
     label: tier.id,
     floorLevel,
     elevationY: tier.elevation,
-    bounds: { left, right, top, bottom },
-    contour: [
-      [left, top],
-      [right, top],
-      [right, bottom],
-      [left, bottom],
-    ],
+    bounds:
+      tier.contour && tier.contour.length >= 4
+        ? {
+            left: polyBounds.left,
+            right: polyBounds.right,
+            top: polyBounds.top,
+            bottom: polyBounds.bottom,
+          }
+        : { left, right, top, bottom },
+    contour,
     hasRailing: tier.hasRailing,
     hasSteps: tier.hasSteps,
   };
+  if (tier.holes?.length) {
+    zoneHolesByNode.set(
+      zone,
+      tier.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number]))
+    );
+  }
 
-  const portals: ZonePortal[] = tier.stairPortals.map((sp) => {
+  const rawPortals = tier.stairPortals.map((sp) => {
     const pts = getStairOuterAndInnerPoints(sp);
     return {
-      id: sp.id,
-      kind: 'stair',
-      fromZoneId: sp.fromZoneId ?? rootZoneId,
-      toZoneId: tier.id,
-      side: sp.side,
-      fromPoint: pts.outer,
-      toPoint: pts.inner,
-      width: sp.width,
-      runLength: sp.runLength,
+      portal: {
+        id: sp.id,
+        kind: 'stair' as const,
+        fromZoneId: sp.fromZoneId ?? rootZoneId,
+        toZoneId: tier.id,
+        side: sp.side,
+        fromPoint: pts.outer,
+        toPoint: pts.inner,
+        width: sp.width,
+        runLength: sp.runLength,
+      },
+      fromElevation: sp.fromElevation,
     };
   });
 
-  return { zone, portals };
+  return { zone, rawPortals };
+}
+
+function resolvePortalSourceZoneId(
+  portal: ZonePortal,
+  fromElevation: number | undefined,
+  zones: readonly FloorZoneNode[],
+  rootZoneId: string,
+  hasExplicitFrom: boolean
+): string {
+  if (hasExplicitFrom && zones.some((z) => z.id === portal.fromZoneId)) {
+    return portal.fromZoneId;
+  }
+  const targetElev = fromElevation ?? 0;
+  const candidates = zones.filter(
+    (z) => z.id !== portal.toZoneId && Math.abs(z.elevationY - targetElev) <= 28
+  );
+  if (candidates.length === 0) return rootZoneId;
+
+  const inside = candidates.find((z) => isPointInsideZone(portal.fromPoint.x, portal.fromPoint.y, z));
+  if (inside) return inside.id;
+
+  let best = candidates[0];
+  let bestDist = Infinity;
+  for (const z of candidates) {
+    const cx = Math.max(z.bounds.left, Math.min(z.bounds.right, portal.fromPoint.x));
+    const cy = Math.max(z.bounds.top, Math.min(z.bounds.bottom, portal.fromPoint.y));
+    const d = Math.hypot(portal.fromPoint.x - cx, portal.fromPoint.y - cy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = z;
+    }
+  }
+  return best.id;
 }
 
 /**
- * Builds a connected `FloorZoneGraph` losslessly from any `FloorTopologyContext`, merging
- * legacy ground/split-level tiers cleanly with custom multi-floor zones and portals.
+ * Builds a connected `FloorZoneGraph` losslessly from any `FloorTopologyContext`, preserving
+ * polygon `contour` + `holes`, detached `1F` islands, and multi-story `2F -> 3F` portal links.
  */
 export function buildFloorZoneGraphFromTopology(
-  topology: Pick<FloorTopologyContext, 'leftX' | 'rightX' | 'topY' | 'botY' | 'contour' | 'tiers'>,
+  topology: Pick<
+    FloorTopologyContext,
+    'leftX' | 'rightX' | 'topY' | 'botY' | 'contour' | 'tiers' | 'holes' | 'groundSlabs'
+  >,
   customZones: readonly FloorZoneNode[] = [],
   customPortals: readonly ZonePortal[] = []
 ): FloorZoneGraph {
   const rootZoneId = 'ground';
+  const primaryGround = topology.groundSlabs?.[0] ?? null;
+  const rootContour = primaryGround?.contour?.length ? primaryGround.contour : topology.contour;
+  const rootBounds = primaryGround
+    ? computePolygonBounds(rootContour)
+    : {
+        left: topology.leftX,
+        right: topology.rightX,
+        top: topology.topY,
+        bottom: topology.botY,
+      };
+
   const rootZone: FloorZoneNode = {
     id: rootZoneId,
     label: 'Ground Floor',
     floorLevel: 0,
     elevationY: 0,
     bounds: {
-      left: topology.leftX,
-      right: topology.rightX,
-      top: topology.topY,
-      bottom: topology.botY,
+      left: rootBounds.left,
+      right: rootBounds.right,
+      top: rootBounds.top,
+      bottom: rootBounds.bottom,
     },
-    contour: topology.contour,
+    contour: rootContour,
   };
+  const rootHoles = primaryGround?.holes ?? topology.holes;
+  if (rootHoles?.length) {
+    zoneHolesByNode.set(
+      rootZone,
+      rootHoles.map((h) => h.map(([x, y]) => [x, y] as [number, number]))
+    );
+  }
 
   const zonesById = new Map<string, FloorZoneNode>([[rootZoneId, rootZone]]);
-  const portals: ZonePortal[] = [];
+  if (topology.groundSlabs && topology.groundSlabs.length > 1) {
+    for (const gs of topology.groundSlabs) {
+      if (gs === primaryGround || gs.id === rootZoneId) continue;
+      const gb = computePolygonBounds(gs.contour);
+      const gz: FloorZoneNode = {
+        id: gs.id,
+        label: gs.label,
+        floorLevel: 0,
+        elevationY: 0,
+        bounds: { left: gb.left, right: gb.right, top: gb.top, bottom: gb.bottom },
+        contour: gs.contour.map(([x, y]) => [x, y] as [number, number]),
+      };
+      if (gs.holes?.length) {
+        zoneHolesByNode.set(
+          gz,
+          gs.holes.map((h) => h.map(([x, y]) => [x, y] as [number, number]))
+        );
+      }
+      zonesById.set(gz.id, gz);
+    }
+  }
+
+  const pendingPortals: Array<{
+    portal: ZonePortal;
+    fromElevation?: number;
+    hasExplicitFrom: boolean;
+  }> = [];
 
   for (const tier of topology.tiers) {
     const converted = convertTierToZoneAndPortals(tier, rootZoneId);
     zonesById.set(converted.zone.id, converted.zone);
-    for (const portal of converted.portals) {
-      const clampedFrom = {
-        x: Math.max(topology.leftX + 18, Math.min(topology.rightX - 18, portal.fromPoint.x)),
-        y: Math.max(topology.topY + 18, Math.min(topology.botY - 18, portal.fromPoint.y)),
-      };
-      portals.push({ ...portal, fromPoint: clampedFrom });
-    }
+    tier.stairPortals.forEach((sp, idx) => {
+      const rp = converted.rawPortals[idx];
+      pendingPortals.push({
+        portal: rp.portal,
+        fromElevation: rp.fromElevation,
+        hasExplicitFrom: Boolean(sp.fromZoneId),
+      });
+    });
   }
 
   for (const cz of customZones) {
     zonesById.set(cz.id, cz);
   }
+
+  const allZones = Array.from(zonesById.values());
+  const portals: ZonePortal[] = pendingPortals.map((item) => ({
+    ...item.portal,
+    fromZoneId: resolvePortalSourceZoneId(
+      item.portal,
+      item.fromElevation,
+      allZones,
+      rootZoneId,
+      item.hasExplicitFrom
+    ),
+  }));
+
   const seenPortals = new Set(portals.map((p) => p.id));
   for (const cp of customPortals) {
     if (!seenPortals.has(cp.id)) {
@@ -160,10 +301,16 @@ export function buildFloorZoneGraphFromTopology(
   }
 
   return {
-    zones: Array.from(zonesById.values()),
+    zones: allZones,
     portals,
     rootZoneId,
   };
+}
+
+function zoneElevationRank(z: FloorZoneNode): number {
+  if (z.elevationY > 4) return 10000 + z.elevationY;
+  if (z.elevationY < -4) return 5000 - z.elevationY;
+  return 0;
 }
 
 /** Resolves which `FloorZoneNode` contains `(x, y)` (preferring higher-level elevated zones on overlap). */
@@ -173,12 +320,7 @@ export function findZoneAtPoint(
   graph: FloorZoneGraph,
   preferredFloorLevel?: number
 ): FloorZoneNode {
-  const matches = graph.zones.filter((z) => {
-    if (z.contour.length >= 3) {
-      return isPointInsidePolygon(x, y, z.contour);
-    }
-    return x >= z.bounds.left && x <= z.bounds.right && y >= z.bounds.top && y <= z.bounds.bottom;
-  });
+  const matches = graph.zones.filter((z) => isPointInsideZone(x, y, z));
 
   if (matches.length === 0) {
     return graph.zones.find((z) => z.id === graph.rootZoneId) ?? graph.zones[0];
@@ -190,8 +332,7 @@ export function findZoneAtPoint(
   }
 
   return matches.sort(
-    (a, b) =>
-      Math.abs(b.elevationY) - Math.abs(a.elevationY) || b.floorLevel - a.floorLevel
+    (a, b) => zoneElevationRank(b) - zoneElevationRank(a) || b.floorLevel - a.floorLevel
   )[0];
 }
 
@@ -234,14 +375,39 @@ export function computeZonePortalObstacles(
   const thick = 10;
   const out: ObstacleRect[] = [];
   const gapForPortal = (p: ZonePortal, side: ZoneEdgeSide): { a: number; b: number } => {
-    const mid = side === 'front' || side === 'back' ? (p.fromPoint.x + p.toPoint.x) * 0.5 : (p.fromPoint.y + p.toPoint.y) * 0.5;
+    const mid =
+      side === 'front' || side === 'back'
+        ? (p.fromPoint.x + p.toPoint.x) * 0.5
+        : (p.fromPoint.y + p.toPoint.y) * 0.5;
     return { a: mid - p.width * 0.5, b: mid + p.width * 0.5 };
   };
 
   for (const z of zones) {
-    if (z.id === 'ground' || (!z.hasRailing && !z.hasSteps && Math.abs(z.elevationY) <= 10)) continue;
-    const { left, right, top, bottom } = z.bounds;
+    if (z.id === 'ground' || !z.hasRailing) continue;
     const linked = portals.filter((p) => p.fromZoneId === z.id || p.toZoneId === z.id);
+    if (z.contour.length > 4) {
+      for (let i = 0; i < z.contour.length; i++) {
+        const [ax, ay] = z.contour[i];
+        const [bx, by] = z.contour[(i + 1) % z.contour.length];
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        const nearPortal = linked.some((p) => {
+          const px = (p.fromPoint.x + p.toPoint.x) * 0.5;
+          const py = (p.fromPoint.y + p.toPoint.y) * 0.5;
+          return Math.hypot(mx - px, my - py) <= p.width * 0.5 + 14;
+        });
+        if (nearPortal) continue;
+        out.push({
+          left: Math.min(ax, bx) - thick * 0.5,
+          right: Math.max(ax, bx) + thick * 0.5,
+          top: Math.min(ay, by) - thick * 0.5,
+          bottom: Math.max(ay, by) + thick * 0.5,
+        });
+      }
+      continue;
+    }
+
+    const { left, right, top, bottom } = z.bounds;
     const sides: ZoneEdgeSide[] = ['front', 'back', 'left', 'right'];
     for (const side of sides) {
       const gaps = linked.filter((p) => p.side === side).map((p) => gapForPortal(p, side));

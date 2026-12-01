@@ -340,5 +340,17 @@ export function resolveEditorTargetAnchor3D(
       height: panel.bottomY + Math.min(220, panel.height * 0.5),
     };
   }
+  if (target.kind === 'WALL_OPENING') {
+    const panel = extra?.wallPanels?.find((w) => w.id === target.wallId);
+    const op = panel?.openings?.find((o) => o.id === target.openingId);
+    if (!panel || !op) return null;
+    const tx = Math.cos(panel.rotationY);
+    const ty = -Math.sin(panel.rotationY);
+    return {
+      canonX: panel.x + tx * op.offsetAlong,
+      canonY: panel.y + ty * op.offsetAlong,
+      height: panel.bottomY + op.sillY + op.height * 0.5,
+    };
+  }
   return null;
 }

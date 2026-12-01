@@ -62,7 +62,10 @@ export const EditorTopCornerPills: React.FC<EditorTopCornerPillsProps> = ({
       }`}
     >
       {/* Top-Left Tiny Utility Pill */}
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#F5E8D0]/20 bg-[#18111C]/95 p-1 shadow-[0_8px_22px_rgba(8,4,12,0.48)]">
+      <div
+        data-editor-hud="true"
+        className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#F5E8D0]/20 bg-[#18111C]/95 p-1 shadow-[0_8px_22px_rgba(8,4,12,0.48)]"
+      >
         <button
           type="button"
           onClick={() => {
@@ -151,7 +154,10 @@ export const EditorTopCornerPills: React.FC<EditorTopCornerPillsProps> = ({
       </div>
 
       {/* Top-Right Presets Icon + Done Pill */}
-      <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#F5E8D0]/20 bg-[#18111C]/95 p-1 shadow-[0_8px_22px_rgba(8,4,12,0.48)]">
+      <div
+        data-editor-hud="true"
+        className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#F5E8D0]/20 bg-[#18111C]/95 p-1 shadow-[0_8px_22px_rgba(8,4,12,0.48)]"
+      >
         <button
           type="button"
           onClick={() => {

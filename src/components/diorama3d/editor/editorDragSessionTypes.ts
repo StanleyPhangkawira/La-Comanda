@@ -6,7 +6,14 @@ import type {
   RoomEditorTarget,
   WallSide,
 } from '../../../utils/customRoomLayout';
-import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
+import type {
+  RoomCustomizationExtra,
+  RoomElevationZone,
+} from '../../../utils/roomCustomizationTypes';
+import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
+import type { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
+import type { ResolvedHandleTarget } from './editorManipulatorHoverSolver';
+import type * as THREE from 'three';
 import type {
   DioramaRoomSize,
   FloorProjectorDelegate,
@@ -44,13 +51,22 @@ export interface LiveDeckResizePayload {
 export interface UseWorld1EditorDragOptions {
   tableEditorMode: boolean;
   allowOrbitInspect: boolean;
+  worldNumber?: number;
+  bonusThemeId?: Diorama2DThemeId | null;
+  isDecorUpgraded?: boolean;
+  isExperimental?: boolean;
   roomSize?: DioramaRoomSize;
   customLayout?: CustomRoomLayout | null;
   slots?: TableSlot[];
   customizationExtra?: RoomCustomizationExtra | null;
+  editorSnapGrid?: boolean;
   editorToolMode?: RoomEditorToolMode;
   activeBuildBrush?: BuildBrushKind;
+  editorInteractionStore?: RoomEditorInteractionStore;
   projectorRef?: React.RefObject<FloorProjectorDelegate | null>;
+  getActiveCameraAndRectRef?: React.RefObject<
+    (() => { camera: THREE.Camera; rect: DOMRect } | null) | null
+  >;
   pickEditorTargetAtClientRef?: React.RefObject<
     ((clientX: number, clientY: number, opts?: { allowWallPanels?: boolean }) => ThreeEditorPickResult | null) | null
   >;
@@ -65,8 +81,16 @@ export interface UseWorld1EditorDragOptions {
   >;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   clientToSvgCoords?: (clientX: number, clientY: number) => { x: number; y: number };
+  onStartUnifiedHandleDrag?: (e: React.PointerEvent, handle: ResolvedHandleTarget) => boolean;
+  onEditorUpdateDeckGeom?: (
+    zoneId: string,
+    patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
+    opts?: { coalesceUndo?: boolean; prevElevation?: number }
+  ) => void;
   onEditorSelectTarget?: (target: RoomEditorTarget | null) => void;
   onEditorTargetTap?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
+  onEditorTargetContextMenu?: (target: RoomEditorTarget, clientX: number, clientY: number) => void;
+  editorSelection?: RoomEditorTarget | null;
   onEditorHoverTarget?: (
     target: RoomEditorTarget | null,
     label: string | null,
@@ -134,6 +158,12 @@ export interface EditorDragSession {
   didDrag: boolean;
   isTossReady: boolean;
   dragPlaneY?: number;
+  // Vertical Shift-lift state for Raised Decks & Wall Panels
+  shiftVerticalActive?: boolean;
+  verticalPlane?: THREE.Plane;
+  verticalGrabWorld?: THREE.Vector3;
+  verticalStartElev?: number;
+  verticalLastElev?: number;
 }
 
 export interface StretchTableSession {

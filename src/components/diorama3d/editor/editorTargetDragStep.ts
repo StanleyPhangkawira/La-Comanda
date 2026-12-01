@@ -1,14 +1,29 @@
 import React from 'react';
+import * as THREE from 'three';
 import type { TableSlot } from '../../../types/game';
 import type {
   CustomRoomLayout,
   RoomEditorTarget,
 } from '../../../utils/customRoomLayout';
-import type { RoomCustomizationExtra } from '../../../utils/roomCustomizationTypes';
+import type {
+  RoomCustomizationExtra,
+  RoomElevationZone,
+} from '../../../utils/roomCustomizationTypes';
+import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
 import {
   resolveEditorTargetFootprint,
   resolveNonOverlappingPosition,
 } from '../../../utils/editor/editorOverlapGuard';
+import { snapDeckElevationTier } from '../../../utils/editor/editorSmartSnap';
+import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
+import { getActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
+import {
+  buildMoveDragPlane,
+  formatDragBadgeText,
+  formatUnitsMeters,
+  intersectClientRayWithPlane,
+} from './editorAxisDragMath';
+import { WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
 import type {
   DioramaRoomSize,
   FloorProjectorDelegate,
@@ -128,6 +143,11 @@ export interface StepTargetDragMoveParams {
   customLayout: CustomRoomLayout | null;
   slots: TableSlot[];
   customizationExtra: RoomCustomizationExtra | null;
+  editorSnapGrid?: boolean;
+  editorInteractionStore?: RoomEditorInteractionStore;
+  getActiveCameraAndRectRef?: React.RefObject<
+    (() => { camera: THREE.Camera; rect: DOMRect } | null) | null
+  >;
   projectorRef?: React.RefObject<FloorProjectorDelegate | null>;
   raycastPlaneAtClientRef?: React.RefObject<
     ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null
@@ -140,6 +160,11 @@ export interface StepTargetDragMoveParams {
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   clientToSvgCoords?: (clientX: number, clientY: number) => { x: number; y: number };
   onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
+  onEditorUpdateDeckGeom?: (
+    zoneId: string,
+    patch: Partial<Pick<RoomElevationZone, 'x' | 'y' | 'w' | 'd' | 'elevation'>>,
+    opts?: { coalesceUndo?: boolean; prevElevation?: number }
+  ) => void;
   onEditorMoveTarget?: (
     target: RoomEditorTarget,
     nextX: number,
@@ -148,9 +173,12 @@ export interface StepTargetDragMoveParams {
   ) => void;
 }
 
+const _vertHit = new THREE.Vector3();
+
 /**
  * Evaluates one 60fps pointer-move step for an active `TARGET` drag session:
- * handles wall-item unprojection, elevated-surface snapping, magnetic guide lines,
+ * handles wall-item unprojection, Shift-vertical elevation lift for decks/walls,
+ * elevated-surface snapping, locked 3D move cursor, magnetic guide lines,
  * non-overlapping slide resolution, and target move dispatch.
  */
 export function stepEditorTargetDragMove(params: StepTargetDragMoveParams): void {
@@ -162,14 +190,111 @@ export function stepEditorTargetDragMove(params: StepTargetDragMoveParams): void
     customLayout,
     slots,
     customizationExtra,
+    editorSnapGrid = true,
+    editorInteractionStore,
+    getActiveCameraAndRectRef,
     projectorRef,
     raycastPlaneAtClientRef,
     resolveSurfaceHit,
     clientToCanonCoords,
     clientToSvgCoords,
     onEditorDragGuidesChange,
+    onEditorUpdateDeckGeom,
     onEditorMoveTarget,
   } = params;
+
+  // Shift-for-Height vertical elevation drag on Raised Decks / Lofts and Wall Panels
+  const supportsVerticalShift =
+    session.target.kind === 'ELEVATION' || session.target.kind === 'WALL_PANEL';
+  if (supportsVerticalShift && e.shiftKey) {
+    const camRect = getActiveCameraAndRectRef?.current?.();
+    if (camRect) {
+      if (!session.shiftVerticalActive) {
+        session.shiftVerticalActive = true;
+        const tgt = session.target;
+        const curElev =
+          tgt.kind === 'ELEVATION'
+            ? customizationExtra?.elevationZones.find((z) => z.id === tgt.zoneId)?.elevation ?? 0
+            : tgt.kind === 'WALL_PANEL'
+            ? customizationExtra?.wallPanels?.find((w) => w.id === tgt.wallId)?.bottomY ?? 0
+            : 0;
+        const originWorld = new THREE.Vector3(
+          session.lastRawX - WORLD1_CANON_CX,
+          Math.max(0, curElev),
+          session.lastRawY - WORLD1_CANON_CY
+        );
+        const plane = buildMoveDragPlane(camRect.camera, true, originWorld);
+        const grab = intersectClientRayWithPlane(e.clientX, e.clientY, camRect.rect, camRect.camera, plane, new THREE.Vector3());
+        session.verticalPlane = plane;
+        session.verticalGrabWorld = grab ?? originWorld;
+        session.verticalStartElev = curElev;
+        session.verticalLastElev = curElev;
+      }
+      if (session.verticalPlane && session.verticalGrabWorld) {
+        const hit = intersectClientRayWithPlane(e.clientX, e.clientY, camRect.rect, camRect.camera, session.verticalPlane, _vertHit);
+        if (hit) {
+          const dy = hit.y - session.verticalGrabWorld.y;
+          const rawElev = (session.verticalStartElev ?? 0) + dy;
+          if (session.target.kind === 'ELEVATION') {
+            const { elevation: nextElev, snappedTier } = snapDeckElevationTier(rawElev, !editorSnapGrid, 16);
+            if (nextElev !== session.verticalLastElev) {
+              const prev = session.verticalLastElev ?? 0;
+              session.verticalLastElev = nextElev;
+              editorSoundFX.playSnapTick(snappedTier ? 'JOIN' : 'GRID');
+              onEditorUpdateDeckGeom?.(session.target.zoneId, { elevation: nextElev }, { coalesceUndo: !isInitialDrag, prevElevation: prev });
+            }
+            const wx = session.lastRawX - WORLD1_CANON_CX;
+            const wz = session.lastRawY - WORLD1_CANON_CY;
+            editorInteractionStore?.setCursor3D({
+              mode: 'move',
+              worldPos: [wx, Math.max(4, nextElev) + 4, wz],
+              normal: [0, 1, 0],
+              isDragging: true,
+              axisGuide: { worldCenter: [wx, nextElev, wz], dir: [0, 1, 0], halfLen: 150 },
+            });
+            editorInteractionStore?.setDragBadge({
+              visible: true,
+              text: formatDragBadgeText('Elev', `${nextElev >= 0 ? '+' : ''}${nextElev}`, Boolean(snappedTier) || editorSnapGrid),
+              clientX: e.clientX,
+              clientY: e.clientY,
+            });
+            return;
+          }
+          if (session.target.kind === 'WALL_PANEL') {
+            const nextBot = Math.max(0, Math.min(360, editorSnapGrid ? Math.round(rawElev / 16) * 16 : Math.round(rawElev)));
+            if (nextBot !== session.verticalLastElev) {
+              session.verticalLastElev = nextBot;
+              editorSoundFX.playSnapTick('GRID');
+              getActiveWallPanelBridge()?.updateWallPanel?.(session.target.wallId, { bottomY: nextBot }, !isInitialDrag);
+            }
+            const wx = session.lastRawX - WORLD1_CANON_CX;
+            const wz = session.lastRawY - WORLD1_CANON_CY;
+            editorInteractionStore?.setCursor3D({
+              mode: 'move',
+              worldPos: [wx, nextBot + 60, wz],
+              normal: [0, 1, 0],
+              isDragging: true,
+              axisGuide: { worldCenter: [wx, nextBot + 60, wz], dir: [0, 1, 0], halfLen: 150 },
+            });
+            editorInteractionStore?.setDragBadge({
+              visible: true,
+              text: formatDragBadgeText('Lift', formatUnitsMeters(nextBot), editorSnapGrid),
+              clientX: e.clientX,
+              clientY: e.clientY,
+            });
+            return;
+          }
+        }
+      }
+    }
+  } else if (session.shiftVerticalActive) {
+    // Smoothly re-anchor XZ offset when releasing Shift mid-drag
+    session.shiftVerticalActive = false;
+    editorInteractionStore?.setDragBadge(null);
+    const curPt = clientToCanonCoords(e.clientX, e.clientY);
+    session.offsetX = session.lastRawX - curPt.x;
+    session.offsetY = session.lastRawY - curPt.y;
+  }
 
   if (session.target.kind === 'WALL_ITEM') {
     const { along, height } = stepWallItemDragProjection({
@@ -264,5 +389,31 @@ export function stepEditorTargetDragMove(params: StepTargetDragMoveParams): void
     freeform: e.shiftKey,
     isInitialDrag,
     surfaceElevationY: followsSurfaceElevation ? surfaceHit.elevationY : undefined,
+  });
+
+  // Lock 4-way 3D move cursor cleanly onto the moving object during active drag
+  const moveElevY =
+    followsSurfaceElevation && typeof surfaceHit.elevationY === 'number'
+      ? surfaceHit.elevationY
+      : session.dragPlaneY ?? 0;
+  editorInteractionStore?.setCursor3D({
+    mode: 'move',
+    worldPos: [moveX - WORLD1_CANON_CX, moveElevY + 12, moveY - WORLD1_CANON_CY],
+    normal: [0, 1, 0],
+    isDragging: true,
+    axisGuide:
+      evalRes.guides.snapX != null
+        ? {
+            worldCenter: [moveX - WORLD1_CANON_CX, moveElevY + 4, moveY - WORLD1_CANON_CY],
+            dir: [0, 0, 1],
+            halfLen: 260,
+          }
+        : evalRes.guides.snapY != null
+        ? {
+            worldCenter: [moveX - WORLD1_CANON_CX, moveElevY + 4, moveY - WORLD1_CANON_CY],
+            dir: [1, 0, 0],
+            halfLen: 260,
+          }
+        : null,
   });
 }

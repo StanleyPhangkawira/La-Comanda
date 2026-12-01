@@ -93,16 +93,6 @@ export function PropMiniSvg({
 }
 
 export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
-  if (kind === 'FREE_FLOOR') {
-    return (
-      <svg viewBox="0 0 44 28" className="h-6 w-10">
-        <polygon points="6,15 22,7 38,15 22,22" fill="#34D399" fillOpacity="0.45" stroke="#A7F3D0" strokeWidth="1.4" />
-        <polygon points="6,15 22,22 22,25.5 6,18.5" fill="#059669" />
-        <polygon points="38,15 22,22 22,25.5 38,18.5" fill="#047857" />
-        <path d="M22 4 V9 M19.5 6.5 L22 4 L24.5 6.5" stroke="#FDE68A" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-      </svg>
-    );
-  }
   if (kind === 'STAIR') {
     return (
       <svg viewBox="0 0 44 28" className="h-6 w-10">
@@ -118,16 +108,14 @@ export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
       </svg>
     );
   }
-  if (kind === 'SELECT') {
+  if (kind === 'FENCE') {
     return (
       <svg viewBox="0 0 44 28" className="h-6 w-10">
-        <path
-          d="M15 5 L15 22 L20 17.5 L24 23.5 L27 22 L23 16 L29 15.5 Z"
-          fill="#FDE68A"
-          stroke="#18111C"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
+        <rect x="7" y="7" width="4" height="17" rx="1" fill="#FDE68A" />
+        <rect x="20" y="7" width="4" height="17" rx="1" fill="#FDE68A" />
+        <rect x="33" y="7" width="4" height="17" rx="1" fill="#FDE68A" />
+        <rect x="8" y="10" width="28" height="2.6" rx="1" fill="#F59E0B" />
+        <rect x="8" y="18" width="28" height="2.6" rx="1" fill="#F59E0B" />
       </svg>
     );
   }
@@ -178,9 +166,9 @@ export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
   if (kind === 'RAISED_DECK') {
     return (
       <svg viewBox="0 0 44 28" className="h-6 w-10">
-        <polygon points="8,16 22,8 36,16 22,22" fill="#C084FC" fillOpacity="0.65" stroke="#E9D5FF" strokeWidth="1.3" />
-        <polygon points="8,16 22,22 22,26 8,20" fill="#7E22CE" />
-        <polygon points="36,16 22,22 22,26 36,20" fill="#581C87" />
+        <polygon points="8,15 22,8 36,15 22,21" fill="#C084FC" fillOpacity="0.7" stroke="#E9D5FF" strokeWidth="1.3" />
+        <polygon points="8,15 22,21 22,25 8,19" fill="#7E22CE" />
+        <polygon points="36,15 22,21 22,25 36,19" fill="#581C87" />
       </svg>
     );
   }
@@ -192,19 +180,12 @@ export function BuildMiniSvg({ kind }: { kind: BuildBrushKind }) {
       </svg>
     );
   }
-  if (kind === 'MEZZ_WING') {
-    return (
-      <svg viewBox="0 0 44 28" className="h-6 w-10">
-        <rect x="6" y="13" width="18" height="11" rx="2" fill="#34D399" fillOpacity="0.35" stroke="#6EE7B7" strokeWidth="1.2" />
-        <rect x="20" y="5" width="18" height="11" rx="2" fill="#10B981" fillOpacity="0.7" stroke="#A7F3D0" strokeWidth="1.3" />
-      </svg>
-    );
-  }
+  // MEZZ_LOFT (+64 loft terrace on supports)
   return (
     <svg viewBox="0 0 44 28" className="h-6 w-10">
-      <rect x="7" y="11" width="14" height="12" rx="2" fill="#34D399" fillOpacity="0.4" stroke="#6EE7B7" strokeWidth="1.2" />
-      <rect x="23" y="11" width="14" height="12" rx="2" fill="#34D399" fillOpacity="0.4" stroke="#6EE7B7" strokeWidth="1.2" />
-      <path d="M18 22 L18 14 A4 4 0 0 1 26 14 L26 22" fill="none" stroke="#FDE68A" strokeWidth="1.8" />
+      <line x1="12" y1="14" x2="12" y2="25" stroke="#6EE7B7" strokeWidth="1.8" />
+      <line x1="32" y1="14" x2="32" y2="25" stroke="#6EE7B7" strokeWidth="1.8" />
+      <polygon points="7,10 22,4 37,10 22,16" fill="#10B981" fillOpacity="0.68" stroke="#A7F3D0" strokeWidth="1.3" />
     </svg>
   );
 }

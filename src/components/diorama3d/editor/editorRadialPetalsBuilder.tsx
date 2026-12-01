@@ -1,13 +1,8 @@
 import React from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
-  Columns3,
   Copy,
   EyeOff,
   FlipHorizontal,
-  Grid2x2,
-  Layers,
   Minus,
   Paintbrush,
   Plus,
@@ -32,8 +27,11 @@ import {
   RoomCustomizationExtra,
   RoomFenceRun,
   RoomStaircase,
-  TableSeatingStyle,
 } from '../../../utils/roomCustomizationTypes';
+import {
+  buildElevationRadialPetals,
+  buildPropRadialPetals,
+} from './editorFloorAndPropPetals';
 import {
   buildFenceRadialPetals,
   buildStairRadialPetals,
@@ -58,7 +56,6 @@ export interface RadialPetalsBuilderInput {
   onClose: () => void;
   onUpdateCapacity: (slotIdx: number, cap: TableCapacity) => void;
   onStretchTable?: (slotIdx: number, target: TableStretchTarget) => number | void;
-  onSetTableSeatingStyle: (slotIdx: number, style: TableSeatingStyle) => void;
   onSetSeatColor: (slotIdx: number, color: BistroColor | null) => void;
   onToggleDecorated: (slotIdx: number) => void;
   onDuplicateTable: (slotIdx: number) => void;
@@ -238,6 +235,16 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
               },
             ]
           : []),
+        ...(onOpenPaintArc
+          ? [
+              {
+                id: 'paint',
+                label: 'Paint',
+                icon: <Paintbrush className="h-3.5 w-3.5" />,
+                onClick: () => onOpenPaintArc(t, anchor.screenX, anchor.screenY),
+              },
+            ]
+          : []),
         {
           id: 'clone',
           label: 'Clone',
@@ -258,83 +265,40 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
       );
     }
   } else if (t.kind === 'PROP') {
-    title = 'Prop';
-    actions.push(
-      { id: 'rot', label: 'Rotate', icon: <RotateCw className="h-3.5 w-3.5" />, onClick: () => onRotateProp(t.propId) },
-      { id: 'up', label: 'Lift', icon: <ArrowUp className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, 16) },
-      { id: 'dn', label: 'Lower', icon: <ArrowDown className="h-3.5 w-3.5" />, onClick: () => onNudgePropElev(t.propId, -16) },
-      { id: 'clone', label: 'Clone', icon: <Copy className="h-3.5 w-3.5" />, onClick: () => onCloneProp(t.propId) },
-      {
-        id: 'del',
-        label: 'Delete',
-        danger: true,
-        icon: <Trash2 className="h-3.5 w-3.5" />,
-        onClick: () => {
-          onDeleteProp(t.propId);
-          onClose();
-        },
-      }
-    );
+    return buildPropRadialPetals({
+      propId: t.propId,
+      anchor,
+      onRotateProp,
+      onScaleProp,
+      onNudgePropElev,
+      onOpenPaintArc,
+      onCloneProp,
+      onDeleteProp,
+      onClose,
+    });
   } else if (t.kind === 'ELEVATION') {
-    const ez = extra.elevationZones.find((z) => z.id === t.zoneId);
-    title = ez
-      ? ez.elevation < 0
-        ? `Bay ${ez.elevation}`
-        : ez.elevation > 112
-        ? `Loft +${ez.elevation}`
-        : `Deck +${ez.elevation}`
-      : 'Wing';
-    actions.push(
-      { id: 'up', label: '+32 Up', icon: <ArrowUp className="h-3.5 w-3.5" />, onClick: () => onNudgeZoneElev(t.zoneId, 32) },
-      { id: 'dn', label: '-32 Dn', icon: <ArrowDown className="h-3.5 w-3.5" />, onClick: () => onNudgeZoneElev(t.zoneId, -32) }
-    );
-    if (ez) {
-      const supLabel =
-        ez.supportStyle === 'SOLID'
-          ? 'Solid'
-          : ez.supportStyle === 'SUPPORTS'
-          ? 'Pillars'
-          : 'Auto';
-      if (onCycleZoneSupport) {
-        actions.push({
-          id: 'support',
-          label: supLabel,
-          active: ez.supportStyle === 'SUPPORTS' || (ez.supportStyle !== 'SOLID' && ez.elevation > 112),
-          icon: <Columns3 className="h-3.5 w-3.5" />,
-          onClick: () => onCycleZoneSupport(t.zoneId),
-        });
-      }
-      if (onCycleZoneFloorTheme) {
-        actions.push({
-          id: 'tile',
-          label: 'Tile',
-          active: Boolean(ez.floorMaterialId),
-          icon: <Grid2x2 className="h-3.5 w-3.5" />,
-          onClick: () => onCycleZoneFloorTheme(t.zoneId),
-        });
-      }
-      actions.push(
-        { id: 'mat', label: 'Trim', icon: <Paintbrush className="h-3.5 w-3.5" />, onClick: () => onCycleZoneMaterial(t.zoneId) },
-        { id: 'steps', label: 'Steps', active: ez.hasSteps, icon: <Layers className="h-3.5 w-3.5" />, onClick: () => onToggleZoneSteps(t.zoneId) },
-        { id: 'rail', label: 'Rail', active: ez.hasRailing, icon: <Sparkles className="h-3.5 w-3.5" />, onClick: () => onToggleZoneRail(t.zoneId) },
-        { id: 'clone', label: 'Clone', icon: <Copy className="h-3.5 w-3.5" />, onClick: () => onCloneZone(t.zoneId) }
-      );
-    }
-    actions.push({
-      id: 'del',
-      label: 'Delete',
-      danger: true,
-      icon: <Trash2 className="h-3.5 w-3.5" />,
-      onClick: () => {
-        onDeleteZone(t.zoneId);
-        onClose();
-      },
+    return buildElevationRadialPetals({
+      zoneId: t.zoneId,
+      anchor,
+      extra,
+      onNudgeZoneElev,
+      onCycleZoneMaterial,
+      onCycleZoneSupport,
+      onCycleZoneFloorTheme,
+      onToggleZoneSteps,
+      onToggleZoneRail,
+      onOpenPaintArc,
+      onCloneZone,
+      onDeleteZone,
+      onClose,
     });
   } else if (t.kind === 'STAIR') {
     return buildStairRadialPetals({
       stairId: t.stairId,
+      anchor,
       extra,
       onUpdateStair,
+      onOpenPaintArc,
       onCloneStair,
       onDeleteStair,
       onClose,
@@ -342,8 +306,10 @@ export function buildEditorRadialPetals(input: RadialPetalsBuilderInput): {
   } else if (t.kind === 'FENCE') {
     return buildFenceRadialPetals({
       fenceId: t.fenceId,
+      anchor,
       extra,
       onUpdateFence,
+      onOpenPaintArc,
       onCloneFence,
       onDeleteFence,
       onClose,

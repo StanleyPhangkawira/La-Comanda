@@ -3,6 +3,8 @@ import { getFloorElevationAt, isPointInsidePolygon } from '../../engine/floorTop
 import { clampPointInsideContour } from '../tableEditorBounds';
 import type {
   DeckSupportStyle,
+  FloorSlabKind,
+  FloorSlabSupportStyle,
   PlaceablePropKind,
   RoomCustomProp,
   RoomElevationZone,
@@ -15,6 +17,8 @@ import {
   detectDeckCustomWallContacts,
   EdgeIntervalGap,
 } from './deckFusionSolver';
+import { isPointInSlab } from './floorSlabModel';
+import { computePolygonBounds } from './polygonBoolean2d';
 import { resolveWallPanelEndpoints } from './wallFixtureAttachment';
 
 export type { DeckBridgeStair, EdgeIntervalGap } from './deckFusionSolver';
@@ -65,18 +69,23 @@ export interface SmartDeckContext {
 /** Height threshold above which AUTO support switches to open walkable columns/beams. */
 export const LOFT_SUPPORT_MIN_HEIGHT = 112;
 
-export function isDeckWalkableUnderneath(zone: RoomElevationZone): boolean {
-  // Any elevated free floor slab (2F, 3F, or raised balcony >= 64u) is always open underneath
-  if (zone.isFreeFloor && zone.elevation >= 64) return true;
+export function isDeckWalkableUnderneath(
+  zone: Pick<RoomElevationZone, 'elevation' | 'isFreeFloor'> & {
+    supportStyle?: DeckSupportStyle | FloorSlabSupportStyle;
+    kind?: FloorSlabKind;
+  }
+): boolean {
+  if (zone.elevation < 48) return false;
+  if (zone.supportStyle === 'FLOATING') return true;
+  if (zone.kind === 'UPPER' || zone.isFreeFloor) {
+    return zone.elevation >= 64;
+  }
   if (zone.elevation < LOFT_SUPPORT_MIN_HEIGHT) return false;
-  const style: DeckSupportStyle = zone.supportStyle ?? 'AUTO';
+  const style = zone.supportStyle ?? 'AUTO';
   return style === 'SUPPORTS' || style === 'AUTO';
 }
 
 const WALL_SNAP_THRESHOLD = 36;
-const DECK_JOIN_GAP_TOL = 28;
-const DECK_JOIN_HEIGHT_TOL = 8;
-const DECK_JOIN_MIN_OVERLAP = 36;
 
 const DIRECTIONAL_WALL_PROPS = new Set<PlaceablePropKind>([
   'PARTITION',
@@ -95,9 +104,9 @@ const WALL_FLUSH_OFFSET: Record<PlaceablePropKind, number> = {
 
 /**
  * Tiny Glade-inspired context rule for prop placement & dragging:
- * - Seats props cleanly onto raised decks & multi-floor zones at exact elevation
- * - When approaching back/left/right interior walls (and not holding Shift freeform),
- *   snaps flush against the wall edge and auto-aligns directional props to the wall normal.
+ * - Seats props cleanly onto raised decks, slabs & sunken pits at exact elevation
+ * - Honors sculpted `contour` + `holes` + detached `1F` islands
+ * - Snaps directional props flush against room walls or custom wall panels
  */
 export function resolveCozyPropPlacement(params: {
   kind: PlaceablePropKind;
@@ -137,15 +146,30 @@ export function resolveCozyPropPlacement(params: {
   let y = allowOutsideMainRoom
     ? snapCoord(rawY)
     : Math.max(topology.topY + 18, Math.min(topology.botY - 18, snapCoord(rawY)));
-  if (
-    !allowOutsideMainRoom &&
-    topology.contour.length >= 4 &&
-    !isPointInsidePolygon(x, y, topology.contour)
-  ) {
-    const clamped = clampPointInsideContour(x, y, topology.contour, 22);
-    x = clamped.x;
-    y = clamped.y;
+
+  if (!allowOutsideMainRoom) {
+    if (topology.groundSlabs && topology.groundSlabs.length > 0) {
+      if (!topology.groundSlabs.some((gs) => isPointInSlab(x, y, gs))) {
+        let bestDist = Infinity;
+        let bestPt = { x, y };
+        for (const gs of topology.groundSlabs) {
+          const clamped = clampPointInsideContour(x, y, gs.contour, 22, gs.holes);
+          const d = Math.hypot(clamped.x - x, clamped.y - y);
+          if (d < bestDist) {
+            bestDist = d;
+            bestPt = clamped;
+          }
+        }
+        x = bestPt.x;
+        y = bestPt.y;
+      }
+    } else if (topology.contour.length >= 4 && !isPointInsidePolygon(x, y, topology.contour)) {
+      const clamped = clampPointInsideContour(x, y, topology.contour, 22, topology.holes);
+      x = clamped.x;
+      y = clamped.y;
+    }
   }
+
   let rotation = baseRotation;
   let snappedWall: WallSide | 'panel' | null = null;
   let chainedPropId: string | null = null;
@@ -158,7 +182,9 @@ export function resolveCozyPropPlacement(params: {
       const distRight = topology.rightX - x;
       const hasContour = topology.contour.length >= 4;
       const insideOrNoContour = (px: number, py: number) =>
-        !hasContour || isPointInsidePolygon(px, py, topology.contour);
+        topology.groundSlabs && topology.groundSlabs.length > 0
+          ? topology.groundSlabs.some((gs) => isPointInSlab(px, py, gs))
+          : !hasContour || isPointInsidePolygon(px, py, topology.contour);
 
       const minDist = Math.min(distBack, distLeft, distRight);
       if (minDist <= WALL_SNAP_THRESHOLD) {
@@ -178,7 +204,6 @@ export function resolveCozyPropPlacement(params: {
       }
     }
 
-    // Snap directional props flush against custom interior wall panels
     if (!snappedWall && wallPanels && wallPanels.length > 0) {
       let bestDist = WALL_SNAP_THRESHOLD;
       for (const panel of wallPanels) {
@@ -203,7 +228,6 @@ export function resolveCozyPropPlacement(params: {
       }
     }
 
-    // Chain adjacent PARTITION screens end-to-end when within 28u
     if (kind === 'PARTITION' && existingProps && existingProps.length > 0) {
       const PART_SPAN = 112;
       let bestGap = 28;
@@ -234,79 +258,18 @@ export function resolveCozyPropPlacement(params: {
   return { x, y, elevationY, rotation, snappedWall, chainedPropId };
 }
 
-function overlapSpan(aMin: number, aMax: number, bMin: number, bMax: number): number {
-  return Math.min(aMax, bMax) - Math.max(aMin, bMin);
-}
-
-/**
- * Tiny Glade-inspired deck auto-join rule:
- * When two raised decks of matching height touch or overlap along a shared edge,
- * suppress the interior railing segments (and blocked front steps) so adjacent decks
- * seamlessly fuse into continuous terraces or L-shaped mezzanines.
- */
 export function computeAutoJoinedDeckEdges(
   zone: RoomElevationZone,
   allZones: readonly RoomElevationZone[]
 ): AutoJoinedDeckEdges {
-  const result: AutoJoinedDeckEdges = {
-    suppressBack: false,
-    suppressLeft: false,
-    suppressRight: false,
-    suppressSteps: false,
-  };
-  if (zone.elevation < 0) return result;
-
-  const aLeft = zone.x - zone.w * 0.5;
-  const aRight = zone.x + zone.w * 0.5;
-  const aTop = zone.y - zone.d * 0.5;
-  const aBot = zone.y + zone.d * 0.5;
-
-  for (let i = 0; i < allZones.length; i++) {
-    const other = allZones[i];
-    if (other.id === zone.id || other.elevation < 0) continue;
-    if (Math.abs(other.elevation - zone.elevation) > DECK_JOIN_HEIGHT_TOL) continue;
-
-    const bLeft = other.x - other.w * 0.5;
-    const bRight = other.x + other.w * 0.5;
-    const bTop = other.y - other.d * 0.5;
-    const bBot = other.y + other.d * 0.5;
-
-    const xOverlap = overlapSpan(aLeft, aRight, bLeft, bRight);
-    const yOverlap = overlapSpan(aTop, aBot, bTop, bBot);
-
-    if (xOverlap >= DECK_JOIN_MIN_OVERLAP) {
-      // Other deck touches/overlaps our back edge
-      if (bBot >= aTop - DECK_JOIN_GAP_TOL && bTop < aTop) {
-        result.suppressBack = true;
-      }
-      // Other deck touches/overlaps our front edge (steps side)
-      if (bTop <= aBot + DECK_JOIN_GAP_TOL && bBot > aBot) {
-        result.suppressSteps = true;
-      }
-    }
-
-    if (yOverlap >= DECK_JOIN_MIN_OVERLAP) {
-      // Other deck touches/overlaps our left edge
-      if (bRight >= aLeft - DECK_JOIN_GAP_TOL && bLeft < aLeft) {
-        result.suppressLeft = true;
-      }
-      // Other deck touches/overlaps our right edge
-      if (bLeft <= aRight + DECK_JOIN_GAP_TOL && bRight > aRight) {
-        result.suppressRight = true;
-      }
-    }
-  }
-
-  return result;
+  return computeDeckEdgeFusion(zone, allZones).joinedEdges;
 }
 
 /**
  * Tiny Glade-inspired smart surrounding-aware deck/loft/sunken-bay state resolver:
  * - Classifies height into SUNKEN (<0), STAGE (0..48), TERRACE (49..112), or LOFT (>112)
  * - Auto-selects SOLID plinth vs open SUPPORTS (columns + beams) when supportStyle is 'AUTO'
- * - Detects touching interior walls to suppress wall-side railings & add upper loft brackets
- * - Merges shared edges with same-height neighboring decks
- * - Picks the clearest open interior edge for entry steps so stairs never clip into walls
+ * - Detects touching interior walls & contour edges to suppress wall-side railings & add brackets
  */
 export function resolveSmartDeckContext(
   zone: RoomElevationZone,
@@ -330,18 +293,27 @@ export function resolveSmartDeckContext(
       ? 'SOLID'
       : style === 'SUPPORTS'
       ? 'SUPPORTS'
-      : tierState === 'LOFT'
+      : tierState === 'LOFT' || (zone.isFreeFloor && elev >= 64)
       ? 'SUPPORTS'
       : 'SOLID';
 
-  const walkableUnderneath = elev >= LOFT_SUPPORT_MIN_HEIGHT && resolvedSupport === 'SUPPORTS';
+  const walkableUnderneath = isDeckWalkableUnderneath(zone);
   const fusion = computeDeckEdgeFusion(zone, allZones);
   const joinedEdges = fusion.joinedEdges;
 
-  const aLeft = zone.x - zone.w * 0.5;
-  const aRight = zone.x + zone.w * 0.5;
-  const aTop = zone.y - zone.d * 0.5;
-  const aBot = zone.y + zone.d * 0.5;
+  const box =
+    zone.contour && zone.contour.length >= 4
+      ? computePolygonBounds(zone.contour)
+      : {
+          left: zone.x - zone.w * 0.5,
+          right: zone.x + zone.w * 0.5,
+          top: zone.y - zone.d * 0.5,
+          bottom: zone.y + zone.d * 0.5,
+        };
+  const aLeft = box.left;
+  const aRight = box.right;
+  const aTop = box.top;
+  const aBot = box.bottom;
 
   const WALL_TOUCH_TOL = 28;
   const customWallContacts = detectDeckCustomWallContacts(zone, wallPanels);
@@ -357,7 +329,6 @@ export function resolveSmartDeckContext(
   const suppressFrontRailing =
     tierState === 'STAGE' || tierState === 'SUNKEN' || fusion.fullSuppress.front;
 
-  // Choose the best open interior side for entry steps (skip sides occupied by bridge stairs)
   const hasBridgeOn = (side: DeckEdgeSide) => fusion.bridgeStairs.some((b) => b.side === side);
   let stairSide: DeckEdgeSide | null = null;
   if (zone.hasSteps && elev !== 0) {
@@ -409,4 +380,3 @@ export function resolveSmartDeckContext(
     hasWallBrackets,
   };
 }
-

@@ -43,14 +43,7 @@ export function useEditorSlotCommit({
   return useCallback(
     (nextSlotsRaw: TableSlot[], resetServerTasks = true) => {
       const prev = floorStateRef.current;
-      const oldToNew = new Map<number, number>();
-      nextSlotsRaw.forEach((s, newIdx) => {
-        if (typeof s.slotIndex === 'number' && s.slotIndex >= 0 && !oldToNew.has(s.slotIndex)) {
-          oldToNew.set(s.slotIndex, newIdx);
-        }
-      });
       const nextSlots = reindexTableSlots(nextSlotsRaw);
-      store.remapTableStyles(oldToNew);
       const validSlotSet = new Set(nextSlots.map((s) => s.slotIndex));
       const activeCustomLayout = enabledRef.current ? customRoomLayoutRef.current : null;
       const roomCoords = getFloorRoomLayoutCoords(

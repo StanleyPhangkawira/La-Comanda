@@ -17,7 +17,7 @@ import {
 } from './editorDragSessionTypes';
 import { getActiveWallPanelBridge } from '../../diorama2d/viewer/editor/useWallPanelActions';
 import { MIN_WALL_LENGTH } from '../../../utils/editor/wallFixtureAttachment';
-import { getActiveFloorBuildLevelY } from '../../../utils/editor/upperFloorSculpt';
+import { getActiveFloorBuildLevelY } from '../../../utils/editor/floorSlabModel';
 import { useFenceBrushDrag } from './useFenceBrushDrag';
 
 interface SculptRoomSession {
@@ -109,20 +109,17 @@ export function useBuildBrushDrag({
 
       if (
         activeBuildBrush === 'ADD_ROOM' ||
-        activeBuildBrush === 'CARVE_ROOM' ||
-        activeBuildBrush === 'FREE_FLOOR'
+        activeBuildBrush === 'CARVE_ROOM'
       ) {
         const mode: 'ADD' | 'CARVE' = activeBuildBrush === 'CARVE_ROOM' ? 'CARVE' : 'ADD';
         let sculptElevY = getActiveFloorBuildLevelY();
 
         if (mode === 'ADD') {
-          // Clicking directly on a wall starts painting a custom-shaped upper floor at that exact wall height
           const wallHit = raycastWallAtClientRef?.current?.(e.clientX, e.clientY) ?? null;
           if (wallHit && wallHit.elevationY >= 32) {
             sculptElevY = wallHit.elevationY;
           }
         } else {
-          // In Carve mode, automatically target whichever floor level the cursor is pointing at!
           const surfHit = resolveSurfaceHit?.(e.clientX, e.clientY);
           if (surfHit && typeof surfHit.elevationY === 'number' && surfHit.elevationY > 16) {
             sculptElevY = surfHit.elevationY;
@@ -130,10 +127,8 @@ export function useBuildBrushDrag({
         }
 
         const ptr =
-          sculptElevY !== 0
-            ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, sculptElevY) ??
-              clientToCanonCoords(e.clientX, e.clientY)
-            : clientToCanonCoords(e.clientX, e.clientY);
+          raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, sculptElevY) ??
+          clientToCanonCoords(e.clientX, e.clientY);
         onEditorDragUndoGroupChange?.(true);
         const changed = Boolean(onEditorSculptRoomCell?.(ptr.x, ptr.y, mode, false, sculptElevY));
         sessionRef.current = {
@@ -184,7 +179,7 @@ export function useBuildBrushDrag({
           const created = bridge.addWallPanel({
             x: sx,
             y: sy,
-            length: MIN_WALL_LENGTH,
+            length: 220,
             rotationY: 0,
             bottomY,
           });
@@ -216,19 +211,26 @@ export function useBuildBrushDrag({
 
       const b = getRoomBounds(roomSize, customLayout);
       const isLiveSculptBrush =
-        activeBuildBrush === 'RAISED_DECK' || activeBuildBrush === 'SUNKEN_BAY';
+        activeBuildBrush === 'RAISED_DECK' ||
+        activeBuildBrush === 'SUNKEN_BAY' ||
+        activeBuildBrush === 'MEZZ_LOFT';
       const wallHit =
-        activeBuildBrush === 'RAISED_DECK'
+        activeBuildBrush === 'RAISED_DECK' || activeBuildBrush === 'MEZZ_LOFT'
           ? raycastWallAtClientRef?.current?.(e.clientX, e.clientY) ?? null
           : null;
+      const surfHit = !wallHit ? resolveSurfaceHit?.(e.clientX, e.clientY) : null;
       const ptr = wallHit
         ? { x: wallHit.canonX, y: wallHit.canonY }
+        : surfHit
+        ? { x: surfHit.x, y: surfHit.y }
         : clientToCanonCoords(e.clientX, e.clientY);
       const elevY = wallHit
         ? wallHit.elevationY
         : activeBuildBrush === 'SUNKEN_BAY'
         ? -24
-        : 28;
+        : activeBuildBrush === 'MEZZ_LOFT'
+        ? 64
+        : 24;
 
       const initSession: PaintDeckSession = {
         kind: 'PAINT_DECK',
@@ -239,7 +241,7 @@ export function useBuildBrushDrag({
         currY: ptr.y,
         liveZoneId: null,
         anchorWall: wallHit?.wall ?? null,
-        elevationY: wallHit ? wallHit.elevationY : 0,
+        elevationY: wallHit ? wallHit.elevationY : Math.max(0, Math.round(surfHit?.elevationY ?? 0)),
         roomLeftX: b.canonLeftX,
         roomRightX: b.canonRightX,
         roomTopY: b.canonTopY,
@@ -328,10 +330,8 @@ export function useBuildBrushDrag({
 
       if (s.kind === 'SCULPT_ROOM') {
         const ptr =
-          s.elevationY !== 0
-            ? raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, s.elevationY) ??
-              clientToCanonCoords(e.clientX, e.clientY)
-            : clientToCanonCoords(e.clientX, e.clientY);
+          raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, s.elevationY) ??
+          clientToCanonCoords(e.clientX, e.clientY);
         const changed = Boolean(
           onEditorSculptRoomCell?.(ptr.x, ptr.y, s.mode, s.didMutate, s.elevationY)
         );

@@ -6,16 +6,16 @@ import {
   WallOpeningKind,
 } from '../../../../utils/roomCustomizationTypes';
 import type { CustomRoomLayout } from '../../../../utils/customRoomLayout';
-import { DioramaRoomSize, getRoomBounds } from '../../dioramaPerspective';
+import { DioramaRoomSize } from '../../dioramaPerspective';
 import { getCrossWorldMaterialsByCategory } from '../../../../utils/editor/crossWorldMaterials';
 import {
   DEFAULT_WALL_HEIGHT,
   DEFAULT_WALL_THICKNESS,
   MIN_WALL_LENGTH,
   resizeWallPanelByHandle,
-  seedDefaultWallPanels,
   WallResizeHandle,
 } from '../../../../utils/editor/wallFixtureAttachment';
+import { resolveSeededWallPanels } from './floorSlabActionHelpers';
 import {
   createWallOpeningFromHit,
   transformWallOpeningByHandle,
@@ -115,16 +115,8 @@ export function useWallPanelActions({
   customLayoutRef.current = customRoomLayout;
 
   const getOrSeedPanels = useCallback(
-    (prev: RoomCustomizationExtra): RoomWallPanel[] => {
-      if (prev.wallPanels !== undefined) {
-        return prev.wallPanels;
-      }
-      const b = getRoomBounds(roomSize, customLayoutRef.current);
-      return seedDefaultWallPanels(
-        { leftX: b.canonLeftX, rightX: b.canonRightX, topY: b.canonTopY, botY: b.canonBotY },
-        prev.activeMaterials?.wall
-      );
-    },
+    (prev: RoomCustomizationExtra): RoomWallPanel[] =>
+      resolveSeededWallPanels(prev, roomSize, customLayoutRef.current),
     [roomSize]
   );
 

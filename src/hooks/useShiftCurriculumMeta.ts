@@ -8,6 +8,7 @@ import {
   getVocabItemsForShift,
 } from '../data/vocabCatalog';
 import { computeLevelFloorDiff } from '../engine/tableProgression';
+import { getStationUnlocksForLevel } from '../engine/worldMechanics';
 import { PODIUM_RECHARGE_SEC } from '../engine/floorSimHelpers';
 import { buildEffectiveLevelConfig } from '../engine/shiftTicketHelpers';
 import { getGrammarShiftFeaturedVerbs } from '../engine/verbShiftCards';
@@ -79,14 +80,19 @@ export function useShiftCurriculumMeta({
     [customSession, currentLevel.levelNumber]
   );
 
-  const hasDrinkCooler =
-    upgradeEffects.coolerUnlockedFromStart || (!customSession && currentLevel.levelNumber >= 11);
-  const hasElectricityPanel = !customSession && currentLevel.levelNumber >= 5;
-  const hasPhoneOrders = !customSession && currentLevel.levelNumber >= 7;
-  const hasPodium = !customSession && currentLevel.levelNumber >= 26;
-  const hasVinylPlayer = !customSession && currentLevel.levelNumber >= 34;
-  const hasDessertStand = !customSession && currentLevel.levelNumber >= 41;
-  const hasTapasStand = !customSession && currentLevel.levelNumber >= 55;
+  const {
+    hasDrinkCooler,
+    hasElectricityPanel,
+    hasPhoneOrders,
+    hasPodium,
+    hasVinylPlayer,
+    hasDessertStand,
+    hasTapasStand,
+  } = getStationUnlocksForLevel(
+    currentLevel.levelNumber,
+    Boolean(customSession),
+    upgradeEffects.coolerUnlockedFromStart
+  );
 
   const tutorialStep: StepDefinition | null = customSession
     ? customSession.kind === 'RECIPE'

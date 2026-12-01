@@ -112,10 +112,33 @@ export function usePaintArcController(params: {
         });
         triggerFx('PAINT', cx, cy, 180, sw.primaryHex);
       } else if (p.kind === 'ELEV_FLOOR_MAT') {
-        roomCustomization.handleSetElevationFloorMaterial(p.zoneId, p.swatchId);
+        if (roomCustomization.handleUpdateFloorSlab) {
+          roomCustomization.handleUpdateFloorSlab(p.zoneId, { floorMaterialId: p.swatchId });
+        } else {
+          roomCustomization.handleSetElevationFloorMaterial(p.zoneId, p.swatchId);
+        }
         triggerFx('PAINT', cx, cy, 24, sw.primaryHex, `elev:${p.zoneId}`);
       } else if (p.kind === 'ELEV_TRIM_STYLE') {
-        roomCustomization.handleUpdateElevationZone(p.zoneId, { materialStyle: p.style });
+        if (roomCustomization.handleUpdateFloorSlab) {
+          roomCustomization.handleUpdateFloorSlab(p.zoneId, { materialStyle: p.style });
+        } else {
+          roomCustomization.handleUpdateElevationZone(p.zoneId, { materialStyle: p.style });
+        }
+        triggerFx('PAINT', cx, cy, 24, sw.primaryHex, `elev:${p.zoneId}`);
+      } else if (p.kind === 'ELEV_FASCIA_HEX') {
+        roomCustomization.handleUpdateFloorSlab?.(p.zoneId, {
+          fasciaHex: p.fasciaHex,
+          trimHex: p.fasciaHex,
+        });
+        triggerFx('PAINT', cx, cy, 24, sw.primaryHex, `elev:${p.zoneId}`);
+      } else if (p.kind === 'ELEV_SUPPORT_STYLE') {
+        roomCustomization.handleUpdateFloorSlab?.(p.zoneId, { supportStyle: p.supportStyle });
+        triggerFx('PAINT', cx, cy, 24, sw.primaryHex, `elev:${p.zoneId}`);
+      } else if (p.kind === 'ELEV_RAILING_STYLE') {
+        roomCustomization.handleUpdateFloorSlab?.(p.zoneId, {
+          railingMode: p.railingMode,
+          railingStyleId: p.railingStyleId,
+        });
         triggerFx('PAINT', cx, cy, 24, sw.primaryHex, `elev:${p.zoneId}`);
       } else if (p.kind === 'ROOM_MAT') {
         roomCustomization.handleSetCrossWorldMaterial(p.category, p.swatchId);

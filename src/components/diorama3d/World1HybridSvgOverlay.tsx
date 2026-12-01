@@ -4,6 +4,7 @@ import { DioramaPerspectiveSceneSVG } from '../diorama2d/DioramaPerspectiveScene
 import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
 import { DioramaHighFreqOverlaySVG } from './DioramaHighFreqOverlaySVG';
 import type { World1HybridSvgOverlayProps } from './World1HybridSvgOverlayProps';
+import { useEditorHideOsCursor } from '../../state/roomEditorInteractionStore';
 
 export type { World1HybridSvgOverlayProps };
 
@@ -113,6 +114,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   onStepRoomEdge,
 }) => {
   const worldTheme = dioramaTheme.worldTheme;
+  const hideOsCursor = useEditorHideOsCursor(tableEditorMode ? editorInteractionStore : null);
 
   // In Room Editor mode, left-click/drag is always routed to 3D raycast picking & handles
   // while right-drag, middle-drag, and wheel bubble naturally to OrbitControls on stageRef.
@@ -175,7 +177,9 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
           ? 'pointer-events-none'
           : 'pointer-events-auto'
       } ${
-        dragState || isDraggingEditorTarget
+        tableEditorMode && hideOsCursor
+          ? 'cursor-none'
+          : dragState || isDraggingEditorTarget
           ? 'cursor-grabbing'
           : tableEditorMode && (editorToolMode === 'TABLES' || editorToolMode === 'PROPS' || editorToolMode === 'BUILD')
           ? 'cursor-crosshair'

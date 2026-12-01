@@ -2,6 +2,7 @@ import React from 'react';
 import type { TableSlot } from '../../../types/game';
 import { isCounterBarSlot } from '../../../engine/counterBarLogic';
 import type { CustomRoomLayout, RoomEditorTarget, WallSide } from '../../../utils/customRoomLayout';
+import { getActiveFloorBuildLevelY } from '../../../utils/editor/floorSlabModel';
 import {
   DioramaRoomSize,
   FloorProjectorDelegate,
@@ -18,7 +19,7 @@ import {
   STANDARD_STRETCH_LADDER,
   StretchTableSession,
 } from './editorDragSessionTypes';
-import type { ThreeEditorPickResult } from './threeEditorRaycaster';
+import type { ThreeEditorPickResult, ThreeEditorWallHit } from './threeEditorRaycaster';
 import { unprojectSvgToWallCoords } from '../world1DecorZoneSync';
 
 export function buildStretchTableSession(
@@ -156,6 +157,12 @@ export function dispatchIdleEditorHover(params: {
   pickEditorTargetAtClientRef?: React.RefObject<
     ((clientX: number, clientY: number, opts?: { allowWallPanels?: boolean }) => ThreeEditorPickResult | null) | null
   >;
+  raycastWallAtClientRef?: React.RefObject<
+    ((clientX: number, clientY: number) => ThreeEditorWallHit | null) | null
+  >;
+  raycastPlaneAtClientRef?: React.RefObject<
+    ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null
+  >;
   clientToCanonCoords: (clientX: number, clientY: number) => { x: number; y: number };
   resolveSurfaceHit: (clientX: number, clientY: number) => { x: number; y: number; elevationY?: number };
   onEditorFloorHover?: (
@@ -172,27 +179,47 @@ export function dispatchIdleEditorHover(params: {
     clientY?: number
   ) => void;
 }): void {
-  const { e, editorToolMode, raycastHoverOwnedRef } = params;
-  if (
-    editorToolMode === 'TABLES' ||
-    editorToolMode === 'PROPS' ||
-    editorToolMode === 'BUILD'
-  ) {
-    const hit: { x: number; y: number; elevationY?: number } =
-      editorToolMode === 'BUILD'
-        ? params.clientToCanonCoords(e.clientX, e.clientY)
-        : params.resolveSurfaceHit(e.clientX, e.clientY);
+  const { e, editorToolMode, activeBuildBrush, raycastHoverOwnedRef } = params;
+
+  if (editorToolMode === 'TABLES' || editorToolMode === 'PROPS') {
+    const hit = params.resolveSurfaceHit(e.clientX, e.clientY);
     params.onEditorFloorHover?.(hit.x, hit.y, e.clientX, e.clientY, hit.elevationY);
     return;
   }
+
+  if (editorToolMode === 'BUILD') {
+    if (activeBuildBrush === 'WINDOW' || activeBuildBrush === 'ARCHWAY') {
+      const wallHit = params.raycastWallAtClientRef?.current?.(e.clientX, e.clientY) ?? null;
+      if (wallHit) {
+        params.onEditorFloorHover?.(
+          wallHit.canonX,
+          wallHit.canonY,
+          e.clientX,
+          e.clientY,
+          wallHit.rawElevationY ?? wallHit.elevationY
+        );
+        return;
+      }
+    } else if (activeBuildBrush === 'ADD_ROOM' || activeBuildBrush === 'CARVE_ROOM') {
+      const activeElev = getActiveFloorBuildLevelY();
+      const planeHit =
+        params.raycastPlaneAtClientRef?.current?.(e.clientX, e.clientY, activeElev) ??
+        (activeElev === 0 ? params.clientToCanonCoords(e.clientX, e.clientY) : params.resolveSurfaceHit(e.clientX, e.clientY));
+      params.onEditorFloorHover?.(planeHit.x, planeHit.y, e.clientX, e.clientY, activeElev);
+      return;
+    }
+
+    const hit = params.resolveSurfaceHit(e.clientX, e.clientY);
+    params.onEditorFloorHover?.(hit.x, hit.y, e.clientX, e.clientY, hit.elevationY);
+    return;
+  }
+
   if (
     editorToolMode === 'MOVE' ||
     editorToolMode === 'PAINT' ||
     editorToolMode === 'CLONE' ||
     editorToolMode === 'ERASE'
   ) {
-    // Always prioritize the 3D raycaster (sorted closest-to-camera first) over 2D SVG DOM order.
-    // Walls are directly pickable across Move/Paint/Clone/Erase (ducked cutaway walls fall back behind foreground items).
     const picked = params.pickEditorTargetAtClientRef?.current?.(e.clientX, e.clientY, {
       allowWallPanels: true,
     });

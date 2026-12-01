@@ -2,13 +2,17 @@ import { useCallback } from 'react';
 import { TableSlot } from '../../../types/game';
 import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import type { StaircaseStyleId } from '../../../utils/roomCustomizationTypes';
-import { getStaircaseStyleSpec } from '../../../utils/editor/stairPlacementSolver';
+import {
+  autoSnapStaircaseToFloors,
+  getStaircaseStyleSpec,
+} from '../../../utils/editor/stairPlacementSolver';
+import { resolveCanonicalFloorSlabs } from '../../../utils/editor/floorSlabModel';
 import { CrossWorldPropEntry } from '../../../utils/editor/crossWorldPropRegistry';
 import {
   buildFloorTopologyContext,
   getFloorElevationAt,
 } from '../../../engine/floorTopology';
-import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
+import { DioramaRoomSize, getRoomBounds } from '../../diorama2d/dioramaPerspective';
 import { useDioramaRoomEditor } from '../../diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from '../../diorama2d/viewer/useRoomCustomizationState';
 import {
@@ -92,6 +96,7 @@ export function useRoomEditorBrushActions({
     paintBrush,
     interactionStore,
     onDeleteZoneWithRiders: deckSculptActions.handleDeleteZoneWithRiders,
+    onSculptRoomBrush: deckSculptActions.handleSculptRoomBrush,
     triggerFx,
     showToast,
   });
@@ -157,15 +162,52 @@ export function useRoomEditorBrushActions({
         const step = roomEditor.editorSnapGrid ? 16 : 1;
         const sx = Math.round(canonX / step) * step;
         const sy = Math.round(canonY / step) * step;
-        const created = roomCustomization.handleAddStaircaseAt(stairStyle, sx, sy, ghostRotation);
+        const curExtra = roomCustomization.extraRef.current;
+        const b = getRoomBounds(roomSize, roomEditor.customRoomLayout);
+        const slabs = resolveCanonicalFloorSlabs(
+          curExtra,
+          { leftX: b.canonLeftX, rightX: b.canonRightX, topY: b.canonTopY, botY: b.canonBotY },
+          curExtra.roomShape ?? 'RECT'
+        );
+        const snapped = autoSnapStaircaseToFloors({
+          x: sx,
+          y: sy,
+          rotationY: ghostRotation,
+          zones: curExtra.elevationZones,
+          slabs,
+          baseElevY: surfaceElevY,
+        });
+        const created = roomCustomization.handleAddStaircaseAt(
+          stairStyle,
+          snapped.x,
+          snapped.y,
+          snapped.rotationY
+        );
+        if (
+          created.bottomY !== snapped.bottomY ||
+          created.topY !== snapped.topY ||
+          created.run !== snapped.run ||
+          Math.abs(created.rotationY - snapped.rotationY) > 0.01
+        ) {
+          roomCustomization.handleUpdateStaircase(
+            created.id,
+            {
+              bottomY: snapped.bottomY,
+              topY: snapped.topY,
+              run: snapped.run,
+              rotationY: snapped.rotationY,
+            },
+            true
+          );
+        }
         const spec = getStaircaseStyleSpec(created.styleId);
         editorSoundFX.playPlace('WOOD', 1.08);
-        triggerFx('STAMP', created.x, created.y, created.bottomY, spec.railHex, `stair:${created.id}`);
+        triggerFx('STAMP', snapped.x, snapped.y, snapped.bottomY, spec.railHex, `stair:${created.id}`);
         showToast(`Placed ${spec.label} Stairs`);
         return {
           target: { kind: 'STAIR', stairId: created.id },
-          originX: created.x,
-          originY: created.y,
+          originX: snapped.x,
+          originY: snapped.y,
         };
       }
 
@@ -292,20 +334,14 @@ export function useRoomEditorBrushActions({
       const cy = isClickStamp
         ? Math.round(rect.startY)
         : Math.round((rect.startY + rect.currY) * 0.5);
-      const isWing = buildBrush === 'MEZZ_WING' || buildBrush === 'ARCH_WING';
-      const deckElevation =
-        buildBrush === 'SUNKEN_BAY'
-          ? -18
-          : buildBrush === 'MEZZ_WING'
-          ? 64
-          : buildBrush === 'ARCH_WING'
-          ? 0
-          : 28;
+      const isMezz = buildBrush === 'MEZZ_LOFT';
+      const isSunken = buildBrush === 'SUNKEN_BAY';
+      const deckElevation = isSunken ? -24 : isMezz ? 64 : 24;
 
       if (!commit) {
         interactionStore.setLiveGhost({
           visible: true,
-          kind: isWing ? 'WING' : 'DECK',
+          kind: isMezz ? 'WING' : 'DECK',
           x: cx,
           y: cy,
           elevationY: 0,
@@ -313,72 +349,58 @@ export function useRoomEditorBrushActions({
           d,
           valid: true,
           deckElevation,
-          deckHasSteps: deckElevation !== 0,
-          deckHasRailing: deckElevation > 0,
+          deckHasSteps: !isSunken,
+          deckHasRailing: !isSunken,
         });
         return;
       }
 
       interactionStore.setLiveGhost(null);
       const floorMatId = roomCustomization.extraRef.current.activeMaterials?.floor;
-      const zone =
-        buildBrush === 'MEZZ_WING'
-          ? roomCustomization.handleAddElevationZoneAt(
-              'RAISED',
-              { x: cx, y: cy, w, d },
-              {
-                elevation: 64,
-                materialStyle: 'BRASS_MEZZANINE',
-                supportStyle: 'AUTO',
-                floorMaterialId: floorMatId,
-                label: 'Mezzanine Wing',
-                hasSteps: true,
-                hasRailing: true,
-              }
-            )
-          : buildBrush === 'ARCH_WING'
-          ? roomCustomization.handleAddElevationZoneAt(
-              'RAISED',
-              { x: cx, y: cy, w, d },
-              {
-                elevation: 0,
-                materialStyle: 'STONE_TERRACE',
-                supportStyle: 'SOLID',
-                floorMaterialId: floorMatId,
-                label: 'Archway Wing',
-                hasSteps: false,
-                hasRailing: false,
-              }
-            )
-          : roomCustomization.handleAddElevationZoneAt(
-              buildBrush === 'SUNKEN_BAY' ? 'SUNKEN' : 'RAISED',
-              { x: cx, y: cy, w, d },
-              { floorMaterialId: floorMatId }
-            );
+      const slab = roomCustomization.handleAddPlatformOrPitSlab({
+        kind: isSunken ? 'SUNKEN' : 'PLATFORM',
+        rect: { x: cx, y: cy, w, d },
+        elevationY: deckElevation,
+        supportStyle: isMezz ? 'SUPPORTS' : 'AUTO',
+        railingMode: isSunken ? 'NONE' : 'AUTO',
+        hasSteps: !isSunken,
+        materialStyle: isMezz ? 'BRASS_MEZZANINE' : isSunken ? 'STONE_TERRACE' : 'WOOD_DECK',
+        floorMaterialId: floorMatId,
+      });
+      const zone = {
+        id: slab.id,
+        label: slab.label,
+        x: cx,
+        y: cy,
+        w,
+        d,
+        elevation: slab.elevationY,
+        hasSteps: Boolean(slab.hasSteps),
+        hasRailing: slab.railingMode !== 'NONE',
+        materialStyle: slab.materialStyle ?? 'WOOD_DECK',
+      };
       const fusion = computeDeckEdgeFusion(
         zone,
         roomCustomization.extraRef.current.elevationZones
       );
       const rippleKeys = fusion.joinedNeighborIds.map((id) => `elev:${id}`);
-      editorSoundFX.playPlace(isWing ? 'STONE' : 'WOOD', 1.05);
+      editorSoundFX.playPlace(isMezz ? 'METAL' : 'WOOD', 1.05);
       if (rippleKeys.length > 0) editorSoundFX.playSnapTick('JOIN');
       triggerFx(
         'STAMP',
         cx,
         cy,
-        Math.max(0, zone.elevation),
-        isWing ? '#34D399' : '#C084FC',
-        `elev:${zone.id}`,
+        Math.max(0, slab.elevationY),
+        isSunken ? '#38BDF8' : '#C084FC',
+        `elev:${slab.id}`,
         rippleKeys
       );
       showToast(
-        buildBrush === 'MEZZ_WING'
-          ? 'Added Mezzanine Wing'
-          : buildBrush === 'ARCH_WING'
-          ? 'Added Archway Wing'
-          : buildBrush === 'SUNKEN_BAY'
-          ? 'Carved Sunken Bay'
-          : 'Raised Deck + Steps'
+        isMezz
+          ? 'Added Mezzanine Loft'
+          : isSunken
+          ? 'Carved Sunken Pit'
+          : 'Raised Stage + Steps'
       );
     },
     [buildBrush, roomCustomization, interactionStore, triggerFx, showToast, wallBrushActions]

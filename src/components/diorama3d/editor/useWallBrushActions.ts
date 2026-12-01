@@ -21,6 +21,8 @@ import {
 import { findWallAdaptationRippleKeys } from '../../../utils/editor/wallGraphSolver';
 import { editorSoundFX } from '../../../utils/editor/editorSoundFx';
 
+const DEFAULT_WALL_STAMP_LENGTH = 220;
+
 export interface UseWallBrushActionsParams {
   roomSize: DioramaRoomSize;
   slots: TableSlot[];
@@ -30,6 +32,13 @@ export interface UseWallBrushActionsParams {
   paintBrush: PaintBrushSpec;
   interactionStore: RoomEditorInteractionStore;
   onDeleteZoneWithRiders: (zoneId: string) => void;
+  onSculptRoomBrush?: (
+    canonX: number,
+    canonY: number,
+    mode: 'ADD' | 'CARVE',
+    coalesceUndo?: boolean,
+    elevationY?: number
+  ) => boolean;
   triggerFx: (
     kind: EditorTactileFxEvent['kind'],
     canonX: number,
@@ -53,7 +62,7 @@ function resolveWallSegmentFromDrag(
   let ey = snap(rect.currY);
   const rawDist = Math.hypot(ex - sx, ey - sy);
   if (rawDist < 24) {
-    return { x: sx, y: sy, length: 240, rotationY: 0 };
+    return { x: sx, y: sy, length: DEFAULT_WALL_STAMP_LENGTH, rotationY: 0 };
   }
   if (snapGrid) {
     if (Math.abs(ex - sx) < 16) ex = sx;
@@ -80,9 +89,10 @@ export function useWallBrushActions({
   roomEditor,
   roomCustomization,
   toolMode,
-  paintBrush,
+  paintBrush: _paintBrush,
   interactionStore,
   onDeleteZoneWithRiders,
+  onSculptRoomBrush,
   triggerFx,
   showToast,
 }: UseWallBrushActionsParams) {
@@ -97,7 +107,7 @@ export function useWallBrushActions({
         x: cx,
         y: cy,
         elevationY: 0,
-        w: 220,
+        w: DEFAULT_WALL_STAMP_LENGTH,
         d: DEFAULT_WALL_THICKNESS,
         valid: true,
         rotation: 0,
@@ -175,45 +185,6 @@ export function useWallBrushActions({
       );
       const elevY = getFloorElevationAt(canonX, canonY, topo);
 
-      if (toolMode === 'PAINT') {
-        if (paintBrush.category === 'SEAT' && target.kind === 'TABLE') {
-          roomEditor.handleEditorSetSeatColor(target.slotIndex, paintBrush.seatColor ?? null);
-          editorSoundFX.playBrushStep('PAINT');
-          triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex, `table:${target.slotIndex}`);
-          showToast(`Painted seats · ${paintBrush.label}`);
-        } else if (
-          paintBrush.category === 'WALL' &&
-          paintBrush.swatchId &&
-          target.kind === 'WALL_PANEL'
-        ) {
-          roomCustomization.handlePaintWallPanel(target.wallId, paintBrush.swatchId);
-          editorSoundFX.playBrushStep('PAINT');
-          triggerFx('PAINT', canonX, canonY, 48, paintBrush.hex, `wall_panel:${target.wallId}`);
-          showToast(`Painted wall · ${paintBrush.label}`);
-        } else if (
-          paintBrush.category === 'FLOOR' &&
-          paintBrush.swatchId &&
-          target.kind === 'ELEVATION'
-        ) {
-          roomCustomization.handleSetElevationFloorMaterial(target.zoneId, paintBrush.swatchId);
-          editorSoundFX.playBrushStep('PAINT');
-          triggerFx('PAINT', canonX, canonY, Math.max(0, elevY), paintBrush.hex, `elev:${target.zoneId}`);
-          showToast(`Painted deck floor · ${paintBrush.label}`);
-        } else if (
-          paintBrush.category !== 'SEAT' &&
-          paintBrush.category !== 'WALL' &&
-          paintBrush.swatchId
-        ) {
-          roomCustomization.handleSetCrossWorldMaterial(paintBrush.category, paintBrush.swatchId);
-          editorSoundFX.playBrushStep('PAINT');
-          triggerFx('PAINT', canonX, canonY, elevY, paintBrush.hex);
-          showToast(`Painted ${paintBrush.category.toLowerCase()} · ${paintBrush.label}`);
-        } else if (paintBrush.category === 'WALL') {
-          showToast('Tap a wall to paint');
-        }
-        return;
-      }
-
       if (toolMode === 'CLONE') {
         if (target.kind === 'TABLE') {
           roomEditor.handleEditorDuplicateTable(target.slotIndex);
@@ -278,6 +249,18 @@ export function useWallBrushActions({
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
           showToast('Removed prop');
         } else if (target.kind === 'ELEVATION') {
+          const slab = roomCustomization.extraRef.current.floorSlabs?.find(
+            (s) => s.id === target.zoneId
+          );
+          const isUpperTileCarve =
+            slab && (slab.kind === 'UPPER' || slab.story === '2F' || slab.story === '3F');
+          if (isUpperTileCarve && onSculptRoomBrush) {
+            const carved = onSculptRoomBrush(canonX, canonY, 'CARVE', false, slab.elevationY);
+            if (carved) {
+              showToast(`Carved ${slab.story} tile`);
+              return;
+            }
+          }
           onDeleteZoneWithRiders(target.zoneId);
           editorSoundFX.playToss();
           triggerFx('TOSS', canonX, canonY, elevY, '#FB7185');
@@ -321,7 +304,7 @@ export function useWallBrushActions({
         }
       }
     },
-    [toolMode, roomSize, roomCustomization, roomEditor, paintBrush, slots, onDeleteZoneWithRiders, triggerFx, showToast]
+    [toolMode, roomSize, roomCustomization, roomEditor, slots, onDeleteZoneWithRiders, onSculptRoomBrush, triggerFx, showToast]
   );
 
   const handleTossTarget = useCallback(

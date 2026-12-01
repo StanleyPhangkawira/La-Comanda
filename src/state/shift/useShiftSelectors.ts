@@ -1,40 +1,11 @@
 import { useContext } from 'react';
-import type { FloorSimStore } from '../floorSimStore';
 import type { World1Hybrid3DFloorProps } from '../../components/diorama3d/Hybrid3DFloorProps';
-import type {
-  ShiftContextValue,
-  ShiftFloorActions,
-  ShiftSelectionState,
-} from './ShiftContextTypes';
+import type { ShiftContextValue } from './ShiftContextTypes';
 import { ShiftContext } from './ShiftProvider';
-
-/** Reads the active `ShiftContextValue`, throwing if called outside `<ShiftProvider>`. */
-export function useShiftContext(): ShiftContextValue {
-  const ctx = useContext(ShiftContext);
-  if (!ctx) {
-    throw new Error('useShiftContext must be used inside a <ShiftProvider>');
-  }
-  return ctx;
-}
 
 /** Reads `ShiftContextValue` when mounted under `<ShiftProvider>`, or `null` in standalone views. */
 export function useOptionalShiftContext(): ShiftContextValue | null {
   return useContext(ShiftContext);
-}
-
-/** Selector returning only the external ref-backed `FloorSimStore`. */
-export function useShiftFloorStore(): FloorSimStore {
-  return useShiftContext().floorSimStore;
-}
-
-/** Selector returning only discrete table/tray/tool selections. */
-export function useShiftSelection(): ShiftSelectionState {
-  return useShiftContext().selection;
-}
-
-/** Selector returning only memoized floor interaction callbacks. */
-export function useShiftActions(): ShiftFloorActions {
-  return useShiftContext().actions;
 }
 
 /**

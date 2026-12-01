@@ -47,13 +47,11 @@ export type SfxKey =
   | 'guestArrive'
   | 'seatPop'
   | 'stoveIgnite'
-  | 'cookSizzle'
   | 'orderBell'
   | 'seasoning'
   | 'uiClick'
   | 'uiNode'
   | 'uiBack'
-  | 'shiftVictory'
   | 'victoryJazz'
   | 'defeatJazz'
   | 'errorBuzz'
@@ -95,7 +93,6 @@ export const SFX_PATHS: Record<SfxKey, SfxAssetSpec> = {
   },
   seatPop: { src: './audio/sfx/seat_pop.ogg', volume: 0.5 },
   stoveIgnite: { src: './audio/sfx/stove_ignite.ogg', volume: 0.45 },
-  cookSizzle: { src: './audio/sfx/cook_sizzle.ogg', volume: 0.22 },
   cookFry1: { src: './audio/sfx/cook_fry_1.mp3', volume: 0.18 },
   cookFry2: { src: './audio/sfx/cook_fry_2.mp3', volume: 0.19 },
   cookBoil1: { src: './audio/sfx/cook_boil_1.mp3', volume: 0.22 },
@@ -107,7 +104,6 @@ export const SFX_PATHS: Record<SfxKey, SfxAssetSpec> = {
   uiClick: { src: './audio/sfx/ui_click.ogg', volume: 0.38 },
   uiNode: { src: './audio/sfx/ui_node.ogg', volume: 0.45 },
   uiBack: { src: './audio/sfx/ui_back.ogg', volume: 0.38 },
-  shiftVictory: { src: './audio/sfx/shift_victory.ogg', volume: 0.65 },
   victoryJazz: {
     src: './assets/aistudio/hitslab-jazz-restaurant-cafe-626446_8a4ba936.mp3',
     volume: 0.72,

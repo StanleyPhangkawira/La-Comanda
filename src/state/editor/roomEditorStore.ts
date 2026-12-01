@@ -1,48 +1,32 @@
 import { useSyncExternalStore } from 'react';
 import type { TableSlot } from '../../types/game';
 import type { DioramaRoomSize } from '../../components/diorama2d/dioramaPerspective';
-import {
-  CustomRoomLayout,
-  createDefaultCustomRoomLayout,
-} from '../../utils/customRoomLayout';
+import { CustomRoomLayout, createDefaultCustomRoomLayout } from '../../utils/customRoomLayout';
 import {
   cloneRoomCustomizationExtra,
   createDefaultRoomCustomizationExtra,
   RoomCustomizationExtra,
 } from '../../utils/roomCustomizationTypes';
+import { createEditorCommandStack, EditorCommand } from '../../utils/editor/editorCommandStack';
 import {
-  createEditorCommandStack,
-  EditorCommand,
-} from '../../utils/editor/editorCommandStack';
+  areHistoryStatusesEqual,
+  cloneEditorDocument,
+  computeHistoryStatus,
+  createInitialRoomEditorDocument,
+  createSnapBoxCommand,
+  RoomEditorDocument,
+  RoomEditorHistoryStatus,
+  RoomEditorHistoryTransition,
+  SetExtraOptions,
+  SnapBox,
+} from './roomEditorSnapshotHelpers';
 
-export interface RoomEditorDocument {
-  slots: TableSlot[];
-  customRoomLayout: CustomRoomLayout;
-  customizationExtra: RoomCustomizationExtra;
-}
-
-export interface RoomEditorHistoryStatus {
-  canUndo: boolean;
-  canRedo: boolean;
-  undoCount: number;
-  redoCount: number;
-  lastUndoLabel: string | null;
-  nextRedoLabel: string | null;
-}
-
-export interface RoomEditorHistoryTransition {
-  doc: RoomEditorDocument;
-  label: string;
-  affectedKeys: string[];
-}
-
-export interface SetExtraOptions {
-  skipUndo?: boolean;
-  coalesceUndo?: boolean;
-  label?: string;
-  coalesceKey?: string;
-  affectedKeys?: string[];
-}
+export type {
+  RoomEditorDocument,
+  RoomEditorHistoryStatus,
+  RoomEditorHistoryTransition,
+  SetExtraOptions,
+};
 
 export interface RoomEditorStore {
   getDocument: () => RoomEditorDocument;
@@ -54,6 +38,12 @@ export interface RoomEditorStore {
   getCustomizationRev: () => number;
   syncExternalSlots: (slots: TableSlot[]) => void;
   pushUndoSnapshot: (coalesceMove?: boolean, label?: string, affectedKeys?: string[]) => void;
+  commitAtomicDocumentEdit: (
+    label: string,
+    affectedKeys: string[] | undefined,
+    mutator: (prev: RoomEditorDocument) => RoomEditorDocument,
+    opts?: { coalesceKey?: string }
+  ) => RoomEditorDocument;
   executeCommand: (command: EditorCommand) => void;
   beginDragUndoGroup: (label?: string, affectedKeys?: string[]) => void;
   endDragUndoGroup: () => void;
@@ -62,7 +52,6 @@ export interface RoomEditorStore {
     updater: (prev: RoomCustomizationExtra) => RoomCustomizationExtra,
     opts?: SetExtraOptions
   ) => RoomCustomizationExtra;
-  remapTableStyles: (oldToNew: ReadonlyMap<number, number>) => void;
   restoreExtra: (snapshot: RoomCustomizationExtra) => void;
   resetExtra: (opts?: { skipUndo?: boolean }) => void;
   resetLayout: (roomSize: DioramaRoomSize) => CustomRoomLayout;
@@ -75,40 +64,14 @@ export interface RoomEditorStore {
   subscribeHistory: (listener: () => void) => () => void;
 }
 
-function cloneSlots(slots: readonly TableSlot[]): TableSlot[] {
-  return slots.map((s) => ({
-    ...s,
-    seatColors: s.seatColors ? [...s.seatColors] : [],
-  }));
-}
-
-function cloneLayout(layout: CustomRoomLayout): CustomRoomLayout {
-  return JSON.parse(JSON.stringify(layout)) as CustomRoomLayout;
-}
-
-function cloneDocument(doc: RoomEditorDocument): RoomEditorDocument {
-  return {
-    slots: cloneSlots(doc.slots),
-    customRoomLayout: cloneLayout(doc.customRoomLayout),
-    customizationExtra: cloneRoomCustomizationExtra(doc.customizationExtra),
-  };
-}
-
 /**
  * Unified single-source-of-truth Room Editor document & command-based atomic Undo/Redo store.
- * Powered directly by `createEditorCommandStack` so every edit carries an action label,
- * surgical inverse closures, target-key metadata, and transaction-grouped drag undo.
  */
 export function createRoomEditorStore(
   initialRoomSize: DioramaRoomSize = 'STANDARD',
   maxHistory = 64
 ): RoomEditorStore {
-  let doc: RoomEditorDocument = {
-    slots: [],
-    customRoomLayout: createDefaultCustomRoomLayout(initialRoomSize),
-    customizationExtra: createDefaultRoomCustomizationExtra(),
-  };
-
+  let doc: RoomEditorDocument = createInitialRoomEditorDocument(initialRoomSize);
   let layoutRev = 0;
   let customizationRev = 0;
   let cmdSeq = 0;
@@ -118,16 +81,9 @@ export function createRoomEditorStore(
   let dragUndoCaptured = false;
   let dragUndoLabel = 'Edit Room';
   let dragUndoAffectedKeys: string[] | undefined;
+  let activeSnapBox: SnapBox | null = null;
 
-  let historyStatus: RoomEditorHistoryStatus = {
-    canUndo: false,
-    canRedo: false,
-    undoCount: 0,
-    redoCount: 0,
-    lastUndoLabel: null,
-    nextRedoLabel: null,
-  };
-
+  let historyStatus = computeHistoryStatus(commandStack);
   const docListeners = new Set<() => void>();
   const historyListeners = new Set<() => void>();
 
@@ -135,24 +91,15 @@ export function createRoomEditorStore(
     docListeners.forEach((fn) => fn());
   };
 
+  const applyRestoredDoc = (next: RoomEditorDocument) => {
+    doc = next;
+    layoutRev += 1;
+    customizationRev += 1;
+  };
+
   const syncHistoryStatus = () => {
-    const summary = commandStack.getHistorySummary();
-    const next: RoomEditorHistoryStatus = {
-      canUndo: commandStack.canUndo(),
-      canRedo: commandStack.canRedo(),
-      undoCount: summary.undoCount,
-      redoCount: summary.redoCount,
-      lastUndoLabel: summary.lastLabel,
-      nextRedoLabel: summary.nextRedoLabel,
-    };
-    if (
-      next.canUndo === historyStatus.canUndo &&
-      next.canRedo === historyStatus.canRedo &&
-      next.undoCount === historyStatus.undoCount &&
-      next.redoCount === historyStatus.redoCount &&
-      next.lastUndoLabel === historyStatus.lastUndoLabel &&
-      next.nextRedoLabel === historyStatus.nextRedoLabel
-    ) {
+    const next = computeHistoryStatus(commandStack);
+    if (areHistoryStatusesEqual(next, historyStatus)) {
       return;
     }
     historyStatus = next;
@@ -164,40 +111,88 @@ export function createRoomEditorStore(
     label = 'Edit Layout',
     affectedKeys?: string[]
   ) => {
-    if (dragUndoActive && dragUndoCaptured) {
-      return;
-    }
-    if (dragUndoActive) {
-      dragUndoCaptured = true;
-    }
-    const beforeSnap = cloneDocument(doc);
-    let afterSnap: RoomEditorDocument | null = null;
+    if (dragUndoActive && dragUndoCaptured) return;
+    if (dragUndoActive) dragUndoCaptured = true;
+    const now = Date.now();
+    const coalesceKey = coalesceMove ? 'doc:move' : undefined;
+    const reuseBox =
+      coalesceKey &&
+      activeSnapBox &&
+      activeSnapBox.coalesceKey === coalesceKey &&
+      now - activeSnapBox.ts < 450;
+
+    const box: SnapBox = reuseBox
+      ? activeSnapBox!
+      : { before: cloneEditorDocument(doc), after: null, coalesceKey, ts: now };
+    box.ts = now;
+    activeSnapBox = box;
+
     cmdSeq += 1;
-    const cmd: EditorCommand = {
-      id: `doc_cmd_${cmdSeq}`,
-      label: dragUndoActive ? dragUndoLabel : label,
-      coalesceKey: coalesceMove ? 'doc:move' : undefined,
-      affectedKeys: dragUndoActive ? dragUndoAffectedKeys ?? affectedKeys : affectedKeys,
-      execute: () => {
-        if (!afterSnap) return;
-        doc = cloneDocument(afterSnap);
-        layoutRev += 1;
-        customizationRev += 1;
-      },
-      undo: () => {
-        afterSnap = cloneDocument(doc);
-        doc = cloneDocument(beforeSnap);
-        layoutRev += 1;
-        customizationRev += 1;
-      },
-    };
-    commandStack.pushExecuted(cmd);
+    commandStack.pushExecuted(
+      createSnapBoxCommand({
+        id: `doc_cmd_${cmdSeq}`,
+        label: dragUndoActive ? dragUndoLabel : label,
+        coalesceKey,
+        affectedKeys: dragUndoActive ? dragUndoAffectedKeys ?? affectedKeys : affectedKeys,
+        box,
+        getDoc: () => doc,
+        applyDoc: applyRestoredDoc,
+      })
+    );
     syncHistoryStatus();
+  };
+
+  const commitAtomicDocumentEdit = (
+    label: string,
+    affectedKeys: string[] | undefined,
+    mutator: (prev: RoomEditorDocument) => RoomEditorDocument,
+    opts?: { coalesceKey?: string }
+  ): RoomEditorDocument => {
+    const beforeSnap = cloneEditorDocument(doc);
+    const afterSnap = cloneEditorDocument(mutator(cloneEditorDocument(doc)));
+    if (dragUndoActive) {
+      recordDocumentSnapshotCommand(false, label, affectedKeys);
+      doc = afterSnap;
+      if (activeSnapBox) activeSnapBox.after = cloneEditorDocument(afterSnap);
+      layoutRev += 1;
+      customizationRev += 1;
+      emitDoc();
+      return doc;
+    }
+    const now = Date.now();
+    const reuseBox =
+      opts?.coalesceKey &&
+      activeSnapBox &&
+      activeSnapBox.coalesceKey === opts.coalesceKey &&
+      now - activeSnapBox.ts < 450;
+    const box: SnapBox = reuseBox
+      ? { ...activeSnapBox!, after: afterSnap, ts: now }
+      : { before: beforeSnap, after: afterSnap, coalesceKey: opts?.coalesceKey, ts: now };
+    activeSnapBox = box;
+    cmdSeq += 1;
+    commandStack.pushExecuted(
+      createSnapBoxCommand({
+        id: `atomic_cmd_${cmdSeq}`,
+        label,
+        coalesceKey: opts?.coalesceKey,
+        affectedKeys,
+        box,
+        getDoc: () => doc,
+        applyDoc: applyRestoredDoc,
+      })
+    );
+    doc = cloneEditorDocument(afterSnap);
+    layoutRev += 1;
+    customizationRev += 1;
+    syncHistoryStatus();
+    emitDoc();
+    return doc;
   };
 
   const undoWithMeta = (): RoomEditorHistoryTransition | null => {
     dragUndoActive = false;
     dragUndoCaptured = false;
+    activeSnapBox = null;
     const cmd = commandStack.undoCommand();
     if (!cmd) return null;
     syncHistoryStatus();
@@ -212,6 +207,7 @@ export function createRoomEditorStore(
   const redoWithMeta = (): RoomEditorHistoryTransition | null => {
     dragUndoActive = false;
     dragUndoCaptured = false;
+    activeSnapBox = null;
     const cmd = commandStack.redoCommand();
     if (!cmd) return null;
     syncHistoryStatus();
@@ -235,11 +231,14 @@ export function createRoomEditorStore(
     syncExternalSlots: (slots) => {
       if (doc.slots === slots) return;
       doc = { ...doc, slots };
+      if (activeSnapBox) activeSnapBox.after = cloneEditorDocument(doc);
     },
 
     pushUndoSnapshot: recordDocumentSnapshotCommand,
+    commitAtomicDocumentEdit,
 
     executeCommand: (command) => {
+      activeSnapBox = null;
       commandStack.execute(command);
       layoutRev += 1;
       customizationRev += 1;
@@ -248,6 +247,7 @@ export function createRoomEditorStore(
     },
 
     beginDragUndoGroup: (label = 'Drag Element', affectedKeys) => {
+      activeSnapBox = null;
       dragUndoActive = true;
       dragUndoCaptured = false;
       dragUndoLabel = label;
@@ -255,6 +255,9 @@ export function createRoomEditorStore(
     },
 
     endDragUndoGroup: () => {
+      if (activeSnapBox && dragUndoActive) {
+        activeSnapBox.after = cloneEditorDocument(doc);
+      }
       dragUndoActive = false;
       dragUndoCaptured = false;
       dragUndoAffectedKeys = undefined;
@@ -262,6 +265,7 @@ export function createRoomEditorStore(
 
     setLayout: (nextLayout) => {
       doc = { ...doc, customRoomLayout: nextLayout };
+      if (activeSnapBox) activeSnapBox.after = cloneEditorDocument(doc);
       layoutRev += 1;
       emitDoc();
     },
@@ -278,18 +282,43 @@ export function createRoomEditorStore(
           );
         } else {
           const nextClone = cloneRoomCustomizationExtra(nextExtra);
+          const cKey = opts?.coalesceKey ?? (opts?.coalesceUndo ? 'extra:coalesce' : undefined);
+          const now = Date.now();
+          const reuseExtraBox =
+            cKey &&
+            activeSnapBox &&
+            activeSnapBox.coalesceKey === cKey &&
+            now - activeSnapBox.ts < 450;
+          const extraBox = reuseExtraBox
+            ? activeSnapBox!
+            : {
+                before: { ...cloneEditorDocument(doc), customizationExtra: prevExtra },
+                after: null as RoomEditorDocument | null,
+                coalesceKey: cKey,
+                ts: now,
+              };
+          extraBox.after = { ...cloneEditorDocument(doc), customizationExtra: nextClone };
+          extraBox.ts = now;
+          activeSnapBox = extraBox;
           cmdSeq += 1;
           commandStack.pushExecuted({
             id: `extra_cmd_${cmdSeq}`,
             label: opts?.label ?? 'Edit Room',
-            coalesceKey: opts?.coalesceKey ?? (opts?.coalesceUndo ? 'extra:coalesce' : undefined),
+            coalesceKey: cKey,
             affectedKeys: opts?.affectedKeys,
             execute: () => {
-              doc = { ...doc, customizationExtra: cloneRoomCustomizationExtra(nextClone) };
+              if (!extraBox.after) return;
+              doc = {
+                ...doc,
+                customizationExtra: cloneRoomCustomizationExtra(extraBox.after.customizationExtra),
+              };
               customizationRev += 1;
             },
             undo: () => {
-              doc = { ...doc, customizationExtra: cloneRoomCustomizationExtra(prevExtra) };
+              doc = {
+                ...doc,
+                customizationExtra: cloneRoomCustomizationExtra(extraBox.before.customizationExtra),
+              };
               customizationRev += 1;
             },
           });
@@ -297,37 +326,12 @@ export function createRoomEditorStore(
         }
       }
       doc = { ...doc, customizationExtra: nextExtra };
+      if (activeSnapBox && dragUndoActive) {
+        activeSnapBox.after = cloneEditorDocument(doc);
+      }
       customizationRev += 1;
       emitDoc();
       return nextExtra;
-    },
-
-    remapTableStyles: (oldToNew) => {
-      const prevStyles = doc.customizationExtra.tableStylesBySlot;
-      const entries = Object.entries(prevStyles);
-      if (entries.length === 0) return;
-      const nextStyles: typeof prevStyles = {};
-      let changed = false;
-      for (const [k, style] of entries) {
-        const oldIdx = Number(k);
-        const mapped = oldToNew.get(oldIdx);
-        if (mapped === undefined) {
-          changed = true;
-          continue;
-        }
-        if (mapped !== oldIdx) changed = true;
-        nextStyles[mapped] = style;
-      }
-      if (!changed) return;
-      doc = {
-        ...doc,
-        customizationExtra: {
-          ...doc.customizationExtra,
-          tableStylesBySlot: nextStyles,
-        },
-      };
-      customizationRev += 1;
-      emitDoc();
     },
 
     restoreExtra: (snapshot) => {

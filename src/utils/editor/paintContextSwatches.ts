@@ -1,9 +1,11 @@
 import type { BistroColor, TableSlot } from '../../types/game';
 import type { WorldWindowStyle } from '../../data/themes/types';
-import type { RoomEditorTarget, WallSide } from '../customRoomLayout';
+import type { CustomRoomLayout, RoomEditorTarget, WallSide } from '../customRoomLayout';
 import type {
   ElevationMaterialStyle,
   FenceStyleId,
+  FloorSlabRailingMode,
+  FloorSlabSupportStyle,
   RoomCustomizationExtra,
   StaircaseStyleId,
 } from '../roomCustomizationTypes';
@@ -15,9 +17,9 @@ import { CROSS_WORLD_PROP_REGISTRY } from './crossWorldPropRegistry';
 import { FENCE_STYLE_CATALOG } from './fencePathSolver';
 import { STAIRCASE_STYLE_CATALOG } from './stairPlacementSolver';
 import {
-  WINDOW_FRAME_AND_SHUTTER_SWATCHES,
-  WORLD_WINDOW_STYLE_CATALOG,
-} from './windowStyleCatalog';
+  getSplitFloorSwatches,
+  resolveArchitecturalPaintSwatches,
+} from './paintArchSwatches';
 
 export type PaintArcTarget =
   | { kind: 'FLOOR_MAIN'; canonX: number; canonY: number }
@@ -33,6 +35,9 @@ export type PaintSwatchPayload =
   | { kind: 'WALL_ITEM_WIN_COLOR'; itemId: string; wall: WallSide; colorHex: string }
   | { kind: 'ELEV_FLOOR_MAT'; zoneId: string; swatchId: string }
   | { kind: 'ELEV_TRIM_STYLE'; zoneId: string; style: ElevationMaterialStyle }
+  | { kind: 'ELEV_FASCIA_HEX'; zoneId: string; fasciaHex: string | undefined }
+  | { kind: 'ELEV_SUPPORT_STYLE'; zoneId: string; supportStyle: FloorSlabSupportStyle }
+  | { kind: 'ELEV_RAILING_STYLE'; zoneId: string; railingMode: FloorSlabRailingMode; railingStyleId?: FenceStyleId }
   | { kind: 'ROOM_MAT'; category: CrossWorldMaterialCategory; swatchId: string }
   | { kind: 'SEAT_COLOR'; slotIndex: number; seatColor: BistroColor | null }
   | { kind: 'TABLE_CANDLE'; slotIndex: number }
@@ -53,10 +58,18 @@ export interface PaintArcSwatch {
   payload: PaintSwatchPayload;
 }
 
+export interface PaintArcTab {
+  id: string;
+  label: string;
+  outer: PaintArcSwatch[];
+  inner: PaintArcSwatch[];
+}
+
 export interface ResolvedPaintArcPalette {
   title: string;
   outer: PaintArcSwatch[];
   inner: PaintArcSwatch[];
+  tabs?: PaintArcTab[];
 }
 
 const SEAT_COLORS: ReadonlyArray<{
@@ -86,21 +99,16 @@ function getSwatches(cat: CrossWorldMaterialCategory, limit = 12) {
   return CROSS_WORLD_MATERIAL_SWATCHES.filter((s) => s.category === cat).slice(0, limit);
 }
 
-function getSplitFloorSwatches() {
-  const allFloors = CROSS_WORLD_MATERIAL_SWATCHES.filter((s) => s.category === 'FLOOR');
-  const base = allFloors.filter((s) => !s.isUpgraded);
-  const upgraded = allFloors.filter((s) => s.isUpgraded);
-  return { base, upgraded };
-}
-
 /**
  * Resolves ONLY the contextual paint/material/style swatches valid for the exact clicked object,
- * including all 24+ Base & Upgraded world floor designs and all 8 unified World Window Styles!
+ * including all 24+ Base & Upgraded world floor designs, FloorSlab fascia/support/rail tabs,
+ * and all 8 unified World Window Styles!
  */
 export function resolveContextualPaintSwatches(
   paintTarget: PaintArcTarget,
   slots: readonly TableSlot[],
-  extra: RoomCustomizationExtra
+  extra: RoomCustomizationExtra,
+  customLayout?: CustomRoomLayout | null
 ): ResolvedPaintArcPalette | null {
   if (paintTarget.kind === 'FLOOR_MAIN') {
     const activeId = extra.activeMaterials?.floor;
@@ -129,126 +137,12 @@ export function resolveContextualPaintSwatches(
   }
 
   const t = paintTarget.target;
-
-  if (t.kind === 'WALL_OPENING') {
-    const panel = extra.wallPanels?.find((w) => w.id === t.wallId);
-    const op = panel?.openings?.find((o) => o.id === t.openingId);
-    if (!op) return null;
-    if (op.kind === 'ARCHWAY') {
-      return {
-        title: 'Archway Trim',
-        outer: WINDOW_FRAME_AND_SHUTTER_SWATCHES.map((c) => ({
-          id: `arch_${c.id}`,
-          label: c.label.replace('Frame', 'Arch'),
-          primaryHex: c.hex,
-          patternHint: 'SOLID',
-          active: op.frameColor === c.hex,
-          payload: { kind: 'WALL_OPENING_COLOR', wallId: t.wallId, openingId: t.openingId, colorHex: c.hex },
-        })),
-        inner: [],
-      };
-    }
-    return {
-      title: 'Wall Window Style',
-      outer: WORLD_WINDOW_STYLE_CATALOG.map((ws) => ({
-        id: `wo_style_${ws.id}`,
-        label: ws.label,
-        primaryHex: ws.primaryHex,
-        secondaryHex: ws.secondaryHex,
-        patternHint: 'SPLIT',
-        active: (op.windowStyle ?? 'café') === ws.id,
-        payload: { kind: 'WALL_OPENING_STYLE', wallId: t.wallId, openingId: t.openingId, windowStyle: ws.id },
-      })),
-      inner: WINDOW_FRAME_AND_SHUTTER_SWATCHES.map((c) => ({
-        id: `wo_col_${c.id}`,
-        label: c.label,
-        primaryHex: c.hex,
-        patternHint: 'SOLID',
-        active: op.frameColor === c.hex,
-        payload: { kind: 'WALL_OPENING_COLOR', wallId: t.wallId, openingId: t.openingId, colorHex: c.hex },
-      })),
-    };
-  }
-
-  if (t.kind === 'WALL_ITEM' && t.itemId.startsWith('window_3d_')) {
-    return {
-      title: 'Scenic Window Style',
-      outer: WORLD_WINDOW_STYLE_CATALOG.map((ws) => ({
-        id: `sw_style_${ws.id}`,
-        label: ws.label,
-        primaryHex: ws.primaryHex,
-        secondaryHex: ws.secondaryHex,
-        patternHint: 'SPLIT',
-        payload: { kind: 'WALL_ITEM_WIN_STYLE', itemId: t.itemId, wall: t.wall, windowStyle: ws.id },
-      })),
-      inner: WINDOW_FRAME_AND_SHUTTER_SWATCHES.map((c) => ({
-        id: `sw_col_${c.id}`,
-        label: c.label,
-        primaryHex: c.hex,
-        patternHint: 'SOLID',
-        payload: { kind: 'WALL_ITEM_WIN_COLOR', itemId: t.itemId, wall: t.wall, colorHex: c.hex },
-      })),
-    };
-  }
-
-  if (t.kind === 'WALL_PANEL') {
-    const panel = extra.wallPanels?.find((w) => w.id === t.wallId);
-    const activeWall = panel?.wallMaterialId ?? extra.activeMaterials?.wall;
-    const activeTrim = extra.activeMaterials?.trim;
-    return {
-      title: 'Wall Finish',
-      outer: getSwatches('WALL', 12).map((s) => ({
-        id: s.id,
-        label: `${s.worldLabel} Wall`,
-        primaryHex: s.primaryHex,
-        secondaryHex: s.secondaryHex,
-        patternHint: 'BRICK',
-        active: activeWall === s.id,
-        payload: { kind: 'WALL_MAT', wallId: t.wallId, swatchId: s.id },
-      })),
-      inner: getSwatches('TRIM', 6).map((s) => ({
-        id: s.id,
-        label: `${s.worldLabel} Trim`,
-        primaryHex: s.primaryHex,
-        secondaryHex: s.secondaryHex,
-        patternHint: 'SPLIT',
-        active: activeTrim === s.id,
-        payload: { kind: 'TRIM_MAT', swatchId: s.id },
-      })),
-    };
-  }
-
-  if (t.kind === 'ELEVATION') {
-    const ez = extra.elevationZones.find((z) => z.id === t.zoneId);
-    const activeFloor = ez?.floorMaterialId ?? extra.activeMaterials?.floor;
-    const { base, upgraded } = getSplitFloorSwatches();
-    return {
-      title: ez?.isFreeFloor ? 'Floor Designs (Base & ★)' : 'Deck Floor (Base & ★)',
-      outer: base.map((s) => ({
-        id: s.id,
-        label: `${s.worldLabel} Floor`,
-        primaryHex: s.primaryHex,
-        secondaryHex: s.secondaryHex,
-        patternHint: 'TILE',
-        active: activeFloor === s.id,
-        payload: { kind: 'ELEV_FLOOR_MAT', zoneId: t.zoneId, swatchId: s.id },
-      })),
-      inner: upgraded.map((s) => ({
-        id: s.id,
-        label: `${s.worldLabel} Deluxe`,
-        primaryHex: s.primaryHex,
-        secondaryHex: s.secondaryHex,
-        patternHint: 'TILE',
-        active: activeFloor === s.id,
-        payload: { kind: 'ELEV_FLOOR_MAT', zoneId: t.zoneId, swatchId: s.id },
-      })),
-    };
-  }
+  const archPal = resolveArchitecturalPaintSwatches(t, extra, customLayout);
+  if (archPal) return archPal;
 
   if (t.kind === 'TABLE') {
     const slot = slots[t.slotIndex];
     const curSeat = slot?.seatColors[0] ?? null;
-    const activeTableMat = extra.activeMaterials?.table;
     return {
       title: 'Table & Seats',
       outer: [
@@ -270,15 +164,7 @@ export function resolveContextualPaintSwatches(
           payload: { kind: 'TABLE_CANDLE' as const, slotIndex: t.slotIndex },
         },
       ],
-      inner: getSwatches('TABLE', 8).map((s) => ({
-        id: s.id,
-        label: `${s.worldLabel} Wood`,
-        primaryHex: s.primaryHex,
-        secondaryHex: s.secondaryHex,
-        patternHint: 'SPLIT',
-        active: activeTableMat === s.id,
-        payload: { kind: 'ROOM_MAT', category: 'TABLE', swatchId: s.id },
-      })),
+      inner: [],
     };
   }
 

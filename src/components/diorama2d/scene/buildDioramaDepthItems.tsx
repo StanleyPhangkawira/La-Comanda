@@ -24,10 +24,8 @@ import { DioramaTableEntitySVG } from './DioramaTableEntitySVG';
 import {
   DioramaPackagingStationItemSVG,
   DioramaPhoneStationItemSVG,
-  DioramaPlanterItemSVG,
   DioramaVinylStationItemSVG,
 } from './DioramaFrontStationsSVG';
-import { buildDioramaServerDepthItem } from './DioramaServerOverlaySVG';
 
 export interface DepthItem {
   sortY: number;
@@ -169,26 +167,8 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
     onSelectWalkTarget,
   } = p;
 
-  const { coords, shiftWalkCoords, vinylPt, packagingPt, phonePt, planterPts } = staticGeo;
+  const { coords, shiftWalkCoords, vinylPt, packagingPt, phonePt } = staticGeo;
   const depthItems: DepthItem[] = [];
-
-  if (!hideRoomShell && !hide3DProps) {
-    planterPts.forEach(({ pid, proj: p }) => {
-      depthItems.push({
-        key: `planter-${pid}`,
-        sortY: p.y + 34 * p.scale,
-        node: (
-          <DioramaPlanterItemSVG
-            key={`planter-${pid}`}
-            proj={p}
-            worldTheme={worldTheme}
-            isDecorUpgraded={isDecorUpgraded}
-            didDecorUpgrade={didDecorUpgrade}
-          />
-        ),
-      });
-    });
-  }
 
   slots.forEach((slot, idx) => {
     const isSix = slot.capacity === 6;
@@ -297,24 +277,6 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
       ),
     });
   });
-
-  if (!hideActors && !hideSvgPeople) {
-    depthItems.push(
-      buildDioramaServerDepthItem({
-        proj,
-        slots,
-        server,
-        serverPt,
-        heldTrays,
-        coords,
-        roomSize,
-        hide3DProps,
-        hideShadows,
-        showVinyl,
-        showPhone,
-      })
-    );
-  }
 
   if (showVinyl) {
     const isSel =

@@ -7,8 +7,9 @@ import {
 import {
   FloorTopologyContext,
   getFloorElevationAt,
-  isPointInsidePolygon,
 } from '../../engine/floorTopology';
+import { getFloorZoneHoles } from '../../engine/topology/floorZoneGraphBuilder';
+import { isPointInPolygonRegion } from '../../utils/editor/polygonBoolean2d';
 import {
   ChefWorkerSVG,
   ServerWorkerSVG,
@@ -130,9 +131,11 @@ export function isActorUnderUpperOverhang(
   if (tiers) {
     for (const tier of tiers) {
       if (!tier.walkableUnderneath || tier.elevation <= actorElevY + 18) continue;
-      if (Math.abs(x - tier.x) <= tier.w * 0.5 && Math.abs(y - tier.y) <= tier.d * 0.5) {
-        return true;
-      }
+      const inside =
+        tier.contour && tier.contour.length >= 4
+          ? isPointInPolygonRegion(x, y, { contour: tier.contour, holes: tier.holes })
+          : Math.abs(x - tier.x) <= tier.w * 0.5 && Math.abs(y - tier.y) <= tier.d * 0.5;
+      if (inside) return true;
     }
   }
   const zones = topology?.zoneGraph?.zones;
@@ -141,7 +144,7 @@ export function isActorUnderUpperOverhang(
     if (z.elevationY <= actorElevY + 18) continue;
     const inside =
       z.contour.length >= 3
-        ? isPointInsidePolygon(x, y, z.contour)
+        ? isPointInPolygonRegion(x, y, { contour: z.contour, holes: getFloorZoneHoles(z) })
         : x >= z.bounds.left && x <= z.bounds.right && y >= z.bounds.top && y <= z.bounds.bottom;
     if (inside) return true;
   }
