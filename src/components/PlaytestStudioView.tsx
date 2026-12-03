@@ -13,6 +13,7 @@ import { useDioramaRoomEditor } from './diorama2d/viewer/useDioramaRoomEditor';
 import { useRoomCustomizationState } from './diorama2d/viewer/useRoomCustomizationState';
 import { useRoomEditorSession } from './diorama3d/editor/useRoomEditorSession';
 import { usePlaytestSandbox } from '../hooks/usePlaytestSandbox';
+import { LEVELS_PER_WORLD, getShiftNumber } from '../data/curriculum/worldScale';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
 import { CustomRoomLayout, SerializedCustomLevelTable } from '../utils/customRoomLayout';
 import { serializeRoomPresetV2 } from '../utils/editor/roomPresetV2';
@@ -23,6 +24,31 @@ interface PlaytestStudioViewProps {
 }
 
 const NOOP = () => {};
+
+/**
+ * Maps Playtest Studio's upgrade stage selector (legacy x1..x10 presets or direct 1..32 level)
+ * onto the 32-level-per-world progression scale (Carpet x6, Furniture x11, Decor/Seats x17, Floor x23, Full x32).
+ */
+const LEGACY_STAGE_TO_LEVEL_IN_WORLD: Record<number, number> = {
+  1: 1,
+  2: 4,
+  3: 6,
+  4: 11,
+  5: 17,
+  6: 17,
+  7: 23,
+  8: 26,
+  9: 29,
+  10: LEVELS_PER_WORLD,
+};
+
+function mapStudioStageToLevelInWorld(stageInWorld: number): number {
+  const rounded = Math.max(1, Math.floor(stageInWorld));
+  if (rounded <= 10) {
+    return LEGACY_STAGE_TO_LEVEL_IN_WORLD[rounded] ?? 1;
+  }
+  return Math.min(LEVELS_PER_WORLD, rounded);
+}
 
 export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }) => {
   const isMobileViewport = useIsMobileViewport();
@@ -60,10 +86,11 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
     ? (currentTheme.id as Diorama2DThemeId)
     : null;
   const worldNumber = currentTheme.kind === 'WORLD' ? (currentTheme.worldNumber ?? 1) : 1;
+  const levelInWorld = mapStudioStageToLevelInWorld(stageInWorld);
   const levelNumber =
     currentTheme.kind === 'WORLD'
-      ? (worldNumber - 1) * 10 + stageInWorld
-      : 60 + stageInWorld;
+      ? getShiftNumber(worldNumber, levelInWorld)
+      : getShiftNumber(7, levelInWorld);
 
   const closeRoomEditorRef = useRef<() => void>(NOOP);
 

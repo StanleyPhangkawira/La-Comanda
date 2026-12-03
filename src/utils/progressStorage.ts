@@ -1,295 +1,74 @@
 import { BistroUpgradeId, PlayerProgressState, StarDifficulty, TicketQuestion } from '../types/game';
-import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
+import { WORLDS } from '../data/curriculum';
+import { TOTAL_CAMPAIGN_LEVELS, getWorldLevelRange } from '../data/curriculum/worldScale';
+import {
+  BISTRO_UPGRADES,
+  BistroUpgradeSpec,
+  ResolvedUpgradeEffects,
+  getUpgradeEffects,
+} from './bistroUpgrades';
+import {
+  CURRENT_PROGRESS_VERSION,
+  DEFAULT_PROGRESS_STATE,
+  DEFAULT_UPGRADES,
+  LEGACY_STORAGE_KEY_V1,
+  STORAGE_KEY,
+  createFreshProgressState,
+  mapLegacy120ShiftTo384,
+  sanitizeProgressState,
+} from './progressMigration';
+import { SRS_INTERVALS, sanitizeWordSrsById, updateWordSrsRecords } from './srsStorageHelpers';
 
-const STORAGE_KEY = 'la_comanda_progress_v1';
-const MAX_CAMPAIGN_SHIFT = CAMPAIGN_LEVELS.length;
-
-export const DEFAULT_UPGRADES: Record<BistroUpgradeId, number> = {
-  espresso_pass: 1,
-  velvet_cushions: 1,
-  drink_cooler: 1,
-  bus_cart: 1,
-  tip_jar: 1,
+export type { BistroUpgradeSpec, ResolvedUpgradeEffects };
+export {
+  BISTRO_UPGRADES, CURRENT_PROGRESS_VERSION, DEFAULT_PROGRESS_STATE, DEFAULT_UPGRADES,
+  LEGACY_STORAGE_KEY_V1, SRS_INTERVALS, STORAGE_KEY, getUpgradeEffects,
+  mapLegacy120ShiftTo384, sanitizeProgressState, sanitizeWordSrsById, updateWordSrsRecords,
 };
 
-export interface BistroUpgradeSpec {
-  id: BistroUpgradeId;
-  name: string;
-  description: string;
-  maxLevel: number;
-  costs: [number, number, number, number, number];
-  effectLabels: [string, string, string, string, string];
+function getLocalStorageSafe(): Storage | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) return window.localStorage;
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
+      return (globalThis as unknown as { localStorage?: Storage }).localStorage ?? null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
-export const BISTRO_UPGRADES: BistroUpgradeSpec[] = [
-  {
-    id: 'espresso_pass',
-    name: 'Turbo Espresso Pass',
-    description: 'Chef preps and plates incoming orders faster behind the counter.',
-    maxLevel: 5,
-    costs: [0, 120, 260, 520, 920],
-    effectLabels: [
-      '4.5s cook time',
-      '4.0s cook time',
-      '3.6s cook time',
-      '2.0s cook time',
-      '1.4s cook time',
-    ],
-  },
-  {
-    id: 'velvet_cushions',
-    name: 'Velvet Booth Cushions',
-    description: 'More comfortable seating slows guest heart loss across every table.',
-    maxLevel: 5,
-    costs: [0, 140, 300, 580, 980],
-    effectLabels: [
-      'Standard cushions',
-      '+0.8s heart pace',
-      '+1.5s heart pace',
-      '+6.5s heart pace',
-      '+9.0s heart pace',
-    ],
-  },
-  {
-    id: 'drink_cooler',
-    name: 'Chilled Drink Cooler',
-    description: 'Refreshes chilled drinks faster and unlocks early service at Lv.4+.',
-    maxLevel: 5,
-    costs: [0, 110, 240, 480, 840],
-    effectLabels: [
-      '24s refresh (Shift 11+)',
-      '22s refresh (Shift 11+)',
-      '20s refresh (Shift 11+)',
-      '11s refresh (Shift 1+)',
-      '8s refresh (Shift 1+)',
-    ],
-  },
-  {
-    id: 'bus_cart',
-    name: 'Rolling Bus Cart',
-    description: 'Guests dine more briskly and bussing tables awards bonus points.',
-    maxLevel: 5,
-    costs: [0, 130, 280, 540, 900],
-    effectLabels: [
-      '7.5s dine',
-      '7.1s dine',
-      '6.75s dine',
-      '4.2s dine · +10 bus',
-      '3.3s dine · +16 bus',
-    ],
-  },
-  {
-    id: 'tip_jar',
-    name: 'Golden Tip Jar',
-    description: 'Increases all Tips earned from tables, color matches, and chains.',
-    maxLevel: 5,
-    costs: [0, 150, 320, 620, 1080],
-    effectLabels: [
-      'Base Tips',
-      '+8% Tips',
-      '+18% Tips',
-      '+53% Tips',
-      '+76% Tips',
-    ],
-  },
-];
-
-export interface ResolvedUpgradeEffects {
-  cookDurationSec: number;
-  extraHeartIntervalSec: number;
-  drinkCooldownSec: number;
-  coolerUnlockedFromStart: boolean;
-  eatDurationSec: number;
-  busBonusPoints: number;
-  tipMultiplier: number;
-}
-
-export function getUpgradeEffects(upgrades: Record<BistroUpgradeId, number>): ResolvedUpgradeEffects {
-  const passLv = Math.min(5, Math.max(1, upgrades.espresso_pass || 1));
-  const cushLv = Math.min(5, Math.max(1, upgrades.velvet_cushions || 1));
-  const drinkLv = Math.min(5, Math.max(1, upgrades.drink_cooler || 1));
-  const busLv = Math.min(5, Math.max(1, upgrades.bus_cart || 1));
-  const tipLv = Math.min(5, Math.max(1, upgrades.tip_jar || 1));
-
-  return {
-    cookDurationSec: [4.5, 4.0, 3.6, 2.0, 1.4][passLv - 1],
-    extraHeartIntervalSec: [-1.5, -0.75, 0, 5.0, 7.5][cushLv - 1],
-    drinkCooldownSec: [24, 22, 20, 11, 8][drinkLv - 1],
-    coolerUnlockedFromStart: drinkLv >= 4,
-    eatDurationSec: [7.5, 7.1, 6.75, 4.2, 3.3][busLv - 1],
-    busBonusPoints: [0, 0, 0, 10, 16][busLv - 1],
-    tipMultiplier: [0.85, 0.92, 1.0, 1.3, 1.5][tipLv - 1],
-  };
-}
-
-export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
-  version: 3,
-  starsByShift: {},
-  discoveredWordIds: [],
-  lastShiftNumber: 1,
-  preferredDifficulty: 1,
-  tips: 0,
-  bestScoresByShift: {},
-  expertShifts: [],
-  upgrades: { ...DEFAULT_UPGRADES },
-  activeUpgrades: { ...DEFAULT_UPGRADES },
-  wrongQuestions: [],
-  inspectorPriorityWrongIds: [],
-};
-
-export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
-  if (!rawInput || typeof rawInput !== 'object') return DEFAULT_PROGRESS_STATE;
-  const parsed = rawInput as Partial<PlayerProgressState>;
-
-  const cleanStars: Record<number, StarDifficulty> = {};
-  if (parsed.starsByShift && typeof parsed.starsByShift === 'object') {
-    for (const [key, val] of Object.entries(parsed.starsByShift)) {
-      const shiftNum = Number(key);
-      if (
-        Number.isInteger(shiftNum) &&
-        shiftNum >= 1 &&
-        shiftNum <= MAX_CAMPAIGN_SHIFT &&
-        (val === 1 || val === 2 || val === 3)
-      ) {
-        cleanStars[shiftNum] = val;
-      }
-    }
+export function saveProgressState(state: PlayerProgressState): void {
+  try {
+    getLocalStorageSafe()?.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors gracefully
   }
-
-  const isPreV3Save = typeof parsed.version !== 'number' || parsed.version < 3;
-  const mapLegacyUpgradeLevel = (raw: number): number => {
-    const floored = Math.floor(raw);
-    if (floored <= 0) return 1;
-    if (floored === 1) return 3;
-    if (floored === 2) return 4;
-    return 5;
-  };
-
-  const cleanScores: Record<number, number> = {};
-  if (parsed.bestScoresByShift && typeof parsed.bestScoresByShift === 'object') {
-    for (const [key, val] of Object.entries(parsed.bestScoresByShift)) {
-      const shiftNum = Number(key);
-      if (
-        Number.isInteger(shiftNum) &&
-        shiftNum >= 1 &&
-        shiftNum <= MAX_CAMPAIGN_SHIFT &&
-        typeof val === 'number' &&
-        val >= 0
-      ) {
-        cleanScores[shiftNum] = isPreV3Save ? Math.floor(val / 6) : Math.floor(val);
-      }
-    }
-  }
-
-  const cleanExpert = Array.isArray(parsed.expertShifts)
-    ? Array.from(
-        new Set(
-          parsed.expertShifts.filter(
-            (n): n is number =>
-              typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_CAMPAIGN_SHIFT
-          )
-        )
-      )
-    : [];
-
-  const cleanWords = Array.isArray(parsed.discoveredWordIds)
-    ? Array.from(
-        new Set(parsed.discoveredWordIds.filter((id): id is string => typeof id === 'string'))
-      )
-    : [];
-
-  const lastShift =
-    typeof parsed.lastShiftNumber === 'number' &&
-    parsed.lastShiftNumber >= 1 &&
-    parsed.lastShiftNumber <= MAX_CAMPAIGN_SHIFT
-      ? Math.floor(parsed.lastShiftNumber)
-      : 1;
-
-  const prefDiff: StarDifficulty =
-    parsed.preferredDifficulty === 2 || parsed.preferredDifficulty === 3
-      ? parsed.preferredDifficulty
-      : 1;
-
-  const cleanUpgrades: Record<BistroUpgradeId, number> = { ...DEFAULT_UPGRADES };
-  if (parsed.upgrades && typeof parsed.upgrades === 'object') {
-    for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
-      const rawLv = parsed.upgrades[key];
-      if (typeof rawLv === 'number' && Number.isFinite(rawLv)) {
-        cleanUpgrades[key] = isPreV3Save
-          ? mapLegacyUpgradeLevel(rawLv)
-          : Math.min(5, Math.max(1, Math.floor(rawLv)));
-      }
-    }
-  }
-
-  const cleanActiveUpgrades: Record<BistroUpgradeId, number> = { ...cleanUpgrades };
-  if (parsed.activeUpgrades && typeof parsed.activeUpgrades === 'object') {
-    for (const key of Object.keys(DEFAULT_UPGRADES) as BistroUpgradeId[]) {
-      const rawActive = parsed.activeUpgrades[key];
-      if (typeof rawActive === 'number' && Number.isFinite(rawActive)) {
-        const mappedActive = isPreV3Save ? mapLegacyUpgradeLevel(rawActive) : Math.floor(rawActive);
-        cleanActiveUpgrades[key] = Math.min(cleanUpgrades[key], Math.max(1, mappedActive));
-      }
-    }
-  }
-
-  const cleanWrongQuestions: TicketQuestion[] = Array.isArray(parsed.wrongQuestions)
-    ? parsed.wrongQuestions.filter(
-        (q): q is TicketQuestion =>
-          Boolean(q) &&
-          typeof q === 'object' &&
-          typeof q.id === 'string' &&
-          typeof q.spanishPrompt === 'string' &&
-          typeof q.correctAnswer === 'string'
-      )
-    : [];
-
-  const validWrongIds = new Set(cleanWrongQuestions.map((q) => q.id));
-  const cleanInspectorPriorityIds = Array.isArray(parsed.inspectorPriorityWrongIds)
-    ? Array.from(
-        new Set(
-          parsed.inspectorPriorityWrongIds.filter(
-            (id): id is string => typeof id === 'string' && validWrongIds.has(id)
-          )
-        )
-      )
-    : [];
-
-  const rawTips = typeof parsed.tips === 'number' && parsed.tips >= 0 ? parsed.tips : 0;
-
-  return {
-    version: 3,
-    starsByShift: cleanStars,
-    discoveredWordIds: cleanWords,
-    lastShiftNumber: lastShift,
-    preferredDifficulty: prefDiff,
-    tips: isPreV3Save ? Math.floor(rawTips / 6) : Math.floor(rawTips),
-    bestScoresByShift: cleanScores,
-    expertShifts: cleanExpert,
-    upgrades: cleanUpgrades,
-    activeUpgrades: cleanActiveUpgrades,
-    wrongQuestions: cleanWrongQuestions,
-    inspectorPriorityWrongIds: cleanInspectorPriorityIds,
-  };
 }
 
 export function loadProgressState(): PlayerProgressState {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_PROGRESS_STATE;
-    return sanitizeProgressState(JSON.parse(raw));
+    const storage = getLocalStorageSafe();
+    if (!storage) return createFreshProgressState();
+
+    const rawV2 = storage.getItem(STORAGE_KEY);
+    if (rawV2) return sanitizeProgressState(JSON.parse(rawV2));
+
+    const legacyV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
+    if (legacyV1) {
+      const migrated = sanitizeProgressState(JSON.parse(legacyV1));
+      saveProgressState(migrated);
+      return migrated;
+    }
+    return createFreshProgressState();
   } catch {
-    return DEFAULT_PROGRESS_STATE;
+    return createFreshProgressState();
   }
 }
 
 export function exportProgressJson(state: PlayerProgressState): string {
   return JSON.stringify(
-    {
-      app: 'la_comanda',
-      exportedAt: new Date().toISOString(),
-      progress: state,
-    },
+    { app: 'la_comanda', exportedAt: new Date().toISOString(), progress: state },
     null,
     2
   );
@@ -321,38 +100,15 @@ export function importProgressJson(
   }
 }
 
-export function saveProgressState(state: PlayerProgressState): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
-}
-
 export function resetProgressState(): PlayerProgressState {
-  const fresh: PlayerProgressState = {
-    version: 3,
-    starsByShift: {},
-    discoveredWordIds: [],
-    lastShiftNumber: 1,
-    preferredDifficulty: 1,
-    tips: 0,
-    bestScoresByShift: {},
-    expertShifts: [],
-    upgrades: { ...DEFAULT_UPGRADES },
-    activeUpgrades: { ...DEFAULT_UPGRADES },
-    wrongQuestions: [],
-    inspectorPriorityWrongIds: [],
-  };
+  const fresh = createFreshProgressState();
   saveProgressState(fresh);
   return fresh;
 }
 
 export function getTotalStars(starsByShift: Record<number, StarDifficulty>): number {
   let sum = 0;
-  for (const val of Object.values(starsByShift)) {
-    sum += val || 0;
-  }
+  for (const val of Object.values(starsByShift)) sum += val || 0;
   return sum;
 }
 
@@ -360,12 +116,9 @@ export function getWorldStars(
   worldNumber: number,
   starsByShift: Record<number, StarDifficulty>
 ): number {
-  const startShift = (worldNumber - 1) * 10 + 1;
-  const endShift = worldNumber * 10;
+  const [startShift, endShift] = getWorldLevelRange(worldNumber);
   let sum = 0;
-  for (let s = startShift; s <= endShift; s++) {
-    sum += starsByShift[s] || 0;
-  }
+  for (let s = startShift; s <= endShift; s++) sum += starsByShift[s] || 0;
   return sum;
 }
 
@@ -374,8 +127,7 @@ export function isWorldUnlocked(
   starsByShift: Record<number, StarDifficulty>
 ): boolean {
   const world = WORLDS.find((w) => w.worldNumber === worldNumber);
-  if (!world) return false;
-  return getTotalStars(starsByShift) >= world.requiredTotalStars;
+  return world ? getTotalStars(starsByShift) >= world.requiredTotalStars : false;
 }
 
 export function recordShiftClear(
@@ -387,16 +139,12 @@ export function recordShiftClear(
   tipsEarned: number = 0,
   achievedExpert: boolean = false
 ): PlayerProgressState {
-  const existing = prev.starsByShift[shiftNumber] || 0;
-  const bestStar = Math.max(existing, earnedDifficulty) as StarDifficulty;
-  const prevBestScore = prev.bestScoresByShift[shiftNumber] || 0;
-  const bestScore = Math.max(prevBestScore, Math.floor(shiftScore));
-
+  const bestStar = Math.max(prev.starsByShift[shiftNumber] || 0, earnedDifficulty) as StarDifficulty;
+  const bestScore = Math.max(prev.bestScoresByShift[shiftNumber] || 0, Math.floor(shiftScore));
   const mergedWords =
     newlyDiscoveredIds.length > 0
       ? Array.from(new Set([...prev.discoveredWordIds, ...newlyDiscoveredIds]))
       : prev.discoveredWordIds;
-
   const mergedExpert =
     achievedExpert && !prev.expertShifts.includes(shiftNumber)
       ? [...prev.expertShifts, shiftNumber]
@@ -404,18 +152,12 @@ export function recordShiftClear(
 
   const next: PlayerProgressState = {
     ...prev,
-    starsByShift: {
-      ...prev.starsByShift,
-      [shiftNumber]: bestStar,
-    },
-    bestScoresByShift: {
-      ...prev.bestScoresByShift,
-      [shiftNumber]: bestScore,
-    },
+    starsByShift: { ...prev.starsByShift, [shiftNumber]: bestStar },
+    bestScoresByShift: { ...prev.bestScoresByShift, [shiftNumber]: bestScore },
     expertShifts: mergedExpert,
     tips: prev.tips + Math.max(0, Math.floor(tipsEarned)),
     discoveredWordIds: mergedWords,
-    lastShiftNumber: Math.min(MAX_CAMPAIGN_SHIFT, Math.max(prev.lastShiftNumber, shiftNumber + 1)),
+    lastShiftNumber: Math.min(TOTAL_CAMPAIGN_LEVELS, Math.max(prev.lastShiftNumber, shiftNumber + 1)),
     preferredDifficulty: earnedDifficulty,
   };
   saveProgressState(next);
@@ -424,10 +166,7 @@ export function recordShiftClear(
 
 export function addBonusTips(prev: PlayerProgressState, amount: number): PlayerProgressState {
   if (amount <= 0) return prev;
-  const next: PlayerProgressState = {
-    ...prev,
-    tips: prev.tips + Math.floor(amount),
-  };
+  const next: PlayerProgressState = { ...prev, tips: prev.tips + Math.floor(amount) };
   saveProgressState(next);
   return next;
 }
@@ -435,10 +174,7 @@ export function addBonusTips(prev: PlayerProgressState, amount: number): PlayerP
 export function spendTips(prev: PlayerProgressState, amount: number): PlayerProgressState {
   const cost = Math.max(0, Math.floor(amount));
   if (cost <= 0 || prev.tips < cost) return prev;
-  const next: PlayerProgressState = {
-    ...prev,
-    tips: Math.max(0, prev.tips - cost),
-  };
+  const next: PlayerProgressState = { ...prev, tips: Math.max(0, prev.tips - cost) };
   saveProgressState(next);
   return next;
 }
@@ -458,14 +194,8 @@ export function purchaseUpgrade(
   const next: PlayerProgressState = {
     ...prev,
     tips: prev.tips - cost,
-    upgrades: {
-      ...prev.upgrades,
-      [upgradeId]: nextLevel,
-    },
-    activeUpgrades: {
-      ...prev.activeUpgrades,
-      [upgradeId]: nextLevel,
-    },
+    upgrades: { ...prev.upgrades, [upgradeId]: nextLevel },
+    activeUpgrades: { ...prev.activeUpgrades, [upgradeId]: nextLevel },
   };
   saveProgressState(next);
   return next;
@@ -482,10 +212,7 @@ export function setUpgradeActiveLevel(
 
   const next: PlayerProgressState = {
     ...prev,
-    activeUpgrades: {
-      ...prev.activeUpgrades,
-      [upgradeId]: clamped,
-    },
+    activeUpgrades: { ...prev.activeUpgrades, [upgradeId]: clamped },
   };
   saveProgressState(next);
   return next;
@@ -505,33 +232,59 @@ export function addDiscoveredWords(
     }
   }
   if (!changed) return prev;
-  const next: PlayerProgressState = {
-    ...prev,
-    discoveredWordIds: Array.from(set),
-  };
+  const next: PlayerProgressState = { ...prev, discoveredWordIds: Array.from(set) };
   saveProgressState(next);
   return next;
+}
+
+export function recordWordSrsOutcome(
+  prev: PlayerProgressState,
+  wordIds: string[],
+  currentShift: number,
+  wasCorrectWithoutReveal: boolean
+): PlayerProgressState {
+  if (wordIds.length === 0) return prev;
+  const nextWordSrs = updateWordSrsRecords(
+    prev.wordSrsById,
+    wordIds,
+    currentShift,
+    wasCorrectWithoutReveal
+  );
+  const next: PlayerProgressState = { ...prev, wordSrsById: nextWordSrs };
+  saveProgressState(next);
+  return next;
+}
+
+export function persistWordSrsOutcomeToStorage(
+  wordIds: string[],
+  currentShift: number,
+  wasCorrectWithoutReveal: boolean
+): PlayerProgressState {
+  return recordWordSrsOutcome(loadProgressState(), wordIds, currentShift, wasCorrectWithoutReveal);
+}
+
+function findMatchingWrongQuestion(
+  wrongQuestions: TicketQuestion[],
+  question: TicketQuestion
+): TicketQuestion | undefined {
+  const fp = `${question.spanishPrompt.trim().toLowerCase()}|${question.correctAnswer.trim().toLowerCase()}`;
+  const conceptKey = question.conceptKey?.trim().toLowerCase();
+  return wrongQuestions.find(
+    (q) =>
+      q.id === question.id ||
+      (conceptKey && q.conceptKey?.trim().toLowerCase() === conceptKey) ||
+      `${q.spanishPrompt.trim().toLowerCase()}|${q.correctAnswer.trim().toLowerCase()}` === fp
+  );
 }
 
 export function recordWrongQuestion(
   prev: PlayerProgressState,
   question: TicketQuestion
 ): PlayerProgressState {
-  const fingerprint = `${question.spanishPrompt.trim().toLowerCase()}|${question.correctAnswer.trim().toLowerCase()}`;
-  const conceptKey = question.conceptKey?.trim().toLowerCase();
-  const alreadyStored = prev.wrongQuestions.some(
-    (q) =>
-      q.id === question.id ||
-      (conceptKey && q.conceptKey?.trim().toLowerCase() === conceptKey) ||
-      `${q.spanishPrompt.trim().toLowerCase()}|${q.correctAnswer.trim().toLowerCase()}` ===
-        fingerprint
-  );
-  if (alreadyStored) return prev;
-
-  const trimmed = [...prev.wrongQuestions, question].slice(-50);
+  if (findMatchingWrongQuestion(prev.wrongQuestions, question)) return prev;
   const next: PlayerProgressState = {
     ...prev,
-    wrongQuestions: trimmed,
+    wrongQuestions: [...prev.wrongQuestions, question].slice(-50),
   };
   saveProgressState(next);
   return next;
@@ -541,16 +294,7 @@ export function recordInspectorPriorityWrongQuestion(
   prev: PlayerProgressState,
   question: TicketQuestion
 ): PlayerProgressState {
-  const fingerprint = `${question.spanishPrompt.trim().toLowerCase()}|${question.correctAnswer.trim().toLowerCase()}`;
-  const conceptKey = question.conceptKey?.trim().toLowerCase();
-  const existing = prev.wrongQuestions.find(
-    (q) =>
-      q.id === question.id ||
-      (conceptKey && q.conceptKey?.trim().toLowerCase() === conceptKey) ||
-      `${q.spanishPrompt.trim().toLowerCase()}|${q.correctAnswer.trim().toLowerCase()}` ===
-        fingerprint
-  );
-
+  const existing = findMatchingWrongQuestion(prev.wrongQuestions, question);
   const nextWrongQuestions = existing
     ? prev.wrongQuestions
     : [...prev.wrongQuestions, question].slice(-50);
@@ -559,13 +303,10 @@ export function recordInspectorPriorityWrongQuestion(
   const prevPriority = (prev.inspectorPriorityWrongIds || []).filter(
     (id) => id !== targetId && validWrongIds.has(id)
   );
-  // Queue newly revealed clueless words ahead so the very next Inspector tests them first
-  const nextPriority = [targetId, ...prevPriority];
-
   const next: PlayerProgressState = {
     ...prev,
     wrongQuestions: nextWrongQuestions,
-    inspectorPriorityWrongIds: nextPriority,
+    inspectorPriorityWrongIds: [targetId, ...prevPriority],
   };
   saveProgressState(next);
   return next;

@@ -7,6 +7,11 @@
 import type { FloorRoomSize } from '../components/floor/floorCoords';
 import type { ObstacleRect } from './floorPathfinding';
 import {
+  getLevelInWorld,
+  getShiftNumber,
+  getWorldForLevel,
+} from '../data/curriculum/worldScale';
+import {
   COUNTER_BAR_SEAT_SPACING,
   getCounterBarPartySeatOffsets,
 } from './counterBarLogic';
@@ -22,11 +27,11 @@ export interface TableSeatOffset {
 }
 
 /**
- * World-exclusive seating & spatial mechanics:
- * - World 9 (Shifts 82â€“90, W9 L2+): Counter Bar Seating (Night-Market Spice & Tapas Bar)
- * - World 11 (Shifts 102â€“110, W11 L2+): Scenic Edge Seats (La Concha Harbor View)
- * - World 11 (Shifts 103â€“110, W11 L3+): Indoor + Exterior Sidewalk Patio (Retractable Awning + Weather)
- * - World 12 (Shifts 112â€“120, W12 L2+): Plush Lounge Booths (Fixed-Color Velvet Banquettes)
+ * World-exclusive seating & spatial mechanics (12 Worlds × 32 Levels):
+ * - World 9 (W9 L2–32): Counter Bar Seating (Night-Market Spice & Tapas Bar)
+ * - World 11 (W11 L2–32): Scenic Edge Seats (La Concha Harbor View)
+ * - World 11 (W11 L3–32): Indoor + Exterior Sidewalk Patio (Retractable Awning + Weather)
+ * - World 12 (W12 L2–32): Plush Lounge Booths (Fixed-Color Velvet Banquettes)
  */
 
 export const WORLD11_PATIO_DIVIDER_Y = 295;
@@ -49,20 +54,45 @@ export const WORLD11_PATIO_DIVIDER_OBSTACLES: readonly ObstacleRect[] = [
   { left: 950, right: 1100, top: 286, bottom: 304 },
 ];
 
+export const STATION_UNLOCK_SHIFTS = {
+  electricityPanel: getShiftNumber(1, 5), // Shift 5 (W1 L5)
+  phoneOrders: getShiftNumber(1, 9), // Shift 9 (W1 L9)
+  drinkCooler: getShiftNumber(2, 1), // Shift 33 (W2 L1)
+  podium: getShiftNumber(3, 6), // Shift 70 (W3 L6)
+  vinylPlayer: getShiftNumber(4, 9), // Shift 105 (W4 L9)
+  dessertStand: getShiftNumber(5, 1), // Shift 129 (W5 L1)
+  tapasStand: getShiftNumber(6, 13), // Shift 173 (W6 L13)
+} as const;
+
+export const CRITIC_UNLOCK_SHIFT = getShiftNumber(2, 6); // Shift 38 (W2 L6)
+export const STYLIST_UNLOCK_SHIFT = getShiftNumber(5, 17); // Shift 145 (W5 L17)
+
 export function hasCounterBarForLevel(levelNumber: number, isCustomSession = false): boolean {
-  return !isCustomSession && levelNumber >= 82 && levelNumber <= 90;
+  if (isCustomSession) return false;
+  return getWorldForLevel(levelNumber) === 9 && getLevelInWorld(levelNumber) >= 2;
 }
 
 export function hasScenicSeatsForLevel(levelNumber: number, isCustomSession = false): boolean {
-  return !isCustomSession && levelNumber >= 102 && levelNumber <= 110;
+  if (isCustomSession) return false;
+  return getWorldForLevel(levelNumber) === 11 && getLevelInWorld(levelNumber) >= 2;
 }
 
 export function hasIndoorPatioForLevel(levelNumber: number, isCustomSession = false): boolean {
-  return !isCustomSession && levelNumber >= 103 && levelNumber <= 110;
+  if (isCustomSession) return false;
+  return getWorldForLevel(levelNumber) === 11 && getLevelInWorld(levelNumber) >= 3;
 }
 
 export function hasPlushBoothsForLevel(levelNumber: number, isCustomSession = false): boolean {
-  return !isCustomSession && levelNumber >= 112 && levelNumber <= 120;
+  if (isCustomSession) return false;
+  return getWorldForLevel(levelNumber) === 12 && getLevelInWorld(levelNumber) >= 2;
+}
+
+export function hasCriticForLevel(levelNumber: number, isCustomSession = false): boolean {
+  return !isCustomSession && levelNumber >= CRITIC_UNLOCK_SHIFT;
+}
+
+export function hasStylistForLevel(levelNumber: number, isCustomSession = false): boolean {
+  return !isCustomSession && levelNumber >= STYLIST_UNLOCK_SHIFT;
 }
 
 export interface StationUnlocksForLevel {
@@ -81,13 +111,15 @@ export function getStationUnlocksForLevel(
   coolerUnlockedFromStart = false
 ): StationUnlocksForLevel {
   return {
-    hasElectricityPanel: !isCustomSession && levelNumber >= 5,
-    hasPhoneOrders: !isCustomSession && levelNumber >= 7,
-    hasDrinkCooler: coolerUnlockedFromStart || (!isCustomSession && levelNumber >= 11),
-    hasPodium: !isCustomSession && levelNumber >= 26,
-    hasVinylPlayer: !isCustomSession && levelNumber >= 34,
-    hasDessertStand: !isCustomSession && levelNumber >= 41,
-    hasTapasStand: !isCustomSession && levelNumber >= 55,
+    hasElectricityPanel: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.electricityPanel,
+    hasPhoneOrders: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.phoneOrders,
+    hasDrinkCooler:
+      coolerUnlockedFromStart ||
+      (!isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.drinkCooler),
+    hasPodium: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.podium,
+    hasVinylPlayer: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.vinylPlayer,
+    hasDessertStand: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.dessertStand,
+    hasTapasStand: !isCustomSession && levelNumber >= STATION_UNLOCK_SHIFTS.tapasStand,
   };
 }
 
@@ -323,7 +355,7 @@ export function evaluateWorldSeatingArrivalBonus(
   };
 }
 
-/** Cycles Harbor Patio weather cleanly between CLEAR, SUNBURST, and RAIN during W11 Shifts 103â€“110. */
+/** Cycles Harbor Patio weather cleanly between CLEAR, SUNBURST, and RAIN during W11 L3–32. */
 export function stepPatioWeatherAndAwning(
   state: {
     hasIndoorPatio: boolean;

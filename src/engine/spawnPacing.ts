@@ -1,4 +1,6 @@
 import { LevelConfig, LevelType, StarDifficulty, TableCapacity } from '../types/game';
+import { getLevelInWorld, getWorldForLevel } from '../data/curriculum/worldScale';
+import { getStationUnlocksForLevel } from './worldMechanics';
 
 export interface SpawnPacingContext {
   baseSpawnIntervalMs: number;
@@ -14,28 +16,42 @@ export interface SpawnPacingContext {
 
 /**
  * Estimates average table turnaround time (effective spawn-clock seconds) for a floor
- * assuming un-upgraded Lv.1 equipment (4.5s cook, 7.5s dine) so every shift is
- * 3-star winnable with zero upgrades.
+ * assuming un-upgraded Lv.1 equipment (4.5s cook, 7.5s dine) so every shift across
+ * all 384 campaign levels is 3-star winnable with zero upgrades.
  */
 export function estimateAverageTableCycleSec(
   levelNumber: number,
   difficulty: StarDifficulty,
   levelType: LevelType = 'Vocab',
-  hasPhoneOrders: boolean = levelNumber >= 7,
-  hasDessertStand: boolean = levelNumber >= 41,
-  hasTapasStand: boolean = levelNumber >= 55
+  hasPhoneOrders?: boolean,
+  hasDessertStand?: boolean,
+  hasTapasStand?: boolean
 ): number {
-  const slowGuestFactor = levelNumber >= 11 && levelNumber <= 20 ? 1.12 : 1.0;
+  const unlocks = getStationUnlocksForLevel(levelNumber);
+  const phoneEnabled = hasPhoneOrders ?? unlocks.hasPhoneOrders;
+  const dessertEnabled = hasDessertStand ?? unlocks.hasDessertStand;
+  const tapasEnabled = hasTapasStand ?? unlocks.hasTapasStand;
+
+  const worldNumber = getWorldForLevel(levelNumber);
+  // World 2 introduces slower senior/relaxed guests before brisker mid-campaign floors
+  const slowGuestFactor = worldNumber === 2 ? 1.12 : 1.0;
   const readSec = 5.7 * slowGuestFactor;
-  const quizEffectiveSec = levelType === 'Message' ? 4.4 : difficulty === 3 ? 2.9 : 3.3;
+  const quizEffectiveSec =
+    levelType === 'Message'
+      ? 4.4
+      : levelType === 'Review'
+      ? 3.2
+      : difficulty === 3
+      ? 2.9
+      : 3.3;
   const cookAndServeSec = 6.5; // 4.5s Lv.1 cook + ~2.0s chef/server handling
   const eatSec = 7.5 * slowGuestFactor;
   const payAndBusSec = 2.8; // 1.0s celebration + 1.5s scrub + brief step
   const lateMechanicsOverhead =
-    (hasPhoneOrders ? 1.2 : 0) +
-    (hasDessertStand ? 1.5 : 0) +
-    (hasTapasStand ? 1.2 : 0) +
-    (levelNumber >= 41 ? 0.5 : 0); // photos & multi-tasking overhead
+    (phoneEnabled ? 1.2 : 0) +
+    (dessertEnabled ? 1.5 : 0) +
+    (tapasEnabled ? 1.2 : 0) +
+    (worldNumber >= 5 ? 0.5 : 0); // photos & multi-tasking overhead
 
   return readSec + quizEffectiveSec + cookAndServeSec + eatSec + payAndBusSec + lateMechanicsOverhead;
 }
@@ -56,10 +72,10 @@ export function getDifficultySpawnIntervalMs(
 
 /**
  * Computes balanced customer arrival intervals relative to:
- * 1) Active table count (`capacities.length`) & total seats so smaller layouts
- *    (3-5 tables, including early worlds and world-opener resets) never overflow the 6-slot queue.
- * 2) Average Lv.1 table turnover cycle + queue headroom factor so every level is mathematically
- *    3-star winnable with zero upgrades while preserving brisk arcade flow as tables unlock.
+ * 1) Active table count (`capacities.length`) so smaller layouts (3-5 tables, including
+ *    early worlds and world-opener resets) never overflow the 6-slot queue.
+ * 2) Average Lv.1 table turnover cycle + queue headroom factor so every level in 1..384
+ *    is mathematically 3-star winnable with zero upgrades while preserving brisk arcade flow.
  * 3) Next party complexity weight (Weight 1 quick word vs. Weight 5 multi-blank note).
  */
 export function computeBalancedSpawnIntervalMs({
@@ -74,9 +90,13 @@ export function computeBalancedSpawnIntervalMs({
   hasTapasStand,
 }: SpawnPacingContext): number {
   const tableCount = Math.max(2, capacities.length);
-  const phoneEnabled = hasPhoneOrders ?? levelNumber >= 7;
-  const dessertEnabled = hasDessertStand ?? levelNumber >= 41;
-  const tapasEnabled = hasTapasStand ?? levelNumber >= 55;
+  const unlocks = getStationUnlocksForLevel(levelNumber);
+  const phoneEnabled = hasPhoneOrders ?? unlocks.hasPhoneOrders;
+  const dessertEnabled = hasDessertStand ?? unlocks.hasDessertStand;
+  const tapasEnabled = hasTapasStand ?? unlocks.hasTapasStand;
+
+  const worldNumber = getWorldForLevel(levelNumber);
+  const levelInWorld = getLevelInWorld(levelNumber);
 
   // Sustainable floor service interval = cycleSec / tableCount
   const avgCycleSec = estimateAverageTableCycleSec(
@@ -89,21 +109,27 @@ export function computeBalancedSpawnIntervalMs({
   );
   const sustainablePerPartyMs = (avgCycleSec / tableCount) * 1000;
 
-  // Early tutorial shifts get extra breathing room; 3★ Peak Rush matches sustainable throughput cleanly
+  // Early World 1 onboarding shifts get extra breathing room; Worlds 3-12 stay brisk & smooth
   const tutorialMargin =
-    levelNumber <= 2
+    worldNumber === 1 && levelInWorld <= 2
       ? 1.15
-      : levelNumber <= 5
+      : worldNumber === 1 && levelInWorld <= 6
       ? 1.11
-      : levelNumber <= 10
+      : worldNumber === 1
       ? 1.07
-      : levelNumber <= 20
+      : worldNumber === 2
       ? 1.04
       : 1.02;
 
   const difficultyMargin = difficulty === 1 ? 1.14 : difficulty === 2 ? 1.06 : 1.0;
   const typeMargin =
-    levelType === 'Message' ? 1.08 : levelType === 'Rush' || levelType === 'Boss' ? 0.96 : 1.0;
+    levelType === 'Message'
+      ? 1.08
+      : levelType === 'Review'
+      ? 1.0
+      : levelType === 'Rush' || levelType === 'Boss'
+      ? 0.96
+      : 1.0;
 
   // Scale base spawn cadence gently by table density (more tables -> slightly brisker arcade rhythm)
   const tableDensityFactor = Math.max(
@@ -121,7 +147,12 @@ export function computeBalancedSpawnIntervalMs({
 
   // Absolute arcade readability bounds so slow shifts stay snappy & fast shifts stay readable
   const hardFloorMs = difficulty === 3 ? 6200 : difficulty === 2 ? 6800 : 7400;
-  const hardCeilingMs = levelNumber <= 4 ? 17000 : levelType === 'Message' ? 16000 : 15200;
+  const hardCeilingMs =
+    worldNumber === 1 && levelInWorld <= 4
+      ? 17000
+      : levelType === 'Message'
+      ? 16000
+      : 15200;
 
   const blendedMs = Math.max(arcadeTargetMs, safeQueueFloorMs, hardFloorMs);
   return Math.round(Math.min(hardCeilingMs, blendedMs));
@@ -152,13 +183,14 @@ function simulateShiftPacingInternal(
   estimatedDurationSec: number;
 } {
   const diffBaseMs = getDifficultySpawnIntervalMs(level, difficulty);
+  const unlocks = getStationUnlocksForLevel(level.levelNumber);
   const avgCycleSec = estimateAverageTableCycleSec(
     level.levelNumber,
     difficulty,
     level.type,
-    level.levelNumber >= 7,
-    level.levelNumber >= 41,
-    level.levelNumber >= 55
+    unlocks.hasPhoneOrders,
+    unlocks.hasDessertStand,
+    unlocks.hasTapasStand
   );
 
   const intervalsSec = Array.from({ length: Math.max(1, targetOrders - 1) }, (_, idx) => {
@@ -171,6 +203,9 @@ function simulateShiftPacingInternal(
         levelNumber: level.levelNumber,
         difficulty,
         levelType: level.type,
+        hasPhoneOrders: unlocks.hasPhoneOrders,
+        hasDessertStand: unlocks.hasDessertStand,
+        hasTapasStand: unlocks.hasTapasStand,
       }) / 1000
     );
   });
@@ -233,7 +268,7 @@ export function estimateShiftDurationSec(
 }
 
 /**
- * Deterministic queue-depth simulator used to verify zero unavoidable queue overflow across all 120 shifts.
+ * Deterministic queue-depth simulator used to verify zero unavoidable queue overflow across all 384 shifts.
  */
 export function auditShiftPacing(
   level: Pick<LevelConfig, 'levelNumber' | 'type' | 'baseSpawnIntervalMs'>,

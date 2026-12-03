@@ -1,6 +1,7 @@
 import { LevelConfig, StarDifficulty } from '../../types/game';
 import { getDifficultySpawnIntervalMs } from '../../engine/spawnPacing';
 import { CAMPAIGN_LEVELS } from './campaignLevels';
+import { isMidWorldBoss, isWorldBoss } from './worldScale';
 
 export interface DifficultyProfile {
   difficulty: StarDifficulty;
@@ -17,20 +18,30 @@ export interface DifficultyProfile {
 }
 
 /**
- * Hidden 1★ weight budget scaling cleanly from 18-24 in World 1 up to 36-50 in late Worlds/Bosses.
+ * Hidden 1★ weight budget scaling cleanly from 18–24 in World 1 up to 36–54 in late Worlds/Bosses.
+ * Works seamlessly across both 120-level (Wave 1–2) and 384-level (Wave 3+) campaign tables.
  */
 export function getBaseShiftWeight(level: LevelConfig): number {
   const n = level.levelNumber;
   const maxShifts = Math.max(1, CAMPAIGN_LEVELS.length - 1);
-  const worldProgress = (n - 1) / maxShifts; // 0..1
+  const worldProgress = Math.max(0, Math.min(1, (n - 1) / maxShifts)); // 0..1
   let base = Math.round(18 + worldProgress * 26); // 18..44 across full campaign
 
   if (level.type === 'Message') {
     base = Math.max(base, 22 + Math.round(worldProgress * 18));
+  } else if (level.type === 'Review') {
+    // Dedicated SRS recall shift: slightly higher budget for broader word variety without boss pressure
+    base += 2;
   } else if (level.type === 'Rush') {
     base += 5;
   } else if (level.type === 'Boss') {
-    base += 8;
+    if (isMidWorldBoss(n)) {
+      base += 4;
+    } else if (isWorldBoss(n)) {
+      base += 8;
+    } else {
+      base += 8;
+    }
   }
 
   return Math.max(18, Math.min(54, base));
@@ -44,12 +55,13 @@ export function getDifficultyProfile(
   difficulty: StarDifficulty
 ): DifficultyProfile {
   const isMessageHeavy = level.type === 'Message';
+  const isReviewShift = level.type === 'Review';
   const baseWeight = getBaseShiftWeight(level);
   const weightMultiplier = difficulty === 1 ? 1 : difficulty === 2 ? 1.35 : 1.7;
   const targetWeight = Math.round(baseWeight * weightMultiplier);
 
-  // Average weight per table-question is ~2.1 - 2.6 depending on 1-word (30%), sentence (3), note (5)
-  const avgDivisor = isMessageHeavy ? 2.55 : 2.2;
+  // Average weight per table-question: Message notes (~2.55), standard (~2.2), Review quick recall (~2.05)
+  const avgDivisor = isMessageHeavy ? 2.55 : isReviewShift ? 2.05 : 2.2;
   const approxTables = Math.max(5, Math.round(targetWeight / avgDivisor));
   const estimatedMinGuests = Math.max(4, Math.floor(approxTables * 0.85));
   const estimatedMaxGuests = Math.max(estimatedMinGuests + 2, Math.ceil(approxTables * 1.18));
@@ -71,7 +83,7 @@ export function getDifficultyProfile(
       goalScore,
       expertScore,
       spawnIntervalMs,
-      heartLossSeconds: isMessageHeavy ? 23 : 20,
+      heartLossSeconds: isMessageHeavy ? 23 : isReviewShift ? 21 : 20,
     };
   }
   if (difficulty === 2) {
@@ -86,7 +98,7 @@ export function getDifficultyProfile(
       goalScore,
       expertScore,
       spawnIntervalMs,
-      heartLossSeconds: isMessageHeavy ? 21 : 18,
+      heartLossSeconds: isMessageHeavy ? 21 : isReviewShift ? 19 : 18,
     };
   }
   return {
@@ -100,6 +112,6 @@ export function getDifficultyProfile(
     goalScore,
     expertScore,
     spawnIntervalMs,
-    heartLossSeconds: isMessageHeavy ? 19 : 16,
+    heartLossSeconds: isMessageHeavy ? 19 : isReviewShift ? 17 : 16,
   };
 }

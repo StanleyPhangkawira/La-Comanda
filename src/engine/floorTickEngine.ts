@@ -17,29 +17,15 @@ import {
 } from '../types/game';
 import { ResolvedUpgradeEffects } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
-import {
-  FloorSimState,
-  PendingPartySpec,
-} from './floorSimHelpers';
-import {
-  tickFloatingPopups,
-  tickSmokePuffs,
-} from './floatingPopups';
-import {
-  ObstacleRect,
-  getBalancedPartyIntervalMs,
-} from './tableProgression';
+import { FloorSimState, PendingPartySpec } from './floorSimHelpers';
+import { tickFloatingPopups, tickSmokePuffs } from './floatingPopups';
+import { ObstacleRect, getBalancedPartyIntervalMs } from './tableProgression';
 import { tickChefAndPhoneOrders } from './floor/chefAndPhoneTick';
 import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext } from './floor/tickContext';
-import {
-  tickStylistAndUpgrades,
-  tickWaitingQueueAndSpawn,
-} from './floor/stylistAndUpgradesTick';
-import {
-  getWorldPatioDividerObstacles,
-} from './worldMechanics';
+import { tickStylistAndUpgrades, tickWaitingQueueAndSpawn } from './floor/stylistAndUpgradesTick';
+import { getStationUnlocksForLevel, getWorldPatioDividerObstacles } from './worldMechanics';
 
 export interface FloorTickInput {
   roomSize?: FloorRoomSize;
@@ -115,8 +101,6 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     hasDessertStand,
     effectiveLevelConfig,
     customSession,
-    hasTapasStand = !customSession && effectiveLevelConfig.levelNumber >= 55,
-    hasVinylPlayer = !customSession && effectiveLevelConfig.levelNumber >= 34,
     hasElectricityPanel,
     hasPhoneOrders,
     upgradeEffects,
@@ -126,6 +110,13 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     createWaitingParty,
     createIncomingPhoneCall,
   } = input;
+
+  const stationUnlocks = getStationUnlocksForLevel(
+    effectiveLevelConfig.levelNumber,
+    Boolean(customSession)
+  );
+  const hasTapasStand = input.hasTapasStand ?? stationUnlocks.hasTapasStand;
+  const hasVinylPlayer = input.hasVinylPlayer ?? stationUnlocks.hasVinylPlayer;
 
   // 0. Starting Period (3s floor diff preview before arrivals & timers begin)
   if (prev.startingPeriodSec > 0) {
@@ -184,7 +175,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   let outageJustStarted = false;
   const soundEvents: Array<() => void> = [];
 
-  // Trigger Electricity Issue at a random moment between the 1st and last customer (Lv 5+)
+  // Trigger Electricity Issue at a random moment between the 1st and last customer
   if (hasElectricityPanel && !nextTriggered && !nextOutage) {
     const spawnedPartiesPrev = Math.max(0, prev.totalTableParties - prev.pendingParties.length);
     const occupiedPrev = prev.slots.filter((s) => s.state === 'OCCUPIED' && s.party);
@@ -371,11 +362,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     createIncomingPhoneCall,
     advanceChain: (type: ChainActionType) => {
       const nextCount = nextActionChain.type === type ? nextActionChain.count + 1 : 1;
-      nextActionChain = {
-        type,
-        count: nextCount,
-        visibleSec: nextCount >= 2 ? 1.85 : 0,
-      };
+      nextActionChain = { type, count: nextCount, visibleSec: nextCount >= 2 ? 1.85 : 0 };
       if (nextCount >= 2) {
         ctx.scoreDelta += Math.floor((30 * nextCount) / 6);
         ctx.tipsDelta += Math.floor((5 * nextCount * upgradeEffects.tipMultiplier) / 6);
@@ -386,13 +373,10 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
 
   // 3. Chef cooking & telephone takeout
   const triggerRingAnnoyance = tickChefAndPhoneOrders(ctx);
-
   // 4. Seated tables
   tickSeatedTables(ctx, triggerRingAnnoyance);
-
   // 5. Drink Cooler, Host Podium, Acoustic Vinyl & Bistro Stylist Timers
   tickStylistAndUpgrades(ctx, dt, activeDeviceDt);
-
   // 6. Server Worker Orthogonal Waypoint Pathing & Task Execution
   tickServerWorker(ctx);
 

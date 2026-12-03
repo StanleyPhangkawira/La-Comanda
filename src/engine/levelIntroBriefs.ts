@@ -1,6 +1,17 @@
 import { CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
+import {
+  getLevelInWorld,
+  getShiftNumber,
+  isMidWorldBoss,
+} from '../data/curriculum/worldScale';
 import { CustomPracticeSession, LevelConfig, VocabItem } from '../types/game';
+import { ARCHETYPE_RULES } from './progression/colorAndArchetypeRules';
 import { computeLevelFloorDiff } from './tableProgression';
+import {
+  CRITIC_UNLOCK_SHIFT,
+  STATION_UNLOCK_SHIFTS,
+  STYLIST_UNLOCK_SHIFT,
+} from './worldMechanics';
 
 export interface IntroHighlightChip {
   kind: 'FEATURE' | 'CHARACTER' | 'LESSON' | 'FLOOR';
@@ -78,70 +89,84 @@ export function buildLevelIntroBrief(params: {
   const chips: IntroHighlightChip[] = [];
   const highlights: string[] = [];
 
-  const shiftInWorld = ((n - 1) % 10) + 1;
+  const shiftInWorld = getLevelInWorld(n);
 
   // 1. Exact shift mechanic & character unlocks (single-source milestone sync)
   if (n === 1) {
     highlights.push('Match Red & Blue guests to same-color chairs for heart & tip bonuses!');
     chips.push({ kind: 'FEATURE', label: 'Color Match Seating' });
     chips.push({ kind: 'CHARACTER', label: 'Regular Guests' });
-  } else if (n === 5) {
+  } else if (n === STATION_UNLOCK_SHIFTS.electricityPanel) {
     highlights.push('Watch the Breaker Box! If the lights go out, drag matching wires to restore power.');
     chips.push({ kind: 'FEATURE', label: 'Breaker Box Outages' });
-  } else if (n === 6) {
-    highlights.push('Café Writers arrive (very patient, typed answers) & some chairs already carry colors!');
+  } else if (n === ARCHETYPE_RULES.WRITER.unlockLevel) {
+    highlights.push('Café Writers arrive — very patient guests who always prefer typed orders!');
     chips.push({ kind: 'CHARACTER', label: 'Café Writers' });
-    chips.push({ kind: 'FLOOR', label: 'Pre-Colored Chairs' });
-  } else if (n === 7) {
+  } else if (n === STATION_UNLOCK_SHIFTS.phoneOrders) {
     highlights.push('The Rotary Phone is ringing! Answer To-Go calls and box orders at the Packaging Table.');
     chips.push({ kind: 'FEATURE', label: 'Phone Takeout' });
-  } else if (n === 11) {
-    highlights.push('Chilled Drink Cooler freezes patience for 10s (+1♥), and patient Old Men join!');
-    chips.push({ kind: 'FEATURE', label: 'Drink Cooler (10s Chill)' });
+  } else if (n === ARCHETYPE_RULES.OLD_MAN.unlockLevel) {
+    highlights.push('Patient Old Men join the café — relaxed readers who take their time dining.');
     chips.push({ kind: 'CHARACTER', label: 'Old Men' });
-  } else if (n === 13) {
+  } else if (n === STATION_UNLOCK_SHIFTS.drinkCooler) {
+    highlights.push('Chilled Drink Cooler opens! Pour cold drinks to freeze patience for 10s (+1♥).');
+    chips.push({ kind: 'FEATURE', label: 'Drink Cooler (10s Chill)' });
+  } else if (n === ARCHETYPE_RULES.NERD.unlockLevel) {
     highlights.push('Nerds visit the bistro — super patient, but unanswered Phone rings cost them 2♥!');
     chips.push({ kind: 'CHARACTER', label: 'Nerds (-2♥ Noise)' });
-  } else if (n === 16) {
+  } else if (n === CRITIC_UNLOCK_SHIFT) {
     highlights.push('Food Critics arrive! Clear past mistakes at their table for 2× Tips.');
     chips.push({ kind: 'CHARACTER', label: 'Food Critics (2× Tips)' });
-  } else if (n === 21) {
-    highlights.push('Sunny Yellow booths open across the dining room!');
+  } else if (n === getShiftNumber(3, 1)) {
+    highlights.push('Sunny Yellow tables open across the dining room!');
     chips.push({ kind: 'FEATURE', label: 'Yellow Tables' });
-  } else if (n === 26) {
+  } else if (n === STATION_UNLOCK_SHIFTS.podium) {
     highlights.push('Use the Host Podium anytime the door queue gets long to calm waiting guests!');
     chips.push({ kind: 'FEATURE', label: 'Host Podium' });
-  } else if (n === 31) {
+  } else if (n === ARCHETYPE_RULES.BUSINESSMAN.unlockLevel) {
     highlights.push('Businessmen join (+25% Tips, mistakes cost 1♥) alongside roomy 6-seat tables!');
     chips.push({ kind: 'CHARACTER', label: 'Businessmen (+25%)' });
     chips.push({ kind: 'FLOOR', label: '6-Seat Tables' });
-  } else if (n === 33) {
+  } else if (n === ARCHETYPE_RULES.BUSINESS_WOMAN.unlockLevel) {
     highlights.push('Business Women stop by — fast readers & eaters who move at a brisk pace!');
     chips.push({ kind: 'CHARACTER', label: 'Business Women' });
-  } else if (n === 34) {
+  } else if (n === STATION_UNLOCK_SHIFTS.vinylPlayer) {
     highlights.push('Acoustic Vinyl Player ready! Spin a record (2× per shift) to block phone noise & ease patience.');
     chips.push({ kind: 'FEATURE', label: 'Acoustic Vinyl' });
-  } else if (n === 41) {
-    highlights.push('Sweet Dessert Stand, Purple booths, and photo-loving Tourists arrive!');
+  } else if (n === STATION_UNLOCK_SHIFTS.dessertStand) {
+    highlights.push('Sweet Dessert Stand, Purple tables, and photo-loving Tourists arrive!');
     chips.push({ kind: 'FEATURE', label: 'Dessert Stand' });
     chips.push({ kind: 'CHARACTER', label: 'Tourists' });
-  } else if (n === 44) {
+  } else if (n === ARCHETYPE_RULES.ARTIST.unlockLevel) {
     highlights.push('Artists arrive! Seat them on an empty or contrasting-color chair for full bonus rewards.');
     chips.push({ kind: 'CHARACTER', label: 'Artists (Contrast)' });
-  } else if (n === 47) {
+  } else if (n === STYLIST_UNLOCK_SHIFT) {
     highlights.push('Drag the Bistro Stylist onto an empty table — she drapes cloth & candles for +25% patience!');
     chips.push({ kind: 'FEATURE', label: 'Bistro Stylist' });
-  } else if (n === 51) {
+    chips.push({ kind: 'FLOOR', label: 'Pre-Colored Chairs' });
+  } else if (n === ARCHETYPE_RULES.COUPLE.unlockLevel) {
     highlights.push('Date-Night Couples arrive! Decorated candle tables boost their patience +25% (plain -25%).');
     chips.push({ kind: 'CHARACTER', label: 'Couples' });
-  } else if (n === 55) {
+  } else if (n === STATION_UNLOCK_SHIFTS.tapasStand) {
     highlights.push('Savory Tapas Stand opens — serve appetizers to craving guests before their main meal!');
     chips.push({ kind: 'FEATURE', label: 'Pre-Meal Tapas' });
-  } else if (n === 61) {
-    highlights.push('Green booths open across the floor — keep chaining matching seat colors!');
+  } else if (n === getShiftNumber(7, 1)) {
+    highlights.push('Green tables open across the floor — keep chaining matching seat colors!');
     chips.push({ kind: 'FEATURE', label: 'Green Tables' });
-  } else if (shiftInWorld === 6) {
-    highlights.push('Notice pre-colored chairs across the dining room this shift — match or remix smartly!');
+  } else if (world.worldNumber === 9 && shiftInWorld === 2) {
+    highlights.push('Counter Bar seating opens! Slide multiple parties along the shared tapas bar.');
+    chips.push({ kind: 'FLOOR', label: 'Counter Bar' });
+  } else if (world.worldNumber === 11 && shiftInWorld === 2) {
+    highlights.push('Harbor Scenic Edge seats open — Tourists, Couples & Critics love the view (+1♥ & +18% Tips)!');
+    chips.push({ kind: 'FLOOR', label: 'Scenic Harbor Seats' });
+  } else if (world.worldNumber === 11 && shiftInWorld === 3) {
+    highlights.push('Harbor Patio opens! Crank the retractable awning whenever coastal rain rolls in.');
+    chips.push({ kind: 'FEATURE', label: 'Patio Awning' });
+  } else if (world.worldNumber === 12 && shiftInWorld === 2) {
+    highlights.push('Plush Velvet Booths open — luxury +30% patience & +20% tips with fixed booth colors.');
+    chips.push({ kind: 'FLOOR', label: 'Plush Booths' });
+  } else if (shiftInWorld === 17) {
+    highlights.push('Pre-colored chairs activate for Acts 3–4 — match or remix seat colors smartly!');
     chips.push({ kind: 'FLOOR', label: 'Pre-Colored Chairs' });
   }
 
@@ -155,19 +180,49 @@ export function buildLevelIntroBrief(params: {
 
   // 3. Lesson / shift type highlight
   if (level.type === 'Boss') {
-    chips.push({ kind: 'LESSON', label: `W${world.worldNumber} Boss Review` });
+    const isMidBoss = isMidWorldBoss(n);
+    chips.push({
+      kind: 'LESSON',
+      label: isMidBoss ? `W${world.worldNumber} Mid-Boss` : `W${world.worldNumber} Boss Review`,
+    });
     if (highlights.length === 0) {
-      highlights.push(`${world.title} Boss service! Everything from this world is on the menu tonight.`);
+      highlights.push(
+        isMidBoss
+          ? `Mid-world checkpoint! Acts 1–2 recipes and vocabulary team up for a lively service.`
+          : `${world.title} Boss service! Everything from this world is on the menu tonight.`
+      );
+    }
+  } else if (level.type === 'Review') {
+    if (shiftInWorld >= 30) {
+      chips.push({ kind: 'LESSON', label: 'SRS Gauntlet' });
+      if (highlights.length === 0) {
+        highlights.push('Final memory gauntlet before Rush & Boss — overdue words across all worlds return!');
+      }
+    } else if (shiftInWorld >= 24) {
+      chips.push({ kind: 'LESSON', label: 'Global Recall' });
+      if (highlights.length === 0) {
+        highlights.push(`Global recall shift! Classic words from earlier worlds return alongside today's menu.`);
+      }
+    } else if (shiftInWorld >= 15) {
+      chips.push({ kind: 'LESSON', label: 'Act 1–2 SRS' });
+      if (highlights.length === 0) {
+        highlights.push('Mid-world memory check! Refresh tricky Act 1–2 words and recent worlds before Mid-Boss.');
+      }
+    } else {
+      chips.push({ kind: 'LESSON', label: 'Act 1 SRS' });
+      if (highlights.length === 0) {
+        highlights.push('Quick memory checkpoint! Current-world words mix with due favorites from recent shifts.');
+      }
     }
   } else if (level.type === 'Message') {
     chips.push({ kind: 'LESSON', label: 'Mini-Note Tickets' });
     if (highlights.length === 0) {
-      highlights.push(`Guests are ordering with multi-blank Spanish notes — fill every blank carefully!`);
+      highlights.push('Guests are ordering with multi-blank Spanish notes — fill every blank carefully!');
     }
   } else if (level.type === 'Rush') {
     chips.push({ kind: 'LESSON', label: 'Double Rush Wave' });
     if (highlights.length === 0) {
-      highlights.push(`Peak rush waves inbound! Keep drinks flowing and seat matching colors fast.`);
+      highlights.push('Peak rush waves inbound! Keep drinks flowing and seat matching colors fast.');
     }
   } else if (step) {
     chips.push({ kind: 'LESSON', label: step.shortTag });
@@ -190,7 +245,7 @@ export function buildLevelIntroBrief(params: {
     chips.push({ kind: 'LESSON', label: `${shiftVocabItems.length} New Words` });
   }
 
-  const cleanTitle = level.title.replace(/^Shift \d+ · /, '');
+  const cleanTitle = level.title.replace(/^Shift \d+\s*·\s*/i, '');
 
   return {
     badge: `World ${world.worldNumber} · Shift ${n}`,

@@ -7,6 +7,7 @@ import {
   buildWaitingPartyEntity,
 } from '../engine/shiftInitialization';
 import { ShiftSessionTracker } from '../engine/shiftSession';
+import { registerActiveWordSrsLookup } from '../engine/srsSelector';
 import { createSeededRng } from '../engine/tableProgression';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
 import {
@@ -92,6 +93,11 @@ export function useCampaignShiftController({
   const prevAngryCountRef = useRef<number>(0);
   const shiftTrackerRef = useRef<ShiftSessionTracker | null>(null);
   const victoryRecordedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    registerActiveWordSrsLookup(() => metrics.wordSrsByIdRef.current);
+    return () => registerActiveWordSrsLookup(null);
+  }, [metrics.wordSrsByIdRef]);
 
   beforeNavigateRef.current = () => {
     setShowServerIntro(false);
@@ -254,6 +260,8 @@ export function useCampaignShiftController({
     onRemoveWrongQuestion: metrics.handleRemoveWrong,
     onRecordShiftMistake: metrics.handleRecordShiftMistake,
     onTriggerComboBurst: metrics.handleTriggerComboBurst,
+    currentShiftNumber: shiftMeta.effectiveLevelConfig.levelNumber,
+    onRecordWordSrs: metrics.handleRecordWordSrs,
   });
 
   const autoFillHandlers = wireCampaignAutoFillCallbacks({

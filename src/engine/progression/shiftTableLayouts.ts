@@ -6,102 +6,127 @@ import {
   TableCapacity,
   TableSlot,
 } from '../../types/game';
-import { CAMPAIGN_LEVELS } from '../../data/curriculum';
+import {
+  clampCampaignLevel,
+  getLevelInWorld,
+  getWorldForLevel,
+} from '../../data/curriculum/worldScale';
 import {
   buildWorldExclusiveTableSlots,
   getCampaignRoomSizeForLevel,
 } from '../worldMechanics';
 import { getUnlockedColorsForLevel } from './colorAndArchetypeRules';
 
+/** 5 smooth progression tiers per 32-level world: [L1–3, L4–8, L9–16, L17–24, L25–32]. */
+const STANDARD_WORLD_LAYOUT_TIERS: Readonly<Record<number, readonly TableCapacity[][]>> = {
+  1: [
+    [2, 2, 2],
+    [2, 2, 2, 4],
+    [2, 2, 2, 4, 2],
+    [2, 2, 4, 4, 2],
+    [2, 2, 4, 4, 2, 4],
+  ],
+  2: [
+    [2, 2, 2, 4],
+    [2, 2, 4, 4],
+    [2, 2, 4, 4, 2],
+    [2, 2, 4, 4, 2, 4],
+    [2, 2, 4, 4, 2, 4, 2],
+  ],
+  3: [
+    [2, 2, 4, 4],
+    [2, 2, 4, 4, 4],
+    [2, 2, 4, 4, 4, 2],
+    [2, 2, 4, 4, 4, 2, 2],
+    [2, 2, 4, 4, 4, 2, 2, 4],
+  ],
+  4: [
+    [2, 2, 4, 6],
+    [2, 2, 4, 6, 4],
+    [2, 2, 4, 6, 4, 4],
+    [2, 2, 4, 6, 4, 4, 6],
+    [2, 2, 4, 6, 4, 4, 6, 2],
+  ],
+  5: [
+    [2, 2, 4, 6, 4],
+    [2, 4, 4, 6, 4, 4],
+    [2, 4, 4, 6, 4, 4, 6],
+    [2, 4, 4, 6, 4, 4, 6, 2],
+    [4, 4, 4, 6, 4, 4, 6, 2],
+  ],
+  6: [
+    [2, 4, 4, 6, 4],
+    [2, 4, 4, 6, 4, 6],
+    [2, 4, 4, 6, 4, 6, 2],
+    [2, 4, 4, 6, 4, 6, 2, 4],
+    [6, 4, 4, 6, 4, 6, 2, 4],
+  ],
+  7: [
+    [2, 2, 4, 6, 4, 6],
+    [2, 4, 4, 6, 4, 6, 4],
+    [2, 4, 6, 6, 4, 6, 4],
+    [2, 4, 6, 6, 4, 6, 4, 2],
+    [4, 4, 6, 6, 4, 6, 4, 2],
+  ],
+  8: [
+    [2, 4, 4, 6, 4, 6],
+    [2, 4, 4, 6, 4, 6, 6],
+    [2, 4, 4, 6, 4, 6, 6, 4],
+    [4, 4, 4, 6, 4, 6, 6, 4],
+    [4, 6, 4, 6, 6, 6, 6, 4],
+  ],
+  10: [
+    [2, 4, 6, 6, 4, 6],
+    [4, 4, 6, 6, 4, 6, 4],
+    [4, 6, 6, 6, 4, 6, 4],
+    [4, 6, 6, 6, 4, 6, 4, 4],
+    [6, 6, 6, 6, 4, 6, 4, 4],
+  ],
+};
+
+function getStandardTierIndex(levelInWorld: number): number {
+  if (levelInWorld <= 3) return 0; // Opener (L1–3)
+  if (levelInWorld <= 8) return 1; // First bump at x4 (L4–8)
+  if (levelInWorld <= 16) return 2; // Act 2 bump at x9 (L9–16)
+  if (levelInWorld <= 24) return 3; // Act 3 bump at x17 (L17–24)
+  return 4; // Act 4 bump at x25 (L25–32)
+}
+
 export function getLayoutForShiftNumber(levelNumber: number): TableCapacity[] {
-  const maxShift = CAMPAIGN_LEVELS.length;
-  const n = Math.max(1, Math.min(maxShift, Math.floor(levelNumber)));
+  const clamped = clampCampaignLevel(levelNumber);
+  const worldNumber = getWorldForLevel(clamped);
+  const levelInWorld = getLevelInWorld(clamped);
 
-  // World 1 (Lv 1-10): 3 -> 6 tables (zero-upgrade 3★ balanced)
-  if (n <= 2) return [2, 2, 2];
-  if (n <= 4) return [2, 2, 2, 4];
-  if (n <= 6) return [2, 2, 2, 4, 2];
-  if (n <= 8) return [2, 2, 4, 4, 2];
-  if (n <= 10) return [2, 2, 4, 4, 2, 4];
+  // World 9: L1 standard plaza; L2–32 Unified 6-Seat Counter Bar + Plaza dining
+  if (worldNumber === 9) {
+    if (levelInWorld === 1) return [2, 4, 6, 4, 4, 6];
+    if (levelInWorld <= 4) return [6, 4, 6, 4, 6];
+    if (levelInWorld <= 8) return [6, 4, 6, 4, 4, 6];
+    if (levelInWorld <= 16) return [6, 4, 6, 6, 4, 6];
+    if (levelInWorld <= 24) return [6, 4, 6, 4, 4, 6, 6];
+    return [6, 6, 6, 4, 4, 6, 6];
+  }
 
-  // World 2 (Lv 11-20): 4 -> 7 tables
-  if (n <= 12) return [2, 2, 2, 4];
-  if (n <= 14) return [2, 2, 4, 4];
-  if (n <= 16) return [2, 2, 4, 4, 2];
-  if (n <= 18) return [2, 2, 4, 4, 2, 4];
-  if (n <= 20) return [2, 2, 4, 4, 2, 4, 2];
+  // World 11: L1 open terrace; L2 Scenic Harbor Edge; L3–32 Indoor Lounge + Exterior Sidewalk Patio
+  if (worldNumber === 11) {
+    if (levelInWorld === 1) return [4, 4, 6, 6, 4, 6];
+    if (levelInWorld === 2) return [4, 4, 6, 4, 6, 6, 4];
+    if (levelInWorld <= 8) return [4, 6, 4, 4, 6, 4, 4, 6];
+    if (levelInWorld <= 16) return [4, 6, 6, 6, 6, 4, 4, 6];
+    if (levelInWorld <= 24) return [6, 6, 6, 6, 6, 4, 4, 6];
+    return [6, 6, 6, 6, 6, 6, 4, 4, 6];
+  }
 
-  // World 3 (Lv 21-30): 4 -> 8 tables
-  if (n <= 22) return [2, 2, 4, 4];
-  if (n <= 24) return [2, 2, 4, 4, 4];
-  if (n <= 26) return [2, 2, 4, 4, 4, 2];
-  if (n <= 28) return [2, 2, 4, 4, 4, 2, 2];
-  if (n <= 30) return [2, 2, 4, 4, 4, 2, 2, 4];
+  // World 12: L1 standard banquet; L2–32 Imperial Plush Lounge Booths (3rd booth activates at L17+)
+  if (worldNumber === 12) {
+    if (levelInWorld <= 4) return [4, 6, 6, 6, 4, 6, 4];
+    if (levelInWorld <= 12) return [6, 6, 6, 6, 4, 6, 6, 4];
+    if (levelInWorld <= 24) return [6, 6, 6, 6, 6, 6, 6, 4];
+    return [6, 6, 6, 6, 6, 6, 6, 6];
+  }
 
-  // World 4 (Lv 31-40): Introduces 6-seat tables (4 -> 8 tables)
-  if (n <= 32) return [2, 2, 4, 6];
-  if (n <= 34) return [2, 2, 4, 6, 4];
-  if (n <= 36) return [2, 2, 4, 6, 4, 4];
-  if (n <= 38) return [2, 2, 4, 6, 4, 4, 6];
-  if (n <= 40) return [2, 2, 4, 6, 4, 4, 6, 2];
-
-  // World 5 (Lv 41-50): 5 -> 8 tables with upgrades
-  if (n <= 42) return [2, 2, 4, 6, 4];
-  if (n <= 44) return [2, 4, 4, 6, 4, 4];
-  if (n <= 46) return [2, 4, 4, 6, 4, 4, 6];
-  if (n <= 48) return [2, 4, 4, 6, 4, 4, 6, 2];
-  if (n <= 50) return [4, 4, 4, 6, 4, 4, 6, 2];
-
-  // World 6 (Lv 51-60): 5 -> 8 tables with 2->6 upgrade
-  if (n <= 52) return [2, 4, 4, 6, 4];
-  if (n <= 54) return [2, 4, 4, 6, 4, 6];
-  if (n <= 56) return [2, 4, 4, 6, 4, 6, 2];
-  if (n <= 58) return [2, 4, 4, 6, 4, 6, 2, 4];
-  if (n <= 60) return [6, 4, 4, 6, 4, 6, 2, 4];
-
-  // World 7 (Lv 61-70): 6 -> 8 tables with 4->6 & 2->4 upgrades
-  if (n <= 62) return [2, 2, 4, 6, 4, 6];
-  if (n <= 64) return [2, 4, 4, 6, 4, 6, 4];
-  if (n <= 66) return [2, 4, 6, 6, 4, 6, 4];
-  if (n <= 68) return [2, 4, 6, 6, 4, 6, 4, 2];
-  if (n <= 70) return [4, 4, 6, 6, 4, 6, 4, 2];
-
-  // World 8 (Lv 71-80): 6 -> 8 tables scaling to 5x 6-seat
-  if (n <= 72) return [2, 4, 4, 6, 4, 6];
-  if (n <= 74) return [2, 4, 4, 6, 4, 6, 6];
-  if (n <= 76) return [2, 4, 4, 6, 4, 6, 6, 4];
-  if (n <= 78) return [4, 4, 4, 6, 4, 6, 6, 4];
-  if (n <= 80) return [4, 6, 4, 6, 6, 6, 6, 4];
-
-  // World 9 (Lv 81-90): L1 standard plaza; L2-10 Unified 6-Seat Free-Combine Counter Bar + Plaza dining
-  if (n === 81) return [2, 4, 6, 4, 4, 6];
-  if (n === 82) return [6, 4, 6, 4, 6];
-  if (n <= 84) return [6, 4, 6, 4, 4, 6];
-  if (n <= 86) return [6, 4, 6, 6, 4, 6];
-  if (n <= 88) return [6, 4, 6, 4, 4, 6, 6];
-  if (n <= 90) return [6, 6, 6, 4, 4, 6, 6];
-
-  // World 10 (Lv 91-100): High-capacity bistro floor
-  if (n <= 92) return [2, 4, 6, 6, 4, 6];
-  if (n <= 94) return [4, 4, 6, 6, 4, 6, 4];
-  if (n <= 96) return [4, 6, 6, 6, 4, 6, 4];
-  if (n <= 98) return [4, 6, 6, 6, 4, 6, 4, 4];
-  if (n <= 100) return [6, 6, 6, 6, 4, 6, 4, 4];
-
-  // World 11 (Lv 101-110): L1 open terrace; L2 Scenic Harbor Edge; L3-10 Indoor Lounge + Exterior Sidewalk Patio
-  if (n === 101) return [4, 4, 6, 6, 4, 6];
-  if (n === 102) return [4, 4, 6, 4, 6, 6, 4];
-  if (n <= 104) return [4, 6, 4, 4, 6, 4, 4, 6];
-  if (n <= 106) return [4, 6, 6, 6, 6, 4, 4, 6];
-  if (n <= 108) return [6, 6, 6, 6, 6, 4, 4, 6];
-  if (n <= 110) return [6, 6, 6, 6, 6, 6, 4, 4, 6];
-
-  // World 12 (Lv 111-120): L1 standard banquet; L2-10 Imperial Plush Lounge Booths (EXPANDED)
-  if (n === 111) return [4, 6, 6, 6, 4, 6, 4];
-  if (n === 112) return [4, 6, 6, 6, 4, 6, 4];
-  if (n <= 114) return [6, 6, 6, 6, 4, 6, 6, 4];
-  if (n <= 116) return [6, 6, 6, 6, 6, 6, 6, 4];
-  return [6, 6, 6, 6, 6, 6, 6, 6];
+  const tiers = STANDARD_WORLD_LAYOUT_TIERS[worldNumber] ?? STANDARD_WORLD_LAYOUT_TIERS[10];
+  return [...tiers[getStandardTierIndex(levelInWorld)]];
 }
 
 export function getTableLayoutForCustomSession(difficulty: StarDifficulty): TableCapacity[] {
@@ -272,8 +297,8 @@ export function buildInitialTableSlots(
       : coords8;
 
   const levelNum = options?.levelNumber ?? 0;
-  const levelInWorld = levelNum > 0 ? ((levelNum - 1) % 10) + 1 : 0;
-  const shouldPreColorSeats = levelInWorld >= 6;
+  const levelInWorld = levelNum > 0 ? getLevelInWorld(levelNum) : 0;
+  const shouldPreColorSeats = levelInWorld >= 17;
   const rng = options?.rng ?? Math.random;
 
   const isCustomSession = options?.isCustomSession ?? false;
@@ -289,7 +314,9 @@ export function buildInitialTableSlots(
       if (shouldPreColorSeats) {
         return specialSlots.map((slot) => {
           if (slot.colorLocked) return slot;
-          const seatColors = buildInitialSeatColorsForTable(slot.capacity, levelNum, rng, false);
+          const rawColors = buildInitialSeatColorsForTable(slot.capacity, levelNum, rng, false);
+          const seatColors =
+            slot.tableVariant === 'COUNTER_BAR' ? [rawColors[0] ?? null] : rawColors;
           return {
             ...slot,
             seatColors,

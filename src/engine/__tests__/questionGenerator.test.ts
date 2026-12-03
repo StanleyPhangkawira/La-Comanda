@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAMPAIGN_LEVELS, CURRICULUM_STEPS } from '../../data/curriculum';
+import { getShiftNumber } from '../../data/curriculum/worldScale';
 import { CURRICULUM_TOPICS } from '../../data/topics';
 import { ALMANAC_CATALOG } from '../../data/vocabCatalog';
 import {
@@ -27,23 +28,26 @@ function assertValidTicketQuestion(q: ReturnType<typeof generateQuestionForStep>
 }
 
 describe('questionGenerator', () => {
-  it('generates valid tickets across all 52 grammar steps', () => {
+  it('generates valid tickets across all 72 grammar steps', () => {
+    expect(CURRICULUM_STEPS).toHaveLength(72);
     for (const step of CURRICULUM_STEPS) {
-      const q = generateQuestionForStep(step.stepNumber, 'MIXED', Math.min(120, step.stepNumber * 2));
+      const q = generateQuestionForStep(step.stepNumber, 'MIXED', Math.min(384, step.stepNumber * 5));
       assertValidTicketQuestion(q);
     }
   });
 
-  it('generates valid tickets across all 55 topics', () => {
+  it('generates valid tickets across all 70 topics', () => {
+    expect(CURRICULUM_TOPICS).toHaveLength(70);
     for (const topic of CURRICULUM_TOPICS) {
       const q = generateQuestionForTopic(topic, 'MIXED');
       assertValidTicketQuestion(q);
     }
   });
 
-  it('generates valid tickets across campaign levels including Message Cloze worlds 2..12', () => {
+  it('generates valid tickets across 384 campaign levels including Message Cloze worlds 2..12', () => {
+    expect(CAMPAIGN_LEVELS).toHaveLength(384);
     const tracker = createShiftSessionTracker(CAMPAIGN_LEVELS[0], 10);
-    const sampleShifts = [1, 11, 25, 45, 70, 95, 120];
+    const sampleShifts = [1, 32, 65, 110, 160, 210, 256, 300, 352, 384];
     for (const shiftNum of sampleShifts) {
       const lvl = CAMPAIGN_LEVELS[shiftNum - 1];
       const q = generateQuestionForLevel(lvl, lvl.primaryStep ?? 1, 'MIXED', [], tracker);
@@ -51,7 +55,7 @@ describe('questionGenerator', () => {
     }
 
     for (let world = 2; world <= 12; world++) {
-      const msg = generateMessageClozeQuestion((world - 1) * 10 + 5, world, tracker);
+      const msg = generateMessageClozeQuestion(getShiftNumber(world, 12), world, tracker);
       assertValidTicketQuestion(msg);
       expect(msg.inputMode).toBe('MESSAGE_CLOZE');
     }

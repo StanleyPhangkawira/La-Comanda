@@ -1,0 +1,175 @@
+import {
+  findVocabItemForToken,
+  getEnglishMeaningVariants,
+  getSpanishSynonyms,
+} from '../data/vocabCatalog';
+import { TicketQuestion } from '../types/game';
+import { numberToSpanishWords } from './numbersTimeEngine';
+
+function stripAccents(str: string): string {
+  return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function stripLeadingPronoun(str: string): string {
+  return str
+    .replace(
+      /^(yo|tú|tu|él|el|ella|usted|nosotros|nosotras|vosotros|vosotras|ellos|ellas|ustedes)\s+/i,
+      ''
+    )
+    .trim();
+}
+
+const CONTRAST_GUARDED_WORDS = new Set(['saber', 'conocer']);
+
+function getRegionalSynonymsSafe(word: string, allowContrastPairs: boolean): string[] {
+  const syns = getSpanishSynonyms(word);
+  if (allowContrastPairs) return syns;
+  const clean = word.trim().toLowerCase();
+  if (CONTRAST_GUARDED_WORDS.has(clean)) return [];
+  return syns.filter((s) => !CONTRAST_GUARDED_WORDS.has(s));
+}
+
+export interface AnswerValidationResult {
+  isCorrect: boolean;
+  softAccentWarning?: string;
+  strictAccentError?: boolean;
+}
+
+export function validateSpanishAnswer(
+  rawInput: string,
+  question: TicketQuestion
+): AnswerValidationResult {
+  const cleanInput = rawInput
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.,!?¡¿]/g, '')
+    .toLowerCase();
+  const baseTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])].map((t) =>
+    t.trim().replace(/\s+/g, ' ').replace(/[.,!?¡¿]/g, '').toLowerCase()
+  );
+
+  // Clean 1-to-1 English validation path for ES -> EN typing drills
+  if (question.answerLanguage === 'en') {
+    const engSet = new Set<string>(baseTargets);
+    for (const t of baseTargets) {
+      for (const variant of getEnglishMeaningVariants(t)) {
+        engSet.add(variant);
+        const stripped = variant.replace(/^(to|a|an|the)\s+/i, '').trim();
+        if (stripped) engSet.add(stripped);
+      }
+      const bare = t.replace(/^(to|a|an|the)\s+/i, '').trim();
+      if (bare) engSet.add(bare);
+    }
+    const cleanInputBare = cleanInput.replace(/^(to|a|an|the)\s+/i, '').trim();
+    if (engSet.has(cleanInput) || (cleanInputBare && engSet.has(cleanInputBare))) {
+      return { isCorrect: true };
+    }
+    return { isCorrect: false };
+  }
+
+  const expandedSet = new Set<string>(baseTargets);
+  const isWordLevelDrill = question.stepId === 0 || Boolean(question.isWordTranslation);
+
+  // Expand numeric literals into Spanish words symmetrically
+  for (const t of baseTargets) {
+    if (/^\d{1,4}$/.test(t)) {
+      const n = Number(t);
+      if (n >= 0 && n <= 9999) {
+        expandedSet.add(numberToSpanishWords(n));
+        expandedSet.add(numberToSpanishWords(n, 'm'));
+        expandedSet.add(numberToSpanishWords(n, 'f'));
+      }
+    }
+  }
+
+  // Regional synonym expansion (protecting contrast steps like Saber vs Conocer)
+  const allowContrast = isWordLevelDrill;
+  for (const t of baseTargets) {
+    for (const syn of getRegionalSynonymsSafe(t, allowContrast)) {
+      expandedSet.add(syn);
+    }
+    const bare = t.replace(/^(el|la|los|las|un|una)\s+/i, '').trim();
+    if (bare) {
+      for (const syn of getRegionalSynonymsSafe(bare, allowContrast)) {
+        expandedSet.add(syn);
+        const prefix = t.slice(0, t.length - bare.length);
+        if (prefix) expandedSet.add(`${prefix}${syn}`);
+      }
+    }
+  }
+
+  if (isWordLevelDrill) {
+    for (const t of baseTargets) {
+      const bare = t.replace(/^(el|la|los|las|un|una)\s+/i, '').trim();
+      if (bare) expandedSet.add(bare);
+      for (const enVar of getEnglishMeaningVariants(t)) expandedSet.add(enVar);
+      const item = findVocabItemForToken(bare || t);
+      if (
+        item &&
+        (item.wordType === 'adjective' || (question.isWordTranslation && item.wordType === 'noun'))
+      ) {
+        for (const f of item.forms) {
+          expandedSet.add(f.toLowerCase());
+        }
+      }
+    }
+    for (const syn of getRegionalSynonymsSafe(cleanInput, allowContrast)) {
+      if (expandedSet.has(syn)) {
+        return { isCorrect: true };
+      }
+    }
+  }
+
+  // Build candidate forms for player input (including digit -> word expansion if numeric)
+  const inputCandidates = new Set<string>([cleanInput]);
+  if (/^\d{1,4}$/.test(cleanInput)) {
+    const numVal = Number(cleanInput);
+    if (numVal >= 0 && numVal <= 9999) {
+      inputCandidates.add(numberToSpanishWords(numVal));
+      inputCandidates.add(numberToSpanishWords(numVal, 'm'));
+      inputCandidates.add(numberToSpanishWords(numVal, 'f'));
+    }
+  }
+
+  const targets = Array.from(expandedSet);
+
+  for (const candidateInput of inputCandidates) {
+    for (const target of targets) {
+      if (candidateInput === target) {
+        return { isCorrect: true };
+      }
+      if (question.stepId !== 4) {
+        if (stripLeadingPronoun(candidateInput) === stripLeadingPronoun(target)) {
+          return { isCorrect: true };
+        }
+      }
+    }
+  }
+
+  for (const candidateInput of inputCandidates) {
+    for (const target of targets) {
+      const inputNoAccent = stripAccents(candidateInput);
+      const targetNoAccent = stripAccents(target);
+      const proDropMatch =
+        question.stepId !== 4 &&
+        stripAccents(stripLeadingPronoun(candidateInput)) ===
+          stripAccents(stripLeadingPronoun(target));
+
+      if (inputNoAccent === targetNoAccent || proDropMatch) {
+        if (question.strictGrammaticalAccent) {
+          return {
+            isCorrect: false,
+            strictAccentError: true,
+          };
+        } else {
+          return {
+            isCorrect: true,
+            softAccentWarning: `Accepted! Watch the written accent in "${question.correctAnswer}".`,
+          };
+        }
+      }
+    }
+  }
+
+  return { isCorrect: false };
+}

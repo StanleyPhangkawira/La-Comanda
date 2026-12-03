@@ -1,56 +1,67 @@
-# La Comanda · Gameplay & Decoration Progression Guide (120 Levels)
+# La Comanda · Gameplay & Decoration Progression Guide (384 Levels)
 
-> Strictly **gameplay and visual decoration** reference derived directly from live engine & art source files (`src/data/curriculum.ts`, `src/engine/tableProgression.ts`, `src/engine/shiftInitialization.ts`, `src/engine/floorSimHelpers.ts`, `src/utils/progressStorage.ts`, `src/components/ElectricityWiringModal.tsx`, `src/components/IsometricCafeFloor.tsx`, `src/data/worldThemes.ts`, and `src/components/decor/*.tsx`). Language/Spanish topics and grammar recipes are intentionally omitted here (see `/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md` for language pacing).
+> Strictly **gameplay and visual decoration** reference derived directly from live engine & art source files (`src/data/curriculum/worldScale.ts`, `src/data/curriculum/worlds.ts`, `src/data/curriculum/difficultyProfiles.ts`, `src/engine/worldMechanics.ts`, `src/engine/worldExclusiveLayouts.ts`, `src/engine/progression/shiftTableLayouts.ts`, `src/engine/progression/colorAndArchetypeRules.ts`, `src/components/floor/floorUpgradeVisualFlags.ts`, `src/components/wiringModalLogic.ts`, `src/utils/bistroUpgrades.ts`, and `src/components/map/*`). Language/Spanish topics and grammar recipes live in [/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md](file:///d:/.La%20Comanda/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md).
 
 ---
 
-## 1. Global Systems, Unlock Pacing & Spacing Audit
+## 1. Global Systems, 4-Act Cadence & Unlock Pacing
 
-### 1.1 Major Gameplay Milestone Timeline
+### 1.1 32-Level Per-World 4-Act Blueprint
+- **Campaign Scale (`worldScale.ts`):** **12 Worlds × 32 Levels = 384 Shifts** (`LEVELS_PER_WORLD = 32`, `TOTAL_WORLDS = 12`, `TOTAL_CAMPAIGN_LEVELS = 384`, max **1,152★** at 96★/world).
+- **Star Unlocks (`worlds.ts`):** `0★` (W1) → `44★` (W2) → `88★` (W3) → `132★` (W4) → `176★` (W5) → `220★` (W6) → `264★` (W7) → `308★` (W8) → `352★` (W9) → `396★` (W10) → `440★` (W11) → `484★` (W12) (~46% per world).
+- **Per-World Shift Mix (32 Shifts):** `16 Vocab · 6 Grammar · 4 Review (SRS) · 3 Message · 1 Rush · 2 Boss` split cleanly into **4 Acts of 8 Shifts**:
+  - **Act 1 (`x1–x8`):** `Vocab, Vocab, Grammar, Vocab, Vocab, Grammar, Vocab, Review` (50/50 Act 1 SRS)
+  - **Act 2 (`x9–x16`):** `Vocab, Vocab, Grammar, Message, Vocab, Vocab, Review, Boss` (Mid-World Boss at `x16`)
+  - **Act 3 (`x17–x24`):** `Vocab, Grammar, Vocab, Vocab, Grammar, Message, Vocab, Review` (70/30 Global Recall SRS at `x24`)
+  - **Act 4 (`x25–x32`):** `Vocab, Vocab, Grammar, Vocab, Message, Review, Rush, Boss` (SRS Gauntlet `x30`, Rush `x31`, World Boss `x32`)
+- **Service Map 4-Act UI & `6p` Fix (`src/components/map/*`):** `ServiceMapView.tsx` splits each world into 4 Act tabs (`ServiceMapActPills`) with `SRS`, `MID`, `RUSH`, and `BOSS` badges, and `formatTableComposition` in `serviceMapBadges.tsx` accurately renders `2p`, `4p`, **and `6p`** table counts in the shift preview dock.
+
+### 1.2 Major Gameplay Milestone Timeline
 | Shift | World | Unlock Category | What Is Introduced | Exact Runtime Rule / Parameters |
 |---:|:---:|---|---|---|
-| **1** | W1 | Core Floor, Colors & Guest | **Color-Match Seating**, **Regulars (`REGULAR`)**, 3-table floor | `CORAL` (Red) & `TEAL` (Blue) outfits/chairs; `[2,2,2]` (`6` seats); balanced `1.0×` guest multipliers |
-| **2** | W1 | Onboarding UX | **3-Second Floor Diff Preview** | Highlights `N-1 → N` table additions/upgrades, station unlocks & decor upgrades for `3.0s` (skipped on all World Openers `1, 11, 21, …, 111`) |
-| **3** | W1 | Table Capacity | **4-Seat Tables** | First `4p` table added (`[2,2,2,4]`, `10` seats); enables 3–4p parties |
-| **5** | W1 | Hazard Station | **Breaker Box Power Outages (3 Wire Pairs)** | Cuts power mid-shift; freezes cooking/eating/devices and drains hearts (`1.25×` floor / `0.55×` modal) until rewired |
-| **6** | W1 | Guest & Floor | **Café Writers (`WRITER`)** + **Pre-Colored Chairs (`Shift x6+`)** | Reworked from Beanie; `1.45×` read/eat, `0.8×` drain, **forced typed Spanish answers (`CLOZE`)**; shifts `6–10` per world spawn uniform/checkered/mixed/empty pre-colored chairs |
-| **7** | W1 | Counter Station | **Rotary Phone Takeout & Packaging Table** | `+1–2` solo To-Go orders/shift; unanswered ring every `10s` drops all seated guests `−1♥`; orders box at Packaging Table |
-| **9** | W1 | Shift Mode | **`Rush` Mode** | High-density wave pace (`targetWeight +5`, faster `baseSpawnIntervalMs`) |
-| **10** | W1 | Shift Mode | **`Boss` Mode** | World finale spike (`targetWeight +8`, fastest world spawn interval) |
-| **11** | W2 | Support Station & Guest | **Chilled Drink Cooler** + **Old Men (`OLD_MAN`)** | Cooler refreshes every `24s` base (`+1♥` waiting/seated + **`10s` patience freeze**; unlocks Lv.1 if Shop Lv.4+); Old Men read/eat `1.45×` slower with `0.8×` drain |
-| **13** | W2 | Guest | **Nerds (`NERD`)** | Reworked from Glasses; `1.45×` read/eat, `0.8×` drain, **hates noise** (unanswered Rotary Phone rings drop **`−2♥`** instead of `−1♥`) |
-| **16** | W2 | VIP Guest | **Food Critic (`CRITIC`)** | Replaces 1 floor party slot with a `1p` VIP (`2×` Tips, wrong answer `−1♥`, prioritizes words revealed via **"I don't know"** before random weak words, clears a logged mistake if answered cleanly) |
-| **18** | W2 | Shift Mode | **`Message` Mode** | Multi-blank note orders; calmer base heart timer (`23s / 21s / 19s` vs `20s / 18s / 16s`) |
-| **21** | W3 | Booth Color | **Yellow (`GOLD`)** | 3rd chair/outfit color unlocked across booths and outfits |
-| **26** | W3 | Support Station | **Host Podium** | `7s` use, `28s` recharge; restores `+1♥` and applies **`10s` patience freeze** (matching chilled drinks) to all waiting parties at the door |
-| **31** | W4 | Table Size & Guest | **6-Seat Tables** + **Businessmen (`BUSINESSMAN`)** | Supports 5–6p parties (`[2,2,4,6]`); Businessmen pay `+25%` Tips but mistakes cost `−1♥` *(note: Service Map dock omits 6p count)* |
-| **33** | W4 | Guest | **Business Women (`BUSINESS_WOMAN`)** | Read/eat at `0.58×` time with `1.1×` faster patience drain |
-| **34** | W4 | Support Station | **Acoustic Vinyl Player** | Limited turntable (`2` uses/shift, `12s` active spin, `28s` cooldown); blocks phone-ring noise penalties across seated tables and slows patience drain (`×0.75`) |
-| **35** | W4 | Hazard Escalation | **Breaker Box: 3 → 4 Wire Pairs** | Increases wiring puzzle pair count from 3 to 4 |
-| **41** | W5 | Service Loop, Color & Guest | **Dessert Stand** + **Purple (`PLUM`)** + **Tourists (`TOURIST`)** | `20%` seated parties order dessert after eating; 4th booth color; Tourists pay `+10%` Tips & request `1s` café photos (`+1♥` + bonus) |
-| **44** | W5 | Guest | **Artists (`ARTIST`)** | Reworked from Beret; earns seat-match heart/tip/streak rewards on a **different locked chair color OR an empty chair** (rather than matching colors) |
-| **47** | W5 | Helper NPC | **Bistro Stylist NPC** | Idle waving helper by entrance (1 use per floor table, cooldowns spaced toward `shiftLength − 30s`); drag/click onto an **empty** plain table for a `12s` full-table smoke setup (icon-only progress ring over smoke, continuous decorating audio, `0.85s` proud finish jump & customer-like poof out), dressing the table in a **world-specific cloth & glowing centerpiece (`W1–W12`)** (`+25%` patience / `0.75×` drain) |
-| **51** | W6 | Guest | **Couples (`COUPLE`, 2p)** | Paired Man & Woman (`size = 2`); `25%` less patient (`1.25×` drain) on plain tables, boosted to **`+25%` patience (`0.75×` drain)** on Stylist-decorated candle tables |
-| **55** | W6 | Service Loop | **Savory Tapas Stand** | Lower-kitchen warmer (`Lv.55+`); `24%` of seated guests crave a **pre-meal Tapas appetizer** while reading or before main food is served (briefly pauses patience drain + grants `+1♥` & bonus score/tips); Dessert (`Lv.41+`) stays strictly post-meal |
-| **61** | W7 | Booth Color | **Green (`GREEN`)** | 5th and final chair/outfit color unlocked |
-| **75** | W8 | Hazard Escalation | **Breaker Box: 4 → 5 Wire Pairs** | Maximum wiring puzzle complexity (5 pairs) |
-| **82** | W9 | World-Exclusive Seating | **Night-Market Spice Counter Bar** (`EXPANDED` room) | W9 L2–10 exclusive: unified seamless 6-stool copper-and-cedar counter (`barSeatIndex: 0..5`) allowing **any combination of parties totaling ≤ 6** simultaneously (e.g., `3+2+1`, `2+2+1+1`, `4+2`, `6`) seated strictly **left-to-right in waiting-line order** with back-facing (upward) customer sprites, independent per-party orders/bussing (`0.75×` quick bus), and per-stool color streaks |
-| **102** | W11 | World-Exclusive Seating | **Scenic Edge Seats** (La Concha Harbor View) | W11 L2–10 exclusive: back-row harbor tables (`isScenic`) grant **Tourists, Couples & Critics** `+1♥` on seating & `+18%` tips (Tourists auto-skip photo requests); **Writers & Nerds** indoors (`seatZone: 'INDOOR'`) gain `0.85×` patience drain |
-| **103** | W11 | World-Exclusive Layout | **Indoor Lounge + Exterior Sidewalk Patio** (`EXPANDED` room) | W11 L3–10 exclusive: glass conservatory divider at `y = 295` with 4 walkable French-door archways splits 3 scenic patio tables (`y = 146`) from 5–6 indoor tables (`y = 422, 622`); harbor weather cycles `CLEAR` / `SUNBURST` (`+25%` patio tips) / `RAIN` (`1.45×` uncovered patio drain); clickable **3D Brass Awning Crank** deploys `18s` striped canopy (`8s` cooldown) |
-| **112** | W12 | World-Exclusive Seating | **Imperial Plush Lounge Booths** (`EXPANDED` room) | W12 L2–10 exclusive: `2` (`Lv.112–115`) or `3` (`Lv.116–120`) back-row tufted velvet banquettes (`colorLocked` to distinct palette hues at shift start — never recolored on mismatch); grants `+30%` patience (`0.70×` drain) & `+20%` tips with `2×` bus duration |
-| **117** | W12 | Max Floor Cap | **48-Seat Imperial Floor** | All 8 slots reach `[6,6,6,6,6,6,6,6]` (including 3 back-row `6p` Plush Lounge Booths) |
+| **1** | W1 L1 | Core Floor, Colors & Guest | **Color-Match Seating**, **Regulars (`REGULAR`)**, 3-table floor | `CORAL` (Red) & `TEAL` (Blue) outfits/chairs; `[2,2,2]` (`6` seats); balanced `1.0×` multipliers |
+| **2** | W1 L2 | Onboarding UX | **3-Second Floor Diff Preview** | Pulses `N-1 → N` table additions/upgrades, station unlocks & decor upgrades for `3.0s` (skipped on all World Openers `x1`; W9 L2 omits old-room table flicker) |
+| **4** | W1 L4 | Table Capacity | **First 4-Seat Table** | `[2,2,2,4]` (`10` seats); enables 3–4p parties |
+| **5** | W1 L5 | Hazard Station | **Breaker Box Power Outages (3 Wire Pairs)** | `STATION_UNLOCK_SHIFTS.electricityPanel = 5`; cuts power mid-shift, freezes cooking/eating/devices & drains hearts (`1.25×` floor / `0.55×` modal) |
+| **6** | W1 L6 | Guest & Decor | **Café Writers (`WRITER`)** + **Host Carpet Beat** | `1.45×` read/eat, `0.8×` drain, `1.05×` tips, **forced typed Spanish (`CLOZE`)** |
+| **9** | W1 L9 | Counter Station | **Rotary Phone Takeout & Packaging Table** | `STATION_UNLOCK_SHIFTS.phoneOrders = 9`; `+1–2` solo To-Go orders/shift (`35%` W5 / `65%` W3); `10.0s` ring drains seated guests `−1♥`; `1.6s` wrap |
+| **12** | W1 L12 | Shift Mode | **`Message` Mode** | 3-blank `MESSAGE_CLOZE` notes; calmer base heart timer (`23s / 21s / 19s` vs `20s / 18s / 16s`) |
+| **14** | W1 L14 | Guest | **Old Men (`OLD_MAN`)** | `1.45×` read/eat, `0.8×` drain |
+| **16** | W1 L16 | Shift Mode | **First Mid-World `Boss`** | Act 2 capstone (`x16`, `+4` base weight) |
+| **17** | W1 L17 | Floor & Decor | **Pre-Colored Chairs (`x17+`)** + **Walls/Windows/Planters** | `levelInWorld >= 17` spawns uniform/checkered/mixed/empty pre-colored chairs |
+| **31** | W1 L31 | Shift Mode | **First `Rush` Mode** | High-density wave pace (`x31`, `+5` base weight) |
+| **32** | W1 L32 | Shift Mode | **First World Finale `Boss`** | World capstone (`x32`, `+8` base weight, `0–2` W5 notes W2+) |
+| **33** | W2 L1 | Support Station | **Chilled Drink Cooler** | `STATION_UNLOCK_SHIFTS.drinkCooler = 33`; refreshes every `24s` base (`+1♥` waiting/seated + **`10.0s` patience freeze**; unlocks Lv.1+ if Shop Lv.4+) |
+| **35** | W2 L3 | Guest | **Nerds (`NERD`)** | `1.45×` read/eat, `0.8×` drain, **hates noise** (`−2♥` on unanswered Rotary Phone ring) |
+| **38** | W2 L6 | VIP Guest | **Food Critic (`CRITIC`)** | `CRITIC_UNLOCK_SHIFT = 38`; `1p` VIP slot (`2.0×` Tips, wrong answer `−1♥`, `0.9×` read/eat, prioritizes **"I don't know"** reveals, clears logged mistake if clean) |
+| **65** | W3 L1 | Booth Color | **Yellow (`GOLD`)** | 3rd chair/outfit color unlocked across booths and outfits |
+| **70** | W3 L6 | Support Station | **Host Podium** | `STATION_UNLOCK_SHIFTS.podium = 70`; `7.0s` use, `28.0s` recharge; `+1♥` & **`10.0s` patience freeze** for waiting parties |
+| **97** | W4 L1 | Table, Guest & Hazard | **6-Seat Tables** + **Businessmen (`BUSINESSMAN`)** + **4-Wire Breakers** | `[2,2,4,6]` (`14` seats, 5–6p parties); Businessmen pay `+25%` Tips (wrong `−1♥`); Breaker Box scales `3 → 4` wire pairs (`W4–W7`) |
+| **103** | W4 L7 | Guest | **Business Women (`BUSINESS_WOMAN`)** | Fast read/eat (`0.58×`) with `1.1×` faster patience drain |
+| **105** | W4 L9 | Support Station | **Acoustic Vinyl Player** | `STATION_UNLOCK_SHIFTS.vinylPlayer = 105`; `2` uses/shift, `12.0s` active, `28.0s` cooldown; blocks phone noise & slows drain (`0.75×`) |
+| **129** | W5 L1 | Service Loop, Color & Guest | **Dessert Stand** + **Purple (`PLUM`)** + **Tourists (`TOURIST`)** | `STATION_UNLOCK_SHIFTS.dessertStand = 129` (`22%` post-meal dessert, `2.6s`); 4th booth color; Tourists `+10%` Tips & `1.0s` café photos |
+| **137** | W5 L9 | Guest | **Artists (`ARTIST`)** | `+5%` Tips; earns seat-match rewards on a **different locked chair color OR an empty chair** |
+| **145** | W5 L17 | Helper NPC | **Bistro Stylist NPC** | `STYLIST_UNLOCK_SHIFT = 145`; up to `tableCount` uses/shift (`12.0s` setup, `12.0s` respawn, spaced toward `shiftLength − 30s`); dresses empty plain tables in **W1–W12 cloth & centerpiece** (`0.75×` drain) |
+| **161** | W6 L1 | Guest | **Couples (`COUPLE`, 2p)** | `+10%` Tips; `1.25×` drain on plain tables vs **`0.75×` drain** on Stylist-decorated candle tables |
+| **173** | W6 L13 | Service Loop | **Savory Tapas Stand** | `STATION_UNLOCK_SHIFTS.tapasStand = 173`; `24%` of seated guests crave pre-meal Tapas (`2.2s`; pauses drain, `+1♥` & bonus tips) |
+| **193** | W7 L1 | Booth Color | **Green (`GREEN`)** | 5th and final chair/outfit color unlocked |
+| **225** | W8 L1 | Hazard Escalation | **Breaker Box: 4 → 5 Wire Pairs** | `getWirePairCountForLevel` scales to maximum 5 wire pairs (`W8–W12`) |
+| **258–288** | W9 L2–32 | World-Exclusive Seating | **Night-Market Spice Counter Bar** (`EXPANDED` room) | Unified 6-stool copper-and-cedar counter (`barSeatIndex: 0..5`) seating **any combination totaling `≤ 6`** left-to-right, back-facing sprites, `0.75×` quick bus (`1.125s`), per-stool streaks |
+| **322–352** | W11 L2–32 | World-Exclusive Seating | **Scenic Edge Seats** (La Concha Harbor View) | Back-row harbor tables (`isScenic`) grant **Tourists, Couples & Critics** `+1♥` on seating & `+18%` tips (Tourists auto-skip photos); **Writers & Nerds** indoors (`seatZone: 'INDOOR'`) gain `0.85×` drain |
+| **323–352** | W11 L3–32 | World-Exclusive Layout | **Indoor Lounge + Exterior Sidewalk Patio** (`EXPANDED` room) | Glass conservatory (`y = 295`, 4 archways) splits 3 Scenic Patio tables (`y = 146`) from 5–6 Indoor tables (`y = 422, 622`); weather cycles `CLEAR` / `SUNBURST` (`+25%` patio tips) / `RAIN` (`1.45×` uncovered drain); **3D Brass Awning Crank** (`18.0s` cover, `8.0s` CD) |
+| **354–384** | W12 L2–32 | World-Exclusive Seating | **Imperial Plush Lounge Booths** (`EXPANDED` room) | `2` (`L2–16`) or `3` (`L17–32`) back-row `colorLocked` velvet banquettes (`0.70×` drain, `+20%` tips, `2.0×` bus duration) |
+| **377–384** | W12 L25–32 | Max Floor Cap | **48-Seat Imperial Floor** | All 8 slots reach `[6,6,6,6,6,6,6,6]` (3 back-row `6p` Plush Booths + 5×`6p` tables) |
 
-### 1.2 Intra-World Decoration Cadence (Repeats Inside Every World)
-Every 10-shift world follows the exact same 5-beat visual progression (`displayedLevelInWorld = 1..10`):
+### 1.3 Intra-World Decoration Cadence (`DECOR_UPGRADE_BEATS`)
+Every 32-shift world repeats the exact same 5-beat visual progression (`levelInWorld = 1..32` in `floorUpgradeVisualFlags.ts` & `shiftTableLayouts.ts`):
 - **Shift `x1` (World Opener):** Full World Theme swap — wall/wainscoting palette, window silhouette, sky gradient, flower boxes, corner planter plant/pot style, base dining floor pattern, host carpet silhouette, kitchen tiles, awning & pass counter colors.
-- **Shift `x3`:** **Host Carpet Upgrade (`isCarpetUpgraded`)** — adds stitched/accent border trim and world-specific medallions at the 6 waiting-queue slots.
-- **Shift `x4`:** **World-Specific Table & Chair Shapes (`isFurnitureUpgraded`)** — upgrades every dining table rim/apron/silhouette and `BoothChairSVG` backrest/legs into a distinct design tailored to Worlds 1–12.
-- **Shift `x5`:** **Walls, Windows & Planters Upgrade (`isDecorUpgraded`)** — adds brass window canopy rail + world-specific window ornament (wrought-iron balcony rails for `café`/`arched`; crimson theater drape & gold clasp for `starry`; rope swag & hanging brass lantern for `porthole`; trailing vines & berries for all others), bronze backplates & larger warm halos on wall sconces, dashed accent rims on decorative wall plates, and glazed/gilded rims + extra blooms/fruits on corner planters.
-- **Shift `x7`:** **Dining Floor Upgrade + Centerpiece Carpet (`isFloorUpgraded`)** — upgrades the base dining floor tiles/planks into an ornate floor pattern AND reveals a world-unique centerpiece rug under the central tables.
-- **Shifts `x2, x6, x8, x9, x10`:** No decoration change (`—`).
+- **Shift `x6` (`isCarpetUpgraded`):** **Host Carpet Upgrade** — adds stitched/accent border trim and world-specific medallions at the 6 waiting-queue slots.
+- **Shift `x11` (`isFurnitureUpgraded`):** **World-Specific Table & Chair Shapes** — upgrades every dining table rim/apron/silhouette and chair backrest/legs into a distinct design tailored to Worlds 1–12.
+- **Shift `x17` (`isDecorUpgraded` + `shouldPreColorSeats`):** **Walls, Windows & Planters Upgrade + Pre-Colored Chairs** — adds brass window canopy rail + world-specific window ornament, bronze sconce backplates & wider halos, accented wall plates, ornate pot trims, and activates pre-colored chairs (`x17–x32`).
+- **Shift `x23` (`isFloorUpgraded`):** **Dining Floor Upgrade + Centerpiece Carpet** — upgrades the base dining floor tiles/planks into an ornate floor pattern AND reveals a world-unique centerpiece rug under the central tables.
 
-### 1.3 World Visual Themes & Component Reuse Map
-| World | Theme Name | Window SVG Style | Corner Plant SVG | Host Carpet Silhouette (+ `x3` Upgrade) | Dining Floor (`x1` Base → `x7` Upgraded + Center Rug) |
+### 1.4 World Visual Themes & Component Reuse Map
+| World | Theme Name | Window SVG Style | Corner Plant SVG | Host Carpet Silhouette (+ `x6` Upgrade) | Dining Floor (`x1` Base → `x23` Upgraded + Center Rug) |
 |:---:|---|---|---|---|---|
 | **W1** | Terracotta Morning Café | `café` (shuttered rectangle) | `bush` | Pill kilim runner w/ corner tassels (+ gold diamond medallions) | Amber checkerboard → Diamond tiles + Jute/terracotta oval medallion rug |
 | **W2** | Patio Andaluz Courtyard | `arched` (Moorish arch) | `olive` | Scalloped Moorish arch-lobe (+ cobalt/amber star medallions) | Sandstone pavers → Azulejo blue tilework + Recessed courtyard mosaic carpet |
@@ -65,192 +76,453 @@ Every 10-shift world follows the exact same 5-beat visual progression (`displaye
 | **W11** | San Sebastián Harbor Terrace | `porthole` *(reuses W5 silhouette)* | `palm` *(reuses W5 silhouette)* | Stadium-pill harbor runner (+ harbor wave ripples) | Pale slate terrazzo → Diamond compass tiles + Indigo oval rug |
 | **W12** | Gran Plaza Real Salón | `starry` *(reuses W8 silhouette)* | `bonsai` *(reuses W8 silhouette)* | Baroque scroll w/ brass corner orbs *(reuses W8 silhouette)* (+ gala stars) | Cream/tan plaza diamonds → Gold-bordered imperial star tiles + Plum/gold banquet rug |
 
-### 1.4 Supporting Mechanics: Shop Upgrades, Archetypes & Star Pacing
-- **5 Bistro Shop Upgrades (Lv.1 → Lv.5):**
-  - `espresso_pass` (Chef Cook Time): `4.5s → 4.0s → 3.6s → 2.0s → 1.4s`
-  - `velvet_cushions` (Heart Timer Offset): `-1.5s → -0.75s → ±0s → +5.0s → +7.5s`
-  - `drink_cooler` (Cooler Refresh & Unlock): `24s (Lv.11+) → 22s (Lv.11+) → 20s (Lv.11+) → 11s (unlocks Lv.1+) → 8s (unlocks Lv.1+)`; always grants `+1♥` & `10s` patience freeze (`calmFreezeSec`)
-  - `bus_cart` (Guest Dine Time & Bus Bonus): `7.5s → 7.1s → 6.75s → 4.2s (+10 pts) → 3.3s (+16 pts)`
-  - `tip_jar` (Tip Multiplier): `0.85× → 0.92× → 1.0× → 1.3× → 1.5×`
-- **Difficulty Multipliers (`1★` / `2★` / `3★`):**
-  - Shift Weight Budget: `1.0× / 1.35× / 1.7×` of `getBaseShiftWeight(level)` (`18..54`).
-  - Heart Loss Base Interval: `20s / 18s / 16s` (`23s / 21s / 19s` on `Message` shifts), floored at `5s` after Cushion offsets. Patience hearts remain visible during eating/side-dish phases, and shift restarts draw fresh random seeds while keeping outfit color-pattern variety (`5` regular sprites + `8` special archetypes).
-- **Spacing & Pacing Audit Notes (For Future Balancing):**
-  1. **Expanded Mid-Game Arc (W1–W6):** Gameplay milestones now spread across Shifts `1–55`, pairing support tools (`Cooler` `Lv.11`, `Podium` `Lv.26`, `Acoustic Vinyl` `Lv.34`, `Bistro Stylist` `Lv.47`) and later archetypes (`Business Woman` `Lv.33`, `Artist` `Lv.44`, `Couple` `Lv.51`) with `Tapas` (`Lv.55`), `Green` booths (`Lv.61`), and 5-wire Breakers (`Lv.75`).
-  2. **Repeating `x6–x10` Seat Patterns & Back-Loaded `Message` Shifts:** Every world activates pre-colored chairs starting at Shift `x6`, while W9–W10 run 2 `Message` shifts (`x7, x8`), W11–W12 run 3 (`x6–x8` / `x5–x7`), and W12 ends with back-to-back `Rush` (`118, 119`) into `Boss` (`120`).
-  3. **Visual Asset Reuse in W9–W12:** Worlds 9–12 have original floors and palettes (plus new W9/W10/W11 host carpets), but reuse earlier `windowStyle` (`clockwork`, `arched`, `porthole`, `starry`), `plantStyle` (`citrus`, `olive`, `palm`, `bonsai`), and W8's Baroque host carpet on W12.
-  4. **Late-Game World Identity (W9, W11, W12):** Worlds 9, 11, and 12 now introduce dedicated spatial & seating mechanics (`EXPANDED` rooms on W9 L2+, W11 L3+, and W12 L2+), eliminating the old Lv.112 plateau by debuting Imperial Plush Lounge Booths on Shift 112.
+### 1.5 Supporting Mechanics: Shop Upgrades & Difficulty Profiles
+- **5 Bistro Shop Upgrades (`bistroUpgrades.ts`, Lv.1 → Lv.5):**
+  - `espresso_pass` (Chef Cook Time): `4.5s → 4.0s → 3.6s → 2.0s → 1.4s` (Costs: `0 / 120 / 260 / 520 / 920`)
+  - `velvet_cushions` (Heart Timer Offset): `-1.5s → -0.75s → ±0s → +5.0s → +7.5s` (Costs: `0 / 140 / 300 / 580 / 980`)
+  - `drink_cooler` (Cooler Refresh & Unlock): `24s (W2+) → 22s (W2+) → 20s (W2+) → 11s (Shift 1+) → 8s (Shift 1+)` (Costs: `0 / 110 / 240 / 480 / 840`); always grants `+1♥` & `10.0s` patience freeze
+  - `bus_cart` (Guest Dine Time & Bus Bonus): `7.5s → 7.1s → 6.75s → 4.2s (+10 pts) → 3.3s (+16 pts)` (Costs: `0 / 130 / 280 / 540 / 900`)
+  - `tip_jar` (Tip Multiplier): `0.85× → 0.92× → 1.0× → 1.3× → 1.5×` (Costs: `0 / 150 / 320 / 620 / 1080`)
+- **Difficulty Multipliers (`difficultyProfiles.ts`, `1★` / `2★` / `3★`):**
+  - Shift Weight Budget: `1.0× / 1.35× / 1.7×` of `getBaseShiftWeight(level)` (`18..54` across Shifts `1..384`).
+  - Heart Loss Base Interval: `20s / 18s / 16s` (`23s / 21s / 19s` on `Message` shifts; `21s / 19s / 17s` on `Review` shifts), floored at `5s` after Cushion offsets.
+  - Spawn Cadence Scaling (`spawnPacing.ts`): `1★ = baseSpawnIntervalMs`, `2★ = max(4800, 0.90×)`, `3★ = max(4300, 0.82×)` blended with Lv.1 throughput floor (`estimatedPeakQueue <= 5` across all `1,152` shift configs).
 
 ---
 
-## 2. All 120 Levels — Gameplay & Decoration Breakdown
+## 2. All 384 Levels (12 Worlds × 32 Shifts) — Gameplay & Decoration Breakdown
 
-> **Columns:** `Base Orders / Spawn` lists `LevelConfig.targetOrders` and `baseSpawnIntervalMs` (runtime campaign parties scale from `getBaseShiftWeight` × star tier, while `baseSpawnIntervalMs` drives spawn cadence). `Introduces (Gameplay)` marks *new* stations, mechanics, colors, customer types, shift modes, and table layout changes (`—` = pace/weight tuning only).
+> **Columns:** `Base Wt / Spawn` shows `getBaseShiftWeight(level)` (1★ weight budget; scales `1.35×` at 2★ and `1.7×` at 3★) and `baseSpawnIntervalMs`.
 
-### World 1: Opening Day at the Café *(Unlock: 0★ · Scale: 3→6 tbl · Spawn: 7800→5600ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **1** | **Vocab** · First Hellos & Drinks | `[2,2,2]` (3 tbl, 6 seats) | 6 · 7800ms | **Color-Match Seating** (`CORAL` Red, `TEAL` Blue); **Regulars (`REGULAR`)**; 3-table starter floor (no 3s diff preview) | **W1 Base Theme:** Terracotta café walls, shuttered `café` windows w/ flower boxes, `bush` planters, amber checkerboard floor, kilim host runner w/ tassels |
-| **2** | **Grammar** · "The" on the Menu | `[2,2,2]` (3 tbl, 6 seats) | 7 · 7400ms | **3s Floor Diff Preview** system debuts (`Lv > 1`); slightly faster spawn cadence | — |
-| **3** | **Vocab** · Morning Bakery & Counts | `[2,2,2,4]` (+1×4p → 4 tbl, 10 seats) | 8 · 7100ms | **First 4-Seat Table** (+4 seats) | **Host Carpet Upgrade:** Gold dashed inner border & diamond medallions along queue slots |
-| **4** | **Grammar** · "A" & Plurals | `[2,2,2,4]` (4 tbl, 10 seats) | 8 · 6900ms | Faster spawn cadence (`6900ms`) | **Furniture Shape Upgrade (`W1 x4+`):** Turned-stud bistro tables + spindle-arch chairs |
-| **5** | **Grammar** · What's Available? | `[2,2,2,4,2]` (+1×2p → 5 tbl, 12 seats) | 8 · 6700ms | **Breaker Box Outages (3 wire pairs)**; +1×2p table | **Walls, Windows & Planters Upgrade:** Brass canopy rail + window balcony rails; sconce backplates & wider halos; accented wall plates; ornate pot collar & extra berries |
-| **6** | **Vocab** · Hot, Cold & Sweet | `[2,2,2,4,2]` (5 tbl, 12 seats) | 8 · 6500ms | **Café Writers (`WRITER`)** (`1.45×` read/eat, `0.8×` drain, forced typed answers); **Pre-Colored Chairs (`W1 x6+`)**; faster spawn (`6500ms`) | — |
-| **7** | **Grammar** · Matching Adjectives | `[2,2,4,4,2]` (tbl #3 `2p→4p` → 5 tbl, 14 seats) | 9 · 6400ms | **Rotary Phone Takeout & Packaging Table** (1–2 solo calls/shift; `10s` ring drains `−1♥`); tbl #3 `2p→4p` | **Dining Floor Upgrade + Center Rug:** Amber checkerboard → warm diamond tiles + central jute & terracotta medallion oval rug |
-| **8** | **Vocab** · Hungry, Thirsty & Hurried | `[2,2,4,4,2]` (5 tbl, 14 seats) | 9 · 6300ms | Faster spawn cadence (`6300ms`) | — |
-| **9** | **Rush** · Week 1 Service Rush | `[2,2,4,4,2,4]` (+1×4p → 6 tbl, 18 seats) | 10 · 5800ms | **First `Rush` Shift Mode** (`+5` weight rush); +1×4p table (6 tbl) | — |
-| **10** | **Boss** · Café Grand Opening | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 12 · 5600ms | **First `Boss` Shift Mode** (`+8` weight finale, `5600ms`) | — |
+### World 1: Opening Day at the Café *(Unlock: 0★ · Shifts 1–32 · Scale: 3→6 tbl · Spawn: 7800→5500ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **1** (L1) | 1 | **Vocab** · First Hellos & Drinks | `[2,2,2]` (3 tbl, 6 seats) | 18 · 7800ms | **Color-Match Seating** (`CORAL` Red, `TEAL` Blue); **Regulars (`REGULAR`)**; 3-table starter floor (no 3s diff preview) | **W1 Base Theme:** Terracotta café walls, shuttered `café` windows w/ flower boxes, `bush` planters, amber checkerboard floor, kilim host runner w/ tassels |
+| **2** (L2) | 1 | **Vocab** · Morning Bakery & Dairy | `[2,2,2]` (3 tbl, 6 seats) | 18 · 7600ms | **3s Floor Diff Preview** debuts (`Lv > 1`, skipped on World Openers `x1`) | — |
+| **3** (L3) | 1 | **Grammar** · "The" on the Menu | `[2,2,2]` (3 tbl, 6 seats) | 18 · 7400ms | — | — |
+| **4** (L4) | 1 | **Vocab** · Fresh Fruit Basket | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 7200ms | **First 4-Seat Table** (`[2,2,2,4]`, 10 seats; enables 3–4p parties) | — |
+| **5** (L5) | 1 | **Vocab** · Garden Vegetables & Pantry | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 7100ms | **Breaker Box Power Outages (3 wire pairs)** (`STATION_UNLOCK_SHIFTS.electricityPanel`) | — |
+| **6** (L6) | 1 | **Grammar** · "A" & Plurals | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 6900ms | **Café Writers (`WRITER`)** (`1.45×` read/eat, `0.8×` drain, forced typed `CLOZE`) | **Host Carpet Upgrade (`x6`):** Gold dashed inner border & diamond medallions along queue slots |
+| **7** (L7) | 1 | **Vocab** · Tableware & Counter Service | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 6800ms | — | — |
+| **8** (L8) | 1 | **Review** · Act 1 Pantry Recall | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6800ms | **First SRS `Review` Shift** (`x8`: 50/50 Act 1 recall) | — |
+| **9** (L9) | 2 | **Vocab** · Bistro Mains & Seafood | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6700ms | **Rotary Phone Takeout & Packaging Table** (`+1–2` solo To-Go/shift; `10.0s` ring `−1♥`) | — |
+| **10** (L10) | 2 | **Vocab** · Flavors & Textures | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6600ms | — | — |
+| **11** (L11) | 2 | **Grammar** · Matching Adjectives | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6500ms | — | **Furniture Upgrade (`x11`):** Turned-stud bistro tables + spindle-arch chairs |
+| **12** (L12) | 2 | **Message** · Napkin Note: Breakfast Order | `[2,2,2,4,2]` (5 tbl, 12 seats) | 23 · 6700ms | **First `Message` Shift Mode** (3-blank notes, calmer `23/21/19s` heart timer) | — |
+| **13** (L13) | 2 | **Vocab** · Sizes, Shapes & Quality | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6500ms | — | — |
+| **14** (L14) | 2 | **Vocab** · Warm Welcomes & Courtesy | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6500ms | **Old Men (`OLD_MAN`)** (`1.45×` read/eat, `0.8×` drain) | — |
+| **15** (L15) | 2 | **Review** · Mid-World Prep Recall | `[2,2,2,4,2]` (5 tbl, 12 seats) | 21 · 6400ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **16** (L16) | 2 | **Boss** · Mid-World Boss: Brunch Rush | `[2,2,2,4,2]` (5 tbl, 12 seats) | 23 · 6100ms | **First Mid-World `Boss`** (`x16`, `+4` base weight) | — |
+| **17** (L17) | 3 | **Vocab** · Portions, Pairs & Counts | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6400ms | **Pre-Colored Chairs (`levelInWorld >= 17`)** | **Walls, Windows & Planters (`x17`):** Brass canopy + window balcony rails; sconce backplates & wider halos; accented wall plates; ornate pot collar + **Pre-Colored Chairs (`x17+`)** |
+| **18** (L18) | 3 | **Grammar** · Who Is Talking? | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6300ms | — | — |
+| **19** (L19) | 3 | **Vocab** · Everyday Objects & Essentials | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6300ms | — | — |
+| **20** (L20) | 3 | **Vocab** · Core Traits & Descriptions | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6200ms | — | — |
+| **21** (L21) | 3 | **Grammar** · Who We Are (Ser) | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6200ms | — | — |
+| **22** (L22) | 3 | **Message** · Bistro Greeting Card | `[2,2,4,4,2]` (5 tbl, 14 seats) | 23 · 6400ms | `Message` mode (3-blank notes) | — |
+| **23** (L23) | 3 | **Vocab** · First Kitchen & Everyday Verbs | `[2,2,4,4,2]` (5 tbl, 14 seats) | 19 · 6200ms | — | **Dining Floor + Center Rug (`x23`):** Amber checkerboard → warm diamond tiles + central jute & terracotta medallion oval rug |
+| **24** (L24) | 3 | **Review** · Café Counter Recall | `[2,2,4,4,2]` (5 tbl, 14 seats) | 22 · 6200ms | **First Global Recall (`x24`)**: SRS Global Recall (`70/30` all prior / current) | — |
+| **25** (L25) | 4 | **Vocab** · Herbs, Oils & Seasonings | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 20 · 6100ms | — | — |
+| **26** (L26) | 4 | **Vocab** · Feelings, States & Energy | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 20 · 6100ms | — | — |
+| **27** (L27) | 4 | **Grammar** · Hungry, Thirsty & Hurried | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 20 · 6000ms | — | — |
+| **28** (L28) | 4 | **Vocab** · Universal Everyday Expressions | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 20 · 6000ms | — | — |
+| **29** (L29) | 4 | **Message** · Opening Day Guestbook | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 23 · 6200ms | `Message` mode (3-blank notes) | — |
+| **30** (L30) | 4 | **Review** · World 1 SRS Gauntlet | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 22 · 6000ms | **First World SRS Gauntlet (`x30`)**: SRS Global Recall (`70/30` all prior / current) | — |
+| **31** (L31) | 4 | **Rush** · Opening Week Rush Hour | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 25 · 5700ms | **First `Rush` Shift Mode** (`x31`, `+5` base weight) | — |
+| **32** (L32) | 4 | **Boss** · Café Grand Opening Boss | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 28 · 5500ms | **First World Finale `Boss`** (`x32`, `+8` base weight) | — |
 
-### World 2: Who, Where & Asking Questions *(Unlock: 18★ · Scale: 4→7 tbl · Spawn: 6400→5200ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **11** | **Vocab** · Staff, Family & Guests | `[2,2,2,4]` (reset 6→4 tbl, 10 seats) | 8 · 6400ms | **Chilled Drink Cooler** (`24s` base refresh, `+1♥` & **`10s` patience freeze**); **Old Men (`OLD_MAN`)** (`1.45×` read/eat, `0.8×` drain); floor reset to 4 tbl | **W2 Base Theme:** Andaluz courtyard palette, `arched` shuttered windows, `olive` tree planters, sandstone pavers, scalloped Moorish arch-lobe runner |
-| **12** | **Grammar** · Who's Talking? | `[2,2,2,4]` (4 tbl, 10 seats) | 9 · 6200ms | Faster spawn cadence (`6200ms`) | — |
-| **13** | **Grammar** · Who We Are (Ser) | `[2,2,4,4]` (tbl #3 `2p→4p` → 4 tbl, 12 seats) | 9 · 6100ms | **Nerds (`NERD`)** (`1.45×` read/eat, `0.8×` drain, **`−2♥` unanswered phone noise**); Tbl #3 upgraded `2p→4p` (+2 seats) | **Host Carpet Upgrade:** Cream arch-lobe border & cobalt/amber star medallions |
-| **14** | **Grammar** · My, Your & Our | `[2,2,4,4]` (4 tbl, 12 seats) | 10 · 6000ms | Higher base order count & faster cadence | **Furniture Shape Upgrade (`W2 x4+`):** Chamfered Moorish tables w/ azulejo inlays + keyhole-arch iron chairs |
-| **15** | **Vocab** · Rooms & Neighborhood | `[2,2,4,4,2]` (+1×2p → 5 tbl, 14 seats) | 9 · 6000ms | +1×2p table added (5 tbl) | **Walls, Windows & Planters Upgrade:** Brass canopy + arched balcony rails; sconce backplates/halos; accented wall plates; glazed cobalt pot rim & extra olives/blooms |
-| **16** | **Grammar** · Where & How (Estar) | `[2,2,4,4,2]` (5 tbl, 14 seats) | 10 · 5900ms | **Food Critic (`CRITIC`)** (1 solo VIP/shift; `2×` Tips, wrong answer `−1♥`, prioritizes **"I don't know"** reveals, clears past mistake if clean) + **Pre-Colored Chairs (`W2 x6+`)** | — |
-| **17** | **Vocab** · Asking Everything! | `[2,2,4,4,2,4]` (+1×4p → 6 tbl, 18 seats) | 10 · 5800ms | +1×4p table added (6 tbl) | **Dining Floor Upgrade + Center Rug:** Sandstone pavers → blue Azulejo courtyard tilework + recessed cobalt/sandstone mosaic center carpet |
-| **18** | **Message** · Napkin Note: Welcome to Town | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 8 · 6200ms | **First `Message` Shift Mode** (multi-blank tickets, calmer `23/21/19s` heart timer) | — |
-| **19** | **Rush** · Lunch Counter Rush | `[2,2,4,4,2,4,2]` (+1×2p → 7 tbl, 20 seats) | 11 · 5400ms | **First 7-Table Floor** (+1×2p table) + W2 `Rush` | — |
-| **20** | **Boss** · Neighborhood Host | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 12 · 5200ms | W2 `Boss` (`5200ms`) | — |
+### World 2: People, Family & Neighborhood *(Unlock: 44★ · Shifts 33–64 · Scale: 4→7 tbl · Spawn: 6400→5200ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **33** (L1) | 1 | **Vocab** · Extended Family Circle | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6400ms | **Chilled Drink Cooler** (`24s` base refresh, `+1♥` & **`10.0s` patience freeze**); floor reset to 4 tbl | **W2 Base Theme:** Andaluz courtyard palette, `arched` shuttered windows, `olive` tree planters, sandstone pavers, scalloped Moorish arch-lobe runner |
+| **34** (L2) | 1 | **Vocab** · Friends, Neighbors & Guests | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6300ms | — | — |
+| **35** (L3) | 1 | **Grammar** · Where & How (Estar) | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6200ms | **Nerds (`NERD`)** (`1.45×` read/eat, `0.8×` drain, **`−2♥` unanswered phone noise**) | — |
+| **36** (L4) | 1 | **Vocab** · Rooms & Corners of Home | `[2,2,4,4]` (4 tbl, 12 seats) | 20 · 6200ms | — | — |
+| **37** (L5) | 1 | **Vocab** · Furniture & Cozy Spaces | `[2,2,4,4]` (4 tbl, 12 seats) | 20 · 6100ms | — | — |
+| **38** (L6) | 1 | **Grammar** · What Is Inside? (Hay) | `[2,2,4,4]` (4 tbl, 12 seats) | 21 · 6100ms | **Food Critic (`CRITIC`)** (1p VIP, `2.0×` Tips, wrong `−1♥`, prioritizes **"I don't know"** reveals) | **Host Carpet Upgrade (`x6`):** Cream arch-lobe border & cobalt/amber star medallions |
+| **39** (L7) | 1 | **Vocab** · Kitchen & Bath Appliances | `[2,2,4,4]` (4 tbl, 12 seats) | 21 · 6000ms | — | — |
+| **40** (L8) | 1 | **Review** · Home & Family Recall | `[2,2,4,4]` (4 tbl, 12 seats) | 23 · 6100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **41** (L9) | 2 | **Vocab** · Corner Shops & Town Square | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 6000ms | — | — |
+| **42** (L10) | 2 | **Vocab** · Streets, Buildings & Pets | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 6000ms | — | — |
+| **43** (L11) | 2 | **Grammar** · My, Your & Our | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 5900ms | — | **Furniture Upgrade (`x11`):** Chamfered Moorish tables w/ azulejo inlays + keyhole-arch iron chairs |
+| **44** (L12) | 2 | **Message** · Napkin Note: Welcome to Town | `[2,2,4,4,2]` (5 tbl, 14 seats) | 24 · 6100ms | `Message` mode (3-blank notes) | — |
+| **45** (L13) | 2 | **Vocab** · Character & Personality | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 5900ms | — | — |
+| **46** (L14) | 2 | **Vocab** · Appearance & Home Atmosphere | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 5900ms | — | — |
+| **47** (L15) | 2 | **Review** · Mid-World Neighborhood Recall | `[2,2,4,4,2]` (5 tbl, 14 seats) | 23 · 5900ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **48** (L16) | 2 | **Boss** · Mid-World Boss: Block Party | `[2,2,4,4,2]` (5 tbl, 14 seats) | 25 · 5700ms | Mid-World `Boss` (`+4` base weight) | — |
+| **49** (L17) | 3 | **Vocab** · Home & Social -ar Verbs I | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5900ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + arched balcony rails; sconce backplates/halos; accented plates; glazed cobalt pot rim + **Pre-Colored Chairs (`x17+`)** |
+| **50** (L18) | 3 | **Grammar** · Present Tense (-ar) | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
+| **51** (L19) | 3 | **Vocab** · Everyday -ar Verbs II | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
+| **52** (L20) | 3 | **Vocab** · Essential -er & -ir Verbs | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
+| **53** (L21) | 3 | **Grammar** · Present Tense (-er / -ir) | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 22 · 5700ms | — | — |
+| **54** (L22) | 3 | **Message** · Family Dinner & Chores Note | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 24 · 5900ms | `Message` mode (3-blank notes) | — |
+| **55** (L23) | 3 | **Vocab** · Household Tools & Supplies | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 22 · 5700ms | — | **Dining Floor + Center Rug (`x23`):** Sandstone pavers → blue Azulejo courtyard tilework + recessed cobalt/sandstone mosaic center carpet |
+| **56** (L24) | 3 | **Review** · Global Recall: W1–W2 Mix | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 24 · 5800ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **57** (L25) | 4 | **Vocab** · Local Professions & Helpers | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 22 · 5700ms | — | — |
+| **58** (L26) | 4 | **Vocab** · Places & Asking Around Town | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 22 · 5600ms | — | — |
+| **59** (L27) | 4 | **Grammar** · Asking Everything! | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 22 · 5600ms | — | — |
+| **60** (L28) | 4 | **Vocab** · Everyday Life & Home Glue | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 22 · 5600ms | — | — |
+| **61** (L29) | 4 | **Message** · Moving Day Neighbor Chat | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 25 · 5800ms | `Message` mode (3-blank notes) | — |
+| **62** (L30) | 4 | **Review** · World 2 SRS Gauntlet | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 24 · 5600ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **63** (L31) | 4 | **Rush** · Neighborhood Lunch Rush | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 27 · 5400ms | `Rush` mode (`+5` base weight) | — |
+| **64** (L32) | 4 | **Boss** · Neighborhood Host Boss | `[2,2,4,4,2,4,2]` (7 tbl, 20 seats) | 30 · 5200ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 3: The Daily Clock & Action Verbs *(Unlock: 36★ · Scale: 4→8 tbl · Spawn: 6200→5200ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **21** | **Vocab** · Days, Months & Time Words | `[2,2,4,4]` (reset 7→4 tbl, 12 seats) | 9 · 6200ms | **3rd Booth Color: Yellow (`GOLD`)**; floor reset | **W3 Base Theme:** Emerald & brass brasserie, `clockwork` gear windows, spiral `topiary` planters, oak planks, Art-Deco octagonal runner w/ brass stair rods |
-| **22** | **Grammar** · Exact Clock & Dates | `[2,2,4,4]` (4 tbl, 12 seats) | 9 · 6100ms | Faster spawn cadence (`6100ms`) | — |
-| **23** | **Vocab** · Everyday Actions (-ar) | `[2,2,4,4,4]` (+1×4p → 5 tbl, 16 seats) | 10 · 6000ms | +1×4p table added (5 tbl) | **Host Carpet Upgrade:** Gold inner rectangle & clockwork compass-wheel medallions |
-| **24** | **Grammar** · Present Tense (-ar) | `[2,2,4,4,4]` (5 tbl, 16 seats) | 10 · 5900ms | Faster spawn cadence (`5900ms`) | **Furniture Shape Upgrade (`W3 x4+`):** Chamfered brass-riveted tables + clockwork medallion chairs |
-| **25** | **Vocab** · Eating & Living (-er/-ir) | `[2,2,4,4,4,2]` (+1×2p → 6 tbl, 18 seats) | 10 · 5900ms | +1×2p table added (6 tbl) | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing window vines/berries; sconce backplates/halos; accented plates; ornate topiary pot & extra blooms |
-| **26** | **Grammar** · Present Tense (-er / -ir) | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 11 · 5800ms | **Host Podium** (`7s` activation, `28s` recharge; `+1♥` & **`10s` patience freeze** for waiting parties) + **Pre-Colored Chairs (`W3 x6+`)** | — |
-| **27** | **Grammar** · Have To & House Rules | `[2,2,4,4,4,2,2]` (+1×2p → 7 tbl, 20 seats) | 10 · 5800ms | +1×2p table added (7 tbl) | **Dining Floor Upgrade + Center Rug:** Oak planks → chevron parquet w/ brass rivets + crimson/gold octagonal centerpiece carpet |
-| **28** | **Message** · Weekly Shift Schedule | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 9 · 6000ms | W3 `Message` mode | — |
-| **29** | **Rush** · Clockwork Kitchen Rush | `[2,2,4,4,4,2,2,4]` (+1×4p → 8 tbl, 24 seats) | 11 · 5500ms | **First 8-Table Max Floor** (+1×4p table, 24 seats) + W3 `Rush` | — |
-| **30** | **Boss** · Master Scheduler Boss | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 13 · 5200ms | W3 `Boss` (13 base orders, `5200ms`) | — |
+### World 3: Daily Routine, Time & Market *(Unlock: 88★ · Shifts 65–96 · Scale: 4→8 tbl · Spawn: 6100→5000ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **65** (L1) | 1 | **Vocab** · Morning Self-Care Verbs | `[2,2,4,4]` (4 tbl, 12 seats) | 22 · 6100ms | **3rd Booth Color: Yellow (`GOLD`)**; floor reset to 4 tbl (12 seats) | **W3 Base Theme:** Emerald & brass brasserie, `clockwork` gear windows, spiral `topiary` planters, oak planks, Art-Deco octagonal runner w/ brass stair rods |
+| **66** (L2) | 1 | **Vocab** · Vanity, Pajamas & Alarm | `[2,2,4,4]` (4 tbl, 12 seats) | 22 · 6000ms | — | — |
+| **67** (L3) | 1 | **Grammar** · Morning & Night Reflexives | `[2,2,4,4]` (4 tbl, 12 seats) | 22 · 5900ms | — | — |
+| **68** (L4) | 1 | **Vocab** · Clocks, Shifts & Time Units | `[2,2,4,4,4]` (5 tbl, 16 seats) | 23 · 5900ms | — | — |
+| **69** (L5) | 1 | **Vocab** · Habits, Frequency & Rules | `[2,2,4,4,4]` (5 tbl, 16 seats) | 23 · 5800ms | — | — |
+| **70** (L6) | 1 | **Grammar** · Have To & House Rules | `[2,2,4,4,4]` (5 tbl, 16 seats) | 23 · 5800ms | **Host Podium** (`7.0s` use, `28.0s` recharge; `+1♥` & **`10.0s` freeze** for waiting line) | **Host Carpet Upgrade (`x6`):** Gold inner rectangle & clockwork compass-wheel medallions |
+| **71** (L7) | 1 | **Vocab** · Market Aisles & Deals | `[2,2,4,4,4]` (5 tbl, 16 seats) | 23 · 5800ms | — | — |
+| **72** (L8) | 1 | **Review** · Routine & Schedule Recall | `[2,2,4,4,4]` (5 tbl, 16 seats) | 25 · 5800ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **73** (L9) | 2 | **Vocab** · Money, Wallets & Budgets | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 23 · 5700ms | — | — |
+| **74** (L10) | 2 | **Vocab** · Buying, Spending & Choosing | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 23 · 5700ms | — | — |
+| **75** (L11) | 2 | **Grammar** · Wanting & Preferring (e→ie) | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 23 · 5600ms | — | **Furniture Upgrade (`x11`):** Chamfered brass-riveted tables + clockwork medallion chairs |
+| **76** (L12) | 2 | **Message** · Daily Schedule & Market List | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 26 · 5800ms | `Message` mode (3-blank notes) | — |
+| **77** (L13) | 2 | **Vocab** · Wardrobes & Everyday Wear | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 23 · 5700ms | — | — |
+| **78** (L14) | 2 | **Vocab** · Shoes, Accessories & Fabrics | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 23 · 5600ms | — | — |
+| **79** (L15) | 2 | **Review** · Mid-World Market Recall | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 25 · 5700ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **80** (L16) | 2 | **Boss** · Mid-World Boss: Market Day | `[2,2,4,4,4,2]` (6 tbl, 18 seats) | 27 · 5500ms | Mid-World `Boss` (`+4` base weight) | — |
+| **81** (L17) | 3 | **Vocab** · Style, Fit & Price Tags | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 23 · 5600ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + trailing vines/berries; sconce backplates/halos; accented plates; ornate topiary pot + **Pre-Colored Chairs (`x17+`)** |
+| **82** (L18) | 3 | **Grammar** · Can, Return & Cost (o→ue) | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 23 · 5500ms | — | — |
+| **83** (L19) | 3 | **Vocab** · Tastes, Reads & Free Time | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 24 · 5600ms | — | — |
+| **84** (L20) | 3 | **Vocab** · Shades, Patterns & Materials | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 24 · 5600ms | — | — |
+| **85** (L21) | 3 | **Grammar** · Likes & Dislikes (Gustar) | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 24 · 5500ms | — | — |
+| **86** (L22) | 3 | **Message** · Boutique Fitting & Gift Note | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 26 · 5700ms | `Message` mode (3-blank notes) | — |
+| **87** (L23) | 3 | **Vocab** · Planning & Everyday Action Verbs | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 24 · 5500ms | — | **Dining Floor + Center Rug (`x23`):** Oak planks → chevron parquet w/ brass rivets + crimson/gold octagonal centerpiece carpet |
+| **88** (L24) | 3 | **Review** · Global Recall: W1–W3 Mix | `[2,2,4,4,4,2,2]` (7 tbl, 20 seats) | 26 · 5600ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **89** (L25) | 4 | **Vocab** · Amounts, Limits & Contrast | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 24 · 5500ms | — | — |
+| **90** (L26) | 4 | **Vocab** · Booking, Signing & Feedback Verbs | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 24 · 5500ms | — | — |
+| **91** (L27) | 4 | **Grammar** · Pointing This & That | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 24 · 5400ms | — | — |
+| **92** (L28) | 4 | **Vocab** · Market & Schedule Phrases | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 24 · 5400ms | — | — |
+| **93** (L29) | 4 | **Message** · Weekend Market & Routine Recap | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 26 · 5600ms | `Message` mode (3-blank notes) | — |
+| **94** (L30) | 4 | **Review** · World 3 SRS Gauntlet | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 26 · 5400ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **95** (L31) | 4 | **Rush** · Clockwork Market Rush | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 29 · 5200ms | `Rush` mode (`+5` base weight) | — |
+| **96** (L32) | 4 | **Boss** · Routine & Market Boss | `[2,2,4,4,4,2,2,4]` (8 tbl, 24 seats) | 32 · 5000ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 4: Out & About in the City *(Unlock: 54★ · Scale: 4→8 tbl · Spawn: 6000→5100ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **31** | **Vocab** · Transit & Landmarks | `[2,2,4,6]` (reset 8→4 tbl, 14 seats) | 10 · 6000ms | **First 6-Seat Table** (5–6p parties); **Businessmen (`BUSINESSMAN`)** (`+25%` Tips, mistake `−1♥`); floor reset | **W4 Base Theme:** Plum & orchid velvet, `stained`-glass rose windows, `citrus` planters, pink hex tiles, linked petal-cloud velvet runner |
-| **32** | **Grammar** · Go, Do & Come | `[2,2,4,6]` (4 tbl, 14 seats) | 11 · 5800ms | Higher order target & faster cadence (`5800ms`) | — |
-| **33** | **Grammar** · Contractions (al / del) | `[2,2,4,6,4]` (+1×4p → 5 tbl, 18 seats) | 10 · 5800ms | **Business Women (`BUSINESS_WOMAN`)** (`0.58×` read/eat, `1.1×` drain); +1×4p table added (5 tbl) | **Host Carpet Upgrade:** Cream dashed contour & 4-petal flower medallions |
-| **34** | **Grammar** · Weekend & Trip Plans | `[2,2,4,6,4]` (5 tbl, 18 seats) | 11 · 5700ms | **Acoustic Vinyl Player** (`2` uses/shift, `12s` active, `28s` cooldown; blocks phone noise & `0.75×` drain); faster spawn (`5700ms`) | **Furniture Shape Upgrade (`W4 x4+`):** Serpentine-trim Modernisme tables + scalloped petal chairs |
-| **35** | **Grammar** · Happening Right Now | `[2,2,4,6,4,4]` (+1×4p → 6 tbl, 22 seats) | 11 · 5700ms | **Breaker Box: 3 → 4 Wire Pairs**; +1×4p table added | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate pot & extra citrus fruit |
-| **36** | **Vocab** · Weather, Seasons & Nature | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 10 · 5700ms | **Pre-Colored Chairs (`W4 x6+`)** *(same table count/spawn as Lv.35)* | — |
-| **37** | **Grammar** · Polite Directions & Commands | `[2,2,4,6,4,4,6]` (+1×6p → 7 tbl, 28 seats) | 11 · 5600ms | 2nd `6p` table added (7 tbl, 28 seats) | **Dining Floor Upgrade + Center Rug:** Pink hex → scalloped fan tile w/ gold dots + circular orchid/gold velvet centerpiece rug |
-| **38** | **Message** · City Guide & Meetup Text | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 9 · 5900ms | W4 `Message` mode | — |
-| **39** | **Rush** · Metro & Patio Rush | `[2,2,4,6,4,4,6,2]` (+1×2p → 8 tbl, 30 seats) | 12 · 5200ms | +1×2p table (8 tbl, 30 seats) + W4 `Rush` | — |
-| **40** | **Boss** · City Explorer Boss | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 14 · 5100ms | W4 `Boss` (14 base orders, `5100ms`) | — |
+### World 4: Out & About in the City *(Unlock: 132★ · Shifts 97–128 · Scale: 4→8 tbl · Spawn: 5900→5000ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **97** (L1) | 1 | **Vocab** · City Streets & Transit | `[2,2,4,6]` (4 tbl, 14 seats) | 25 · 5900ms | **First 6-Seat Table** (`[2,2,4,6]`, 5–6p parties); **Businessmen (`BUSINESSMAN`)** (`+25%` Tips, wrong `−1♥`); **Breaker Box: 3 → 4 Wire Pairs** | **W4 Base Theme:** Plum & orchid velvet, `stained`-glass rose windows, `citrus` planters, pink hex tiles, linked petal-cloud velvet runner |
+| **98** (L2) | 1 | **Vocab** · Airports & Boarding Gates | `[2,2,4,6]` (4 tbl, 14 seats) | 25 · 5850ms | — | — |
+| **99** (L3) | 1 | **Grammar** · Going to & From (al / del) | `[2,2,4,6]` (4 tbl, 14 seats) | 25 · 5800ms | — | — |
+| **100** (L4) | 1 | **Vocab** · Hotels & Reservations | `[2,2,4,6,4]` (5 tbl, 18 seats) | 25 · 5800ms | — | — |
+| **101** (L5) | 1 | **Vocab** · Maps & Urban Landmarks | `[2,2,4,6,4]` (5 tbl, 18 seats) | 25 · 5750ms | — | — |
+| **102** (L6) | 1 | **Grammar** · Go, Do & Come (Irregulars) | `[2,2,4,6,4]` (5 tbl, 18 seats) | 25 · 5700ms | — | **Host Carpet Upgrade (`x6`):** Cream dashed contour & 4-petal flower medallions |
+| **103** (L7) | 1 | **Vocab** · Commuting & City Motion | `[2,2,4,6,4]` (5 tbl, 18 seats) | 25 · 5700ms | **Business Women (`BUSINESS_WOMAN`)** (`0.58×` read/eat, `1.1×` drain) | — |
+| **104** (L8) | 1 | **Review** · Act 1 Transit SRS Review | `[2,2,4,6,4]` (5 tbl, 18 seats) | 27 · 5700ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **105** (L9) | 2 | **Vocab** · Weather & Daily Forecasts | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 25 · 5700ms | **Acoustic Vinyl Player** (`2` uses/shift, `12.0s` active, `28.0s` cooldown; blocks phone noise & `0.75×` drain) | — |
+| **106** (L10) | 2 | **Vocab** · Storms & Nature Escapes | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 25 · 5650ms | — | — |
+| **107** (L11) | 2 | **Grammar** · Por vs. Para in Town | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 25 · 5600ms | — | **Furniture Upgrade (`x11`):** Serpentine-trim Modernisme tables + scalloped petal chairs |
+| **108** (L12) | 2 | **Message** · Airport & Weather Meetup Note | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 27 · 5800ms | `Message` mode (3-blank notes) | — |
+| **109** (L13) | 2 | **Vocab** · Office & Workplace Essentials | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 25 · 5600ms | — | — |
+| **110** (L14) | 2 | **Vocab** · Professions & Colleagues | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 25 · 5600ms | — | — |
+| **111** (L15) | 2 | **Review** · Mid-World SRS Check | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 27 · 5550ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **112** (L16) | 2 | **Boss** · Central Station Mid-Boss | `[2,2,4,6,4,4]` (6 tbl, 22 seats) | 30 · 5300ms | Mid-World `Boss` (`+4` base weight) | — |
+| **113** (L17) | 3 | **Vocab** · University & Study Hall | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5600ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate pot & extra citrus fruit + **Pre-Colored Chairs (`x17+`)** |
+| **114** (L18) | 3 | **Grammar** · Street Directions & Commands | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5550ms | — | — |
+| **115** (L19) | 3 | **Vocab** · Deadlines & Daily Agendas | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5550ms | — | — |
+| **116** (L20) | 3 | **Vocab** · Everyday Action Glue | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5500ms | — | — |
+| **117** (L21) | 3 | **Grammar** · Happening Right Now | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5500ms | — | — |
+| **118** (L22) | 3 | **Message** · Downtown Directions & Work Text | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 27 · 5700ms | `Message` mode (3-blank notes) | — |
+| **119** (L23) | 3 | **Vocab** · Vivid City & Trip Adjectives | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 26 · 5500ms | — | **Dining Floor + Center Rug (`x23`):** Pink hex → scalloped fan tile w/ gold dots + circular orchid/gold velvet centerpiece rug |
+| **120** (L24) | 3 | **Review** · Global City SRS Recall | `[2,2,4,6,4,4,6]` (7 tbl, 28 seats) | 28 · 5500ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **121** (L25) | 4 | **Vocab** · City Services & Errands | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 26 · 5500ms | — | — |
+| **122** (L26) | 4 | **Vocab** · Practical Glue & Adverbs | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 26 · 5450ms | — | — |
+| **123** (L27) | 4 | **Grammar** · Weekend & Trip Plans (ir a) | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 26 · 5450ms | — | — |
+| **124** (L28) | 4 | **Vocab** · Knowing Facts & Places | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 26 · 5400ms | — | — |
+| **125** (L29) | 4 | **Message** · Weekend Itinerary & Work Email | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 28 · 5600ms | `Message` mode (3-blank notes) | — |
+| **126** (L30) | 4 | **Review** · World 4 SRS Gauntlet | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 28 · 5400ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **127** (L31) | 4 | **Rush** · Rush-Hour Metro Sprint | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 32 · 5100ms | `Rush` mode (`+5` base weight) | — |
+| **128** (L32) | 4 | **Boss** · Metropolis Explorer Boss | `[2,2,4,6,4,4,6,2]` (8 tbl, 30 seats) | 35 · 5000ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 5: Market, Money & Style *(Unlock: 72★ · Scale: 5→8 tbl · Spawn: 5900→5000ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **41** | **Vocab** · Money, Prices & Big Numbers | `[2,2,4,6,4]` (reset 8→5 tbl, 20 seats) | 10 · 5900ms | **Dessert Stand** (20% post-meal order); **4th Booth Color: Purple (`PLUM`)**; **Tourists (`TOURIST`)** (`+10%` Tips, `1s` café photos); floor reset | **W5 Base Theme:** Coastal navy & seafoam, twin brass `porthole` windows, `palm` planters, vertical driftwood planks, coiled hemp-rope oval mat |
-| **42** | **Grammar** · Counting to 9,999 & Ordinals | `[2,2,4,6,4]` (5 tbl, 20 seats) | 10 · 5800ms | Slightly faster cadence (`5800ms`) | — |
-| **43** | **Vocab** · Clothes, Colors & Fabrics | `[2,4,4,6,4,4]` (tbl #2 `2p→4p`, +1×4p → 6 tbl, 24 seats) | 10 · 5800ms | Tbl #2 `2p→4p` + 1×4p table added (6 tbl, 24 seats) | **Host Carpet Upgrade:** White horizontal bands & coastal wave stitch lines |
-| **44** | **Grammar** · Wanting & Preferring | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 12 · 5600ms | **Artists (`ARTIST`)** (bonus/streak on contrasting locked chair color OR empty chair); higher target (+2) & `5600ms` spawn | **Furniture Shape Upgrade (`W5 x4+`):** Planked driftwood tables + slatted coastal chairs |
-| **45** | **Grammar** · Can, Return & Try | `[2,4,4,6,4,4,6]` (+1×6p → 7 tbl, 30 seats) | 11 · 5600ms | +1×6p table added (7 tbl, 30 seats) | **Walls, Windows & Planters Upgrade:** Rope swag + hanging brass lantern between portholes; sconce backplates/halos; accented plates; ornate palm pot |
-| **46** | **Grammar** · Pointing This & That | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 12 · 5500ms | **Pre-Colored Chairs (`W5 x6+`)**; faster spawn cadence (`5500ms`) | — |
-| **47** | **Grammar** · Better, Worse & More | `[2,4,4,6,4,4,6,2]` (+1×2p → 8 tbl, 32 seats) | 12 · 5500ms | **Bistro Stylist NPC** (max `tableCount` uses/shift spaced toward `shiftLength − 30s`; `12s` full-table smoke setup w/ icon timer, continuous decorating audio, `0.85s` proud jump & poof-out dresses tables in **world-specific cloths & glowing centerpieces** for `+25%` patience); +1×2p table added (8 tbl, 32 seats) | **Dining Floor Upgrade + Center Rug:** Vertical driftwood → diagonal ship-deck planks + striped coastal dhurrie rug w/ compass rose |
-| **48** | **Message** · Receipt & Gift Exchange Note | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 10 · 5800ms | W5 `Message` mode | — |
-| **49** | **Rush** · Market Square Rush | `[4,4,4,6,4,4,6,2]` (tbl #1 `2p→4p` → 8 tbl, 34 seats) | 13 · 5100ms | Tbl #1 `2p→4p` (34 seats) + W5 `Rush` | — |
-| **50** | **Boss** · Boutique & Market Boss | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 15 · 5000ms | W5 `Boss` (15 base orders, `5000ms`) | — |
+### World 5: Health, Hobbies & Past Stories *(Unlock: 176★ · Shifts 129–160 · Scale: 5→8 tbl · Spawn: 5700→4850ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **129** (L1) | 1 | **Vocab** · Anatomy & the Human Body | `[2,2,4,6,4]` (5 tbl, 18 seats) | 27 · 5700ms | **Dessert Stand** (`22%` post-meal order); **4th Booth Color: Purple (`PLUM`)**; **Tourists (`TOURIST`)** (`+10%` Tips, `1.0s` café photos) | **W5 Base Theme:** Coastal navy & seafoam, twin brass `porthole` windows, `palm` planters, vertical driftwood planks, coiled hemp-rope oval mat |
+| **130** (L2) | 1 | **Vocab** · Symptoms, Aches & Cures | `[2,2,4,6,4]` (5 tbl, 18 seats) | 27 · 5650ms | — | — |
+| **131** (L3) | 1 | **Grammar** · Aches & Passions (doler) | `[2,2,4,6,4]` (5 tbl, 18 seats) | 27 · 5600ms | — | — |
+| **132** (L4) | 1 | **Vocab** · Clinic & Pharmacy Visits | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 27 · 5600ms | — | — |
+| **133** (L5) | 1 | **Vocab** · Wellness & Healthy Habits | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 27 · 5550ms | — | — |
+| **134** (L6) | 1 | **Grammar** · "It" & "Them" (DOP) | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 27 · 5500ms | — | **Host Carpet Upgrade (`x6`):** White horizontal bands & coastal wave stitch lines |
+| **135** (L7) | 1 | **Vocab** · Team Sports & Stadiums | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 27 · 5500ms | — | — |
+| **136** (L8) | 1 | **Review** · Act 1 Health & Sports SRS | `[2,4,4,6,4,4]` (6 tbl, 24 seats) | 29 · 5500ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **137** (L9) | 2 | **Vocab** · Outdoor Sports & Training | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 27 · 5500ms | **Artists (`ARTIST`)** (bonus/streak on contrasting locked chair color OR empty chair) | — |
+| **138** (L10) | 2 | **Vocab** · Music, Theater & Film | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 27 · 5450ms | — | — |
+| **139** (L11) | 2 | **Grammar** · "To Him / To Us" (IOP) | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 27 · 5450ms | — | **Furniture Upgrade (`x11`):** Planked driftwood tables + slatted coastal chairs |
+| **140** (L12) | 2 | **Message** · Clinic Check-In & Match Plan | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 29 · 5650ms | `Message` mode (3-blank notes) | — |
+| **141** (L13) | 2 | **Vocab** · Crafts, Books & Leisure | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 28 · 5450ms | — | — |
+| **142** (L14) | 2 | **Vocab** · Something, Nothing & Glue | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 28 · 5400ms | — | — |
+| **143** (L15) | 2 | **Review** · Mid-World SRS Check | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 30 · 5400ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **144** (L16) | 2 | **Boss** · Wellness & Club Mid-Boss | `[2,4,4,6,4,4,6]` (7 tbl, 30 seats) | 32 · 5150ms | Mid-World `Boss` (`+4` base weight) | — |
+| **145** (L17) | 3 | **Vocab** · Parties & Celebrations | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5450ms | **Bistro Stylist NPC** (up to `tableCount` uses/shift; `12.0s` smoke setup dresses plain tables in **W1–W12 cloth & centerpiece** for `0.75×` drain) | **Walls, Windows & Planters (`x17`):** Rope swag + hanging brass lantern between portholes; sconce backplates/halos; accented plates; ornate palm pot + **Pre-Colored Chairs (`x17+`)** |
+| **146** (L18) | 3 | **Grammar** · Attaching Pronouns | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5400ms | — | — |
+| **147** (L19) | 3 | **Vocab** · Festivals & Local Traditions | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5400ms | — | — |
+| **148** (L20) | 3 | **Vocab** · Moods, States & Reactions | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5400ms | — | — |
+| **149** (L21) | 3 | **Grammar** · Yesterday’s -ar Preterite | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5350ms | — | — |
+| **150** (L22) | 3 | **Message** · Saturday Party Recap Text | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 29 · 5550ms | `Message` mode (3-blank notes) | — |
+| **151** (L23) | 3 | **Vocab** · Past Time Markers & Clues | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 28 · 5350ms | — | **Dining Floor + Center Rug (`x23`):** Vertical driftwood → diagonal ship-deck planks + striped coastal dhurrie rug w/ compass rose |
+| **152** (L24) | 3 | **Review** · Global Stories SRS Recall | `[2,4,4,6,4,4,6,2]` (8 tbl, 32 seats) | 30 · 5350ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **153** (L25) | 4 | **Vocab** · Everyday Story Verbs | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 28 · 5350ms | — | — |
+| **154** (L26) | 4 | **Vocab** · Mishaps & Turning Points | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 28 · 5300ms | — | — |
+| **155** (L27) | 4 | **Grammar** · Yesterday’s -er/-ir Preterite | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 28 · 5300ms | — | — |
+| **156** (L28) | 4 | **Vocab** · Big Past Irregulars & Milestones | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 29 · 5250ms | — | — |
+| **157** (L29) | 4 | **Message** · Weekend Adventures & Clinic Recap | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 29 · 5450ms | `Message` mode (3-blank notes) | — |
+| **158** (L30) | 4 | **Review** · World 5 SRS Gauntlet | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 31 · 5250ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **159** (L31) | 4 | **Rush** · Monday Catch-Up Rush | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 34 · 4950ms | `Rush` mode (`+5` base weight) | — |
+| **160** (L32) | 4 | **Boss** · Chronicle & Wellness Boss | `[4,4,4,6,4,4,6,2]` (8 tbl, 34 seats) | 37 · 4850ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 6: Likes, Routine & Health *(Unlock: 90★ · Scale: 5→8 tbl · Spawn: 5800→4900ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **51** | **Vocab** · Hobbies, Music & Sports | `[2,4,4,6,4]` (reset 8→5 tbl, 20 seats) | 10 · 5800ms | **Couples (`COUPLE`, 2p)** (`−25%` patience plain table / `+25%` on decorated candle table); floor reset to 5 tbl (20 seats) | **W6 Base Theme:** Charcoal loft & teal/indigo accents, `loft` transom grid windows, `monstera` planters, smooth poured concrete base, asymmetric bouclé runner (no fringe) |
-| **52** | **Grammar** · Likes & Loves (Gustar) | `[2,4,4,6,4]` (5 tbl, 20 seats) | 11 · 5700ms | Higher target & faster cadence (`5700ms`) | — |
-| **53** | **Vocab** · Body, Clinic & Feelings | `[2,4,4,6,4,6]` (+1×6p → 6 tbl, 26 seats) | 10 · 5700ms | +1×6p table added (6 tbl, 26 seats) | **Host Carpet Upgrade:** Gold discs & deep-teal rounded pill inlays |
-| **54** | **Grammar** · Aches & Passions | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 11 · 5600ms | Higher target & faster cadence (`5600ms`) | **Furniture Shape Upgrade (`W6 x4+`):** Rounded surfboard-pill walnut & brass tables + curved Eames-style shell chairs |
-| **55** | **Vocab** · Home Furnishings & Habits | `[2,4,4,6,4,6,2]` (+1×2p → 7 tbl, 28 seats) | 11 · 5600ms | **Savory Tapas Stand** (pre-meal appetizer orders while waiting for food); +1×2p table added (7 tbl, 28 seats) | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate studio planter |
-| **56** | **Grammar** · Morning & Night Reflexives | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 12 · 5500ms | **Pre-Colored Chairs (`W6 x6+`)**; higher target & faster cadence (`5500ms`) | — |
-| **57** | **Vocab** · Where Things Are & Time Bounds | `[2,4,4,6,4,6,2,4]` (+1×4p → 8 tbl, 32 seats) | 11 · 5500ms | +1×4p table added (8 tbl, 32 seats) | **Dining Floor Upgrade + Center Rug:** Smooth concrete → architectural staggered warm concrete slabs w/ brass joints & mineral flecks + organic mid-century kidney studio rug |
-| **58** | **Message** · Clinic & Self-Care Note | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 10 · 5700ms | W6 `Message` mode | — |
-| **59** | **Rush** · Wellness & Bistro Rush | `[6,4,4,6,4,6,2,4]` (tbl #1 `2p→6p` → 8 tbl, 36 seats) | 14 · 5000ms | Tbl #1 `2p→6p` (36 seats) + W6 `Rush` | — |
-| **60** | **Boss** · House & Health Boss | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 15 · 4900ms | W6 `Boss` (`4900ms`) | — |
+### World 6: Memories, Opinions & Descriptions *(Unlock: 220★ · Shifts 161–192 · Scale: 5→8 tbl · Spawn: 5550→4750ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **161** (L1) | 1 | **Vocab** · Childhood & Family Roots | `[2,4,4,6,4]` (5 tbl, 20 seats) | 29 · 5550ms | **Couples (`COUPLE`, 2p)** (`1.25×` drain plain / `0.75×` drain decorated candle table) | **W6 Base Theme:** Charcoal loft & teal/indigo accents, `loft` transom grid windows, `monstera` planters, smooth poured concrete base, asymmetric bouclé runner |
+| **162** (L2) | 1 | **Vocab** · School Days & Old Friends | `[2,4,4,6,4]` (5 tbl, 20 seats) | 29 · 5500ms | — | — |
+| **163** (L3) | 1 | **Grammar** · Better, Worse & Comparisons | `[2,4,4,6,4]` (5 tbl, 20 seats) | 29 · 5450ms | — | — |
+| **164** (L4) | 1 | **Vocab** · Value, Quality & Contrast | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 29 · 5450ms | — | — |
+| **165** (L5) | 1 | **Vocab** · Opinions, Reasons & Views | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 29 · 5400ms | — | — |
+| **166** (L6) | 1 | **Grammar** · "Have Done" (Present Perfect) | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 29 · 5400ms | — | **Host Carpet Upgrade (`x6`):** Gold discs & deep-teal rounded pill inlays |
+| **167** (L7) | 1 | **Vocab** · Recent Changes & Progress | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 29 · 5350ms | — | — |
+| **168** (L8) | 1 | **Review** · Act 1 Opinions & Perfect SRS | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 31 · 5350ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **169** (L9) | 2 | **Vocab** · Calendar, Eras & Life Stages | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 29 · 5350ms | — | — |
+| **170** (L10) | 2 | **Vocab** · Character & Vivid Traits | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 29 · 5350ms | — | — |
+| **171** (L11) | 2 | **Grammar** · Irregular Participles | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 30 · 5300ms | — | **Furniture Upgrade (`x11`):** Rounded surfboard-pill walnut & brass tables + curved Eames-style shell chairs |
+| **172** (L12) | 2 | **Message** · Catching Up & Recent News | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 30 · 5500ms | `Message` mode (3-blank notes) | — |
+| **173** (L13) | 2 | **Vocab** · Old Neighborhoods & Scenery | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 30 · 5300ms | **Savory Tapas Stand** (`24%` pre-meal appetizer; pauses drain, `+1♥` & bonus tips) | — |
+| **174** (L14) | 2 | **Vocab** · Past Habits & Nostalgia | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 30 · 5300ms | — | — |
+| **175** (L15) | 2 | **Review** · Mid-World SRS Check | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 32 · 5250ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **176** (L16) | 2 | **Boss** · Memoir Archive Mid-Boss | `[2,4,4,6,4,6,2]` (7 tbl, 28 seats) | 34 · 5050ms | Mid-World `Boss` (`+4` base weight) | — |
+| **177** (L17) | 3 | **Vocab** · Storytelling & Vivid Details | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5300ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate studio planter + **Pre-Colored Chairs (`x17+`)** |
+| **178** (L18) | 3 | **Grammar** · Used To & Background (Imperfect) | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5250ms | — | — |
+| **179** (L19) | 3 | **Vocab** · Thoughts, Choices & Mental Verbs | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5250ms | — | — |
+| **180** (L20) | 3 | **Vocab** · Abstract Themes & B1 Glue | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5250ms | — | — |
+| **181** (L21) | 3 | **Grammar** · Scene vs. Sudden Event | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5200ms | — | — |
+| **182** (L22) | 3 | **Message** · Childhood Memory Postcard | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 31 · 5400ms | `Message` mode (3-blank notes) | — |
+| **183** (L23) | 3 | **Vocab** · Connectors & Linking Ideas | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 30 · 5200ms | — | **Dining Floor + Center Rug (`x23`):** Smooth concrete → staggered warm concrete slabs w/ brass joints + organic mid-century kidney studio rug |
+| **184** (L24) | 3 | **Review** · Global A2→B1 SRS Recall | `[2,4,4,6,4,6,2,4]` (8 tbl, 32 seats) | 32 · 5200ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **185** (L25) | 4 | **Vocab** · Social Favors & Communication | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 30 · 5200ms | — | — |
+| **186** (L26) | 4 | **Vocab** · Nuanced Descriptions & Degree | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 31 · 5200ms | — | — |
+| **187** (L27) | 4 | **Grammar** · Connected Clauses & Pronouns | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 31 · 5150ms | — | — |
+| **188** (L28) | 4 | **Vocab** · Double Pronouns & Cohesion Glue | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 31 · 5150ms | — | — |
+| **189** (L29) | 4 | **Message** · Letter From an Old Friend | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 31 · 5350ms | `Message` mode (3-blank notes) | — |
+| **190** (L30) | 4 | **Review** · World 6 SRS Gauntlet | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 33 · 5150ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **191** (L31) | 4 | **Rush** · Storyteller’s Bridge Rush | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 36 · 4850ms | `Rush` mode (`+5` base weight) | — |
+| **192** (L32) | 4 | **Boss** · A2→B1 Bridge Grand Boss | `[6,4,4,6,4,6,2,4]` (8 tbl, 36 seats) | 39 · 4750ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 7: Work, Study & Object Pronouns *(Unlock: 108★ · Scale: 6→8 tbl · Spawn: 5700→4800ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **61** | **Vocab** · Office, School & Career | `[2,2,4,6,4,6]` (reset 8→6 tbl, 24 seats) | 10 · 5700ms | **5th & Final Booth Color: Green (`GREEN`)**; floor reset to 6 tbl (24 seats) | **W7 Base Theme:** Sage greenhouse & magenta accents, `greenhouse` conservatory windows, `hibiscus` planters, pale limestone pavers, overlapping stepping-medallion host carpet |
-| **62** | **Grammar** · Saber vs. Conocer | `[2,2,4,6,4,6]` (6 tbl, 24 seats) | 11 · 5600ms | Higher target & faster cadence (`5600ms`) | — |
-| **63** | **Grammar** · Something, Nothing & Nobody | `[2,4,4,6,4,6,4]` (tbl #2 `2p→4p`, +1×4p → 7 tbl, 30 seats) | 11 · 5600ms | Tbl #2 `2p→4p` + 1×4p table added (7 tbl, 30 seats) | **Host Carpet Upgrade:** Cream dashed rims & 4-petal botanical medallions |
-| **64** | **Grammar** · Por vs. Para | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 12 · 5500ms | Higher target & faster cadence (`5500ms`) | **Furniture Shape Upgrade (`W7 x4+`):** Leaf-trellis conservatory tables + botanical iron-scroll chairs |
-| **65** | **Grammar** · "It" & "Them" (DOP) | `[2,4,6,6,4,6,4]` (tbl #3 `4p→6p` → 7 tbl, 32 seats) | 12 · 5500ms | Tbl #3 upgraded `4p→6p` (32 seats) | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate terracotta pot & extra hibiscus blooms |
-| **66** | **Grammar** · "To Him / To Us" (IOP) | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 12 · 5400ms | **Pre-Colored Chairs (`W7 x6+`)**; faster spawn cadence (`5400ms`) | — |
-| **67** | **Grammar** · Attaching Pronouns | `[2,4,6,6,4,6,4,2]` (+1×2p → 8 tbl, 34 seats) | 12 · 5400ms | +1×2p table added (8 tbl, 34 seats) | **Dining Floor Upgrade + Center Rug:** Pale limestone → organic irregular mossy flagstones w/ moss tufts & pebbles + rose/magenta botanical tapestry oval rug |
-| **68** | **Message** · Coworker & Party Invite | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 10 · 5600ms | W7 `Message` mode | — |
-| **69** | **Rush** · Friday Office Rush | `[4,4,6,6,4,6,4,2]` (tbl #1 `2p→4p` → 8 tbl, 36 seats) | 14 · 4900ms | Tbl #1 `2p→4p` (36 seats) + W7 `Rush` | — |
-| **70** | **Boss** · Social & Career Boss | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 16 · 4800ms | W7 `Boss` (16 base orders, `4800ms`) | — |
+### World 7: Career, Finance & Planning *(Unlock: 264★ · Shifts 193–224 · Scale: 6→8 tbl · Spawn: 5600→4750ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **193** (L1) | 1 | **Vocab** · Career Foundations & Ambition | `[2,2,4,6,4,6]` (6 tbl, 24 seats) | 31 · 5600ms | **5th & Final Booth Color: Green (`GREEN`)**; floor reset to 6 tbl (24 seats) | **W7 Base Theme:** Sage greenhouse & magenta accents, `greenhouse` conservatory windows, `hibiscus` planters, pale limestone pavers, stepping-medallion host carpet |
+| **194** (L2) | 1 | **Vocab** · The Modern Office & Meetings | `[2,2,4,6,4,6]` (6 tbl, 24 seats) | 31 · 5550ms | — | — |
+| **195** (L3) | 1 | **Grammar** · Big Numbers (0–9,999) & Ordinals | `[2,2,4,6,4,6]` (6 tbl, 24 seats) | 31 · 5500ms | — | — |
+| **196** (L4) | 1 | **Vocab** · Personal Finance & Banking | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 31 · 5500ms | — | — |
+| **197** (L5) | 1 | **Vocab** · Budgets, Costs & Investing | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 31 · 5450ms | — | — |
+| **198** (L6) | 1 | **Grammar** · Exact Clock & Calendar Dates | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 31 · 5400ms | — | **Host Carpet Upgrade (`x6`):** Cream dashed rims & 4-petal botanical medallions |
+| **199** (L7) | 1 | **Vocab** · Workspace & Spatial Prepositions | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 31 · 5400ms | — | — |
+| **200** (L8) | 1 | **Review** · Act 1 Finance & Schedule Recall | `[2,4,4,6,4,6,4]` (7 tbl, 30 seats) | 34 · 5300ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **201** (L9) | 2 | **Vocab** · Digital Tools & Hardware | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5400ms | — | — |
+| **202** (L10) | 2 | **Vocab** · Software, Data & Security | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5350ms | — | — |
+| **203** (L11) | 2 | **Grammar** · Boot Verbs (e→i & u→ue) | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5300ms | — | **Furniture Upgrade (`x11`):** Leaf-trellis conservatory tables + botanical iron-scroll chairs |
+| **204** (L12) | 2 | **Message** · Office Budget & Tech Note | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5500ms | `Message` mode (3-blank notes) | — |
+| **205** (L13) | 2 | **Vocab** · Projects, Milestones & Workflow | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5350ms | — | — |
+| **206** (L14) | 2 | **Vocab** · Risks, Warnings & Neg. Commands | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 32 · 5300ms | — | — |
+| **207** (L15) | 2 | **Review** · Mid-World Tech & Ops Recall | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 34 · 5250ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **208** (L16) | 2 | **Boss** · Mid-World Operations Chief | `[2,4,6,6,4,6,4]` (7 tbl, 32 seats) | 36 · 4950ms | Mid-World `Boss` (`+4` base weight) | — |
+| **209** (L17) | 3 | **Vocab** · Negotiation & Agreements | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5300ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate terracotta pot & hibiscus blooms + **Pre-Colored Chairs (`x17+`)** |
+| **210** (L18) | 3 | **Grammar** · Sandal & Spelling Preterites | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5250ms | — | — |
+| **211** (L19) | 3 | **Vocab** · Leadership & Teamwork | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5250ms | — | — |
+| **212** (L20) | 3 | **Vocab** · Productivity & Time Mastery | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5200ms | — | — |
+| **213** (L21) | 3 | **Grammar** · Simple Future ("Will Do") | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5200ms | — | — |
+| **214** (L22) | 3 | **Message** · Quarterly Strategy Memo | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 32 · 5400ms | `Message` mode (3-blank notes) | — |
+| **215** (L23) | 3 | **Vocab** · Quality, Scale & Muy vs. Mucho | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 33 · 5200ms | — | **Dining Floor + Center Rug (`x23`):** Pale limestone → organic irregular mossy flagstones + rose/magenta botanical tapestry oval rug |
+| **216** (L24) | 3 | **Review** · Global SRS Career Recall | `[2,4,6,6,4,6,4,2]` (8 tbl, 34 seats) | 35 · 5200ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **217** (L25) | 4 | **Vocab** · Innovation & Strategy | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 33 · 5200ms | — | — |
+| **218** (L26) | 4 | **Vocab** · Communication & Presentations | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 33 · 5150ms | — | — |
+| **219** (L27) | 4 | **Grammar** · Polite Conditional ("Would") | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 33 · 5150ms | — | — |
+| **220** (L28) | 4 | **Vocab** · Periphrases & Career Glue | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 33 · 5150ms | — | — |
+| **221** (L29) | 4 | **Message** · Client Pitch & Follow-Up Email | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 33 · 5350ms | `Message` mode (3-blank notes) | — |
+| **222** (L30) | 4 | **Review** · World 7 SRS Gauntlet | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 35 · 5100ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **223** (L31) | 4 | **Rush** · Quarter-End Executive Rush | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 38 · 4850ms | `Rush` mode (`+5` base weight) | — |
+| **224** (L32) | 4 | **Boss** · Executive Planner Boss | `[4,4,6,6,4,6,4,2]` (8 tbl, 36 seats) | 41 · 4750ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 8: Yesterday's Stories *(Unlock: 126★ · Scale: 6→8 tbl · Spawn: 5600→4700ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **71** | **Vocab** · Past Markers & Milestones | `[2,4,4,6,4,6]` (reset 8→6 tbl, 26 seats) | 11 · 5600ms | Floor reset to 6 tbl (26 seats) | **W8 Base Theme:** Royal plum & gold rooftop gala, `starry` night-sky windows, tray `bonsai` planters, marble diamonds, Baroque scroll runner w/ brass corner orbs |
-| **72** | **Grammar** · Yesterday's -ar Actions | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 12 · 5500ms | Higher target & faster cadence (`5500ms`) | — |
-| **73** | **Grammar** · Yesterday's -er / -ir Actions | `[2,4,4,6,4,6,6]` (+1×6p → 7 tbl, 32 seats) | 12 · 5400ms | +1×6p table added (7 tbl, 32 seats) | **Host Carpet Upgrade:** Gold double border & 4-point gala star medallions |
-| **74** | **Grammar** · Big Past Irregulars | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 13 · 5300ms | Higher target & faster cadence (`5300ms`) | **Furniture Shape Upgrade (`W8 x4+`):** Gilded Baroque gala tables + high-crown tufted chairs |
-| **75** | **Grammar** · Preterite Spelling & Sandals | `[2,4,4,6,4,6,6,4]` (+1×4p → 8 tbl, 36 seats) | 12 · 5300ms | **Breaker Box: 4 → 5 Wire Pairs (Max)**; +1×4p table added (8 tbl) | **Walls, Windows & Planters Upgrade:** Brass canopy + crimson theater drape & gold orb; sconce backplates/halos; accented plates; gold bonsai tray trim & blossoms |
-| **76** | **Grammar** · "Have Done" (Present Perfect) | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 12 · 5300ms | **Pre-Colored Chairs (`W8 x6+`)** *(same table count/spawn as Lv.75)* | — |
-| **77** | **Grammar** · Broken & Written (Participles) | `[4,4,4,6,4,6,6,4]` (tbl #1 `2p→4p` → 8 tbl, 38 seats) | 12 · 5200ms | Tbl #1 `2p→4p` (zero `2p` tables left in W8; 38 seats) | **Dining Floor Upgrade + Center Rug:** Marble diamonds → gold-starred gala tiles + crimson & bullion banquet centerpiece rug |
-| **78** | **Message** · Weekend Recap Text | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 10 · 5500ms | W8 `Message` mode | — |
-| **79** | **Rush** · Monday Catch-Up Rush | `[4,6,4,6,6,6,6,4]` (tbl #2 & #5 `4p→6p` → 8 tbl, 42 seats) | 14 · 4800ms | Double upgrade (tbl #2 & #5 `4p→6p`, 42 seats) + W8 `Rush` | — |
-| **80** | **Boss** · Past Master Chef Boss | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 18 · 4700ms | **Mid-Game Finale `Boss`** (18 base orders, `4700ms`) | — |
+### World 8: Relationships, Advice & Emotions *(Unlock: 308★ · Shifts 225–256 · Scale: 6→8 tbl · Spawn: 5450→4700ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **225** (L1) | 1 | **Vocab** · Friendship & Social Bonds | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 33 · 5450ms | **Breaker Box: 4 → 5 Wire Pairs (Max)**; floor reset to 6 tbl (26 seats) | **W8 Base Theme:** Royal plum & gold rooftop gala, `starry` night-sky windows, tray `bonsai` planters, marble diamonds, Baroque scroll runner w/ brass corner orbs |
+| **226** (L2) | 1 | **Vocab** · Love, Dating & Partnership | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 33 · 5400ms | — | — |
+| **227** (L3) | 1 | **Grammar** · Present Subjunctive Formation | `[2,4,4,6,4,6]` (6 tbl, 26 seats) | 33 · 5350ms | — | — |
+| **228** (L4) | 1 | **Vocab** · Family Dynamics & Generations | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 33 · 5350ms | — | — |
+| **229** (L5) | 1 | **Vocab** · Joy, Gratitude & Hope | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 33 · 5300ms | — | — |
+| **230** (L6) | 1 | **Grammar** · Wishes & Advice (WEIRDO) | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 34 · 5300ms | — | **Host Carpet Upgrade (`x6`):** Gold double border & 4-point gala star medallions |
+| **231** (L7) | 1 | **Vocab** · Wishes, Advice & Encouragement | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 34 · 5300ms | — | — |
+| **232** (L8) | 1 | **Review** · Act 1 Bonds & Wishes Recall | `[2,4,4,6,4,6,6]` (7 tbl, 32 seats) | 36 · 5250ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **233** (L9) | 2 | **Vocab** · Worry, Fear & Uncertainty | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5300ms | — | — |
+| **234** (L10) | 2 | **Vocab** · Sadness, Loss & Nostalgia | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5250ms | — | — |
+| **235** (L11) | 2 | **Grammar** · Emotions & Doubt vs. Certainty | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5250ms | — | **Furniture Upgrade (`x11`):** Gilded Baroque gala tables + high-crown tufted chairs |
+| **236** (L12) | 2 | **Message** · Advice to a Close Friend | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5400ms | `Message` mode (3-blank notes) | — |
+| **237** (L13) | 2 | **Vocab** · Anger, Frustration & Tension | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5250ms | — | — |
+| **238** (L14) | 2 | **Vocab** · Empathy, Listening & Kindness | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 34 · 5200ms | — | — |
+| **239** (L15) | 2 | **Review** · Mid-World Emotions Recall | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 36 · 5200ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **240** (L16) | 2 | **Boss** · Mid-World Confidant Boss | `[2,4,4,6,4,6,6,4]` (8 tbl, 36 seats) | 38 · 4900ms | Mid-World `Boss` (`+4` base weight) | — |
+| **241** (L17) | 3 | **Vocab** · Personality & Character Traits | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 34 · 5200ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + crimson theater drape & gold orb; sconce backplates/halos; accented plates; gold bonsai tray trim + **Pre-Colored Chairs (`x17+`)** |
+| **242** (L18) | 3 | **Grammar** · Impersonal Expressions | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 34 · 5200ms | — | — |
+| **243** (L19) | 3 | **Vocab** · Arguments & Misunderstandings | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 34 · 5200ms | — | — |
+| **244** (L20) | 3 | **Vocab** · Apologies, Forgiveness & Repair | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 34 · 5150ms | — | — |
+| **245** (L21) | 3 | **Grammar** · Adverbial Subjunctive Triggers | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 35 · 5150ms | — | — |
+| **246** (L22) | 3 | **Message** · Making Amends Letter | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 35 · 5350ms | `Message` mode (3-blank notes) | — |
+| **247** (L23) | 3 | **Vocab** · Community, Belonging & Etiquette | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 35 · 5150ms | — | **Dining Floor + Center Rug (`x23`):** Marble diamonds → gold-starred gala tiles + crimson & bullion banquet centerpiece rug |
+| **248** (L24) | 3 | **Review** · Global SRS Empathy Recall | `[4,4,4,6,4,6,6,4]` (8 tbl, 38 seats) | 37 · 5150ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **249** (L25) | 4 | **Vocab** · Personal Growth & Well-Being | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 35 · 5150ms | — | — |
+| **250** (L26) | 4 | **Vocab** · Life Choices & Dilemmas | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 35 · 5100ms | — | — |
+| **251** (L27) | 4 | **Grammar** · Subjunctive vs. Indicative Contrast | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 35 · 5100ms | — | — |
+| **252** (L28) | 4 | **Vocab** · Subjunctive Nuance & Glue | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 35 · 5100ms | — | — |
+| **253** (L29) | 4 | **Message** · Family Crossroads Discussion | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 35 · 5300ms | `Message` mode (3-blank notes) | — |
+| **254** (L30) | 4 | **Review** · World 8 SRS Gauntlet | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 37 · 5050ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **255** (L31) | 4 | **Rush** · Heart-to-Heart Evening Rush | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 40 · 4800ms | `Rush` mode (`+5` base weight) | — |
+| **256** (L32) | 4 | **Boss** · Master Mediator Boss | `[4,6,4,6,6,6,6,4]` (8 tbl, 42 seats) | 43 · 4700ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 9: Memories & Storytelling *(Unlock: 144★ · Scale: 6-stool Counter Bar + 4→6 plaza tbl · Spawn: 5500→4800ms · W9 L2+ `EXPANDED`)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **81** | **Vocab** · Childhood & Extended Family | `[2,4,6,4,4,6]` (reset 8→6 tbl, 26 seats) | 11 · 5500ms | Floor reset to 6 tbl (26 seats, `STANDARD` room) | **W9 Base Theme:** Amber night-market palette *(reuses W3 `clockwork` windows & W4 `citrus` planters)*; new rounded cobblestones & scalloped lantern-arch runner |
-| **82** | **Grammar** · Used To & Background | `[6-bar, 4,6,4,6]` (Unified 6-stool Counter Bar + 4 plaza tbl, 26 seats) | 12 · 5400ms | **Unified 6-Seat Counter Bar (`W9 L2–10`, `EXPANDED`):** free-combine any parties totaling `≤ 6` (`3+2+1`, `2+2+1+1`, `4+2`, `6`, etc.) left-to-right in waiting-line order, upward back-facing guest sprites, `0.75×` quick bus, per-stool color streaks; faster cadence (`5400ms`) | **3D Seamless Spice Counter Bar:** Single continuous hammered-copper & cedar counter across 6 swivel stools with brass footrail, corner pillars & asymmetrical lanterns/spice mortar |
-| **83** | **Grammar** · Scene vs. Sudden Event | `[6-bar, 4,6,4,4,6]` (6-stool bar + 5 plaza → 30 seats) | 12 · 5300ms | +1×4p plaza table added (30 seats) | **Host Carpet Upgrade:** Gold circular lantern rings along queue slots |
-| **84** | **Vocab** · Linking Ideas & Reasons | `[6-bar, 4,6,4,4,6]` (6-stool bar + 5 plaza → 30 seats) | 11 · 5400ms | — *(slightly calmer Vocab spawn `5400ms`)* | **Furniture Shape Upgrade (`W9 x4+`):** Hammered-copper bazaar tray tables + carved mashrabiya chairs |
-| **85** | **Grammar** · Complex Sentences | `[6-bar, 4,6,6,4,6]` (row-1 right `4p→6p` → 32 seats) | 12 · 5300ms | Plaza table upgraded `4p→6p` (32 seats) | **Walls, Windows & Planters Upgrade:** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate pot & extra citrus fruit |
-| **86** | **Grammar** · Ordering & Playing | `[6-bar, 4,6,6,4,6]` (6-stool bar + 5 plaza → 32 seats) | 12 · 5300ms | **Pre-Colored Chairs (`W9 x6+`)** *(applies to bar stools & plaza chairs)* | — |
-| **87** | **Message** · Childhood & Travel Story Note | `[6-bar, 4,6,4,4,6,6]` (6-stool bar + 6 plaza → 36 seats) | 10 · 5500ms | +1×6p plaza table (6-stool Counter Bar + 6 plaza tables, 36 seats) + W9 `Message` #1 | **Dining Floor Upgrade + Center Rug:** Cobblestones → amber diamond lantern tiles + orange/gold oval centerpiece rug |
-| **88** | **Message** · Postcard from Abroad | `[6-bar, 4,6,4,4,6,6]` (6-stool bar + 6 plaza → 36 seats) | 11 · 5400ms | W9 `Message` #2 *(first world with 2 Message shifts)* | — |
-| **89** | **Rush** · Storyteller's Rush Hour | `[6-bar, 6,6,4,4,6,6]` (6-stool bar + 6 plaza → 38 seats) | 14 · 4900ms | Plaza row-1 left `4p→6p` (38 seats) + W9 `Rush` | — |
-| **90** | **Boss** · Grand Storyteller Boss | `[6-bar, 6,6,4,4,6,6]` (6-stool bar + 6 plaza → 38 seats) | 15 · 4800ms | W9 `Boss` (`4800ms`) | — |
+### World 9: News, History & Public Life *(Unlock: 352★ · Shifts 257–288 · Scale: 5→7 tbl · Spawn: 5350→4650ms · W9 L2–32 `EXPANDED` (Counter Bar))*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **257** (L1) | 1 | **Vocab** · Headlines & Breaking News | `[2,4,6,4,4,6]` (6 tbl, 26 seats) | 35 · 5350ms | Floor reset to 6 tbl (26 seats, `STANDARD` room) | **W9 Base Theme:** Amber night-market palette *(reuses W3 `clockwork` windows & W4 `citrus` planters)*; rounded cobblestones & scalloped lantern-arch runner |
+| **258** (L2) | 1 | **Vocab** · Journalism & Investigation | `[6-bar, 4,6,4,6]` (6-bar + 4 plaza, 26 seats) | 35 · 5300ms | **Unified 6-Seat Counter Bar (`W9 L2–32`, `EXPANDED`)**: free-combine parties `≤ 6` left-to-right, back-facing sprites, `0.75×` quick bus, per-stool streaks | **3D Seamless Spice Counter Bar:** Single continuous hammered-copper & cedar counter across 6 swivel stools |
+| **259** (L3) | 1 | **Grammar** · Pluperfect ("Had Done") | `[6-bar, 4,6,4,6]` (6-bar + 4 plaza, 26 seats) | 36 · 5250ms | — | — |
+| **260** (L4) | 1 | **Vocab** · Media, Radio & Television | `[6-bar, 4,6,4,6]` (6-bar + 4 plaza, 26 seats) | 36 · 5250ms | — | — |
+| **261** (L5) | 1 | **Vocab** · Digital Media & Public Opinion | `[6-bar, 4,6,4,4,6]` (6-bar + 5 plaza, 30 seats) | 36 · 5200ms | — | — |
+| **262** (L6) | 1 | **Grammar** · Impersonal & Passive "Se" | `[6-bar, 4,6,4,4,6]` (6-bar + 5 plaza, 30 seats) | 36 · 5200ms | — | **Host Carpet Upgrade (`x6`):** Gold circular lantern rings along queue slots |
+| **263** (L7) | 1 | **Vocab** · Ancient & Medieval History | `[6-bar, 4,6,4,4,6]` (6-bar + 5 plaza, 30 seats) | 36 · 5200ms | — | — |
+| **264** (L8) | 1 | **Review** · Act 1 Press & History Recall | `[6-bar, 4,6,4,4,6]` (6-bar + 5 plaza, 30 seats) | 38 · 5150ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **265** (L9) | 2 | **Vocab** · Modern History & Revolutions | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5200ms | — | — |
+| **266** (L10) | 2 | **Vocab** · Archives, Museums & Memory | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5150ms | — | — |
+| **267** (L11) | 2 | **Grammar** · True Passive Voice (ser + por) | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5150ms | — | **Furniture Upgrade (`x11`):** Hammered-copper bazaar tray tables + carved mashrabiya chairs |
+| **268** (L12) | 2 | **Message** · Local Gazette Dispatch | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5300ms | `Message` mode (3-blank notes) | — |
+| **269** (L13) | 2 | **Vocab** · Government & Civic Institutions | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5150ms | — | — |
+| **270** (L14) | 2 | **Vocab** · Elections, Parties & Campaigns | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 36 · 5100ms | — | — |
+| **271** (L15) | 2 | **Review** · Mid-World Civic & History Recall | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 38 · 5100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **272** (L16) | 2 | **Boss** · Mid-World Newsroom Editor | `[6-bar, 4,6,6,4,6]` (6-bar + 5 plaza, 32 seats) | 40 · 4850ms | Mid-World `Boss` (`+4` base weight) | — |
+| **273** (L17) | 3 | **Vocab** · Public Policy & Services | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 36 · 5100ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + trailing vines; sconce backplates/halos; accented plates; ornate pot & extra citrus fruit + **Pre-Colored Chairs (`x17+`)** |
+| **274** (L18) | 3 | **Grammar** · Reported Speech Tense Shifts | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5100ms | — | — |
+| **275** (L19) | 3 | **Vocab** · Rights, Duties & Citizenship | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5100ms | — | — |
+| **276** (L20) | 3 | **Vocab** · Crises, Emergencies & Recovery | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5050ms | — | — |
+| **277** (L21) | 3 | **Grammar** · Pluperfect Narrative Depth | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5050ms | — | — |
+| **278** (L22) | 3 | **Message** · Press Briefing & Eyewitness Report | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5250ms | `Message` mode (3-blank notes) | — |
+| **279** (L23) | 3 | **Vocab** · International News & Diplomacy | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 37 · 5050ms | — | **Dining Floor + Center Rug (`x23`):** Cobblestones → amber diamond lantern tiles + orange/gold oval centerpiece rug |
+| **280** (L24) | 3 | **Review** · Global SRS Chronicle Recall | `[6-bar, 4,6,4,4,6,6]` (6-bar + 6 plaza, 36 seats) | 39 · 5050ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **281** (L25) | 4 | **Vocab** · Economy & Society in the Press | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 37 · 5050ms | — | — |
+| **282** (L26) | 4 | **Vocab** · Public Debate & Editorial Voice | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 37 · 5000ms | — | — |
+| **283** (L27) | 4 | **Grammar** · Reported Speech & Passive Synthesis | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 37 · 5000ms | — | — |
+| **284** (L28) | 4 | **Vocab** · Reporting & Narrative Glue | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 37 · 5000ms | — | — |
+| **285** (L29) | 4 | **Message** · Special Sunday Editorial | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 37 · 5200ms | `Message` mode (3-blank notes) | — |
+| **286** (L30) | 4 | **Review** · World 9 SRS Gauntlet | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 39 · 5000ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **287** (L31) | 4 | **Rush** · Front-Page Press Rush | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 42 · 4750ms | `Rush` mode (`+5` base weight) | — |
+| **288** (L32) | 4 | **Boss** · Chief Historian & Editor Boss | `[6-bar, 6,6,4,4,6,6]` (6-bar + 6 plaza, 38 seats) | 45 · 4650ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 10: Future Dreams & Polite Service *(Unlock: 162★ · Scale: 6→8 tbl · Spawn: 5400→4700ms)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **91** | **Vocab** · Everyday Action & Service Verbs | `[2,4,6,6,4,6]` (reset 8→6 tbl, 28 seats) | 11 · 5400ms | Floor reset to 6 tbl (28 seats) | **W10 Base Theme:** Sierra pine & cedar chalet *(reuses W2 `arched` windows & `olive` planters)*; new timber planks & pine rounded rectangle runner |
-| **92** | **Grammar** · Tomorrow & Next Year | `[2,4,6,6,4,6]` (6 tbl, 28 seats) | 12 · 5300ms | Higher target & faster cadence (`5300ms`) | — |
-| **93** | **Grammar** · Polite Requests (Conditional) | `[4,4,6,6,4,6,4]` (tbl #1 `2p→4p`, +1×4p → 7 tbl, 34 seats) | 12 · 5300ms | Tbl #1 `2p→4p` + 1×4p table added (7 tbl, 34 seats) | **Host Carpet Upgrade:** Cream diamond medallions down queue slots |
-| **94** | **Vocab** · Qualities, Comfort & Projects | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 11 · 5300ms | — *(slightly lower target orders `11`)* | **Furniture Shape Upgrade (`W10 x4+`):** Iron-strapped alpine trestle tables + carved heart-cutout chalet chairs |
-| **95** | **Grammar** · Muy vs. Mucho & Mine/With Me | `[4,6,6,6,4,6,4]` (tbl #2 `4p→6p` → 7 tbl, 36 seats) | 12 · 5200ms | Tbl #2 upgraded `4p→6p` + faster cadence (`5200ms`) | **Walls, Windows & Planters Upgrade:** Brass canopy + arched balcony rails; sconce backplates/halos; accented plates; ornate olive pot & extra blooms |
-| **96** | **Grammar** · Superlatives & Nuanced Contrast | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 12 · 5200ms | **Pre-Colored Chairs (`W10 x6+`)** *(same table count/spawn as Lv.95)* | — |
-| **97** | **Message** · Polite Hotel & Booking Email | `[4,6,6,6,4,6,4,4]` (+1×4p → 8 tbl, 40 seats) | 11 · 5400ms | +1×4p table (8 tbl, 40 seats) + W10 `Message` #1 | **Dining Floor Upgrade + Center Rug:** Timber planks → checkerboard wood parquet + emerald & cream chalet rectangular rug |
-| **98** | **Message** · Future Plans & Advice Note | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 11 · 5400ms | W10 `Message` #2 | — |
-| **99** | **Rush** · Diplomat's Patio Rush | `[6,6,6,6,4,6,4,4]` (tbl #1 `4p→6p` → 8 tbl, 42 seats) | 14 · 4800ms | Tbl #1 `4p→6p` (42 seats) + W10 `Rush` | — |
-| **100** | **Boss** · Centennial Bistro Boss | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 16 · 4700ms | W10 `Boss` (16 base orders, `4700ms`) | — |
+### World 10: Hypotheticals, Science & Debate *(Unlock: 396★ · Shifts 289–320 · Scale: 6→8 tbl · Spawn: 5300→4700ms)*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **289** (L1) | 1 | **Vocab** · Law, Courts & Legal Framework | `[2,4,6,6,4,6]` (6 tbl, 28 seats) | 38 · 5300ms | — | **W10 Base Theme:** Sierra pine & cedar chalet *(reuses W2 `arched` windows & `olive` planters)*; staggered timber planks & pine rounded runner |
+| **290** (L2) | 1 | **Vocab** · Evidence, Trials & Justice | `[2,4,6,6,4,6]` (6 tbl, 28 seats) | 38 · 5300ms | — | — |
+| **291** (L3) | 1 | **Grammar** · Imperfect Subjunctive (-ra) | `[2,4,6,6,4,6]` (6 tbl, 28 seats) | 38 · 5200ms | — | — |
+| **292** (L4) | 1 | **Vocab** · Core B2 Reasoning Verbs | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 38 · 5200ms | — | — |
+| **293** (L5) | 1 | **Vocab** · Scientific Method & Labs | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 38 · 5200ms | — | — |
+| **294** (L6) | 1 | **Grammar** · 2nd Conditional "Si" Clauses | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 38 · 5200ms | — | **Host Carpet Upgrade (`x6`):** Cream diamond medallions down queue slots |
+| **295** (L7) | 1 | **Vocab** · Discovery, Data & Innovation | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 38 · 5200ms | — | — |
+| **296** (L8) | 1 | **Review** · Act 1 SRS Recall | `[4,4,6,6,4,6,4]` (7 tbl, 34 seats) | 40 · 5200ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **297** (L9) | 2 | **Vocab** · Climate & Ecosystems | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5200ms | — | — |
+| **298** (L10) | 2 | **Vocab** · Energy & Sustainability | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5200ms | — | — |
+| **299** (L11) | 2 | **Grammar** · "Ojalá" Wishes (Real vs. Unreal) | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5100ms | — | **Furniture Upgrade (`x11`):** Iron-strapped alpine trestle tables + carved heart-cutout chalet chairs |
+| **300** (L12) | 2 | **Message** · Legal & Research Brief Note | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5300ms | `Message` mode (3-blank notes) | — |
+| **301** (L13) | 2 | **Vocab** · Debate, Claims & Rebuttals | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5200ms | — | — |
+| **302** (L14) | 2 | **Vocab** · Cause, Effect & Logic | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 38 · 5200ms | — | — |
+| **303** (L15) | 2 | **Review** · Mid-World SRS Check | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 41 · 5200ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **304** (L16) | 2 | **Boss** · Mid-Boss: Tribunal & Lab | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 43 · 4900ms | Mid-World `Boss` (`+4` base weight) | — |
+| **305** (L17) | 3 | **Vocab** · Precision & Scientific Adjectives | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5200ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + arched balcony rails; sconce backplates/halos; accented plates; ornate olive pot & blooms + **Pre-Colored Chairs (`x17+`)** |
+| **306** (L18) | 3 | **Grammar** · Concession ("Aunque") | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5100ms | — | — |
+| **307** (L19) | 3 | **Vocab** · Processes, Trends & Change | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5200ms | — | — |
+| **308** (L20) | 3 | **Vocab** · Ethics, Policy & Governance | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5200ms | — | — |
+| **309** (L21) | 3 | **Grammar** · Hypothetical Policy Debate | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5100ms | — | — |
+| **310** (L22) | 3 | **Message** · Climate & Lab Grant Dispatch | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5300ms | `Message` mode (3-blank notes) | — |
+| **311** (L23) | 3 | **Vocab** · Evaluation & Inquiry Verbs | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 39 · 5100ms | — | **Dining Floor + Center Rug (`x23`):** Timber planks → checkerboard wood parquet + emerald & cream chalet rectangular rug |
+| **312** (L24) | 3 | **Review** · Global SRS Recall | `[4,6,6,6,4,6,4,4]` (8 tbl, 40 seats) | 41 · 5200ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **313** (L25) | 4 | **Vocab** · Debate & Concession Connectors | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 39 · 5100ms | — | — |
+| **314** (L26) | 4 | **Vocab** · Risk, Certainty & Probability | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 39 · 5100ms | — | — |
+| **315** (L27) | 4 | **Grammar** · Concession & Nuance Mastery | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 39 · 5100ms | — | — |
+| **316** (L28) | 4 | **Vocab** · Civic & Scientific Synthesis | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 39 · 5100ms | — | — |
+| **317** (L29) | 4 | **Message** · Town Hall Debate Memo | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 39 · 5300ms | `Message` mode (3-blank notes) | — |
+| **318** (L30) | 4 | **Review** · World 10 SRS Gauntlet | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 42 · 5100ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **319** (L31) | 4 | **Rush** · Symposium & Court Rush | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 45 · 4800ms | `Rush` mode (`+5` base weight) | — |
+| **320** (L32) | 4 | **Boss** · Early B2 Debate Boss | `[6,6,6,6,4,6,4,4]` (8 tbl, 42 seats) | 48 · 4700ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 11: Pro Pronouns, Commands & Clauses *(Unlock: 180★ · Scale: 6→9 tbl · Spawn: 5300→4700ms · W11 L3+ `EXPANDED`)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **101** | **Grammar** · Double Pronouns (se lo/la) | `[4,4,6,6,4,6]` (reset 8→6 tbl, 30 seats) | 12 · 5300ms | Floor reset to 6 tbl (30 seats, `STANDARD`; **minimum 4p tables from W11 onward**) | **W11 Base Theme:** Harbor indigo & mist palette *(reuses W5 `porthole` windows & `palm` planters)*; new pale slate terrazzo & pill indigo wave runner |
-| **102** | **Grammar** · Don't Do It! | `[4,4,6,4,6,6,4]` (3 Scenic back-row + 4 inner → 7 tbl, 34 seats) | 12 · 5200ms | **Scenic Edge Seats (`W11 L2–10`):** Back-row harbor tables grant **Tourists, Couples & Critics** `+1♥` & `+18%` tips (Tourists auto-skip photos); faster spawn (`5200ms`) | **Gilded Scenic Rim:** Brass perimeter inlay & subtle sun-crest emblem on back-row harbor tables |
-| **103** | **Grammar** · Just Did & Relative Clauses | `[4,6,4,4,6,4,4,6]` (3 Scenic Patio + 5 Indoor → 8 tbl, 38 seats) | 12 · 5200ms | **Indoor Lounge + Exterior Sidewalk Patio (`W11 L3–10`, `EXPANDED`):** Conservatory glass wall w/ 4 archways, cycling `CLEAR`/`SUNBURST` (`+25%` patio tips)/`RAIN` (`1.45×` uncovered drain), clickable **3D Awning Crank** (`18s` cover, `8s` cooldown); Writers/Nerds calm indoors (`0.85×` drain) | **Host Carpet Upgrade** (harbor wave ripples) + **3D Glass Conservatory Divider, Honey-Oak Indoor Parquet, Striped Retractable Awning & Weather FX** |
-| **104** | **Grammar** · Pronouns & Commands Combo | `[4,6,4,4,6,4,4,6]` (8 tbl, 38 seats) | 13 · 5100ms | Higher target & faster cadence (`5100ms`) | **Furniture Shape Upgrade (`W11 x4+`):** Yacht-teak steel-rimmed stadium tables + harbor shell chairs |
-| **105** | **Grammar** · Clauses & Connectors Combo | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor → 8 tbl, 42 seats) | 13 · 5100ms | Patio right & indoor left `4p→6p` (42 seats) | **Walls, Windows & Planters Upgrade:** Rope swag + brass lantern between portholes; sconce backplates/halos; accented plates; ornate palm pot |
-| **106** | **Message** · Kitchen Crisis & Quick Fix Note | `[4,6,6,6,6,4,4,6]` (8 tbl, 42 seats) | 11 · 5300ms | **Pre-Colored Chairs (`W11 x6+`)** + W11 `Message` #1 *(3 Message shifts in W11)* | — |
-| **107** | **Message** · Multi-Clause Story & Opinion | `[6,6,6,6,6,4,4,6]` (3×`6p` Patio + 5 Indoor → 8 tbl, 44 seats) | 11 · 5300ms | All 3 Scenic Patio tables reach `6p` (44 seats) + W11 `Message` #2 | **Dining Floor Upgrade + Center Rug:** Slate terrazzo → diamond compass tiles + indigo oval centerpiece rug |
-| **108** | **Message** · Problem, Advice & Follow-Up | `[6,6,6,6,6,4,4,6]` (8 tbl, 44 seats) | 11 · 5300ms | W11 `Message` #3 | — |
-| **109** | **Rush** · Master Chef Command Rush | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor → 9 tbl, 50 seats) | 14 · 4800ms | Full 3×3 Indoor+Patio expansion (9 tbl, 50 seats) + W11 `Rush` | — |
-| **110** | **Boss** · Harbor Terrace Boss | `[6,6,6,6,6,6,4,4,6]` (9 tbl, 50 seats) | 16 · 4700ms | W11 `Boss` (`4700ms`) | — |
+### World 11: Culture, Literature & Society *(Unlock: 440★ · Shifts 321–352 · Scale: 6→9 tbl · Spawn: 5300→4700ms · W11 L3–32 `EXPANDED` (Patio + Lounge))*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **321** (L1) | 1 | **Vocab** · Literature & Narrative Craft | `[4,4,6,6,4,6]` (6 tbl, 30 seats) | 40 · 5200ms | Floor reset to 6 tbl (30 seats, `STANDARD`; minimum `4p` tables W11+) | **W11 Base Theme:** Harbor indigo & mist palette *(reuses W5 `porthole` windows & `palm` planters)*; pale slate terrazzo & stadium-pill indigo wave runner |
+| **322** (L2) | 1 | **Vocab** · Authors, Editions & Critique | `[4,4,6,4,6,6,4]` (3 Scenic + 4 inner, 34 seats) | 40 · 5200ms | **Scenic Edge Seats (`W11 L2–32`)**: Back-row harbor tables grant Tourists/Couples/Critics `+1♥` & `+18%` tips (Tourists auto-skip photos) | **Gilded Scenic Rim:** Brass perimeter inlay & sun-crest emblem on back-row harbor tables |
+| **323** (L3) | 1 | **Grammar** · Future & Conditional Perfect | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 40 · 5100ms | **Indoor Lounge + Exterior Sidewalk Patio (`W11 L3–32`, `EXPANDED`)**: Glass conservatory (`y=295`), `CLEAR`/`SUNBURST` (`+25%` patio tips)/`RAIN` (`1.45×` uncovered drain), **3D Awning Crank** (`18s` / `8s` CD); Writers/Nerds `0.85×` indoors | **3D Glass Conservatory Divider, Honey-Oak Indoor Parquet, Striped Retractable Awning & Weather FX** |
+| **324** (L4) | 1 | **Vocab** · Fine Arts & Visual Craft | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 40 · 5200ms | — | — |
+| **325** (L5) | 1 | **Vocab** · Theater, Cinema & Stage | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 40 · 5200ms | — | — |
+| **326** (L6) | 1 | **Grammar** · Pluperfect Subj. & 3rd Cond. | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 40 · 5100ms | — | **Host Carpet Upgrade (`x6`):** Harbor wave ripples along queue slots |
+| **327** (L7) | 1 | **Vocab** · Heritage, Myths & Traditions | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 40 · 5100ms | — | — |
+| **328** (L8) | 1 | **Review** · Act 1 SRS Recall | `[4,6,4,4,6,4,4,6]` (3 Patio + 5 Indoor, 38 seats) | 42 · 5200ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **329** (L9) | 2 | **Vocab** · Philosophy & Critical Thought | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 40 · 5100ms | — | — |
+| **330** (L10) | 2 | **Vocab** · Mind, Cognition & Perception | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 40 · 5100ms | — | — |
+| **331** (L11) | 2 | **Grammar** · Advanced Relatives | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 40 · 5100ms | — | **Furniture Upgrade (`x11`):** Yacht-teak steel-rimmed stadium tables + harbor shell chairs |
+| **332** (L12) | 2 | **Message** · Gallery & Book Club Review | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 40 · 5300ms | `Message` mode (3-blank notes) | — |
+| **333** (L13) | 2 | **Vocab** · Psychology & Inner Life | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 41 · 5100ms | — | — |
+| **334** (L14) | 2 | **Vocab** · Identity & Human Behavior | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 41 · 5100ms | — | — |
+| **335** (L15) | 2 | **Review** · Mid-World SRS Check | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 43 · 5100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **336** (L16) | 2 | **Boss** · Mid-Boss: Salon & Archive | `[4,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 42 seats) | 45 · 4900ms | Mid-World `Boss` (`+4` base weight) | — |
+| **337** (L17) | 3 | **Vocab** · Society & Community Fabric | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5100ms | — | **Walls, Windows & Planters (`x17`):** Rope swag + brass lantern between portholes; sconce backplates/halos; accented plates; ornate palm pot + **Pre-Colored Chairs (`x17+`)** |
+| **338** (L18) | 3 | **Grammar** · Nominalization & Clauses | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5100ms | — | — |
+| **339** (L19) | 3 | **Vocab** · Abstract Perspectives & Glue | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5100ms | — | — |
+| **340** (L20) | 3 | **Vocab** · Movements, Values & Culture | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5100ms | — | — |
+| **341** (L21) | 3 | **Grammar** · Past Counterfactuals | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5000ms | — | — |
+| **342** (L22) | 3 | **Message** · Film & Psychology Column | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5200ms | `Message` mode (3-blank notes) | — |
+| **343** (L23) | 3 | **Vocab** · Aesthetic & Tone Adjectives | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 41 · 5100ms | — | **Dining Floor + Center Rug (`x23`):** Slate terrazzo → diamond compass tiles + indigo oval centerpiece rug |
+| **344** (L24) | 3 | **Review** · Global SRS Recall | `[6,6,6,6,6,4,4,6]` (3 Patio + 5 Indoor, 44 seats) | 43 · 5100ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **345** (L25) | 4 | **Vocab** · Analytical & Reflective Verbs | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 41 · 5100ms | — | — |
+| **346** (L26) | 4 | **Vocab** · Cultural Critique & Idioms | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 41 · 5100ms | — | — |
+| **347** (L27) | 4 | **Grammar** · Academic & Literary Clauses | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 41 · 5000ms | — | — |
+| **348** (L28) | 4 | **Vocab** · Intellectual Discourse Finale | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 42 · 5100ms | — | — |
+| **349** (L29) | 4 | **Message** · Literary Symposium Dispatch | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 42 · 5200ms | `Message` mode (3-blank notes) | — |
+| **350** (L30) | 4 | **Review** · World 11 SRS Gauntlet | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 44 · 5100ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **351** (L31) | 4 | **Rush** · Cultural Festival Rush | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 47 · 4800ms | `Rush` mode (`+5` base weight) | — |
+| **352** (L32) | 4 | **Boss** · Solid B2 Culture Boss | `[6,6,6,6,6,6,4,4,6]` (3 Patio + 6 Indoor, 50 seats) | 50 · 4700ms | World Finale `Boss` (`+8` base weight) | — |
 
-### World 12: Connected A2 Mastery & Graduation *(Unlock: 198★ · Scale: 7→8 tbl · Spawn: 5100→4600ms · W12 L2+ `EXPANDED`)*
-| Lv | Type & Title | Floor Layout & Seats | Base Orders / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
-|---:|---|---|---:|---|---|
-| **111** | **Grammar** · Present & Future Synthesis | `[4,6,6,6,4,6,4]` (reset 9→7 tbl, 36 seats) | 13 · 5100ms | Floor resets to 7 tbl (36 seats, `STANDARD` room) | **W12 Base Theme:** Imperial magenta-plum & gold *(reuses W8 `starry` windows, `bonsai` trays & Baroque scroll runner silhouette)*; new cream/tan plaza diamonds |
-| **112** | **Grammar** · Complete Past Tense Gauntlet | `[4,6,6,6,4,6,4]` (2 back-row Plush Booths + 5 tbl → 7 tbl, 36 seats) | 13 · 5100ms | **Imperial Plush Lounge Booths (`W12 L2–10`, `EXPANDED`):** 2 back-row `colorLocked` velvet booths (`0.70×` patience drain, `+20%` tips, `2×` bus duration; fixed color never changes on mismatch) | **3D Velvet Banquettes:** Deep tufted velvet booths with gilded brass rails, finials, throw pillows & lock-crest micro-emblem |
-| **113** | **Grammar** · Pronouns, Gustar & Commands | `[6,6,6,6,4,6,6,4]` (2×`6p` Plush Booths + 6 tbl → 8 tbl, 44 seats) | 13 · 5100ms | Expands to 8 tbl (44 seats; both booths reach `6p`) | **Host Carpet Upgrade:** Gold double border & 4-point gala star medallions |
-| **114** | **Grammar** · Prepositions, Idioms & Clauses | `[6,6,6,6,4,6,6,4]` (8 tbl, 44 seats) | 13 · 5100ms | — *(same layout/pace as Lv.113)* | **Furniture Shape Upgrade (`W12 x4+`):** Crown-beveled gilded Plaza Real banquet tables + imperial throne chairs |
-| **115** | **Message** · All Timeframes I: Past → Present | `[6,6,6,6,6,6,6,4]` (2 Plush Booths + 6 tbl → 8 tbl, 46 seats) | 11 · 5300ms | Center table `4p→6p` (46 seats) + W12 `Message` #1 | **Walls, Windows & Planters Upgrade:** Brass canopy + crimson theater drape & gold orb; sconce backplates/halos; accented plates; gold bonsai tray trim & blossoms |
-| **116** | **Message** · All Timeframes II: Present → Future | `[6,6,6,6,6,6,6,4]` (3×`6p` Plush Booths + 5 tbl → 8 tbl, 46 seats) | 11 · 5300ms | **3rd Back-Row Plush Lounge Booth** + **Pre-Colored Chairs (`W12 x6+`)** + W12 `Message` #2 | Full back-row Imperial Plush Booth gallery (3 distinct locked velvet hues) |
-| **117** | **Message** · Full Bistro Evening Dialogue | `[6,6,6,6,6,6,6,6]` (3 Plush Booths + 5×`6p` tbl → 8 tbl, **48 seats**) | 12 · 5200ms | **Max Floor Capacity: 8×6p (48 seats!)** + W12 `Message` #3 | **Dining Floor Upgrade + Center Rug:** Plaza diamonds → gold-bordered imperial star diamonds + plum/gold royal banquet centerpiece rug |
-| **118** | **Rush** · All-City Speed Gauntlet | `[6,6,6,6,6,6,6,6]` (8 tbl, 48 seats) | 15 · 4800ms | W12 `Rush` #1 (`4800ms`, 48-seat floor) | — |
-| **119** | **Rush** · Grand A2 Final Rush Hour | `[6,6,6,6,6,6,6,6]` (8 tbl, 48 seats) | 16 · 4700ms | W12 `Rush` #2 (`4700ms`, back-to-back Rush) | — |
-| **120** | **Boss** · CEFR A2 Graduation Gala | `[6,6,6,6,6,6,6,6]` (8 tbl, 48 seats) | 18 · 4600ms | **Grand Finale `Boss`** (campaign-peak `4600ms` spawn, 18 base orders, 48 seats) | — |
+### World 12: Idioms, Essays & B2 Fluency *(Unlock: 484★ · Shifts 353–384 · Scale: 7→8 tbl · Spawn: 5200→4600ms · W12 L2–32 `EXPANDED` (Plush Booths))*
+| Lv (In W) | Act | Type & Title | Floor Layout & Seats | Base Wt / Spawn | Introduces (Gameplay) | Introduces (Decoration) |
+|---:|:---:|---|---|---:|---|---|
+| **353** (L1) | 1 | **Vocab** · Global Markets & Trade | `[4,6,6,6,4,6,4]` (7 tbl, 36 seats) | 42 · 5100ms | Floor reset to 7 tbl (36 seats, `STANDARD` room) | **W12 Base Theme:** Imperial magenta-plum & gold *(reuses W8 `starry` windows, `bonsai` trays & Baroque scroll runner)*; cream/tan plaza diamonds |
+| **354** (L2) | 1 | **Vocab** · Fiscal Policy & Growth | `[4,6,6,6,4,6,4]` (2 Booths + 5 tbl, 36 seats) | 42 · 5100ms | **Imperial Plush Lounge Booths (`W12 L2–32`, `EXPANDED`)**: 2 back-row `colorLocked` velvet booths (`0.70×` drain, `+20%` tips, `2.0×` bus) | **3D Velvet Banquettes:** Deep tufted velvet booths with gilded brass rails, finials, pillows & lock-crest |
+| **355** (L3) | 1 | **Grammar** · Verbs of Becoming | `[4,6,6,6,4,6,4]` (2 Booths + 5 tbl, 36 seats) | 42 · 5000ms | — | — |
+| **356** (L4) | 1 | **Vocab** · Diplomacy & World Affairs | `[4,6,6,6,4,6,4]` (2 Booths + 5 tbl, 36 seats) | 42 · 5100ms | — | — |
+| **357** (L5) | 1 | **Vocab** · Crises & Global Cooperation | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 42 · 5100ms | — | — |
+| **358** (L6) | 1 | **Grammar** · Aspectual Periphrases | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 42 · 5000ms | — | **Host Carpet Upgrade (`x6`):** Gold double border & 4-point gala star medallions |
+| **359** (L7) | 1 | **Vocab** · Rhetoric & Essay Craft | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 42 · 5100ms | — | — |
+| **360** (L8) | 1 | **Review** · Act 1 SRS Recall | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 44 · 5100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **361** (L9) | 2 | **Vocab** · High-Frequency Idioms I | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 42 · 5100ms | — | — |
+| **362** (L10) | 2 | **Vocab** · High-Frequency Idioms II | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 43 · 5100ms | — | — |
+| **363** (L11) | 2 | **Grammar** · B2 Discourse Cohesion | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 43 · 5000ms | — | **Furniture Upgrade (`x11`):** Crown-beveled gilded Plaza Real banquet tables + imperial throne chairs |
+| **364** (L12) | 2 | **Message** · Economic Summit Dispatch | `[6,6,6,6,4,6,6,4]` (2 Booths + 6 tbl, 44 seats) | 43 · 5200ms | `Message` mode (3-blank notes) | — |
+| **365** (L13) | 2 | **Vocab** · Nuance, Irony & Register | `[6,6,6,6,6,6,6,4]` (2 Booths + 6 tbl, 46 seats) | 43 · 5100ms | — | — |
+| **366** (L14) | 2 | **Vocab** · Precision B2 Verbs I | `[6,6,6,6,6,6,6,4]` (2 Booths + 6 tbl, 46 seats) | 43 · 5100ms | — | — |
+| **367** (L15) | 2 | **Review** · Mid-World SRS Check | `[6,6,6,6,6,6,6,4]` (2 Booths + 6 tbl, 46 seats) | 45 · 5100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
+| **368** (L16) | 2 | **Boss** · Mid-Boss: World Summit | `[6,6,6,6,6,6,6,4]` (2 Booths + 6 tbl, 46 seats) | 47 · 4800ms | Mid-World `Boss` (`+4` base weight) | — |
+| **369** (L17) | 3 | **Vocab** · Editorial & Commentary | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5100ms | **3rd Back-Row Plush Lounge Booth** activates (`W12 L17–32`) | **Walls, Windows & Planters (`x17`):** Brass canopy + crimson theater drape & gold orb; sconce backplates/halos; accented plates; gold bonsai tray trim + **Pre-Colored Chairs (`x17+`)** · Full 3-booth back-row Imperial Plush gallery |
+| **370** (L18) | 3 | **Grammar** · Subtle Change-of-State | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5000ms | — | — |
+| **371** (L19) | 3 | **Vocab** · Precision B2 Verbs II | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5100ms | — | — |
+| **372** (L20) | 3 | **Vocab** · Formal Transitions & Connectors | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5100ms | — | — |
+| **373** (L21) | 3 | **Grammar** · Aspectual Mastery | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5000ms | — | — |
+| **374** (L22) | 3 | **Message** · Editorial & Counterpoint Note | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5200ms | `Message` mode (3-blank notes) | — |
+| **375** (L23) | 3 | **Vocab** · High-Impact B2 Adjectives | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 43 · 5100ms | — | **Dining Floor + Center Rug (`x23`):** Plaza diamonds → gold-bordered imperial star diamonds + plum/gold royal banquet centerpiece rug |
+| **376** (L24) | 3 | **Review** · Global Archive SRS Recall | `[6,6,6,6,6,6,6,4]` (3 Booths + 5 tbl, 46 seats) | 45 · 5100ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **377** (L25) | 4 | **Vocab** · Figurative Phrases & Fluency | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 44 · 5100ms | **Max 48-Seat Imperial Floor** (`[6,6,6,6,6,6,6,6]`: 3 Plush Booths + 5×6p tables) | — |
+| **378** (L26) | 4 | **Vocab** · Strategy, Leadership & Vision | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 44 · 5100ms | — | — |
+| **379** (L27) | 4 | **Grammar** · B2 Essay & Reading Synthesis | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 44 · 5000ms | — | — |
+| **380** (L28) | 4 | **Vocab** · Capstone B2 Fluency Lexicon | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 44 · 5100ms | — | — |
+| **381** (L29) | 4 | **Message** · Diplomatic & Essay Capstone | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 44 · 5200ms | `Message` mode (3-blank notes) | — |
+| **382** (L30) | 4 | **Review** · Grand 4,000-Word SRS Gauntlet | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 46 · 5000ms | SRS Global Recall (`70/30` all prior / current) | — |
+| **383** (L31) | 4 | **Rush** · B2 Fluency Speed Gauntlet | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 49 · 4700ms | `Rush` mode (`+5` base weight) | — |
+| **384** (L32) | 4 | **Boss** · CEFR B2 Graduation Gala | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 52 · 4600ms | **Grand Finale `Boss`** (campaign-peak `4600ms` spawn, 48-seat Imperial floor) | — |
+

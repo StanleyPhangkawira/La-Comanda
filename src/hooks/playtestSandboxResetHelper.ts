@@ -1,6 +1,13 @@
 import React from 'react';
 import { CAMPAIGN_LEVELS, getDifficultyProfile } from '../data/curriculum';
+import {
+  LEVELS_PER_WORLD,
+  clampCampaignLevel,
+  getLevelInWorld,
+  getWorldForLevel,
+} from '../data/curriculum/worldScale';
 import { createSeededRng } from '../engine/tableProgression';
+import { getStationUnlocksForLevel } from '../engine/worldMechanics';
 import { FloorSimState, PODIUM_RECHARGE_SEC, PendingPartySpec } from '../engine/floorSimHelpers';
 import { ShiftSessionTracker, createShiftSessionTracker } from '../engine/shiftSession';
 import type { ResolvedUpgradeEffects } from '../utils/progressStorage';
@@ -12,6 +19,24 @@ import type { DioramaRoomSize } from '../components/diorama2d/dioramaPerspective
 import type { StudioRenderer } from '../components/diorama2d/viewer/dioramaViewerFixtures';
 import type { CustomerParty, LevelConfig, StarDifficulty } from '../types/game';
 
+/** Resolves a valid LevelConfig for any 1..384 levelNumber, gracefully handling transitional 120-level data. */
+function resolvePlaytestLevelConfig(levelNumber: number): LevelConfig {
+  const clamped = clampCampaignLevel(levelNumber);
+  const direct = CAMPAIGN_LEVELS.find((l) => l.levelNumber === clamped);
+  if (direct) return direct;
+
+  const targetWorld = getWorldForLevel(clamped);
+  const worldSlice = CAMPAIGN_LEVELS.filter((l) => l.sector === targetWorld);
+  if (worldSlice.length > 0) {
+    const ratio = (getLevelInWorld(clamped) - 1) / Math.max(1, LEVELS_PER_WORLD - 1);
+    const localIdx = Math.min(worldSlice.length - 1, Math.round(ratio * (worldSlice.length - 1)));
+    return worldSlice[localIdx];
+  }
+
+  const fallbackIdx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, clamped - 1));
+  return CAMPAIGN_LEVELS[fallbackIdx] ?? CAMPAIGN_LEVELS[0];
+}
+
 /** Derives level config, heart loss interval, and station unlock flags for Playtest Studio. */
 export function derivePlaytestSandboxFlags(params: {
   levelNumber: number;
@@ -19,13 +44,18 @@ export function derivePlaytestSandboxFlags(params: {
   upgradeEffects: ResolvedUpgradeEffects;
 }) {
   const { levelNumber, showAllStations, upgradeEffects } = params;
+  const clampedLevel = clampCampaignLevel(levelNumber);
   const selectedDifficulty: StarDifficulty = 2;
-  const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, levelNumber - 1));
-  const playtestLevelConfig: LevelConfig = CAMPAIGN_LEVELS[idx] ?? CAMPAIGN_LEVELS[0];
+  const playtestLevelConfig: LevelConfig = resolvePlaytestLevelConfig(clampedLevel);
   const difficultyProfile = getDifficultyProfile(playtestLevelConfig, selectedDifficulty);
   const activeHeartIntervalSec = Math.max(
     5,
     difficultyProfile.heartLossSeconds + upgradeEffects.extraHeartIntervalSec
+  );
+  const unlocks = getStationUnlocksForLevel(
+    clampedLevel,
+    false,
+    upgradeEffects.coolerUnlockedFromStart
   );
 
   return {
@@ -33,14 +63,13 @@ export function derivePlaytestSandboxFlags(params: {
     playtestLevelConfig,
     difficultyProfile,
     activeHeartIntervalSec,
-    hasElectricityPanel: showAllStations || levelNumber >= 5,
-    hasPhoneOrders: showAllStations || levelNumber >= 7,
-    hasDrinkCooler:
-      showAllStations || upgradeEffects.coolerUnlockedFromStart || levelNumber >= 11,
-    hasPodium: showAllStations || levelNumber >= 26,
-    hasVinylPlayer: showAllStations || levelNumber >= 34,
-    hasDessertStand: showAllStations || levelNumber >= 41,
-    hasTapasStand: showAllStations || levelNumber >= 55,
+    hasElectricityPanel: showAllStations || unlocks.hasElectricityPanel,
+    hasPhoneOrders: showAllStations || unlocks.hasPhoneOrders,
+    hasDrinkCooler: showAllStations || unlocks.hasDrinkCooler,
+    hasPodium: showAllStations || unlocks.hasPodium,
+    hasVinylPlayer: showAllStations || unlocks.hasVinylPlayer,
+    hasDessertStand: showAllStations || unlocks.hasDessertStand,
+    hasTapasStand: showAllStations || unlocks.hasTapasStand,
   };
 }
 

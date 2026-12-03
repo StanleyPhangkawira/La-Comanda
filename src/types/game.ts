@@ -244,7 +244,7 @@ export interface StepDefinition {
   examples: Array<{ es: string; en: string }>;
 }
 
-export type LevelType = 'Vocab' | 'Grammar' | 'Message' | 'Rush' | 'Boss';
+export type LevelType = 'Vocab' | 'Grammar' | 'Message' | 'Review' | 'Rush' | 'Boss';
 export type StarDifficulty = 1 | 2 | 3;
 
 export interface WorldConfig {
@@ -318,6 +318,15 @@ export type CustomPracticeSession =
       difficulty: StarDifficulty;
     };
 
+export interface WordSrsRecord {
+  wordId: string;
+  seenCount: number;
+  correctStreak: number;
+  mistakeCount: number;
+  lastSeenShift: number;
+  nextDueShift: number;
+}
+
 export interface PlayerProgressState {
   version: number;
   starsByShift: Record<number, StarDifficulty>;
@@ -331,6 +340,7 @@ export interface PlayerProgressState {
   activeUpgrades: Record<BistroUpgradeId, number>;
   wrongQuestions: TicketQuestion[];
   inspectorPriorityWrongIds?: string[];
+  wordSrsById?: Record<string, WordSrsRecord>;
 }
 
 export interface ShiftMistakeRecord {

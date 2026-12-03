@@ -1,0 +1,230 @@
+import {
+  ADJECTIVE_LEXICON,
+  NOUN_LEXICON,
+  VERB_LEXICON,
+} from './lexicon';
+import {
+  EXPANSION_ADJECTIVES,
+  EXPANSION_NOUNS,
+  EXPANSION_VERBS,
+  PHRASE_LEXICON,
+} from './vocabExpansion';
+import {
+  EXTRA_A2_ADJECTIVES,
+  EXTRA_A2_NOUNS,
+  EXTRA_A2_PHRASES,
+  EXTRA_A2_VERBS,
+} from './vocabExtrasA2';
+import { W01_TO_03_VOCAB_PACK } from './vocab/w01To03Pack';
+import { W04_TO_06_VOCAB_PACK } from './vocab/w04To06Pack';
+import { W07_TO_09_VOCAB_PACK } from './vocab/w07To09Pack';
+import { W10_TO_12_VOCAB_PACK } from './vocab/w10To12Pack';
+import { CORE_SPECIAL_VERBS } from './vocabCatalogCoreVerbs';
+import { remapLegacyItems } from './vocabCatalogLegacyRemap';
+import {
+  defArt,
+  getConditionalConjugation,
+  getFutureConjugation,
+} from '../engine/spanishHelpers';
+import {
+  AdjectiveEntry,
+  NounEntry,
+  PhraseEntry,
+  VerbEntry,
+  VerbPerson,
+  VocabDomain,
+  VocabItem,
+} from '../types/game';
+
+export const ALL_NOUNS: NounEntry[] = [
+  ...remapLegacyItems(NOUN_LEXICON, 2),
+  ...remapLegacyItems(EXPANSION_NOUNS, 2),
+  ...remapLegacyItems(EXTRA_A2_NOUNS, 2),
+  ...W01_TO_03_VOCAB_PACK.nouns,
+  ...W04_TO_06_VOCAB_PACK.nouns,
+  ...W07_TO_09_VOCAB_PACK.nouns,
+  ...W10_TO_12_VOCAB_PACK.nouns,
+];
+
+export const ALL_ADJECTIVES: AdjectiveEntry[] = [
+  ...remapLegacyItems(ADJECTIVE_LEXICON, 6),
+  ...remapLegacyItems(EXPANSION_ADJECTIVES, 6),
+  ...remapLegacyItems(EXTRA_A2_ADJECTIVES, 6),
+  ...W01_TO_03_VOCAB_PACK.adjectives,
+  ...W04_TO_06_VOCAB_PACK.adjectives,
+  ...W07_TO_09_VOCAB_PACK.adjectives,
+  ...W10_TO_12_VOCAB_PACK.adjectives,
+];
+
+export const ALL_VERBS: VerbEntry[] = [
+  ...remapLegacyItems(VERB_LEXICON, 23),
+  ...remapLegacyItems(EXPANSION_VERBS, 23),
+  ...remapLegacyItems(EXTRA_A2_VERBS, 23),
+  ...W01_TO_03_VOCAB_PACK.verbs,
+  ...W04_TO_06_VOCAB_PACK.verbs,
+  ...W07_TO_09_VOCAB_PACK.verbs,
+  ...W10_TO_12_VOCAB_PACK.verbs,
+];
+
+export const ALL_PHRASES: PhraseEntry[] = [
+  ...remapLegacyItems(PHRASE_LEXICON, 1),
+  ...remapLegacyItems(EXTRA_A2_PHRASES, 1),
+  ...W01_TO_03_VOCAB_PACK.phrases,
+  ...W04_TO_06_VOCAB_PACK.phrases,
+  ...W07_TO_09_VOCAB_PACK.phrases,
+  ...W10_TO_12_VOCAB_PACK.phrases,
+];
+
+export const DOMAIN_LABELS: Record<VocabDomain, string> = {
+  greetings: 'Greetings & Daily Talk',
+  food_drink: 'Café & Food',
+  numbers_time: 'Numbers, Time & Calendar',
+  family: 'Family & People',
+  home: 'Home & Neighborhood',
+  shopping: 'Shopping, Money & Clothes',
+  travel: 'Travel & Directions',
+  weather: 'Weather & Seasons',
+  health: 'Health & Feelings',
+  work_school: 'Work & School',
+  hobbies: 'Hobbies & Free Time',
+  connectors: 'Connectors',
+  grammar_words: 'Pronouns & Core Verbs',
+};
+
+export function cleanVocabToken(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^[¡¿"'([{-]+|[.,!?;:"')\]}]+$/g, '');
+}
+
+const VERB_PERSONS: VerbPerson[] = [
+  'yo',
+  'tú',
+  'él/ella/ud.',
+  'nosotros',
+  'vosotros',
+  'ellos/ellas/uds.',
+];
+
+function buildCatalog(): VocabItem[] {
+  const items: VocabItem[] = [];
+
+  for (const n of ALL_NOUNS) {
+    const art = defArt(n);
+    const plArt = defArt(n, true);
+    const capArt = art.charAt(0).toUpperCase() + art.slice(1);
+    const forms = Array.from(new Set([n.singular.toLowerCase(), n.plural.toLowerCase()]));
+    items.push({
+      id: n.id,
+      headword: n.singular,
+      english: n.englishSg,
+      wordType: 'noun',
+      domain: n.domain || 'food_drink',
+      world: n.world || 1,
+      unlockShift: n.unlockShift || 2,
+      gender: n.gender,
+      partOfSpeechLabel: `noun · ${art} (${n.gender === 'm' ? 'masc.' : 'fem.'})`,
+      exampleEs: n.exampleEs || `${capArt} ${n.singular} / ${plArt} ${n.plural}`,
+      exampleEn: n.exampleEn || `the ${n.englishSg} / the ${n.englishPl}`,
+      forms,
+    });
+  }
+
+  for (const a of ALL_ADJECTIVES) {
+    const forms = Array.from(
+      new Set([a.m_sg, a.f_sg, a.m_pl, a.f_pl].map((f) => f.toLowerCase()))
+    );
+    items.push({
+      id: a.id,
+      headword: a.m_sg,
+      english: a.english,
+      wordType: 'adjective',
+      domain: a.domain || 'food_drink',
+      world: a.world || 1,
+      unlockShift: a.unlockShift || 6,
+      partOfSpeechLabel: 'adjective',
+      exampleEs: a.exampleEs || `${a.m_sg} / ${a.f_sg}`,
+      exampleEn: a.exampleEn || a.english,
+      forms,
+    });
+  }
+
+  for (const v of ALL_VERBS) {
+    const headword = v.isReflexive ? `${v.infinitive}se` : v.infinitive;
+    const futureForms = VERB_PERSONS.map((p) => getFutureConjugation(v, p));
+    const conditionalForms = VERB_PERSONS.map((p) => getConditionalConjugation(v, p));
+    const forms = Array.from(
+      new Set(
+        [
+          headword,
+          v.infinitive,
+          v.gerund,
+          v.participle,
+          ...Object.values(v.present),
+          ...Object.values(v.preterite),
+          ...Object.values(v.imperfect),
+          ...futureForms,
+          ...conditionalForms,
+        ].map((f) => f.toLowerCase())
+      )
+    );
+    const englishGloss =
+      v.infinitive === 'poder' ? 'can / to be able to' : `to ${v.englishInf}`;
+    items.push({
+      id: v.id,
+      headword,
+      english: englishGloss,
+      wordType: 'verb',
+      domain: v.domain || 'grammar_words',
+      world: v.world || 3,
+      unlockShift: v.unlockShift || 23,
+      partOfSpeechLabel: v.isReflexive ? 'reflexive verb' : 'verb',
+      exampleEs:
+        v.exampleEs ||
+        (v.sampleObjects[0]
+          ? `${v.isReflexive ? 'me ' : ''}${v.present['yo']} ${v.sampleObjects[0].es}`
+          : `${v.isReflexive ? 'me ' : ''}${v.present['yo']}`),
+      exampleEn:
+        v.exampleEn ||
+        (v.sampleObjects[0]
+          ? `I ${v.englishInf.split('/')[0].trim()} ${v.sampleObjects[0].en}`
+          : `I ${v.englishInf}`),
+      forms,
+    });
+  }
+
+  items.push(...CORE_SPECIAL_VERBS);
+
+  for (const p of ALL_PHRASES) {
+    const baseWords = p.spanish.toLowerCase().split(' ');
+    const forms = Array.from(
+      new Set([
+        p.spanish.toLowerCase(),
+        ...(baseWords.length === 1 ? baseWords : []),
+        ...(p.extraForms || []).map((f) => f.toLowerCase()),
+      ])
+    );
+    items.push({
+      id: p.id,
+      headword: p.spanish,
+      english: p.english,
+      wordType: p.wordType,
+      domain: p.domain,
+      world: p.world,
+      unlockShift: p.unlockShift,
+      partOfSpeechLabel: p.partOfSpeechLabel,
+      exampleEs: p.exampleEs,
+      exampleEn: p.exampleEn,
+      forms,
+    });
+  }
+
+  return items;
+}
+
+export const ALMANAC_CATALOG: VocabItem[] = buildCatalog();
+
+export const VOCAB_BY_ID: Record<string, VocabItem> = Object.fromEntries(
+  ALMANAC_CATALOG.map((item) => [item.id, item])
+);

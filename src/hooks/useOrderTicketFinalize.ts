@@ -3,9 +3,7 @@ import {
   VOCAB_BY_ID,
   extractVocabItemsFromText,
 } from '../data/vocabCatalog';
-import {
-  createBadgeFloatingPopup,
-} from '../engine/floatingPopups';
+import { createBadgeFloatingPopup } from '../engine/floatingPopups';
 import {
   FloorSimState,
   SERVICE_BONUS_SECONDS,
@@ -15,6 +13,7 @@ import {
   ActivePhoneCall,
   CookingTicket,
   CustomerParty,
+  PlayerProgressState,
   TicketQuestion,
   VocabItem,
 } from '../types/game';
@@ -23,6 +22,11 @@ import {
   getFloorRoomLayoutCoords,
 } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
+import {
+  loadProgressState,
+  persistWordSrsOutcomeToStorage,
+  recordWordSrsOutcome,
+} from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
 
 export interface UseOrderTicketFinalizeParams {
@@ -41,11 +45,18 @@ export interface UseOrderTicketFinalizeParams {
   onAddDiscoveredWords: (newIds: string[], newlyFound: VocabItem[]) => void;
   onRemoveWrongQuestion: (questionId: string) => void;
   onTriggerComboBurst?: (comboCount: number) => void;
+  currentShiftNumber?: number;
+  setProgress?: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
+  onRecordWordSrs?: (
+    wordIds: string[],
+    currentShift: number,
+    wasCorrectWithoutReveal: boolean
+  ) => void;
 }
 
 /**
  * Finalizes accepted table and phone orders, awards points/combo, captures vocab,
- * and dispatches cooking tickets to the chef queue.
+ * updates per-word SRS records, and dispatches cooking tickets to the chef queue.
  */
 export function useOrderTicketFinalize({
   roomSize,
@@ -63,6 +74,9 @@ export function useOrderTicketFinalize({
   onAddDiscoveredWords,
   onRemoveWrongQuestion,
   onTriggerComboBurst,
+  currentShiftNumber,
+  setProgress,
+  onRecordWordSrs,
 }: UseOrderTicketFinalizeParams) {
   const captureWordsFromQuestion = useCallback(
     (question: TicketQuestion) => {
@@ -96,6 +110,33 @@ export function useOrderTicketFinalize({
     [discoveredIdsRef, onAddDiscoveredWords]
   );
 
+  const recordQuestionSrsOutcome = useCallback(
+    (question: TicketQuestion, wasCorrectWithoutReveal: boolean) => {
+      const featuredIds = (question.featuredWordIds || []).filter(
+        (id): id is string => typeof id === 'string' && id.trim().length > 0
+      );
+      if (featuredIds.length === 0) return;
+
+      const shiftNum =
+        typeof currentShiftNumber === 'number' &&
+        Number.isFinite(currentShiftNumber) &&
+        currentShiftNumber >= 1
+          ? Math.floor(currentShiftNumber)
+          : loadProgressState().lastShiftNumber;
+
+      if (onRecordWordSrs) {
+        onRecordWordSrs(featuredIds, shiftNum, wasCorrectWithoutReveal);
+      } else if (setProgress) {
+        setProgress((prev) =>
+          recordWordSrsOutcome(prev, featuredIds, shiftNum, wasCorrectWithoutReveal)
+        );
+      } else {
+        persistWordSrsOutcomeToStorage(featuredIds, shiftNum, wasCorrectWithoutReveal);
+      }
+    },
+    [currentShiftNumber, onRecordWordSrs, setProgress]
+  );
+
   const finalizePartyOrder = useCallback(
     (question: TicketQuestion, targetSlotIdx: number, party: CustomerParty) => {
       soundFX.playOrderBell(combo);
@@ -122,6 +163,7 @@ export function useOrderTicketFinalize({
         onTriggerComboBurst?.(nextCombo);
       }
       captureWordsFromQuestion(question);
+      recordQuestionSrsOutcome(question, !party.hadWrongAnswer);
 
       if (party.isCritic && party.criticSourceWrongId && !party.hadWrongAnswer) {
         onRemoveWrongQuestion(party.criticSourceWrongId);
@@ -187,6 +229,7 @@ export function useOrderTicketFinalize({
       combo,
       cookDurationSec,
       captureWordsFromQuestion,
+      recordQuestionSrsOutcome,
       floorStateRef,
       commitFloorState,
       setSelectedSlotIndex,
@@ -224,6 +267,7 @@ export function useOrderTicketFinalize({
         onTriggerComboBurst?.(nextCombo);
       }
       captureWordsFromQuestion(question);
+      recordQuestionSrsOutcome(question, !call.hadWrongAnswer);
 
       const ticket: CookingTicket = {
         id: `tkt_phone_${call.id}_${Date.now().toString(36)}`,
@@ -289,6 +333,7 @@ export function useOrderTicketFinalize({
       combo,
       cookDurationSec,
       captureWordsFromQuestion,
+      recordQuestionSrsOutcome,
       floorStateRef,
       commitFloorState,
       setIsPhoneMenuOpen,
@@ -299,5 +344,5 @@ export function useOrderTicketFinalize({
     ]
   );
 
-  return { finalizePartyOrder, finalizePhoneOrder };
+  return { finalizePartyOrder, finalizePhoneOrder, recordQuestionSrsOutcome };
 }

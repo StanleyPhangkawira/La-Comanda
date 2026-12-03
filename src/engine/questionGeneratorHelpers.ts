@@ -1,0 +1,227 @@
+import { CAMPAIGN_LEVELS, CURRICULUM_STEPS } from '../data/curriculum';
+import { TOTAL_CAMPAIGN_LEVELS } from '../data/curriculum/worldScale';
+import {
+  ALL_ADJECTIVES,
+  ALL_NOUNS,
+  ALL_VERBS,
+  extractVocabItemsFromText,
+  getUnlockedAdjectivesUpToShift,
+  getUnlockedNounsUpToShift,
+  getUnlockedVerbsUpToShift,
+} from '../data/vocabCatalog';
+import {
+  AdjectiveEntry,
+  LevelConfig,
+  NounEntry,
+  TicketQuestion,
+  VerbEntry,
+  VocabItem,
+} from '../types/game';
+import { StepBuildOutput } from './grammar/types';
+import {
+  buildPromptFingerprint,
+  recordGeneratedTicket,
+  ShiftSessionTracker,
+} from './shiftSession';
+import { pickRandom } from './spanishHelpers';
+
+// Anti-repeat ring buffer fallback when no ShiftSessionTracker is passed
+const RECENT_PROMPT_KEYS: string[] = [];
+const MAX_RECENT_KEYS = 24;
+
+export function getMaxCampaignVocabShift(): number {
+  return Math.max(TOTAL_CAMPAIGN_LEVELS, CAMPAIGN_LEVELS.length);
+}
+
+export function pickNonRepeatingQuestion(
+  keyPrefix: string,
+  builder: () => StepBuildOutput,
+  tracker?: ShiftSessionTracker
+): TicketQuestion {
+  let candidate = builder();
+  const maxAttempts = tracker ? 24 : 10;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const fp = buildPromptFingerprint(candidate.question);
+    const key = `${keyPrefix}|${fp}`;
+    const seenGlobally = RECENT_PROMPT_KEYS.includes(key);
+    const seenInShiftPrompt = tracker ? tracker.usedPromptKeys.has(fp) : false;
+    const seenInShiftFrame =
+      tracker && candidate.frameId ? tracker.usedFrameIds.has(candidate.frameId) : false;
+
+    if (!seenGlobally && !seenInShiftPrompt && !seenInShiftFrame) {
+      RECENT_PROMPT_KEYS.push(key);
+      if (RECENT_PROMPT_KEYS.length > MAX_RECENT_KEYS) RECENT_PROMPT_KEYS.shift();
+      recordGeneratedTicket(tracker, candidate.question, candidate.frameId, candidate.conceptId);
+      return candidate.question;
+    }
+
+    if (attempt >= Math.floor(maxAttempts / 2) && !seenGlobally && !seenInShiftPrompt) {
+      RECENT_PROMPT_KEYS.push(key);
+      if (RECENT_PROMPT_KEYS.length > MAX_RECENT_KEYS) RECENT_PROMPT_KEYS.shift();
+      recordGeneratedTicket(tracker, candidate.question, candidate.frameId, candidate.conceptId);
+      return candidate.question;
+    }
+
+    candidate = builder();
+  }
+
+  const fallbackFp = buildPromptFingerprint(candidate.question);
+  const fallbackKey = `${keyPrefix}|${fallbackFp}`;
+  RECENT_PROMPT_KEYS.push(fallbackKey);
+  if (RECENT_PROMPT_KEYS.length > MAX_RECENT_KEYS) RECENT_PROMPT_KEYS.shift();
+  recordGeneratedTicket(tracker, candidate.question, candidate.frameId, candidate.conceptId);
+  return candidate.question;
+}
+
+export function makeTableLabel(): string {
+  const zones = ['MESA', 'MESA', 'MESA', 'BARRA', 'TERRAZA'];
+  const zone = pickRandom(zones);
+  const num = String(Math.floor(Math.random() * 14) + 1).padStart(2, '0');
+  return `${zone} ${num}`;
+}
+
+export function getStepTitle(stepId: number): string {
+  const found = CURRICULUM_STEPS.find((s) => s.stepNumber === stepId);
+  return found ? `Step ${stepId}: ${found.title}` : `Step ${stepId}`;
+}
+
+export function attachWordMetadata(
+  q: TicketQuestion,
+  extraItems: VocabItem[] = []
+): TicketQuestion {
+  const collected = new Map<string, VocabItem>();
+  for (const item of extraItems) {
+    collected.set(item.id, item);
+  }
+
+  const textSources = [q.spanishPrompt];
+  if (q.inputMode === 'MESSAGE_CLOZE' && q.messageSegments && q.messageBlanks) {
+    textSources.push(...q.messageSegments);
+    for (const blank of q.messageBlanks) {
+      textSources.push(blank.correctAnswer);
+    }
+  } else if (q.correctAnswer) {
+    textSources.push(q.correctAnswer);
+  }
+
+  for (const src of textSources) {
+    for (const item of extractVocabItemsFromText(src)) {
+      collected.set(item.id, item);
+    }
+  }
+
+  return {
+    ...q,
+    featuredWordIds: Array.from(collected.keys()),
+  };
+}
+
+export function resolveSafeActiveNouns(maxVocabShift: number): NounEntry[] {
+  const raw = getUnlockedNounsUpToShift(maxVocabShift);
+  if (raw.length >= 8) return raw;
+  const seen = new Set(raw.map((n) => n.id));
+  const merged = [...raw];
+  for (const fallback of ALL_NOUNS.slice(0, 12)) {
+    if (!seen.has(fallback.id)) {
+      seen.add(fallback.id);
+      merged.push(fallback);
+    }
+  }
+  return merged;
+}
+
+export function resolveSafeActiveAdjs(maxVocabShift: number): AdjectiveEntry[] {
+  const raw = getUnlockedAdjectivesUpToShift(maxVocabShift);
+  if (raw.length >= 6) return raw;
+  const seen = new Set(raw.map((a) => a.id));
+  const merged = [...raw];
+  for (const fallback of ALL_ADJECTIVES.slice(0, 8)) {
+    if (!seen.has(fallback.id)) {
+      seen.add(fallback.id);
+      merged.push(fallback);
+    }
+  }
+  return merged;
+}
+
+/**
+ * Ensures the active verb pool never collapses to `[tener]` when moving from Lv.12 to Lv.13+:
+ * keeps a healthy >=6-verb core floor until 6+ verbs are genuinely unlocked.
+ */
+export function resolveSafeActiveVerbs(maxVocabShift: number): VerbEntry[] {
+  const raw = getUnlockedVerbsUpToShift(maxVocabShift);
+  if (raw.length >= 6) return raw;
+  const seen = new Set(raw.map((v) => v.id));
+  const merged = [...raw];
+  for (const fallback of ALL_VERBS.slice(0, 8)) {
+    if (!seen.has(fallback.id)) {
+      seen.add(fallback.id);
+      merged.push(fallback);
+    }
+  }
+  return merged;
+}
+
+export function getWorldAppliedGrammarSteps(sector: number): number[] {
+  switch (sector) {
+    case 1:
+      return [1, 2, 3, 4, 6];
+    case 2:
+      return [7, 8, 9, 10, 33];
+    case 3:
+      return [11, 12, 14, 16, 17, 34];
+    case 4:
+      return [5, 13, 22, 23, 35, 36, 37];
+    case 5:
+      return [15, 19, 20, 21, 24, 25, 26, 38];
+    case 6:
+      return [18, 27, 28, 29, 30, 31, 32, 39];
+    case 7:
+      return [41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52];
+    case 8:
+      return [53, 54, 55, 56, 57];
+    case 9:
+      return [58, 59, 60, 61];
+    case 10:
+      return [62, 63, 64, 65];
+    case 11:
+      return [66, 67, 68, 69];
+    default:
+      return [70, 71, 72];
+  }
+}
+
+/**
+ * Resolves the grammar step for non-W5 carrier tickets on a `Message` shift.
+ * Respects `level.primaryStep` (when present and !== 40) while mixing `legacySteps`.
+ */
+export function resolveMessageNonNoteStep(level: LevelConfig): number {
+  const legacyNonNote = level.legacySteps.filter((s) => s !== 40);
+  const primaryNonNote =
+    level.primaryStep && level.primaryStep !== 40 ? level.primaryStep : null;
+
+  if (primaryNonNote !== null) {
+    if (legacyNonNote.length === 0) return primaryNonNote;
+    return Math.random() < 0.58 ? primaryNonNote : pickRandom(legacyNonNote);
+  }
+  if (legacyNonNote.length > 0) return pickRandom(legacyNonNote);
+  return pickRandom(getWorldAppliedGrammarSteps(level.sector));
+}
+
+/**
+ * Resolves the grammar step for seeded grammar drills on a `Vocab` shift.
+ * Mixes `level.primaryStep` with `level.legacySteps` cleanly instead of discarding `legacySteps`.
+ */
+export function resolveVocabSeededGrammarStep(level: LevelConfig): number {
+  const legacyNonNote = level.legacySteps.filter((s) => s !== 40);
+  const primaryNonNote =
+    level.primaryStep && level.primaryStep !== 40 ? level.primaryStep : null;
+
+  if (primaryNonNote !== null && legacyNonNote.length > 0) {
+    return Math.random() < 0.55 ? primaryNonNote : pickRandom(legacyNonNote);
+  }
+  if (primaryNonNote !== null) return primaryNonNote;
+  if (legacyNonNote.length > 0) return pickRandom(legacyNonNote);
+  return pickRandom(getWorldAppliedGrammarSteps(level.sector));
+}

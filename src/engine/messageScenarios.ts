@@ -5,12 +5,14 @@ import { buildProceduralNarrativeScenario } from './narrativeEngine';
 import { ModularMessageResult, ScenarioBlueprint, pick } from './scenarios/types';
 import { WORLD_2_SCENARIOS } from './scenarios/world2Scenarios';
 import { WORLDS_3_TO_12_SCENARIOS } from './scenarios/worlds3To12Scenarios';
+import { WORLDS_8_TO_12_B2_SCENARIOS } from './scenarios/worlds8To12B2Scenarios';
 
 export type { ModularMessageResult, ScenarioBlueprint };
 
 export const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
   ...WORLD_2_SCENARIOS,
   ...WORLDS_3_TO_12_SCENARIOS,
+  ...WORLDS_8_TO_12_B2_SCENARIOS,
 ];
 
 export function getEligibleScenarioIdsForWorld(worldNumber: number): string[] {

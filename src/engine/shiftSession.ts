@@ -8,12 +8,18 @@ import {
   TicketQuestion,
 } from '../types/game';
 import { getVocabItemsForShift } from '../data/vocabCatalog';
+import {
+  getWorldForLevel,
+  isMidWorldBoss,
+  isWorldBoss,
+} from '../data/curriculum/worldScale';
 
 export interface ShiftSessionTracker {
   levelNumber: number;
   sector: number;
   isMessageShift: boolean;
   isVocabShift: boolean;
+  isReviewShift: boolean;
   targetOrders: number;
   targetWeight: number;
   maxMessageNotesInShift: number;
@@ -49,11 +55,40 @@ function shuffleCopy<T>(items: T[], rng: () => number = Math.random): T[] {
 }
 
 /**
+ * World-by-world Weight-1 (1-word quick-recall) taper curve.
+ * Keeps Weight-1 active through Lv.384 while shifting late-game budget to B1/B2 sentences:
+ * - W1–W3: 30%–35%
+ * - W4–W6: 22%–26%
+ * - W7–W9: 15%–18%
+ * - W10–W12: 10%–14%
+ */
+export function getWeight1ShareForWorld(worldNumber: number, rng: () => number): number {
+  const w = Math.max(1, Math.min(12, Math.floor(worldNumber)));
+  const bands: Record<number, [number, number]> = {
+    1: [0.33, 0.35],
+    2: [0.31, 0.34],
+    3: [0.30, 0.32],
+    4: [0.24, 0.26],
+    5: [0.23, 0.25],
+    6: [0.22, 0.24],
+    7: [0.17, 0.18],
+    8: [0.16, 0.17],
+    9: [0.15, 0.16],
+    10: [0.13, 0.14],
+    11: [0.11, 0.13],
+    12: [0.10, 0.12],
+  };
+  const [minShare, maxShare] = bands[w] ?? [0.11, 0.13];
+  return minShare + rng() * (maxShare - minShare);
+}
+
+/**
  * Generates a randomized sequence of per-party question weights (`5`, `3`, `1`)
  * whose sum strictly equals `targetWeight`:
- * - Weight 5: 3-question Mini-Notes (eligible in Message shifts & World 2+ Boss shifts)
- * - Weight 1: 1-word translations (~25–35% of budget across ALL shifts)
- * - Weight 3: All single-question sentence/grammar orders (fills remaining budget)
+ * - Weight 5: 3-question Mini-Notes (Message shifts; W2+ Mid-World Boss: 0–1; W2+ World Boss: 0–2)
+ * - Weight 1: 1-word translations tapered smoothly from 35% (W1) to 10–14% (W10–W12);
+ *   Review shifts pair brisk W1 quick-recall with W3 carrier sentences (no forced W5 notes).
+ * - Weight 3: Single-question sentence/grammar carrier orders (fills remaining budget)
  */
 export function buildShiftWeightDeck(
   level: LevelConfig,
@@ -61,30 +96,46 @@ export function buildShiftWeightDeck(
   rng: () => number = Math.random
 ): CustomerWeightTier[] {
   const safeTarget = Math.max(6, Math.round(targetWeight));
+  const worldNumber = level.sector || getWorldForLevel(level.levelNumber);
   const deck: CustomerWeightTier[] = [];
   let remaining = safeTarget;
 
   // 1. Allocate Weight 5 (3-blank Mini-Note) for Message shifts and World 2+ Boss shifts
+  const isReviewShift = level.type === 'Review';
   const canHaveNotes =
-    level.type === 'Message' || (level.type === 'Boss' && level.sector >= 2);
+    !isReviewShift &&
+    (level.type === 'Message' || (level.type === 'Boss' && worldNumber >= 2));
+
   if (canHaveNotes) {
-    const noteBudgetRatio = level.type === 'Message' ? 0.34 : 0.2;
-    const maxNotes =
-      level.type === 'Message'
-        ? Math.max(1, Math.min(4, Math.floor((safeTarget * noteBudgetRatio) / 5)))
-        : Math.max(1, Math.min(2, Math.floor((safeTarget * noteBudgetRatio) / 5)));
-    const minNotes = level.type === 'Message' ? 1 : 0;
-    const chosenNotes =
-      minNotes + Math.floor(rng() * (maxNotes - minNotes + 1));
+    let minNotes = 0;
+    let maxNotes = 0;
+    if (level.type === 'Message') {
+      minNotes = 1;
+      maxNotes = Math.max(1, Math.min(4, Math.floor((safeTarget * 0.34) / 5)));
+    } else if (isMidWorldBoss(level.levelNumber)) {
+      // Mid-World Boss (x16): 0–1 Weight-5 notes
+      minNotes = 0;
+      maxNotes = 1;
+    } else if (isWorldBoss(level.levelNumber) || level.type === 'Boss') {
+      // World Boss (x32) or legacy Boss capstone: 0–2 Weight-5 notes
+      minNotes = 0;
+      maxNotes = Math.max(1, Math.min(2, Math.floor((safeTarget * 0.2) / 5)));
+    }
+
+    const chosenNotes = minNotes + Math.floor(rng() * (maxNotes - minNotes + 1));
     for (let i = 0; i < chosenNotes && remaining >= 8; i++) {
       deck.push(5);
       remaining -= 5;
     }
   }
 
-  // 2. Allocate ~25-35% of total weight budget to Weight 1 (1-word translation) across ALL shifts
-  const wordShare = 0.25 + rng() * 0.1; // 25%..35%
-  const desiredWeight1 = Math.max(2, Math.round(safeTarget * wordShare));
+  // 2. Allocate tapered Weight-1 share (Review gets a crisp W1 + W3 SRS balance)
+  const baseWordShare = getWeight1ShareForWorld(worldNumber, rng);
+  const wordShare = isReviewShift
+    ? Math.min(0.4, baseWordShare + 0.08)
+    : baseWordShare;
+  const minWeight1 = worldNumber >= 10 && !isReviewShift ? 1 : 2;
+  const desiredWeight1 = Math.max(minWeight1, Math.round(safeTarget * wordShare));
   let allocatedWeight1 = 0;
   while (allocatedWeight1 < desiredWeight1 && remaining > 0) {
     deck.push(1);
@@ -92,7 +143,7 @@ export function buildShiftWeightDeck(
     allocatedWeight1 += 1;
   }
 
-  // 3. Fill remaining budget primarily with Weight 3 sentence/grammar questions
+  // 3. Fill remaining budget primarily with Weight 3 sentence/grammar carrier orders
   while (remaining >= 3) {
     deck.push(3);
     remaining -= 3;
@@ -149,18 +200,23 @@ export function createShiftSessionTracker(
   const isCustom = Boolean(stepDrill || customSession);
   const isMessageShift = !isCustom && level.type === 'Message';
   const isVocabShift = !isCustom && level.type === 'Vocab';
+  const isReviewShift = !isCustom && level.type === 'Review';
+  const worldNumber = level.sector || getWorldForLevel(level.levelNumber);
 
   const maxMessageNotesInShift = isMessageShift
     ? Math.max(1, Math.min(5, Math.round(targetOrders * 0.35)))
-    : !isCustom && level.type === 'Boss' && level.sector >= 2
-    ? 2
+    : !isCustom && level.type === 'Boss' && worldNumber >= 2
+    ? isMidWorldBoss(level.levelNumber)
+      ? 1
+      : 2
     : 0;
 
   return {
     levelNumber: stepDrill ? stepDrill.stepNumber : level.levelNumber,
-    sector: stepDrill ? stepDrill.sector : level.sector,
+    sector: stepDrill ? stepDrill.sector : worldNumber,
     isMessageShift,
     isVocabShift,
+    isReviewShift,
     targetOrders,
     targetWeight,
     maxMessageNotesInShift,
@@ -273,6 +329,7 @@ export function shouldServeMessageNote(
   tableCtx?: TableGenerationContext
 ): boolean {
   if (tableCtx?.tableHasMessageNote) return false;
+  if (level.type === 'Review') return false;
 
   if (level.type === 'Message') {
     if (!tracker) return Math.random() < 0.35;
@@ -288,11 +345,12 @@ export function shouldServeMessageNote(
     return Math.random() < Math.min(0.55, remainingNotesNeeded / remainingOrders + 0.12);
   }
 
-  if (level.type === 'Boss' && level.sector >= 2) {
+  const worldNumber = level.sector || getWorldForLevel(level.levelNumber);
+  if (level.type === 'Boss' && worldNumber >= 2) {
     if (tracker && tracker.messageNotesServed >= tracker.maxMessageNotesInShift) return false;
     const lastMode = tracker?.recentModes[tracker.recentModes.length - 1];
     if (lastMode === 'MESSAGE_CLOZE') return false;
-    return Math.random() < 0.2;
+    return Math.random() < (isMidWorldBoss(level.levelNumber) ? 0.14 : 0.2);
   }
 
   return false;

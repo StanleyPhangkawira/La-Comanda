@@ -101,7 +101,7 @@ export const PlaytestStudioStageArea: React.FC<PlaytestStudioStageAreaProps> = (
           floorState.electricityOutage &&
           ptShiftStatus === 'PLAYING' && (
             <ElectricityWiringModal
-              levelNumber={playtestLevelConfig.levelNumber}
+              levelNumber={floorBuildArgs.levelNumber}
               discoveredWordIds={progressSnapshot.discoveredWordIds}
               onSolved={() => {
                 soundFX.playPowerRestore();

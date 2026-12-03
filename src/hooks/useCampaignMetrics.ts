@@ -5,11 +5,13 @@ import {
   ShiftMistakeRecord,
   TicketQuestion,
   VocabItem,
+  WordSrsRecord,
 } from '../types/game';
 import {
   addDiscoveredWords,
   consumeInspectorPriorityWrongId,
   recordInspectorPriorityWrongQuestion,
+  recordWordSrsOutcome,
   recordWrongQuestion,
   removeWrongQuestion,
   spendTips,
@@ -39,6 +41,7 @@ export function useCampaignMetrics(
   const discoveredIdsRef = useRef<string[]>(progress.discoveredWordIds);
   const wrongQuestionsRef = useRef<TicketQuestion[]>(progress.wrongQuestions);
   const inspectorPriorityWrongIdsRef = useRef<string[]>(progress.inspectorPriorityWrongIds || []);
+  const wordSrsByIdRef = useRef<Record<string, WordSrsRecord> | undefined>(progress.wordSrsById);
   const captureTimeoutRef = useRef<number | null>(null);
   const comboBurstTimerRef = useRef<number | null>(null);
   const comboBurstSeqRef = useRef<number>(1);
@@ -52,6 +55,9 @@ export function useCampaignMetrics(
   useEffect(() => {
     inspectorPriorityWrongIdsRef.current = progress.inspectorPriorityWrongIds || [];
   }, [progress.inspectorPriorityWrongIds]);
+  useEffect(() => {
+    wordSrsByIdRef.current = progress.wordSrsById;
+  }, [progress.wordSrsById]);
   useEffect(() => () => {
     if (comboBurstTimerRef.current) window.clearTimeout(comboBurstTimerRef.current);
   }, []);
@@ -90,6 +96,14 @@ export function useCampaignMetrics(
   const handleSpendTips = useCallback((amt: number) => setProgress((p) => spendTips(p, amt)), [setProgress]);
   const handleRemoveWrong = useCallback(
     (id: string) => setProgress((p) => removeWrongQuestion(p, id)),
+    [setProgress]
+  );
+  const handleRecordWordSrs = useCallback(
+    (wordIds: string[], currentShift: number, wasCorrectWithoutReveal: boolean) => {
+      setProgress((prev) =>
+        recordWordSrsOutcome(prev, wordIds, currentShift, wasCorrectWithoutReveal)
+      );
+    },
     [setProgress]
   );
   const handleRecordShiftMistake = useCallback(
@@ -134,6 +148,7 @@ export function useCampaignMetrics(
     discoveredIdsRef,
     wrongQuestionsRef,
     inspectorPriorityWrongIdsRef,
+    wordSrsByIdRef,
     scoreRef,
     tipsEarnedRef,
     handleConsumeInspectorPriorityWrongId,
@@ -146,6 +161,7 @@ export function useCampaignMetrics(
     handleRecordInspectorPriorityWrong,
     handleSpendTips,
     handleRemoveWrong,
+    handleRecordWordSrs,
     handleRecordShiftMistake,
     handleTriggerComboBurst,
   };

@@ -1,4 +1,6 @@
 import { BistroColor, CustomerArchetype } from '../../types/game';
+import { getShiftNumber, getWorldForLevel } from '../../data/curriculum/worldScale';
+import { CRITIC_UNLOCK_SHIFT } from '../worldMechanics';
 
 export const CUSTOMER_NAMES = [
   'Mateo',
@@ -70,10 +72,11 @@ export const BISTRO_COLOR_THEMES: Record<BistroColor, BistroColorTheme> = {
 };
 
 export function getUnlockedColorsForLevel(levelNumber: number): BistroColor[] {
+  const world = getWorldForLevel(levelNumber);
   const colors: BistroColor[] = ['CORAL', 'TEAL'];
-  if (levelNumber >= 21) colors.push('GOLD');
-  if (levelNumber >= 41) colors.push('PLUM');
-  if (levelNumber >= 61) colors.push('GREEN');
+  if (world >= 3) colors.push('GOLD');
+  if (world >= 5) colors.push('PLUM');
+  if (world >= 7) colors.push('GREEN');
   return colors;
 }
 
@@ -99,7 +102,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   REGULAR: {
     id: 'REGULAR',
     label: 'Regulars',
-    unlockLevel: 1,
+    unlockLevel: getShiftNumber(1, 1),
     readMultiplier: 1.0,
     eatMultiplier: 1.0,
     patienceDrainMultiplier: 1.0,
@@ -111,7 +114,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   WRITER: {
     id: 'WRITER',
     label: 'Café Writers',
-    unlockLevel: 6,
+    unlockLevel: getShiftNumber(1, 6),
     readMultiplier: 1.45,
     eatMultiplier: 1.45,
     patienceDrainMultiplier: 0.8,
@@ -124,7 +127,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   OLD_MAN: {
     id: 'OLD_MAN',
     label: 'Old Men',
-    unlockLevel: 11,
+    unlockLevel: getShiftNumber(1, 14),
     readMultiplier: 1.45,
     eatMultiplier: 1.45,
     patienceDrainMultiplier: 0.8,
@@ -136,7 +139,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   NERD: {
     id: 'NERD',
     label: 'Nerds',
-    unlockLevel: 13,
+    unlockLevel: getShiftNumber(2, 3),
     readMultiplier: 1.45,
     eatMultiplier: 1.45,
     patienceDrainMultiplier: 0.8,
@@ -149,7 +152,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   BUSINESSMAN: {
     id: 'BUSINESSMAN',
     label: 'Businessmen',
-    unlockLevel: 31,
+    unlockLevel: getShiftNumber(4, 1),
     readMultiplier: 1.0,
     eatMultiplier: 1.0,
     patienceDrainMultiplier: 1.0,
@@ -161,7 +164,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   BUSINESS_WOMAN: {
     id: 'BUSINESS_WOMAN',
     label: 'Business Women',
-    unlockLevel: 33,
+    unlockLevel: getShiftNumber(4, 7),
     readMultiplier: 0.58,
     eatMultiplier: 0.58,
     patienceDrainMultiplier: 1.1,
@@ -173,7 +176,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   TOURIST: {
     id: 'TOURIST',
     label: 'Tourists',
-    unlockLevel: 41,
+    unlockLevel: getShiftNumber(5, 1),
     readMultiplier: 1.05,
     eatMultiplier: 1.05,
     patienceDrainMultiplier: 1.0,
@@ -185,7 +188,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   ARTIST: {
     id: 'ARTIST',
     label: 'Artists',
-    unlockLevel: 44,
+    unlockLevel: getShiftNumber(5, 9),
     readMultiplier: 1.0,
     eatMultiplier: 1.0,
     patienceDrainMultiplier: 1.0,
@@ -198,7 +201,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   COUPLE: {
     id: 'COUPLE',
     label: 'Couples',
-    unlockLevel: 51,
+    unlockLevel: getShiftNumber(6, 1),
     readMultiplier: 1.0,
     eatMultiplier: 1.0,
     patienceDrainMultiplier: 1.0,
@@ -212,7 +215,7 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
   CRITIC: {
     id: 'CRITIC',
     label: 'Food Critic',
-    unlockLevel: 16,
+    unlockLevel: CRITIC_UNLOCK_SHIFT,
     readMultiplier: 0.9,
     eatMultiplier: 0.9,
     patienceDrainMultiplier: 1.0,
@@ -225,14 +228,14 @@ export const ARCHETYPE_RULES: Record<CustomerArchetype, ArchetypeRuleSpec> = {
 
 export function getUnlockedArchetypesForLevel(levelNumber: number): CustomerArchetype[] {
   const list: CustomerArchetype[] = ['REGULAR'];
-  if (levelNumber >= 6) list.push('WRITER');
-  if (levelNumber >= 11) list.push('OLD_MAN');
-  if (levelNumber >= 13) list.push('NERD');
-  if (levelNumber >= 31) list.push('BUSINESSMAN');
-  if (levelNumber >= 33) list.push('BUSINESS_WOMAN');
-  if (levelNumber >= 41) list.push('TOURIST');
-  if (levelNumber >= 44) list.push('ARTIST');
-  if (levelNumber >= 51) list.push('COUPLE');
+  if (levelNumber >= ARCHETYPE_RULES.WRITER.unlockLevel) list.push('WRITER');
+  if (levelNumber >= ARCHETYPE_RULES.OLD_MAN.unlockLevel) list.push('OLD_MAN');
+  if (levelNumber >= ARCHETYPE_RULES.NERD.unlockLevel) list.push('NERD');
+  if (levelNumber >= ARCHETYPE_RULES.BUSINESSMAN.unlockLevel) list.push('BUSINESSMAN');
+  if (levelNumber >= ARCHETYPE_RULES.BUSINESS_WOMAN.unlockLevel) list.push('BUSINESS_WOMAN');
+  if (levelNumber >= ARCHETYPE_RULES.TOURIST.unlockLevel) list.push('TOURIST');
+  if (levelNumber >= ARCHETYPE_RULES.ARTIST.unlockLevel) list.push('ARTIST');
+  if (levelNumber >= ARCHETYPE_RULES.COUPLE.unlockLevel) list.push('COUPLE');
   return list;
 }
 
@@ -260,7 +263,7 @@ export function pickArchetypeForParty(
 
 /**
  * Generates per-customer outfit colors from the level's unlocked color pool.
- * Lv.1+: Red & Blue | Lv.21+: +Yellow | Lv.41+: +Purple | Lv.61+: +Green.
+ * W1+: Red & Blue | W3+: +Yellow | W5+: +Purple | W7+: +Green.
  */
 export function pickPartyCustomerColors(
   size: number,

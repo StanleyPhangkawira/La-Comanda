@@ -1,9 +1,21 @@
 import { TableSlot } from '../../types/game';
+import { getLevelInWorld } from '../../data/curriculum/worldScale';
 import {
   LevelFloorDiffSummary,
   buildInitialTableSlots,
 } from '../../engine/tableProgression';
+import {
+  getStationUnlocksForLevel,
+  hasStylistForLevel,
+} from '../../engine/worldMechanics';
 import { FloorRoomSize } from './floorCoords';
+
+export const DECOR_UPGRADE_BEATS = {
+  carpet: 6,
+  furniture: 11,
+  decor: 17,
+  floor: 23,
+} as const;
 
 export interface ComputeFloorUpgradeFlagsParams {
   isStartingPeriod: boolean;
@@ -81,79 +93,93 @@ export function computeFloorUpgradeVisualFlags({
     floorDiff?.prevLevelNumber ?? (levelNumber > 1 ? levelNumber - 1 : null);
   const displayedLevelNumber =
     isOldStartingPhase && prevLevelNumber !== null ? prevLevelNumber : levelNumber;
-  const currLevelInWorld =
-    stageInWorldOverride ?? ((Math.max(1, levelNumber) - 1) % 10) + 1;
+  const currLevelInWorld = stageInWorldOverride ?? getLevelInWorld(levelNumber);
   const prevLevelInWorld =
-    prevLevelNumber !== null
-      ? ((Math.max(1, prevLevelNumber) - 1) % 10) + 1
-      : currLevelInWorld;
+    prevLevelNumber !== null ? getLevelInWorld(prevLevelNumber) : currLevelInWorld;
   const displayedLevelInWorld =
-    stageInWorldOverride ?? ((Math.max(1, displayedLevelNumber) - 1) % 10) + 1;
+    stageInWorldOverride ?? getLevelInWorld(displayedLevelNumber);
 
   const bypassLevelGate = stageInWorldOverride !== undefined;
+  const displayedUnlocks = getStationUnlocksForLevel(displayedLevelNumber, false, false);
+  const prevUnlocks =
+    prevLevelNumber !== null
+      ? getStationUnlocksForLevel(prevLevelNumber, false, false)
+      : null;
 
-  const isCarpetUpgraded = displayedLevelInWorld >= 3;
-  const isFurnitureUpgraded = displayedLevelInWorld >= 4;
-  const isDecorUpgraded = displayedLevelInWorld >= 5;
-  const isFloorUpgraded = displayedLevelInWorld >= 7;
-  const displayedHasPodium = hasPodium && (bypassLevelGate || displayedLevelNumber >= 26);
+  const isCarpetUpgraded = displayedLevelInWorld >= DECOR_UPGRADE_BEATS.carpet;
+  const isFurnitureUpgraded = displayedLevelInWorld >= DECOR_UPGRADE_BEATS.furniture;
+  const isDecorUpgraded = displayedLevelInWorld >= DECOR_UPGRADE_BEATS.decor;
+  const isFloorUpgraded = displayedLevelInWorld >= DECOR_UPGRADE_BEATS.floor;
+  const displayedHasPodium = hasPodium && (bypassLevelGate || displayedUnlocks.hasPodium);
   const displayedHasVinylPlayer =
-    hasVinylPlayer && (bypassLevelGate || displayedLevelNumber >= 34);
+    hasVinylPlayer && (bypassLevelGate || displayedUnlocks.hasVinylPlayer);
   const displayedHasTapasStand =
-    hasTapasStand && (bypassLevelGate || displayedLevelNumber >= 55);
+    hasTapasStand && (bypassLevelGate || displayedUnlocks.hasTapasStand);
   const displayedHasElectricityPanel =
-    hasElectricityPanel && (bypassLevelGate || displayedLevelNumber >= 5);
+    hasElectricityPanel && (bypassLevelGate || displayedUnlocks.hasElectricityPanel);
   const displayedHasPhoneOrders =
-    hasPhoneOrders && (bypassLevelGate || displayedLevelNumber >= 7);
+    hasPhoneOrders && (bypassLevelGate || displayedUnlocks.hasPhoneOrders);
 
   const didCarpetUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 3 && currLevelInWorld >= 3;
+    isStartingPeriod &&
+    !isOldStartingPhase &&
+    prevLevelInWorld < DECOR_UPGRADE_BEATS.carpet &&
+    currLevelInWorld >= DECOR_UPGRADE_BEATS.carpet;
   const didFurnitureUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 4 && currLevelInWorld >= 4;
+    isStartingPeriod &&
+    !isOldStartingPhase &&
+    prevLevelInWorld < DECOR_UPGRADE_BEATS.furniture &&
+    currLevelInWorld >= DECOR_UPGRADE_BEATS.furniture;
   const didDecorUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 5 && currLevelInWorld >= 5;
+    isStartingPeriod &&
+    !isOldStartingPhase &&
+    prevLevelInWorld < DECOR_UPGRADE_BEATS.decor &&
+    currLevelInWorld >= DECOR_UPGRADE_BEATS.decor;
   const didFloorUpgrade =
-    isStartingPeriod && !isOldStartingPhase && prevLevelInWorld < 7 && currLevelInWorld >= 7;
+    isStartingPeriod &&
+    !isOldStartingPhase &&
+    prevLevelInWorld < DECOR_UPGRADE_BEATS.floor &&
+    currLevelInWorld >= DECOR_UPGRADE_BEATS.floor;
   const didPodiumUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     hasPodium &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 26;
+    prevUnlocks !== null &&
+    !prevUnlocks.hasPodium;
   const didVinylUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     hasVinylPlayer &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 34;
+    prevUnlocks !== null &&
+    !prevUnlocks.hasVinylPlayer;
   const didStylistUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     stylistAvailable &&
     prevLevelNumber !== null &&
-    prevLevelNumber < 47;
+    !hasStylistForLevel(prevLevelNumber, false);
   const didTapasUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     hasTapasStand &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 55;
+    prevUnlocks !== null &&
+    !prevUnlocks.hasTapasStand;
   const didPanelUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     hasElectricityPanel &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 5;
+    prevUnlocks !== null &&
+    !prevUnlocks.hasElectricityPanel;
   const didPhoneUnlock =
     isStartingPeriod &&
     !isOldStartingPhase &&
     hasPhoneOrders &&
-    prevLevelNumber !== null &&
-    prevLevelNumber < 7;
+    prevUnlocks !== null &&
+    !prevUnlocks.hasPhoneOrders;
 
   const effectiveStylistAvailable =
     stylistAvailable &&
-    (bypassLevelGate || !isOldStartingPhase || displayedLevelNumber >= 47);
+    (bypassLevelGate || !isOldStartingPhase || hasStylistForLevel(displayedLevelNumber, false));
 
   return {
     isOldStartingPhase,

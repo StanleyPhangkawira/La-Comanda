@@ -1,0 +1,143 @@
+import { NounEntry } from '../../../types/game';
+import { buildNouns, NounTuple } from '../vocabPackBuilders';
+
+/** World 1 (Lv.1–32) new nouns: café drinks, bakery, produce, tableware, mains, portions, essentials & states. */
+const W01_NOUN_ROWS: NounTuple[] = [
+  // Shift 1: Café Drinks & Breakfast Basics
+  ['w01_n_batido', 'batido', 'batidos', 'm', 'milkshake / smoothie', 'milkshakes / smoothies', 'drink', ['physical', 'drinkable'], 'food_drink', 1, 1],
+  ['w01_n_infusion', 'infusión', 'infusiones', 'f', 'herbal tea', 'herbal teas', 'drink', ['physical', 'drinkable'], 'food_drink', 1, 1],
+  ['w01_n_refresco', 'refresco', 'refrescos', 'm', 'soda / soft drink', 'sodas / soft drinks', 'drink', ['physical', 'drinkable'], 'food_drink', 1, 1],
+  ['w01_n_cacao', 'cacao', 'cacaos', 'm', 'cocoa', 'cocoas', 'drink', ['physical', 'drinkable'], 'food_drink', 1, 1],
+  ['w01_n_hielo', 'hielo', 'hielos', 'm', 'ice', 'ice cubes', 'drink', ['physical', 'drinkable'], 'food_drink', 1, 1],
+  ['w01_n_tostada', 'tostada', 'tostadas', 'f', 'toast', 'toasts', 'food', ['physical', 'edible'], 'food_drink', 1, 1],
+  ['w01_n_cruasan', 'cruasán', 'cruasanes', 'm', 'croissant', 'croissants', 'food', ['physical', 'edible'], 'food_drink', 1, 1],
+  ['w01_n_mantequilla', 'mantequilla', 'mantequillas', 'f', 'butter', 'butters', 'food', ['physical', 'edible'], 'food_drink', 1, 1],
+
+  // Shift 2: Morning Bakery & Dairy
+  ['w01_n_mermelada', 'mermelada', 'mermeladas', 'f', 'jam', 'jams', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_miel', 'miel', 'mieles', 'f', 'honey', 'honeys', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_sal', 'sal', 'sales', 'f', 'salt', 'salts', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_pimienta', 'pimienta', 'pimientas', 'f', 'pepper', 'peppers', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_magdalena', 'magdalena', 'magdalenas', 'f', 'muffin', 'muffins', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_churro', 'churro', 'churros', 'm', 'churro', 'churros', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_bizcocho', 'bizcocho', 'bizcochos', 'm', 'sponge cake', 'sponge cakes', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_bollo', 'bollo', 'bollos', 'm', 'bread roll / bun', 'bread rolls / buns', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_harina', 'harina', 'harinas', 'f', 'flour', 'flours', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_avena', 'avena', 'avenas', 'f', 'oats', 'oats', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_yogur', 'yogur', 'yogures', 'm', 'yogurt', 'yogurts', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+  ['w01_n_nata', 'nata', 'natas', 'f', 'whipped cream', 'whipped creams', 'food', ['physical', 'edible'], 'food_drink', 1, 2],
+
+  // Shift 4: Fresh Fruit Basket
+  ['w01_n_platano', 'plátano', 'plátanos', 'm', 'banana', 'bananas', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_pera', 'pera', 'peras', 'f', 'pear', 'pears', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_uva', 'uva', 'uvas', 'f', 'grape', 'grapes', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_melocoton', 'melocotón', 'melocotones', 'm', 'peach', 'peaches', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_sandia', 'sandía', 'sandías', 'f', 'watermelon', 'watermelons', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_melon', 'melón', 'melones', 'm', 'melon', 'melons', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_cereza', 'cereza', 'cerezas', 'f', 'cherry', 'cherries', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_pina', 'piña', 'piñas', 'f', 'pineapple', 'pineapples', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_mango', 'mango', 'mangos', 'm', 'mango', 'mangos', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_kiwi', 'kiwi', 'kiwis', 'm', 'kiwi', 'kiwis', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_aguacate', 'aguacate', 'aguacates', 'm', 'avocado', 'avocados', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+  ['w01_n_tomate', 'tomate', 'tomates', 'm', 'tomato', 'tomatoes', 'food', ['physical', 'edible'], 'food_drink', 1, 4],
+
+  // Shift 5: Garden Vegetables & Pantry
+  ['w01_n_cebolla', 'cebolla', 'cebollas', 'f', 'onion', 'onions', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_ajo', 'ajo', 'ajos', 'm', 'garlic', 'garlic cloves', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_zanahoria', 'zanahoria', 'zanahorias', 'f', 'carrot', 'carrots', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_lechuga', 'lechuga', 'lechugas', 'f', 'lettuce', 'lettuces', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_pepino', 'pepino', 'pepinos', 'm', 'cucumber', 'cucumbers', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_pimiento', 'pimiento', 'pimientos', 'm', 'bell pepper', 'bell peppers', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_espinaca', 'espinaca', 'espinacas', 'f', 'spinach', 'spinach leaves', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_maiz', 'maíz', 'maíces', 'm', 'corn', 'corn cobs', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_lenteja', 'lenteja', 'lentejas', 'f', 'lentil', 'lentils', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_garbanzo', 'garbanzo', 'garbanzos', 'm', 'chickpea', 'chickpeas', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_judia', 'judía', 'judías', 'f', 'bean', 'beans', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+  ['w01_n_guisante', 'guisante', 'guisantes', 'm', 'pea', 'peas', 'food', ['physical', 'edible'], 'food_drink', 1, 5],
+
+  // Shift 7: Tableware & Counter Service
+  ['w01_n_bandeja', 'bandeja', 'bandejas', 'f', 'tray', 'trays', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_jarra', 'jarra', 'jarras', 'f', 'pitcher', 'pitchers', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_tazon', 'tazón', 'tazones', 'm', 'mug / large bowl', 'mugs / large bowls', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_cuenco', 'cuenco', 'cuencos', 'm', 'bowl', 'bowls', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_copa', 'copa', 'copas', 'f', 'wine glass', 'wine glasses', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_mantel', 'mantel', 'manteles', 'm', 'tablecloth', 'tablecloths', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_palillo', 'palillo', 'palillos', 'm', 'toothpick / chopstick', 'toothpicks / chopsticks', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_pajita', 'pajita', 'pajitas', 'f', 'straw', 'straws', 'kitchen', ['physical'], 'food_drink', 1, 7],
+  ['w01_n_tapa', 'tapa', 'tapas', 'f', 'tapa / small plate', 'tapas / small plates', 'food', ['physical', 'edible'], 'food_drink', 1, 7],
+  ['w01_n_racion', 'ración', 'raciones', 'f', 'portion / serving', 'portions / servings', 'food', ['physical', 'edible'], 'food_drink', 1, 7],
+  ['w01_n_propina', 'propina', 'propinas', 'f', 'tip', 'tips', 'object', ['physical', 'currency'], 'food_drink', 1, 7],
+  ['w01_n_barra', 'barra', 'barras', 'f', 'bar counter', 'bar counters', 'kitchen', ['physical', 'furniture'], 'food_drink', 1, 7],
+
+  // Shift 9: Bistro Mains & Seafood
+  ['w01_n_jamon', 'jamón', 'jamones', 'm', 'ham', 'hams', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_ternera', 'ternera', 'terneras', 'f', 'beef / veal', 'beef cuts', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_cerdo', 'cerdo', 'cerdos', 'm', 'pork', 'pork dishes', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_cordero', 'cordero', 'corderos', 'm', 'lamb', 'lamb dishes', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_pavo', 'pavo', 'pavos', 'm', 'turkey', 'turkeys', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_salchicha', 'salchicha', 'salchichas', 'f', 'sausage', 'sausages', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_atun', 'atún', 'atunes', 'm', 'tuna', 'tunas', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_salmon', 'salmón', 'salmones', 'm', 'salmon', 'salmons', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_gamba', 'gamba', 'gambas', 'f', 'shrimp / prawn', 'shrimp / prawns', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_calamar', 'calamar', 'calamares', 'm', 'squid', 'squids', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_marisco', 'marisco', 'mariscos', 'm', 'seafood', 'seafood dishes', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+  ['w01_n_fideo', 'fideo', 'fideos', 'm', 'noodle', 'noodles', 'food', ['physical', 'edible'], 'food_drink', 1, 9],
+
+  // Shift 17: Portions, Pairs & Counts
+  ['w01_n_mitad', 'mitad', 'mitades', 'f', 'half', 'halves', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_tercio', 'tercio', 'tercios', 'm', 'third', 'thirds', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_docena', 'docena', 'docenas', 'f', 'dozen', 'dozens', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_par', 'par', 'pares', 'm', 'pair / couple', 'pairs / couples', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_doble', 'doble', 'dobles', 'm', 'double', 'doubles', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_triple', 'triple', 'triples', 'm', 'triple', 'triples', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_pedazo', 'pedazo', 'pedazos', 'm', 'piece / chunk', 'pieces / chunks', 'object', ['physical'], 'food_drink', 1, 17],
+  ['w01_n_trozo', 'trozo', 'trozos', 'm', 'piece / slice', 'pieces / slices', 'object', ['physical'], 'food_drink', 1, 17],
+  ['w01_n_rebanada', 'rebanada', 'rebanadas', 'f', 'slice of bread', 'slices of bread', 'food', ['physical', 'edible'], 'food_drink', 1, 17],
+  ['w01_n_gota', 'gota', 'gotas', 'f', 'drop', 'drops', 'object', ['physical'], 'food_drink', 1, 17],
+  ['w01_n_punado', 'puñado', 'puñados', 'm', 'handful', 'handfuls', 'object', ['abstract'], 'numbers_time', 1, 17],
+  ['w01_n_pizca', 'pizca', 'pizcas', 'f', 'pinch', 'pinches', 'object', ['abstract'], 'food_drink', 1, 17],
+
+  // Shift 19: Everyday Objects & Essentials
+  ['w01_n_caja', 'caja', 'cajas', 'f', 'box', 'boxes', 'object', ['physical'], 'home', 1, 19],
+  ['w01_n_bolsa', 'bolsa', 'bolsas', 'f', 'bag', 'bags', 'object', ['physical'], 'shopping', 1, 19],
+  ['w01_n_paquete', 'paquete', 'paquetes', 'm', 'package / pack', 'packages / packs', 'object', ['physical'], 'shopping', 1, 19],
+  ['w01_n_papel', 'papel', 'papeles', 'm', 'paper', 'papers', 'object', ['physical', 'material'], 'work_school', 1, 19],
+  ['w01_n_carta', 'carta', 'cartas', 'f', 'letter / menu card', 'letters / menu cards', 'object', ['physical'], 'greetings', 1, 19],
+  ['w01_n_sello', 'sello', 'sellos', 'm', 'stamp', 'stamps', 'object', ['physical'], 'work_school', 1, 19],
+  ['w01_n_regla', 'regla', 'reglas', 'f', 'ruler / rule', 'rulers / rules', 'object', ['physical', 'study_work'], 'work_school', 1, 19],
+  ['w01_n_tijeras', 'tijeras', 'tijeras', 'f', 'scissors', 'scissors', 'object', ['physical'], 'home', 1, 19],
+  ['w01_n_cuerda', 'cuerda', 'cuerdas', 'f', 'rope / string', 'ropes / strings', 'object', ['physical'], 'home', 1, 19],
+  ['w01_n_boton', 'botón', 'botones', 'm', 'button', 'buttons', 'object', ['physical'], 'shopping', 1, 19],
+  ['w01_n_bolsillo', 'bolsillo', 'bolsillos', 'm', 'pocket', 'pockets', 'object', ['physical', 'clothing'], 'shopping', 1, 19],
+  ['w01_n_libreta', 'libreta', 'libretas', 'f', 'notepad', 'notepads', 'object', ['physical', 'study_work'], 'work_school', 1, 19],
+
+  // Shift 25: Herbs, Oils & Seasonings
+  ['w01_n_aceite', 'aceite', 'aceites', 'm', 'oil', 'oils', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_vinagre', 'vinagre', 'vinagres', 'm', 'vinegar', 'vinegars', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_mostaza', 'mostaza', 'mostazas', 'f', 'mustard', 'mustards', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_mayonesa', 'mayonesa', 'mayonesas', 'f', 'mayonnaise', 'mayonnaises', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_perejil', 'perejil', 'perejiles', 'm', 'parsley', 'parsley bunches', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_albahaca', 'albahaca', 'albahacas', 'f', 'basil', 'basil leaves', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_oregano', 'orégano', 'oréganos', 'm', 'oregano', 'oregano herbs', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_canela', 'canela', 'canelas', 'f', 'cinnamon', 'cinnamon sticks', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_vainilla', 'vainilla', 'vainillas', 'f', 'vanilla', 'vanilla pods', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_jengibre', 'jengibre', 'jengibres', 'm', 'ginger', 'ginger roots', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_pimenton', 'pimentón', 'pimentones', 'm', 'paprika', 'paprikas', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+  ['w01_n_nuez', 'nuez', 'nueces', 'f', 'walnut / nut', 'walnuts / nuts', 'food', ['physical', 'edible'], 'food_drink', 1, 25],
+
+  // Shift 26: Feelings, States & Tener-Adjacent Abstract Nouns
+  ['w01_n_gana', 'gana', 'ganas', 'f', 'desire / urge', 'desires / urges', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_verguenza', 'vergüenza', 'vergüenzas', 'f', 'embarrassment / shame', 'embarrassments', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_culpa', 'culpa', 'culpas', 'f', 'fault / blame', 'faults / blames', 'object', ['abstract'], 'greetings', 1, 26],
+  ['w01_n_cuidado', 'cuidado', 'cuidados', 'm', 'care / caution', 'cares', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_exito', 'éxito', 'éxitos', 'm', 'success', 'successes', 'object', ['abstract'], 'work_school', 1, 26],
+  ['w01_n_paciencia', 'paciencia', 'paciencias', 'f', 'patience', 'patience', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_confianza', 'confianza', 'confianzas', 'f', 'trust / confidence', 'trusts', 'object', ['abstract'], 'family', 1, 26],
+  ['w01_n_duda', 'duda', 'dudas', 'f', 'doubt', 'doubts', 'object', ['abstract'], 'greetings', 1, 26],
+  ['w01_n_esperanza', 'esperanza', 'esperanzas', 'f', 'hope', 'hopes', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_calma', 'calma', 'calmas', 'f', 'calm / peace', 'calms', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_fuerza', 'fuerza', 'fuerzas', 'f', 'strength / force', 'strengths / forces', 'object', ['abstract'], 'health', 1, 26],
+  ['w01_n_energia', 'energía', 'energías', 'f', 'energy', 'energies', 'object', ['abstract'], 'health', 1, 26],
+];
+
+export const W01_NOUNS: NounEntry[] = buildNouns(W01_NOUN_ROWS);

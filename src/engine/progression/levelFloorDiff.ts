@@ -1,4 +1,6 @@
 import { TableCapacity } from '../../types/game';
+import { getLevelInWorld, getWorldForLevel } from '../../data/curriculum/worldScale';
+import { hasCounterBarForLevel } from '../worldMechanics';
 import { getLayoutForShiftNumber } from './shiftTableLayouts';
 
 export interface TableDiffEntry {
@@ -46,18 +48,20 @@ export function computeLevelFloorDiff(levelNumber: number): LevelFloorDiffSummar
   const prevLevelNumber = levelNumber - 1;
   const prevLayout = getLayoutForShiftNumber(prevLevelNumber);
 
-  // World 9 (Lv 82–90): 6 linked Counter Bar stools occupy slotIndices 0..5, followed by plaza tables 6..N
-  if (levelNumber >= 82 && levelNumber <= 90) {
+  // World 9 (W9 L2–32): 6 linked Counter Bar stools occupy slotIndices 0..5, followed by plaza tables 6..N
+  if (hasCounterBarForLevel(levelNumber)) {
+    const isCounterBarIntroShift =
+      getWorldForLevel(levelNumber) === 9 && getLevelInWorld(levelNumber) === 2;
     const plazaCurr = currLayout.slice(1);
-    const plazaPrev = prevLevelNumber >= 82 ? prevLayout.slice(1) : [];
+    const plazaPrev = hasCounterBarForLevel(prevLevelNumber) ? prevLayout.slice(1) : [];
     const barEntries: TableDiffEntry[] = Array.from({ length: 6 }, (_, barIdx) => ({
       slotIndex: barIdx,
-      status: levelNumber === 82 && barIdx === 0 ? 'ADDED' : 'SAME',
+      status: isCounterBarIntroShift && barIdx === 0 ? 'ADDED' : 'SAME',
       currCapacity: 6,
     }));
     const plazaEntries: TableDiffEntry[] = plazaCurr.map((currCapacity, idx) => {
       const slotIndex = 6 + idx;
-      if (levelNumber === 82) {
+      if (isCounterBarIntroShift) {
         return { slotIndex, status: 'SAME', currCapacity };
       }
       if (idx >= plazaPrev.length) {
@@ -76,7 +80,7 @@ export function computeLevelFloorDiff(levelNumber: number): LevelFloorDiffSummar
     return {
       prevLevelNumber,
       currLevelNumber: levelNumber,
-      // Do not flicker standard Lv 81 tables over the new Expanded Counter Bar room on Lv 82
+      // Do not flicker standard W9 L1 tables over the new Expanded Counter Bar room on W9 L2
       prevCapacities: null,
       entries: [...barEntries, ...plazaEntries],
       counts: countCapacities(currLayout),

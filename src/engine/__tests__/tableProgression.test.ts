@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CAMPAIGN_LEVELS } from '../../data/curriculum';
+import {
+  TOTAL_CAMPAIGN_LEVELS,
+  getShiftNumber,
+} from '../../data/curriculum/worldScale';
+import { computeFloorUpgradeVisualFlags } from '../../components/floor/floorUpgradeVisualFlags';
+import { getWirePairCountForLevel } from '../../components/wiringModalLogic';
+import { getCampaignRoomSizeForLevel } from '../worldMechanics';
 import {
   buildDailyPartySizeQueue,
   buildInitialTableSlots,
@@ -8,7 +14,6 @@ import {
   createSeededRng,
   getBalancedPartyIntervalMs,
   getLayoutForShiftNumber,
-  getTableLayoutForLevel,
   getUnlockedArchetypesForLevel,
   getUnlockedColorsForLevel,
   pickPartyCustomerColors,
@@ -36,14 +41,28 @@ describe('tableProgression', () => {
     expect(seq1.every((v) => v >= 0 && v < 1)).toBe(true);
   });
 
-  it('unlocks colors and archetypes progressively across the 120-shift campaign', () => {
-    expect(getUnlockedColorsForLevel(1)).toEqual(['CORAL', 'TEAL']);
-    expect(getUnlockedColorsForLevel(120)).toHaveLength(5);
+  it('unlocks colors and archetypes progressively across the 384-shift campaign', () => {
+    expect(getUnlockedColorsForLevel(getShiftNumber(1, 1))).toEqual(['CORAL', 'TEAL']);
+    expect(getUnlockedColorsForLevel(getShiftNumber(2, 32))).toEqual(['CORAL', 'TEAL']);
+    expect(getUnlockedColorsForLevel(getShiftNumber(3, 1))).toEqual(['CORAL', 'TEAL', 'GOLD']);
+    expect(getUnlockedColorsForLevel(getShiftNumber(5, 1))).toEqual([
+      'CORAL',
+      'TEAL',
+      'GOLD',
+      'PLUM',
+    ]);
+    expect(getUnlockedColorsForLevel(getShiftNumber(7, 1))).toHaveLength(5);
+    expect(getUnlockedColorsForLevel(TOTAL_CAMPAIGN_LEVELS)).toHaveLength(5);
 
-    const earlyArchetypes = getUnlockedArchetypesForLevel(1);
-    const lateArchetypes = getUnlockedArchetypesForLevel(120);
-    expect(earlyArchetypes).toContain('REGULAR');
-    expect(lateArchetypes.length).toBeGreaterThan(earlyArchetypes.length);
+    const w1Open = getUnlockedArchetypesForLevel(getShiftNumber(1, 1));
+    const w1Late = getUnlockedArchetypesForLevel(getShiftNumber(1, 14));
+    const w2Early = getUnlockedArchetypesForLevel(getShiftNumber(2, 3));
+    const lateArchetypes = getUnlockedArchetypesForLevel(TOTAL_CAMPAIGN_LEVELS);
+    expect(w1Open).toEqual(['REGULAR']);
+    expect(w1Late).toEqual(['REGULAR', 'WRITER', 'OLD_MAN']);
+    expect(w2Early).toContain('NERD');
+    expect(lateArchetypes).toContain('COUPLE');
+    expect(lateArchetypes.length).toBeGreaterThan(w2Early.length);
   });
 
   it('preserves full seated customer lists across CW/CCW rotations and snapping', () => {
@@ -70,14 +89,15 @@ describe('tableProgression', () => {
     expect(snapped.filter(Boolean)).toHaveLength(3);
   });
 
-  it('generates valid non-overlapping table slots for every shift 1..120', () => {
-    for (const lvl of CAMPAIGN_LEVELS) {
-      const caps = getLayoutForShiftNumber(lvl.levelNumber);
+  it('generates valid non-overlapping table slots and Act 3+ pre-coloring across all 384 shifts', () => {
+    for (let levelNumber = 1; levelNumber <= TOTAL_CAMPAIGN_LEVELS; levelNumber++) {
+      const caps = getLayoutForShiftNumber(levelNumber);
       expect(caps.length).toBeGreaterThanOrEqual(3);
-      const layout = getTableLayoutForLevel(lvl, null);
-      const slots = buildInitialTableSlots(layout, {
-        levelNumber: lvl.levelNumber,
-        rng: createSeededRng(lvl.levelNumber),
+      const roomSize = getCampaignRoomSizeForLevel(levelNumber, false);
+      const slots = buildInitialTableSlots(caps, {
+        levelNumber,
+        roomSize,
+        rng: createSeededRng(levelNumber),
       });
       expect(slots.length).toBeGreaterThanOrEqual(3);
       slots.forEach((slot, idx) => {
@@ -86,14 +106,74 @@ describe('tableProgression', () => {
         expect(Number.isFinite(slot.y)).toBe(true);
       });
     }
+
+    // Pre-colored seats activate at levelInWorld >= 17 (Acts 3–4), not earlier
+    const w1L16 = buildInitialTableSlots(getLayoutForShiftNumber(16), {
+      levelNumber: 16,
+      rng: createSeededRng(16),
+    });
+    expect(w1L16.every((s) => s.seatColors.every((c) => c === null))).toBe(true);
+
+    const w1L17 = buildInitialTableSlots(getLayoutForShiftNumber(17), {
+      levelNumber: 17,
+      rng: createSeededRng(17),
+    });
+    expect(w1L17.some((s) => s.seatColors.some((c) => c !== null))).toBe(true);
   });
 
-  it('computes floor diff summaries cleanly for early and late shifts', () => {
+  it('computes floor diff summaries cleanly for early shifts and World 9 Counter Bar', () => {
     const diff1 = computeLevelFloorDiff(1);
     expect(diff1.entries.length).toBeGreaterThan(0);
 
-    const diff82 = computeLevelFloorDiff(82);
-    expect(diff82.entries.length).toBeGreaterThan(0);
+    const w9L2 = getShiftNumber(9, 2);
+    const diffW9L2 = computeLevelFloorDiff(w9L2);
+    expect(diffW9L2.prevCapacities).toBeNull();
+    expect(diffW9L2.entries[0].status).toBe('ADDED');
+    expect(diffW9L2.entries.length).toBeGreaterThan(6);
+
+    const w9L9 = getShiftNumber(9, 9);
+    const diffW9L9 = computeLevelFloorDiff(w9L9);
+    expect(diffW9L9.entries[0].status).toBe('SAME');
+  });
+
+  it('remaps floor visual upgrade beats and breaker panel wire counts to 32-level worlds', () => {
+    const baseFlags = {
+      isStartingPeriod: false,
+      startingPeriodSec: 0,
+      slots: [],
+      floorDiff: null,
+      hasPodium: true,
+      hasVinylPlayer: true,
+      hasTapasStand: true,
+      hasElectricityPanel: true,
+      hasPhoneOrders: true,
+      stylistAvailable: true,
+    };
+
+    const w2L5 = computeFloorUpgradeVisualFlags({ ...baseFlags, levelNumber: getShiftNumber(2, 5) });
+    expect(w2L5.isCarpetUpgraded).toBe(false);
+
+    const w2L6 = computeFloorUpgradeVisualFlags({ ...baseFlags, levelNumber: getShiftNumber(2, 6) });
+    expect(w2L6.isCarpetUpgraded).toBe(true);
+    expect(w2L6.isFurnitureUpgraded).toBe(false);
+
+    const w2L11 = computeFloorUpgradeVisualFlags({ ...baseFlags, levelNumber: getShiftNumber(2, 11) });
+    expect(w2L11.isFurnitureUpgraded).toBe(true);
+    expect(w2L11.isDecorUpgraded).toBe(false);
+
+    const w2L17 = computeFloorUpgradeVisualFlags({ ...baseFlags, levelNumber: getShiftNumber(2, 17) });
+    expect(w2L17.isDecorUpgraded).toBe(true);
+    expect(w2L17.isFloorUpgraded).toBe(false);
+
+    const w2L23 = computeFloorUpgradeVisualFlags({ ...baseFlags, levelNumber: getShiftNumber(2, 23) });
+    expect(w2L23.isFloorUpgraded).toBe(true);
+
+    expect(getWirePairCountForLevel(getShiftNumber(1, 5))).toBe(3);
+    expect(getWirePairCountForLevel(getShiftNumber(3, 32))).toBe(3);
+    expect(getWirePairCountForLevel(getShiftNumber(4, 1))).toBe(4);
+    expect(getWirePairCountForLevel(getShiftNumber(7, 32))).toBe(4);
+    expect(getWirePairCountForLevel(getShiftNumber(8, 1))).toBe(5);
+    expect(getWirePairCountForLevel(getShiftNumber(12, 32))).toBe(5);
   });
 
   it('builds valid party queues matching target orders and balanced pacing intervals', () => {

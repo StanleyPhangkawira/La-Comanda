@@ -1,0 +1,217 @@
+import { NounEntry } from '../../../types/game';
+import { buildNouns, NounTuple } from '../vocabPackBuilders';
+
+/**
+ * World 5 Nouns (Lv.129–160): Health, Body, Clinic, Hobbies, Sports, Events & Past Stories.
+ * Every abstract/intangible noun carries category 'object' + 'abstract' tag for frame safety.
+ */
+const W05_NOUN_ROWS: NounTuple[] = [
+  // Shift 129: Human Body & Anatomy (12 nouns)
+  ['w05_n_cuello', 'cuello', 'cuellos', 'm', 'neck', 'necks', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_hombro', 'hombro', 'hombros', 'm', 'shoulder', 'shoulders', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_pecho', 'pecho', 'pechos', 'm', 'chest', 'chests', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_codo', 'codo', 'codos', 'm', 'elbow', 'elbows', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_muneca', 'muñeca', 'muñecas', 'f', 'wrist', 'wrists', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_dedo', 'dedo', 'dedos', 'm', 'finger / toe', 'fingers / toes', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_rodilla', 'rodilla', 'rodillas', 'f', 'knee', 'knees', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_tobillo', 'tobillo', 'tobillos', 'm', 'ankle', 'ankles', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_piel', 'piel', 'pieles', 'f', 'skin', 'skins', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_hueso', 'hueso', 'huesos', 'm', 'bone', 'bones', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_musculo', 'músculo', 'músculos', 'm', 'muscle', 'muscles', 'object', ['body_part'], 'health', 5, 129],
+  ['w05_n_diente', 'diente', 'dientes', 'm', 'tooth', 'teeth', 'object', ['body_part'], 'health', 5, 129],
+
+  // Shift 130: Symptoms, Aches & Remedies (12 nouns)
+  ['w05_n_tos', 'tos', 'toses', 'f', 'cough', 'coughs', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_alergia', 'alergia', 'alergias', 'f', 'allergy', 'allergies', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_herida', 'herida', 'heridas', 'f', 'wound / injury', 'wounds / injuries', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_mareo', 'mareo', 'mareos', 'm', 'dizziness', 'dizzy spells', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_sintoma', 'síntoma', 'síntomas', 'm', 'symptom', 'symptoms', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_enfermedad', 'enfermedad', 'enfermedades', 'f', 'illness / disease', 'illnesses', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_remedio', 'remedio', 'remedios', 'm', 'remedy', 'remedies', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_jarabe', 'jarabe', 'jarabes', 'm', 'cough syrup', 'syrups', 'object', ['physical'], 'health', 5, 130],
+  ['w05_n_venda', 'venda', 'vendas', 'f', 'bandage', 'bandages', 'object', ['physical'], 'health', 5, 130],
+  ['w05_n_termometro', 'termómetro', 'termómetros', 'm', 'thermometer', 'thermometers', 'object', ['physical'], 'health', 5, 130],
+  ['w05_n_dosis', 'dosis', 'dosis', 'f', 'dose', 'doses', 'object', ['abstract'], 'health', 5, 130],
+  ['w05_n_sangre', 'sangre', 'sangres', 'f', 'blood', 'blood types', 'object', ['abstract'], 'health', 5, 130],
+
+  // Shift 132: Clinic, Pharmacy & Checkups (11 nouns)
+  ['w05_n_clinica', 'clínica', 'clínicas', 'f', 'clinic', 'clinics', 'place', ['place'], 'health', 5, 132],
+  ['w05_n_consulta', 'consulta', 'consultas', 'f', 'doctor’s visit / office', 'doctor’s visits', 'object', ['abstract'], 'health', 5, 132],
+  ['w05_n_cirujano', 'cirujano', 'cirujanos', 'm', 'surgeon', 'surgeons', 'person', [], 'health', 5, 132],
+  ['w05_n_pediatra', 'pediatra', 'pediatras', 'm', 'pediatrician', 'pediatricians', 'person', [], 'health', 5, 132],
+  ['w05_n_paciente', 'paciente', 'pacientes', 'm', 'patient', 'patients', 'person', [], 'health', 5, 132],
+  ['w05_n_ambulancia', 'ambulancia', 'ambulancias', 'f', 'ambulance', 'ambulances', 'object', ['physical', 'transport'], 'health', 5, 132],
+  ['w05_n_vacuna', 'vacuna', 'vacunas', 'f', 'vaccine', 'vaccines', 'object', ['physical'], 'health', 5, 132],
+  ['w05_n_analisis', 'análisis', 'análisis', 'm', 'medical test / analysis', 'tests / analyses', 'object', ['abstract'], 'health', 5, 132],
+  ['w05_n_tratamiento', 'tratamiento', 'tratamientos', 'm', 'treatment', 'treatments', 'object', ['abstract'], 'health', 5, 132],
+  ['w05_n_urgencia', 'urgencia', 'urgencias', 'f', 'emergency / ER', 'emergencies', 'object', ['abstract'], 'health', 5, 132],
+  ['w05_n_botiquin', 'botiquín', 'botiquines', 'm', 'first-aid kit', 'first-aid kits', 'object', ['physical'], 'health', 5, 132],
+
+  // Shift 133: Wellness, Sleep & Healthy Habits (11 nouns)
+  ['w05_n_bienestar', 'bienestar', 'bienestares', 'm', 'well-being', 'states of well-being', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_dieta', 'dieta', 'dietas', 'f', 'diet', 'diets', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_vitamina', 'vitamina', 'vitaminas', 'f', 'vitamin', 'vitamins', 'object', ['physical'], 'health', 5, 133],
+  ['w05_n_vitalidad', 'vitalidad', 'vitalidades', 'f', 'vitality', 'vitalities', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_resistencia', 'resistencia', 'resistencias', 'f', 'stamina / endurance', 'endurances', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_equilibrio', 'equilibrio', 'equilibrios', 'm', 'balance', 'balances', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_estres', 'estrés', 'estreses', 'm', 'stress', 'stresses', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_siesta', 'siesta', 'siestas', 'f', 'nap', 'naps', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_ejercicio', 'ejercicio', 'ejercicios', 'm', 'exercise', 'exercises', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_habito', 'hábito', 'hábitos', 'm', 'habit', 'habits', 'object', ['abstract'], 'health', 5, 133],
+  ['w05_n_respiracion', 'respiración', 'respiraciones', 'f', 'breathing', 'breaths', 'object', ['abstract'], 'health', 5, 133],
+
+  // Shift 135: Team Sports & Stadiums (11 nouns)
+  ['w05_n_partido', 'partido', 'partidos', 'm', 'match / game', 'matches / games', 'object', ['abstract'], 'hobbies', 5, 135],
+  ['w05_n_estadio', 'estadio', 'estadios', 'm', 'stadium', 'stadiums', 'place', ['place'], 'hobbies', 5, 135],
+  ['w05_n_cancha', 'cancha', 'canchas', 'f', 'sports court / field', 'courts / fields', 'place', ['place'], 'hobbies', 5, 135],
+  ['w05_n_pelota', 'pelota', 'pelotas', 'f', 'ball', 'balls', 'object', ['physical'], 'hobbies', 5, 135],
+  ['w05_n_gol', 'gol', 'goles', 'm', 'goal (score)', 'goals', 'object', ['abstract'], 'hobbies', 5, 135],
+  ['w05_n_jugador', 'jugador', 'jugadores', 'm', 'player', 'players', 'person', [], 'hobbies', 5, 135],
+  ['w05_n_entrenador', 'entrenador', 'entrenadores', 'm', 'coach / trainer', 'coaches', 'person', [], 'hobbies', 5, 135],
+  ['w05_n_arbitro', 'árbitro', 'árbitros', 'm', 'referee', 'referees', 'person', [], 'hobbies', 5, 135],
+  ['w05_n_baloncesto', 'baloncesto', 'baloncestos', 'm', 'basketball', 'basketball games', 'object', ['abstract'], 'hobbies', 5, 135],
+  ['w05_n_tenis', 'tenis', 'tenis', 'm', 'tennis', 'tennis matches', 'object', ['abstract'], 'hobbies', 5, 135],
+  ['w05_n_marcador', 'marcador', 'marcadores', 'm', 'scoreboard / score', 'scoreboards', 'object', ['abstract'], 'hobbies', 5, 135],
+
+  // Shift 137: Outdoor Sports & Training (13 nouns)
+  ['w05_n_gimnasio', 'gimnasio', 'gimnasios', 'm', 'gym', 'gyms', 'place', ['place'], 'hobbies', 5, 137],
+  ['w05_n_piscina', 'piscina', 'piscinas', 'f', 'swimming pool', 'swimming pools', 'place', ['place'], 'hobbies', 5, 137],
+  ['w05_n_natacion', 'natación', 'nataciones', 'f', 'swimming', 'swim events', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_senderismo', 'senderismo', 'senderismos', 'm', 'hiking', 'hiking trips', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_ciclismo', 'ciclismo', 'ciclismos', 'm', 'cycling', 'cycling events', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_raqueta', 'raqueta', 'raquetas', 'f', 'racket', 'rackets', 'object', ['physical'], 'hobbies', 5, 137],
+  ['w05_n_casco', 'casco', 'cascos', 'm', 'helmet', 'helmets', 'object', ['physical'], 'hobbies', 5, 137],
+  ['w05_n_medalla', 'medalla', 'medallas', 'f', 'medal', 'medals', 'object', ['physical'], 'hobbies', 5, 137],
+  ['w05_n_campeonato', 'campeonato', 'campeonatos', 'm', 'championship', 'championships', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_victoria', 'victoria', 'victorias', 'f', 'victory / win', 'victories / wins', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_derrota', 'derrota', 'derrotas', 'f', 'defeat / loss', 'defeats / losses', 'object', ['abstract'], 'hobbies', 5, 137],
+  ['w05_n_trofeo', 'trofeo', 'trofeos', 'm', 'trophy', 'trophies', 'object', ['physical'], 'hobbies', 5, 137],
+  ['w05_n_maraton', 'maratón', 'maratones', 'm', 'marathon', 'marathons', 'object', ['abstract'], 'hobbies', 5, 137],
+
+  // Shift 138: Music, Cinema & Performing Arts (13 nouns)
+  ['w05_n_teatro', 'teatro', 'teatros', 'm', 'theater', 'theaters', 'place', ['place'], 'hobbies', 5, 138],
+  ['w05_n_escenario', 'escenario', 'escenarios', 'm', 'stage', 'stages', 'place', ['place'], 'hobbies', 5, 138],
+  ['w05_n_funcion', 'función', 'funciones', 'f', 'show / performance', 'performances', 'object', ['abstract'], 'hobbies', 5, 138],
+  ['w05_n_taquilla', 'taquilla', 'taquillas', 'f', 'box office / ticket booth', 'box offices', 'place', ['place'], 'hobbies', 5, 138],
+  ['w05_n_estribillo', 'estribillo', 'estribillos', 'm', 'chorus / refrain', 'choruses', 'object', ['abstract'], 'hobbies', 5, 138],
+  ['w05_n_cantante', 'cantante', 'cantantes', 'm', 'singer', 'singers', 'person', [], 'hobbies', 5, 138],
+  ['w05_n_actor', 'actor', 'actores', 'm', 'actor', 'actors', 'person', [], 'hobbies', 5, 138],
+  ['w05_n_instrumento', 'instrumento', 'instrumentos', 'm', 'instrument', 'instruments', 'object', ['physical'], 'hobbies', 5, 138],
+  ['w05_n_piano', 'piano', 'pianos', 'm', 'piano', 'pianos', 'object', ['physical'], 'hobbies', 5, 138],
+  ['w05_n_violin', 'violín', 'violines', 'm', 'violin', 'violins', 'object', ['physical'], 'hobbies', 5, 138],
+  ['w05_n_ritmo', 'ritmo', 'ritmos', 'm', 'rhythm / pace', 'rhythms', 'object', ['abstract'], 'hobbies', 5, 138],
+  ['w05_n_melodia', 'melodía', 'melodías', 'f', 'melody', 'melodies', 'object', ['abstract'], 'hobbies', 5, 138],
+  ['w05_n_coro', 'coro', 'coros', 'm', 'choir / chorus', 'choirs / choruses', 'object', ['abstract'], 'hobbies', 5, 138],
+
+  // Shift 141: Crafts, Reading & Weekend Leisure (11 nouns)
+  ['w05_n_ocio', 'ocio', 'ocios', 'm', 'leisure', 'leisure pursuits', 'object', ['abstract'], 'hobbies', 5, 141],
+  ['w05_n_ceramica', 'cerámica', 'cerámicas', 'f', 'pottery / ceramics', 'ceramics', 'object', ['physical'], 'hobbies', 5, 141],
+  ['w05_n_pintura', 'pintura', 'pinturas', 'f', 'painting / paint', 'paintings', 'object', ['physical'], 'hobbies', 5, 141],
+  ['w05_n_dibujo', 'dibujo', 'dibujos', 'm', 'drawing', 'drawings', 'object', ['physical'], 'hobbies', 5, 141],
+  ['w05_n_camara', 'cámara', 'cámaras', 'f', 'camera', 'cameras', 'object', ['physical', 'tech'], 'hobbies', 5, 141],
+  ['w05_n_fotografia', 'fotografía', 'fotografías', 'f', 'photography / photo', 'photographs', 'object', ['abstract'], 'hobbies', 5, 141],
+  ['w05_n_ajedrez', 'ajedrez', 'ajedreces', 'm', 'chess', 'chess sets', 'object', ['abstract'], 'hobbies', 5, 141],
+  ['w05_n_juego', 'juego', 'juegos', 'm', 'game', 'games', 'object', ['abstract'], 'hobbies', 5, 141],
+  ['w05_n_pincel', 'pincel', 'pinceles', 'm', 'paintbrush', 'paintbrushes', 'object', ['physical'], 'hobbies', 5, 141],
+  ['w05_n_rompecabezas', 'rompecabezas', 'rompecabezas', 'm', 'jigsaw puzzle', 'puzzles', 'object', ['physical'], 'hobbies', 5, 141],
+  ['w05_n_jardineria', 'jardinería', 'jardinerías', 'f', 'gardening', 'gardening arts', 'object', ['abstract'], 'hobbies', 5, 141],
+
+  // Shift 142: Indefinites & Everyday Glue Nouns (10 nouns)
+  ['w05_n_opcion', 'opción', 'opciones', 'f', 'option / choice', 'options / choices', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_eleccion', 'elección', 'elecciones', 'f', 'choice / election', 'choices / elections', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_incognita', 'incógnita', 'incógnitas', 'f', 'unknown / question mark', 'unknowns', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_falta', 'falta', 'faltas', 'f', 'lack / absence', 'lacks / faults', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_resto', 'resto', 'restos', 'm', 'rest / remainder', 'remains', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_porcion', 'porción', 'porciones', 'f', 'portion / share', 'portions', 'object', ['abstract'], 'numbers_time', 5, 142],
+  ['w05_n_grupo', 'grupo', 'grupos', 'm', 'group', 'groups', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_miembro', 'miembro', 'miembros', 'm', 'member', 'members', 'person', [], 'grammar_words', 5, 142],
+  ['w05_n_tipo', 'tipo', 'tipos', 'm', 'type / kind', 'types / kinds', 'object', ['abstract'], 'grammar_words', 5, 142],
+  ['w05_n_cantidad', 'cantidad', 'cantidades', 'f', 'amount / quantity', 'amounts', 'object', ['abstract'], 'numbers_time', 5, 142],
+
+  // Shift 145: Parties, Weddings & Celebrations (11 nouns)
+  ['w05_n_boda', 'boda', 'bodas', 'f', 'wedding', 'weddings', 'object', ['abstract'], 'family', 5, 145],
+  ['w05_n_anfitrion', 'anfitrión', 'anfitriones', 'm', 'host', 'hosts', 'person', [], 'family', 5, 145],
+  ['w05_n_invitacion', 'invitación', 'invitaciones', 'f', 'invitation', 'invitations', 'object', ['physical'], 'family', 5, 145],
+  ['w05_n_brindis', 'brindis', 'brindis', 'm', 'toast (drinks)', 'toasts', 'object', ['abstract'], 'family', 5, 145],
+  ['w05_n_vela', 'vela', 'velas', 'f', 'candle', 'candles', 'object', ['physical'], 'home', 5, 145],
+  ['w05_n_globo', 'globo', 'globos', 'm', 'balloon', 'balloons', 'object', ['physical'], 'hobbies', 5, 145],
+  ['w05_n_baile', 'baile', 'bailes', 'm', 'dance', 'dances', 'object', ['abstract'], 'hobbies', 5, 145],
+  ['w05_n_discurso', 'discurso', 'discursos', 'm', 'speech', 'speeches', 'object', ['abstract'], 'family', 5, 145],
+  ['w05_n_sorpresa', 'sorpresa', 'sorpresas', 'f', 'surprise', 'surprises', 'object', ['abstract'], 'family', 5, 145],
+  ['w05_n_celebracion', 'celebración', 'celebraciones', 'f', 'celebration', 'celebrations', 'object', ['abstract'], 'family', 5, 145],
+  ['w05_n_alegria', 'alegría', 'alegrías', 'f', 'joy / happiness', 'joys', 'object', ['abstract'], 'family', 5, 145],
+
+  // Shift 147: Holidays, Festivals & Traditions (11 nouns)
+  ['w05_n_carnaval', 'carnaval', 'carnavales', 'm', 'carnival', 'carnivals', 'object', ['abstract'], 'hobbies', 5, 147],
+  ['w05_n_desfile', 'desfile', 'desfiles', 'm', 'parade', 'parades', 'object', ['abstract'], 'hobbies', 5, 147],
+  ['w05_n_verbena', 'verbena', 'verbenas', 'f', 'street party / night fair', 'street parties', 'object', ['abstract'], 'hobbies', 5, 147],
+  ['w05_n_tradicion', 'tradición', 'tradiciones', 'f', 'tradition', 'traditions', 'object', ['abstract'], 'family', 5, 147],
+  ['w05_n_disfraz', 'disfraz', 'disfraces', 'm', 'costume', 'costumes', 'object', ['physical', 'clothing'], 'hobbies', 5, 147],
+  ['w05_n_mascara', 'máscara', 'máscaras', 'f', 'mask', 'masks', 'object', ['physical'], 'hobbies', 5, 147],
+  ['w05_n_evento', 'evento', 'eventos', 'm', 'event', 'events', 'object', ['abstract'], 'hobbies', 5, 147],
+  ['w05_n_aniversario', 'aniversario', 'aniversarios', 'm', 'anniversary', 'anniversaries', 'object', ['abstract', 'calendar'], 'family', 5, 147],
+  ['w05_n_navidad', 'Navidad', 'Navidades', 'f', 'Christmas', 'Christmases', 'object', ['abstract', 'calendar'], 'family', 5, 147],
+  ['w05_n_premio', 'premio', 'premios', 'm', 'prize / award', 'prizes / awards', 'object', ['abstract'], 'hobbies', 5, 147],
+  ['w05_n_aplauso', 'aplauso', 'aplausos', 'm', 'applause', 'rounds of applause', 'object', ['abstract'], 'hobbies', 5, 147],
+
+  // Shift 148: Feelings, States & Reactions (8 nouns)
+  ['w05_n_animo', 'ánimo', 'ánimos', 'm', 'mood / spirit', 'spirits', 'object', ['abstract'], 'health', 5, 148],
+  ['w05_n_serenidad', 'serenidad', 'serenidades', 'f', 'serenity / calm', 'serenities', 'object', ['abstract'], 'health', 5, 148],
+  ['w05_n_alivio', 'alivio', 'alivios', 'm', 'relief', 'reliefs', 'object', ['abstract'], 'health', 5, 148],
+  ['w05_n_emocion', 'emoción', 'emociones', 'f', 'emotion / excitement', 'emotions', 'object', ['abstract'], 'health', 5, 148],
+  ['w05_n_orgullo', 'orgullo', 'orgullos', 'm', 'pride', 'prides', 'object', ['abstract'], 'family', 5, 148],
+  ['w05_n_pena', 'pena', 'penas', 'f', 'pity / sorrow', 'sorrows', 'object', ['abstract'], 'health', 5, 148],
+  ['w05_n_risa', 'risa', 'risas', 'f', 'laughter / laugh', 'laughs', 'object', ['abstract'], 'hobbies', 5, 148],
+  ['w05_n_lagrima', 'lágrima', 'lágrimas', 'f', 'tear', 'tears', 'object', ['abstract'], 'health', 5, 148],
+
+  // Shift 151: Past Time Markers & Storytelling (9 nouns)
+  ['w05_n_pasado', 'pasado', 'pasados', 'm', 'past', 'pasts', 'object', ['abstract', 'time_unit'], 'numbers_time', 5, 151],
+  ['w05_n_presente', 'presente', 'presentes', 'm', 'present', 'presents', 'object', ['abstract', 'time_unit'], 'numbers_time', 5, 151],
+  ['w05_n_futuro', 'futuro', 'futuros', 'm', 'future', 'futures', 'object', ['abstract', 'time_unit'], 'numbers_time', 5, 151],
+  ['w05_n_fecha', 'fecha', 'fechas', 'f', 'date (calendar)', 'dates', 'object', ['abstract', 'calendar'], 'numbers_time', 5, 151],
+  ['w05_n_comienzo', 'comienzo', 'comienzos', 'm', 'beginning / start', 'beginnings', 'object', ['abstract'], 'numbers_time', 5, 151],
+  ['w05_n_final', 'final', 'finales', 'm', 'ending / final', 'endings / finals', 'object', ['abstract'], 'numbers_time', 5, 151],
+  ['w05_n_rato', 'rato', 'ratos', 'm', 'short while', 'whiles', 'object', ['abstract', 'time_unit'], 'numbers_time', 5, 151],
+  ['w05_n_lapso', 'lapso', 'lapsos', 'm', 'lapse / span of time', 'spans', 'object', ['abstract', 'time_unit'], 'numbers_time', 5, 151],
+  ['w05_n_ocasion', 'ocasión', 'ocasiones', 'f', 'occasion', 'occasions', 'object', ['abstract'], 'numbers_time', 5, 151],
+
+  // Shift 153: Everyday Narrative Nouns (10 nouns)
+  ['w05_n_aventura', 'aventura', 'aventuras', 'f', 'adventure', 'adventures', 'object', ['abstract'], 'hobbies', 5, 153],
+  ['w05_n_suceso', 'suceso', 'sucesos', 'm', 'incident / happening', 'incidents', 'object', ['abstract'], 'grammar_words', 5, 153],
+  ['w05_n_hecho', 'hecho', 'hechos', 'm', 'fact / deed', 'facts / deeds', 'object', ['abstract'], 'grammar_words', 5, 153],
+  ['w05_n_encuentro', 'encuentro', 'encuentros', 'm', 'encounter / meetup', 'encounters', 'object', ['abstract'], 'family', 5, 153],
+  ['w05_n_charla', 'charla', 'charlas', 'f', 'chat / talk', 'chats / talks', 'object', ['abstract'], 'family', 5, 153],
+  ['w05_n_llamada', 'llamada', 'llamadas', 'f', 'phone call', 'phone calls', 'object', ['abstract'], 'grammar_words', 5, 153],
+  ['w05_n_mensaje', 'mensaje', 'mensajes', 'm', 'message', 'messages', 'object', ['abstract'], 'grammar_words', 5, 153],
+  ['w05_n_visita', 'visita', 'visitas', 'f', 'visit / visitor', 'visits', 'object', ['abstract'], 'family', 5, 153],
+  ['w05_n_paseo', 'paseo', 'paseos', 'm', 'walk / stroll', 'walks / strolls', 'object', ['abstract'], 'hobbies', 5, 153],
+  ['w05_n_excursion', 'excursión', 'excursiones', 'f', 'day trip / excursion', 'excursions', 'object', ['abstract'], 'travel', 5, 153],
+
+  // Shift 154: Accidents, Surprises & Turning Points (11 nouns)
+  ['w05_n_accidente', 'accidente', 'accidentes', 'm', 'accident', 'accidents', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_golpe', 'golpe', 'golpes', 'm', 'bump / blow', 'bumps / blows', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_caida', 'caída', 'caídas', 'f', 'fall', 'falls', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_susto', 'susto', 'sustos', 'm', 'fright / scare', 'scares', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_peligro', 'peligro', 'peligros', 'm', 'danger', 'dangers', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_rescate', 'rescate', 'rescates', 'm', 'rescue', 'rescues', 'object', ['abstract'], 'health', 5, 154],
+  ['w05_n_perdida', 'pérdida', 'pérdidas', 'f', 'loss', 'losses', 'object', ['abstract'], 'grammar_words', 5, 154],
+  ['w05_n_fallo', 'fallo', 'fallos', 'm', 'failure / glitch', 'failures / glitches', 'object', ['abstract'], 'grammar_words', 5, 154],
+  ['w05_n_riesgo', 'riesgo', 'riesgos', 'm', 'risk', 'risks', 'object', ['abstract'], 'grammar_words', 5, 154],
+  ['w05_n_testigo', 'testigo', 'testigos', 'm', 'witness', 'witnesses', 'person', [], 'grammar_words', 5, 154],
+  ['w05_n_seguridad', 'seguridad', 'seguridades', 'f', 'safety / security', 'safeties', 'object', ['abstract'], 'health', 5, 154],
+
+  // Shift 156: Milestones & Unforgettable Moments (11 nouns)
+  ['w05_n_logro', 'logro', 'logros', 'm', 'achievement', 'achievements', 'object', ['abstract'], 'work_school', 5, 156],
+  ['w05_n_triunfo', 'triunfo', 'triunfos', 'm', 'triumph', 'triumphs', 'object', ['abstract'], 'work_school', 5, 156],
+  ['w05_n_fracaso', 'fracaso', 'fracasos', 'm', 'failure / setback', 'failures', 'object', ['abstract'], 'work_school', 5, 156],
+  ['w05_n_reto', 'reto', 'retos', 'm', 'challenge', 'challenges', 'object', ['abstract'], 'hobbies', 5, 156],
+  ['w05_n_esfuerzo', 'esfuerzo', 'esfuerzos', 'm', 'effort', 'efforts', 'object', ['abstract'], 'grammar_words', 5, 156],
+  ['w05_n_resultado', 'resultado', 'resultados', 'm', 'result / outcome', 'results', 'object', ['abstract'], 'grammar_words', 5, 156],
+  ['w05_n_decision', 'decisión', 'decisiones', 'f', 'decision', 'decisions', 'object', ['abstract'], 'grammar_words', 5, 156],
+  ['w05_n_oportunidad', 'oportunidad', 'oportunidades', 'f', 'opportunity', 'opportunities', 'object', ['abstract'], 'grammar_words', 5, 156],
+  ['w05_n_etapa', 'etapa', 'etapas', 'f', 'stage / phase', 'stages / phases', 'object', ['abstract'], 'grammar_words', 5, 156],
+  ['w05_n_diagnostico', 'diagnóstico', 'diagnósticos', 'm', 'diagnosis', 'diagnoses', 'object', ['abstract'], 'health', 5, 156],
+  ['w05_n_anecdota', 'anécdota', 'anécdotas', 'f', 'anecdote', 'anecdotes', 'object', ['abstract'], 'hobbies', 5, 156],
+];
+
+export const W05_NOUNS: NounEntry[] = buildNouns(W05_NOUN_ROWS);

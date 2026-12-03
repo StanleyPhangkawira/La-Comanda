@@ -1,15 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { validateSpanishAnswer } from '../engine/questionGenerator';
-import {
-  ARCHETYPE_RULES,
-  createInitialSeatedSlots,
-} from '../engine/tableProgression';
-import { createBadgeFloatingPopup, createSmokePuff } from '../engine/floatingPopups';
+import { ARCHETYPE_RULES } from '../engine/tableProgression';
 import { FloorSimState } from '../engine/floorSimHelpers';
-import {
-  checkQuestionHasUncollectedWord,
-  getTableBadgeCoords,
-} from '../engine/shiftTicketHelpers';
+import { checkQuestionHasUncollectedWord } from '../engine/shiftTicketHelpers';
 import {
   ActivePhoneCall,
   CustomerParty,
@@ -21,10 +14,9 @@ import {
 } from '../types/game';
 import { FloorRoomSize } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
-import { getSeatOffsetsForTableSlot } from '../engine/worldMechanics';
-import { transitionBarGroupState } from '../engine/counterBarLogic';
 import { FeedbackBannerState } from '../components/OrderTicketDrawer';
 import { soundFX } from '../utils/sound';
+import { applyTableHeartPenaltyOnWrongAnswer } from './orderTicketPenaltyHelper';
 import { useOrderTicketFinalize } from './useOrderTicketFinalize';
 import { useOrderTicketReveal } from './useOrderTicketReveal';
 import { useOrderTicketKeyboard } from './useOrderTicketKeyboard';
@@ -73,6 +65,12 @@ export interface UseOrderTicketControllerArgs {
   onRemoveWrongQuestion: (questionId: string) => void;
   onRecordShiftMistake?: (mistake: ShiftMistakeRecord) => void;
   onTriggerComboBurst?: (comboCount: number) => void;
+  currentShiftNumber?: number;
+  onRecordWordSrs?: (
+    wordIds: string[],
+    currentShift: number,
+    wasCorrectWithoutReveal: boolean
+  ) => void;
 }
 
 export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
@@ -118,6 +116,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onRemoveWrongQuestion,
     onRecordShiftMistake,
     onTriggerComboBurst,
+    currentShiftNumber,
+    onRecordWordSrs,
   } = args;
 
   const [clozeInput, setClozeInput] = useState<string>('');
@@ -199,6 +199,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onAddDiscoveredWords,
     onRemoveWrongQuestion,
     onTriggerComboBurst,
+    currentShiftNumber,
+    onRecordWordSrs,
   });
 
   const { handleRevealWrongAnswer, handleCluelessReveal } = useOrderTicketReveal({
@@ -269,55 +271,15 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
         });
 
         if (isTableSource && arch?.wrongAnswerCostsHeart) {
-          const prev = floorStateRef.current;
-          const slot = prev.slots[selectedSlotIndex!];
-          if (slot?.state === 'OCCUPIED' && slot.party) {
-            const newHearts = slot.party.hearts - 1;
-            if (newHearts <= 0) {
-              const seats = getSeatOffsetsForTableSlot(slot);
-              const seatedList =
-                slot.party.seatedSlots ??
-                createInitialSeatedSlots(slot.party.customers, slot.capacity);
-              const extraPuffs = seats
-                .map((seat, sIdx) =>
-                  seatedList[sIdx]
-                    ? createSmokePuff(slot.x + seat.x, slot.y + seat.y - 22, 1.0)
-                    : null
-                )
-                .filter((p): p is NonNullable<typeof p> => p !== null);
-              const nextSlots = transitionBarGroupState(prev.slots, selectedSlotIndex!, 'EMPTY');
-              commitFloorState({
-                ...prev,
-                slots: nextSlots,
-                smokePuffs: [...prev.smokePuffs, ...extraPuffs],
-                angryDepartures: prev.angryDepartures + 1,
-              });
-              setIsPenaltyLocked(false);
-              setSelectedSlotIndex(null);
-              return;
-            } else {
-              const nextSlots = prev.slots.map((s) =>
-                s.slotIndex === selectedSlotIndex && s.party
-                  ? {
-                      ...s,
-                      party: {
-                        ...s.party,
-                        hearts: newHearts,
-                        hadWrongAnswer: true,
-                      },
-                    }
-                  : s
-              );
-              const badgePt = getTableBadgeCoords(slot);
-              commitFloorState({
-                ...prev,
-                slots: nextSlots,
-                floatingPopups: [
-                  ...prev.floatingPopups,
-                  createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '-1', 'heart'),
-                ],
-              });
-            }
+          const departed = applyTableHeartPenaltyOnWrongAnswer(
+            floorStateRef.current,
+            selectedSlotIndex!,
+            commitFloorState
+          );
+          if (departed) {
+            setIsPenaltyLocked(false);
+            setSelectedSlotIndex(null);
+            return;
           }
         }
 

@@ -1,8 +1,14 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { ALMANAC_CATALOG } from '../data/vocabCatalog';
-import { VocabItem } from '../types/game';
 import { soundFX } from '../utils/sound';
 import { Zap, X, Check } from 'lucide-react';
+import {
+  WirePoint,
+  areWirePointMapsEqual,
+  buildCablePath,
+  buildWirePuzzlePairs,
+  findClosestRightWireId,
+} from './wiringModalLogic';
 
 interface ElectricityWiringModalProps {
   levelNumber: number;
@@ -11,94 +17,16 @@ interface ElectricityWiringModalProps {
   onClose: () => void;
 }
 
-interface WirePair {
-  id: string;
-  spanish: string;
-  english: string;
-  color: string;
-  shadowColor: string;
-}
-
-const WIRE_COLORS = [
-  { color: '#F43F5E', shadowColor: '#9F1239' },
-  { color: '#38BDF8', shadowColor: '#0369A1' },
-  { color: '#FACC15', shadowColor: '#A16207' },
-  { color: '#34D399', shadowColor: '#047857' },
-  { color: '#C084FC', shadowColor: '#6B21A8' },
-];
-
-function formatEnglishShort(raw: string): string {
-  const cleaned = raw
-    .replace(/\s*\([^)]*\)/g, '')
-    .split('/')[0]
-    .trim();
-  return cleaned || raw;
-}
-
-function shuffleArray<T>(arr: T[]): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
-}
-
 export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
   levelNumber,
   discoveredWordIds,
   onSolved,
   onClose,
 }) => {
-  const pairCount = levelNumber >= 75 ? 5 : levelNumber >= 35 ? 4 : 3;
-
-  const { leftPairs, rightItems } = useMemo(() => {
-    const discoveredSet = new Set(discoveredWordIds);
-    const preferred = ALMANAC_CATALOG.filter(
-      (item) =>
-        (discoveredSet.has(item.id) || item.unlockShift < levelNumber) &&
-        item.headword.length <= 20
-    );
-    const secondary = ALMANAC_CATALOG.filter(
-      (item) => item.unlockShift <= levelNumber && item.headword.length <= 22
-    );
-    const pool = preferred.length >= pairCount ? preferred : secondary.length >= pairCount ? secondary : ALMANAC_CATALOG;
-
-    const shuffled = shuffleArray<VocabItem>(pool);
-    const picked: VocabItem[] = [];
-    const seenEs = new Set<string>();
-    const seenEn = new Set<string>();
-
-    for (const item of shuffled) {
-      const esKey = item.headword.trim().toLowerCase();
-      const enShort = formatEnglishShort(item.english);
-      const enKey = enShort.toLowerCase();
-      if (!esKey || !enKey || seenEs.has(esKey) || seenEn.has(enKey)) continue;
-      seenEs.add(esKey);
-      seenEn.add(enKey);
-      picked.push(item);
-      if (picked.length >= pairCount) break;
-    }
-
-    const pairs: WirePair[] = picked.map((item, idx) => ({
-      id: item.id,
-      spanish: item.headword,
-      english: formatEnglishShort(item.english),
-      color: WIRE_COLORS[idx % WIRE_COLORS.length].color,
-      shadowColor: WIRE_COLORS[idx % WIRE_COLORS.length].shadowColor,
-    }));
-
-    // Ensure right side isn't trivially identical in order to left side
-    let shuffledRight = shuffleArray(pairs);
-    if (
-      shuffledRight.length > 1 &&
-      shuffledRight.every((p, idx) => p.id === pairs[idx].id)
-    ) {
-      shuffledRight = [...shuffledRight.slice(1), shuffledRight[0]];
-    }
-
-    return { leftPairs: pairs, rightItems: shuffledRight };
-  }, [levelNumber, discoveredWordIds, pairCount]);
+  const { leftPairs, rightItems } = useMemo(
+    () => buildWirePuzzlePairs(levelNumber, discoveredWordIds, ALMANAC_CATALOG),
+    [levelNumber, discoveredWordIds]
+  );
 
   const boardRef = useRef<HTMLDivElement | null>(null);
   const leftNodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -113,8 +41,8 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
     y: number;
   } | null>(null);
   const [nodeCenters, setNodeCenters] = useState<{
-    left: Record<string, { x: number; y: number }>;
-    right: Record<string, { x: number; y: number }>;
+    left: Record<string, WirePoint>;
+    right: Record<string, WirePoint>;
   }>({ left: {}, right: {} });
 
   const measureCenters = useCallback(() => {
@@ -123,8 +51,8 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
     const bRect = board.getBoundingClientRect();
     const scaleX = board.offsetWidth > 0 ? bRect.width / board.offsetWidth : 1;
     const scaleY = board.offsetHeight > 0 ? bRect.height / board.offsetHeight : 1;
-    const left: Record<string, { x: number; y: number }> = {};
-    const right: Record<string, { x: number; y: number }> = {};
+    const left: Record<string, WirePoint> = {};
+    const right: Record<string, WirePoint> = {};
 
     for (const p of leftPairs) {
       const el = leftNodeRefs.current[p.id];
@@ -147,29 +75,9 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
       }
     }
     setNodeCenters((prev) => {
-      const sameMap = (
-        a: Record<string, { x: number; y: number }>,
-        b: Record<string, { x: number; y: number }>
-      ) => {
-        const aKeys = Object.keys(a);
-        const bKeys = Object.keys(b);
-        if (aKeys.length !== bKeys.length) return false;
-        for (const k of aKeys) {
-          const av = a[k];
-          const bv = b[k];
-          if (
-            !bv ||
-            !Number.isFinite(bv.x) ||
-            !Number.isFinite(bv.y) ||
-            Math.abs(av.x - bv.x) >= 0.5 ||
-            Math.abs(av.y - bv.y) >= 0.5
-          ) {
-            return false;
-          }
-        }
-        return true;
-      };
-      if (sameMap(prev.left, left) && sameMap(prev.right, right)) return prev;
+      if (areWirePointMapsEqual(prev.left, left) && areWirePointMapsEqual(prev.right, right)) {
+        return prev;
+      }
       return { left, right };
     });
   }, [leftPairs, rightItems]);
@@ -238,19 +146,7 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
       const board = boardRef.current;
       if (board) {
         const pt = toLocalCoords(e.clientX, e.clientY);
-
-        // Check proximity to any right terminal socket or button
-        let hitRightId: string | null = null;
-        let bestDist = 48;
-        for (const p of rightItems) {
-          const center = nodeCenters.right[p.id];
-          if (!center) continue;
-          const d = Math.hypot(pt.x - center.x, pt.y - center.y);
-          if (d < bestDist) {
-            bestDist = d;
-            hitRightId = p.id;
-          }
-        }
+        let hitRightId = findClosestRightWireId(pt, rightItems, nodeCenters.right);
         // Fallback element hit-test if dropped over the right word pill itself
         if (!hitRightId) {
           const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -274,11 +170,6 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
       window.removeEventListener('pointercancel', handleUp);
     };
   }, [dragWire, rightItems, nodeCenters, attemptConnect]);
-
-  const buildCablePath = (x1: number, y1: number, x2: number, y2: number) => {
-    const dx = Math.max(38, Math.abs(x2 - x1) * 0.5);
-    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-  };
 
   return (
     <div className="fixed inset-0 bg-black/90 backdrop-blur-xs flex items-center justify-center p-2 desktop:p-4 z-50">

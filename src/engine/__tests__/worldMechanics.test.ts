@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getShiftNumber } from '../../data/curriculum/worldScale';
 import { createSeededRng } from '../tableProgression';
 import {
   buildWorldExclusiveTableSlots,
@@ -7,12 +8,15 @@ import {
   evaluateWorldSeatingArrivalBonus,
   getCampaignRoomSizeForLevel,
   getSeatOffsetsForTableSlot,
+  getStationUnlocksForLevel,
   getTableVisualDims,
   getWorldPatioDividerObstacles,
   hasCounterBarForLevel,
+  hasCriticForLevel,
   hasIndoorPatioForLevel,
   hasPlushBoothsForLevel,
   hasScenicSeatsForLevel,
+  hasStylistForLevel,
   stepPatioWeatherAndAwning,
   WORLD11_AWNING_COOLDOWN_SEC,
 } from '../worldMechanics';
@@ -75,31 +79,67 @@ function makeSlot(overrides: Partial<TableSlot> = {}): TableSlot {
 }
 
 describe('worldMechanics', () => {
-  it('activates world-exclusive features strictly on their campaign shift ranges', () => {
-    expect(hasCounterBarForLevel(81)).toBe(false);
-    expect(hasCounterBarForLevel(82)).toBe(true);
-    expect(hasCounterBarForLevel(90)).toBe(true);
-    expect(hasCounterBarForLevel(91)).toBe(false);
-    expect(hasCounterBarForLevel(85, true)).toBe(false);
+  it('activates world-exclusive features strictly on their 32-level world shift ranges', () => {
+    expect(hasCounterBarForLevel(getShiftNumber(9, 1))).toBe(false);
+    expect(hasCounterBarForLevel(getShiftNumber(9, 2))).toBe(true);
+    expect(hasCounterBarForLevel(getShiftNumber(9, 32))).toBe(true);
+    expect(hasCounterBarForLevel(getShiftNumber(10, 1))).toBe(false);
+    expect(hasCounterBarForLevel(getShiftNumber(9, 12), true)).toBe(false);
 
-    expect(hasScenicSeatsForLevel(101)).toBe(false);
-    expect(hasScenicSeatsForLevel(102)).toBe(true);
-    expect(hasIndoorPatioForLevel(102)).toBe(false);
-    expect(hasIndoorPatioForLevel(103)).toBe(true);
-    expect(hasIndoorPatioForLevel(110)).toBe(true);
+    expect(hasScenicSeatsForLevel(getShiftNumber(11, 1))).toBe(false);
+    expect(hasScenicSeatsForLevel(getShiftNumber(11, 2))).toBe(true);
+    expect(hasScenicSeatsForLevel(getShiftNumber(11, 32))).toBe(true);
+    expect(hasIndoorPatioForLevel(getShiftNumber(11, 2))).toBe(false);
+    expect(hasIndoorPatioForLevel(getShiftNumber(11, 3))).toBe(true);
+    expect(hasIndoorPatioForLevel(getShiftNumber(11, 32))).toBe(true);
+    expect(hasIndoorPatioForLevel(getShiftNumber(12, 1))).toBe(false);
 
-    expect(hasPlushBoothsForLevel(111)).toBe(false);
-    expect(hasPlushBoothsForLevel(112)).toBe(true);
-    expect(hasPlushBoothsForLevel(120)).toBe(true);
+    expect(hasPlushBoothsForLevel(getShiftNumber(12, 1))).toBe(false);
+    expect(hasPlushBoothsForLevel(getShiftNumber(12, 2))).toBe(true);
+    expect(hasPlushBoothsForLevel(getShiftNumber(12, 32))).toBe(true);
+  });
+
+  it('unlocks stations, Critic, and Stylist on their 32-level world milestones', () => {
+    expect(getStationUnlocksForLevel(4).hasElectricityPanel).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(1, 5)).hasElectricityPanel).toBe(true);
+
+    expect(getStationUnlocksForLevel(8).hasPhoneOrders).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(1, 9)).hasPhoneOrders).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(1, 32)).hasDrinkCooler).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(1, 1), false, true).hasDrinkCooler).toBe(true);
+    expect(getStationUnlocksForLevel(getShiftNumber(2, 1)).hasDrinkCooler).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(3, 5)).hasPodium).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(3, 6)).hasPodium).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(4, 8)).hasVinylPlayer).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(4, 9)).hasVinylPlayer).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(4, 32)).hasDessertStand).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(5, 1)).hasDessertStand).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(6, 12)).hasTapasStand).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(6, 13)).hasTapasStand).toBe(true);
+
+    expect(getStationUnlocksForLevel(getShiftNumber(12, 32), true).hasTapasStand).toBe(false);
+
+    expect(hasCriticForLevel(getShiftNumber(2, 5))).toBe(false);
+    expect(hasCriticForLevel(getShiftNumber(2, 6))).toBe(true);
+    expect(hasCriticForLevel(getShiftNumber(2, 6), true)).toBe(false);
+
+    expect(hasStylistForLevel(getShiftNumber(5, 16))).toBe(false);
+    expect(hasStylistForLevel(getShiftNumber(5, 17))).toBe(true);
+    expect(hasStylistForLevel(getShiftNumber(5, 17), true)).toBe(false);
   });
 
   it('selects EXPANDED room size for Counter Bar, Indoor Patio, and Plush Booth shifts', () => {
     expect(getCampaignRoomSizeForLevel(1)).toBe('STANDARD');
-    expect(getCampaignRoomSizeForLevel(82)).toBe('EXPANDED');
-    expect(getCampaignRoomSizeForLevel(102)).toBe('STANDARD');
-    expect(getCampaignRoomSizeForLevel(103)).toBe('EXPANDED');
-    expect(getCampaignRoomSizeForLevel(112)).toBe('EXPANDED');
-    expect(getCampaignRoomSizeForLevel(112, true)).toBe('STANDARD');
+    expect(getCampaignRoomSizeForLevel(getShiftNumber(9, 2))).toBe('EXPANDED');
+    expect(getCampaignRoomSizeForLevel(getShiftNumber(11, 2))).toBe('STANDARD');
+    expect(getCampaignRoomSizeForLevel(getShiftNumber(11, 3))).toBe('EXPANDED');
+    expect(getCampaignRoomSizeForLevel(getShiftNumber(12, 2))).toBe('EXPANDED');
+    expect(getCampaignRoomSizeForLevel(getShiftNumber(12, 2), true)).toBe('STANDARD');
   });
 
   it('returns patio divider obstacles only when indoor patio is active', () => {
@@ -196,23 +236,52 @@ describe('worldMechanics', () => {
     expect(rainShift.awningCooldownSec).toBeCloseTo(2.5);
   });
 
-  it('builds deterministic world-exclusive layouts for W9, W11, and W12 and null otherwise', () => {
+  it('builds deterministic world-exclusive layouts for W9, W11, and W12 across Acts 1–4 and null otherwise', () => {
     const palette = ['CORAL', 'TEAL', 'GOLD', 'PLUM'] as const;
     expect(buildWorldExclusiveTableSlots(1, createSeededRng(1), [...palette])).toBeNull();
+    expect(
+      buildWorldExclusiveTableSlots(getShiftNumber(9, 1), createSeededRng(9), [...palette])
+    ).toBeNull();
 
-    const w9 = buildWorldExclusiveTableSlots(85, createSeededRng(9), [...palette]);
-    expect(w9).not.toBeNull();
-    expect(w9!.filter((s) => s.tableVariant === 'COUNTER_BAR')).toHaveLength(6);
+    const w9Early = buildWorldExclusiveTableSlots(
+      getShiftNumber(9, 2),
+      createSeededRng(9),
+      [...palette]
+    );
+    const w9Late = buildWorldExclusiveTableSlots(
+      getShiftNumber(9, 25),
+      createSeededRng(9),
+      [...palette]
+    );
+    expect(w9Early).not.toBeNull();
+    expect(w9Late).not.toBeNull();
+    expect(w9Early!.filter((s) => s.tableVariant === 'COUNTER_BAR')).toHaveLength(6);
+    expect(w9Late!.length).toBeGreaterThan(w9Early!.length);
 
-    const w11 = buildWorldExclusiveTableSlots(105, createSeededRng(11), [...palette]);
+    const w11 = buildWorldExclusiveTableSlots(
+      getShiftNumber(11, 10),
+      createSeededRng(11),
+      [...palette]
+    );
     expect(w11).not.toBeNull();
     expect(w11!.some((s) => s.seatZone === 'PATIO' && s.isScenic)).toBe(true);
     expect(w11!.some((s) => s.seatZone === 'INDOOR')).toBe(true);
 
-    const w12 = buildWorldExclusiveTableSlots(116, createSeededRng(12), [...palette]);
-    expect(w12).not.toBeNull();
-    const booths = w12!.filter((s) => s.tableVariant === 'PLUSH_BOOTH');
-    expect(booths).toHaveLength(3);
-    expect(booths.every((b) => b.colorLocked && b.seatColors.every((c) => c !== null))).toBe(true);
+    const w12Act2 = buildWorldExclusiveTableSlots(
+      getShiftNumber(12, 16),
+      createSeededRng(12),
+      [...palette]
+    );
+    const w12Act3 = buildWorldExclusiveTableSlots(
+      getShiftNumber(12, 17),
+      createSeededRng(12),
+      [...palette]
+    );
+    expect(w12Act2!.filter((s) => s.tableVariant === 'PLUSH_BOOTH')).toHaveLength(2);
+    const boothsAct3 = w12Act3!.filter((s) => s.tableVariant === 'PLUSH_BOOTH');
+    expect(boothsAct3).toHaveLength(3);
+    expect(boothsAct3.every((b) => b.colorLocked && b.seatColors.every((c) => c !== null))).toBe(
+      true
+    );
   });
 });

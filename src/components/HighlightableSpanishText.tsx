@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import {
-  ALMANAC_CATALOG,
-  findVocabItemForEnglishToken,
-  findVocabItemForToken,
-  getEnglishMultiwordPhrases,
-} from '../data/vocabCatalog';
 import { VocabItem } from '../types/game';
+import {
+  MULTIWORD_BY_FIRST_WORD,
+  segmentEnglishText,
+  segmentSpanishText,
+} from './highlightTextSegmentation';
+
+export { MULTIWORD_BY_FIRST_WORD, segmentEnglishText, segmentSpanishText };
 
 interface HighlightableSpanishTextProps {
   text: string;
@@ -17,172 +18,6 @@ interface HighlightableSpanishTextProps {
   allowNewWordSpoilers?: boolean;
   hideGenderHint?: boolean;
   className?: string;
-}
-
-interface TextSegment {
-  raw: string;
-  vocabItem?: VocabItem;
-}
-
-const MULTIWORD_VOCAB = ALMANAC_CATALOG.filter((item) => item.headword.includes(' ')).sort(
-  (a, b) => b.headword.length - a.headword.length
-);
-
-const ENGLISH_WRAPPER_PREFIX_RE =
-  /^(?:Complete the (?:note|checklist|postcard|sign|welcome|schedule|message):|Type the Spanish (?:noun|verb|adjective|expression|phrase) for|How do you say)\s*/i;
-
-const ENGLISH_GRAMMAR_PAREN_RE =
-  /^\((?:all [^)]+|(?:in)?formal[^)]*|polite[^)]*|familiar[^)]*|spain[^)]*|plural[^)]*|singular[^)]*|masc\.?[^)]*|fem\.?[^)]*)\)/i;
-
-function segmentSpanishText(text: string): TextSegment[] {
-  if (!text) return [];
-  const segments: TextSegment[] = [];
-  let cursor = 0;
-
-  while (cursor < text.length) {
-    // Preserve whitespace runs as-is
-    const wsMatch = text.slice(cursor).match(/^\s+/);
-    if (wsMatch) {
-      segments.push({ raw: wsMatch[0] });
-      cursor += wsMatch[0].length;
-      continue;
-    }
-
-    // Check multi-word phrases at word boundaries
-    let matchedPhrase: { item: VocabItem; length: number } | null = null;
-    const remaining = text.slice(cursor);
-    const prevChar = cursor > 0 ? text[cursor - 1] : ' ';
-    const atBoundaryStart = /[\s¡¿"'“‘([{-]/.test(prevChar) || cursor === 0;
-
-    if (atBoundaryStart) {
-      const remLower = remaining.toLowerCase();
-      for (const phrase of MULTIWORD_VOCAB) {
-        const hw = phrase.headword.toLowerCase();
-        if (remLower.startsWith(hw)) {
-          const afterChar = remaining[hw.length] ?? ' ';
-          if (/[\s.,!?;:"'”’)\]}-]/.test(afterChar)) {
-            matchedPhrase = { item: phrase, length: hw.length };
-            break;
-          }
-        }
-      }
-    }
-
-    if (matchedPhrase) {
-      segments.push({
-        raw: text.slice(cursor, cursor + matchedPhrase.length),
-        vocabItem: matchedPhrase.item,
-      });
-      cursor += matchedPhrase.length;
-      continue;
-    }
-
-    // Otherwise consume next non-whitespace token
-    const tokMatch = remaining.match(/^\S+/);
-    if (!tokMatch) break;
-    const rawToken = tokMatch[0];
-    const leadMatch = rawToken.match(/^[¡¿"'“‘([{-]+/);
-    const trailMatch = rawToken.match(/[.,!?;:"'”’)\]}]+$/);
-    const lead = leadMatch ? leadMatch[0] : '';
-    const trail = trailMatch ? trailMatch[0] : '';
-    const coreStart = lead.length;
-    const coreEnd = rawToken.length - trail.length;
-    const core = coreEnd > coreStart ? rawToken.slice(coreStart, coreEnd) : '';
-
-    if (lead) segments.push({ raw: lead });
-    if (core) {
-      const item = findVocabItemForToken(core);
-      segments.push({ raw: core, vocabItem: item });
-    } else if (!lead && !trail) {
-      segments.push({ raw: rawToken });
-    }
-    if (trail) segments.push({ raw: trail });
-
-    cursor += rawToken.length;
-  }
-
-  return segments;
-}
-
-function segmentEnglishText(text: string): TextSegment[] {
-  if (!text) return [];
-  const segments: TextSegment[] = [];
-  let cursor = 0;
-
-  const prefixMatch = text.match(ENGLISH_WRAPPER_PREFIX_RE);
-  if (prefixMatch) {
-    segments.push({ raw: prefixMatch[0] });
-    cursor = prefixMatch[0].length;
-  }
-
-  const englishMultiwordPhrases = getEnglishMultiwordPhrases();
-
-  while (cursor < text.length) {
-    const wsMatch = text.slice(cursor).match(/^\s+/);
-    if (wsMatch) {
-      segments.push({ raw: wsMatch[0] });
-      cursor += wsMatch[0].length;
-      continue;
-    }
-
-    const remaining = text.slice(cursor);
-    const parenMatch = remaining.match(ENGLISH_GRAMMAR_PAREN_RE);
-    if (parenMatch) {
-      segments.push({ raw: parenMatch[0] });
-      cursor += parenMatch[0].length;
-      continue;
-    }
-
-    let matchedPhrase: { item: VocabItem; length: number } | null = null;
-    const prevChar = cursor > 0 ? text[cursor - 1] : ' ';
-    const atBoundaryStart = /[\s¡¿"'“‘([{-]/.test(prevChar) || cursor === 0;
-
-    if (atBoundaryStart) {
-      const remLower = remaining.toLowerCase();
-      for (const entry of englishMultiwordPhrases) {
-        if (remLower.startsWith(entry.phrase)) {
-          const afterChar = remaining[entry.phrase.length] ?? ' ';
-          if (/[\s.,!?;:"'”’)\]}-]/.test(afterChar)) {
-            matchedPhrase = { item: entry.item, length: entry.phrase.length };
-            break;
-          }
-        }
-      }
-    }
-
-    if (matchedPhrase) {
-      segments.push({
-        raw: text.slice(cursor, cursor + matchedPhrase.length),
-        vocabItem: matchedPhrase.item,
-      });
-      cursor += matchedPhrase.length;
-      continue;
-    }
-
-    const tokMatch = remaining.match(/^\S+/);
-    if (!tokMatch) break;
-    const rawToken = tokMatch[0];
-    const leadMatch = rawToken.match(/^[¡¿"'“‘([{-]+/);
-    const trailMatch = rawToken.match(/(?:['’]s|[.,!?;:"'”’)\]}])+$/i);
-    const lead = leadMatch ? leadMatch[0] : '';
-    const trail = trailMatch ? trailMatch[0] : '';
-    const coreStart = lead.length;
-    const coreEnd = rawToken.length - trail.length;
-    const core = coreEnd > coreStart ? rawToken.slice(coreStart, coreEnd) : '';
-
-    if (lead) segments.push({ raw: lead });
-    if (core) {
-      const item = findVocabItemForEnglishToken(core);
-      segments.push({ raw: core, vocabItem: item });
-    } else if (!lead && !trail) {
-      segments.push({ raw: rawToken });
-    }
-    if (trail) segments.push({ raw: trail });
-
-    cursor += rawToken.length;
-  }
-
-  return segments;
 }
 
 function formatPartOfSpeech(item: VocabItem, hideGenderHint: boolean): string {
@@ -373,4 +208,3 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
     </span>
   );
 };
-
