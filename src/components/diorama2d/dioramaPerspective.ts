@@ -2,7 +2,6 @@ export {
   STANDARD_ROOM_BOUNDS,
   EXPANDED_ROOM_BOUNDS,
   getRoomBounds,
-  getFloorProjectorVersion,
   DIORAMA_3D_ELEVATIONS,
 } from './perspective/perspectiveTypes';
 export type {
@@ -33,8 +32,6 @@ export type { CanonicalTransform } from './perspective/perspectiveSvgPathProject
 export {
   getUnifiedFloorCanonicalContour,
   buildUnifiedFloorPaths,
-  getPerspectiveSideBias,
-  buildDioramaWallGeometry,
   getDioramaRoomOuterBounds,
 } from './perspective/perspectiveRoomGeometry';
 export type { DioramaRoomOuterBounds } from './perspective/perspectiveRoomGeometry';
@@ -43,10 +40,5 @@ export {
   createTableLocalProjector,
   ptsToSvgPathD,
   sampleProjectedRoundedRectPts,
-  sampleProjectedOctagonPts,
-  buildPerspectiveExtrusionFaces,
 } from './perspective/perspectiveExtrusion';
-export type {
-  LocalPerspectiveProjector,
-  PerspectiveExtrusionFace,
-} from './perspective/perspectiveExtrusion';
+export type { LocalPerspectiveProjector } from './perspective/perspectiveExtrusion';

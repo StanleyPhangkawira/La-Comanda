@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { soundFX } from '../utils/sound';
 
 export type ShiftVisualStyle = 'CLASSIC' | 'DIORAMA' | 'THREE_D';
@@ -22,38 +22,6 @@ export function usePlaytestShiftSettings() {
   const [playtestAutoFill, setPlaytestAutoFill] = useState<boolean>(true);
   const [playtestSpeed, setPlaytestSpeed] = useState<1 | 2>(1);
   const [playtestBarOpen, setPlaytestBarOpen] = useState<boolean>(true);
-  const [playtestBlackoutBg, setPlaytestBlackoutBg] = useState<boolean>(false);
-  const [playtestCustomBgUrl, setPlaytestCustomBgUrl] = useState<string | null>(null);
-
-  const playtestCustomBgUrlRef = useRef<string | null>(null);
-  playtestCustomBgUrlRef.current = playtestCustomBgUrl;
-
-  useEffect(() => {
-    return () => {
-      if (playtestCustomBgUrlRef.current) {
-        URL.revokeObjectURL(playtestCustomBgUrlRef.current);
-      }
-    };
-  }, []);
-
-  const handlePlaytestBgUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const nextUrl = URL.createObjectURL(file);
-    setPlaytestCustomBgUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return nextUrl;
-    });
-  }, []);
-
-  const handleClearPlaytestBg = useCallback(() => {
-    soundFX.playUiClick();
-    setPlaytestCustomBgUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
-  }, []);
 
   const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
     try {
@@ -130,11 +98,6 @@ export function usePlaytestShiftSettings() {
     setPlaytestSpeed,
     playtestBarOpen,
     setPlaytestBarOpen,
-    playtestBlackoutBg,
-    setPlaytestBlackoutBg,
-    playtestCustomBgUrl,
-    handlePlaytestBgUpload,
-    handleClearPlaytestBg,
     visualStyle,
     handleToggleVisualStyle,
   };

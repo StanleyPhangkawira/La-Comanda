@@ -4,7 +4,6 @@ import {
   getRoomBounds,
 } from './perspectiveTypes';
 import {
-  clamp,
   lerp,
   projectFloor,
   projectPolygonPathD,
@@ -145,109 +144,6 @@ export function buildUnifiedFloorPaths(
     plinthBodyD: plinthTopPath,
     plinthRimD: plinthRimPath,
     projectedFull,
-  };
-}
-
-export function getPerspectiveSideBias(projectedX: number): number {
-  return clamp((720 - projectedX) / 560, -1, 1);
-}
-
-/**
- * Builds true 3D-perspective room-box walls tailored to roomShape & tallWall:
- * - Substantially taller back & side walls with rich architectural headroom
- * - Flush chamfered back corner walls on OCTAGON & TERRACE shapes (zero gaps!)
- */
-export function buildDioramaWallGeometry(
-  tallWall: boolean,
-  roomSize: DioramaRoomSize = 'STANDARD',
-  roomShape: DioramaRoomShape = 'RECT'
-) {
-  const b = getRoomBounds(roomSize);
-  const wallTopY = tallWall ? Math.round(b.backFloorY - 620) : Math.round(b.backFloorY - 220);
-  const rimTopY = wallTopY - 14;
-  // Side walls rise above the top of the viewport so indoor walls fill the full screen cleanly
-  const frontTopY = tallWall
-    ? b.frontFloorY - (roomSize === 'EXPANDED' ? 1060 : 1020)
-    : b.frontFloorY - 250;
-
-  const backCornerInset = roomShape === 'OCTAGON' ? 76 : roomShape === 'TERRACE' ? 42 : 0;
-  const sideCornerDrop = roomShape === 'OCTAGON' ? 64 : roomShape === 'TERRACE' ? 38 : 0;
-  const frontCornerInset = roomShape === 'OCTAGON' ? 92 : roomShape === 'TERRACE' ? 54 : 0;
-
-  const floorBackLeft = projectFloor(b.canonLeftX + backCornerInset, b.canonTopY, roomSize);
-  const floorBackRight = projectFloor(b.canonRightX - backCornerInset, b.canonTopY, roomSize);
-  const floorSideBackLeft = projectFloor(b.canonLeftX, b.canonTopY + sideCornerDrop, roomSize);
-  const floorSideBackRight = projectFloor(b.canonRightX, b.canonTopY + sideCornerDrop, roomSize);
-
-  const floorFrontLeft = projectFloor(b.canonLeftX, b.canonBotY - frontCornerInset * 0.72, roomSize);
-  const floorFrontRight = projectFloor(b.canonRightX, b.canonBotY - frontCornerInset * 0.72, roomSize);
-
-  const flareBack = tallWall ? 96 : 42;
-  const flareFront = tallWall ? 132 : 58;
-  const backTopLeft = { x: floorBackLeft.x - flareBack * 0.7, y: wallTopY };
-  const backTopRight = { x: floorBackRight.x + flareBack * 0.7, y: wallTopY };
-
-  const sideBackTopLeft = {
-    x: floorSideBackLeft.x - flareBack,
-    y: lerp(wallTopY, frontTopY, 0.06),
-  };
-  const sideBackTopRight = {
-    x: floorSideBackRight.x + flareBack,
-    y: lerp(wallTopY, frontTopY, 0.06),
-  };
-
-  const frontTopLeft = { x: floorFrontLeft.x - flareFront, y: frontTopY };
-  const frontTopRight = { x: floorFrontRight.x + flareFront, y: frontTopY };
-
-  const wainscotRatio = tallWall ? 0.095 : 0.24;
-  const backWainscotLeft = {
-    x: lerp(floorBackLeft.x, backTopLeft.x, wainscotRatio),
-    y: lerp(floorBackLeft.y, backTopLeft.y, wainscotRatio),
-  };
-  const backWainscotRight = {
-    x: lerp(floorBackRight.x, backTopRight.x, wainscotRatio),
-    y: lerp(floorBackRight.y, backTopRight.y, wainscotRatio),
-  };
-  const sideBackWainscotLeft = {
-    x: lerp(floorSideBackLeft.x, sideBackTopLeft.x, wainscotRatio),
-    y: lerp(floorSideBackLeft.y, sideBackTopLeft.y, wainscotRatio),
-  };
-  const sideBackWainscotRight = {
-    x: lerp(floorSideBackRight.x, sideBackTopRight.x, wainscotRatio),
-    y: lerp(floorSideBackRight.y, sideBackTopRight.y, wainscotRatio),
-  };
-  const frontWainscotLeft = {
-    x: lerp(floorFrontLeft.x, frontTopLeft.x, wainscotRatio),
-    y: lerp(floorFrontLeft.y, frontTopLeft.y, wainscotRatio),
-  };
-  const frontWainscotRight = {
-    x: lerp(floorFrontRight.x, frontTopRight.x, wainscotRatio),
-    y: lerp(floorFrontRight.y, frontTopRight.y, wainscotRatio),
-  };
-
-  return {
-    wallTopY,
-    rimTopY,
-    frontTopY,
-    hasChamferCorners: backCornerInset > 0,
-    floorBackLeft,
-    floorBackRight,
-    floorSideBackLeft,
-    floorSideBackRight,
-    floorFrontLeft,
-    floorFrontRight,
-    backTopLeft,
-    backTopRight,
-    sideBackTopLeft,
-    sideBackTopRight,
-    frontTopLeft,
-    frontTopRight,
-    backWainscotLeft,
-    backWainscotRight,
-    sideBackWainscotLeft,
-    sideBackWainscotRight,
-    frontWainscotLeft,
-    frontWainscotRight,
   };
 }
 

@@ -52,29 +52,6 @@ export interface PaintBrushSpec {
   seatColor?: BistroColor | null;
 }
 
-export interface EditorGhostBrushPayload {
-  visible: boolean;
-  kind: 'TABLE' | 'PROP' | 'DECK' | 'WING' | 'RING' | 'WALL' | 'CELL' | 'OPENING' | 'STAIR';
-  x: number;
-  y: number;
-  elevationY: number;
-  w: number;
-  d: number;
-  valid: boolean;
-  rotation: number;
-  /** Optional specifics so the 3D ghost builds a true furniture/prop/deck silhouette. */
-  tableCapacity?: TableCapacity;
-  isCounterBar?: boolean;
-  propKind?: PlaceablePropKind;
-  openingKind?: WallOpeningKind;
-  stairStyleId?: StaircaseStyleId;
-  deckElevation?: number;
-  deckHasSteps?: boolean;
-  deckHasRailing?: boolean;
-  plumbBaseY?: number;
-  tintHex?: string;
-}
-
 export interface EditorTactileFxEvent {
   id: number;
   kind: 'STAMP' | 'STRETCH' | 'PAINT' | 'TOSS';

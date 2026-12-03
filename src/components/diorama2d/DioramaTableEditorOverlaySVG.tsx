@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { TableSlot } from '../../types/game';
 import { TableSlotValidation } from '../../utils/tableEditorLayout';
-import { RoomEdge, RoomEditorTarget } from '../../utils/customRoomLayout';
+import { RoomEditorTarget } from '../../utils/customRoomLayout';
 import { DioramaRoomSize } from './dioramaPerspective';
 import { useRoomProjection } from './perspective/RoomProjectionContext';
 import { CustomRoomShape } from '../../utils/roomCustomizationTypes';
@@ -10,12 +10,7 @@ import { DioramaDecorZonesOverlaySVG } from './DioramaDecorZonesOverlaySVG';
 import { DioramaTableFootprintsOverlaySVG } from './DioramaTableFootprintsOverlaySVG';
 import { buildEditorOverlayGeom } from './editorOverlay/buildEditorOverlayGeom';
 import { DioramaEditorExtrasOverlaySVG } from './editorOverlay/DioramaEditorExtrasOverlaySVG';
-import type { DeckResizeHandle } from '../diorama3d/editor/useDeckHandleDrag';
-import {
-  BuildBrushKind,
-  RoomEditorToolMode,
-} from './viewer/editor/editorToolTypes';
-import { RoomEditorInteractionStore } from '../../state/roomEditorInteractionStore';
+import { RoomEditorToolMode } from './viewer/editor/editorToolTypes';
 
 interface DioramaTableEditorOverlaySVGProps {
   theme?: Diorama2DThemeSpec;
@@ -31,31 +26,6 @@ interface DioramaTableEditorOverlaySVGProps {
   validationBySlot?: Record<number, TableSlotValidation>;
   snapGrid: boolean;
   editorToolMode?: RoomEditorToolMode;
-  activeBuildBrush?: BuildBrushKind;
-  editorInteractionStore?: RoomEditorInteractionStore;
-  hoveredTargetKey?: string | null;
-  onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
-  onEditorHoverTarget?: (
-    target: RoomEditorTarget | null,
-    label: string | null,
-    clientX?: number,
-    clientY?: number
-  ) => void;
-  onEditorTargetPointerDown?: (
-    e: React.PointerEvent,
-    target: RoomEditorTarget,
-    originX: number,
-    originY: number
-  ) => void;
-  onEditorStretchTableStart?: (
-    e: React.PointerEvent,
-    slotIndex: number,
-    originX: number,
-    originY: number,
-    currentCapacity: number
-  ) => void;
-  onDeckEdgeStart?: (e: React.PointerEvent, zoneId: string, edge: DeckResizeHandle) => void;
-  onDeckHeightStart?: (e: React.PointerEvent, zoneId: string) => void;
 }
 
 /**

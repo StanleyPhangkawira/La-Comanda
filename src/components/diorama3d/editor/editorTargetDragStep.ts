@@ -42,23 +42,6 @@ import type {
 } from './editorDragSessionTypes';
 import { stepWallItemDragProjection } from './wallItemDragProjection';
 
-/** True when the Props tool is currently using a drag-to-place/paint architectural sub-brush. */
-export function isPropsSubBuildBrushMode(
-  editorToolMode: RoomEditorToolMode,
-  activeBuildBrush: BuildBrushKind
-): boolean {
-  return (
-    editorToolMode === 'PROPS' &&
-    (activeBuildBrush === 'FENCE' ||
-      activeBuildBrush === 'WINDOW' ||
-      activeBuildBrush === 'ARCHWAY' ||
-      activeBuildBrush === 'RAISED_DECK' ||
-      activeBuildBrush === 'SUNKEN_BAY' ||
-      activeBuildBrush === 'MEZZ_WING' ||
-      activeBuildBrush === 'ARCH_WING')
-  );
-}
-
 /** Handles SWEEP_BRUSH (erase drag) and STRETCH_TABLE pointer moves cleanly outside the hook. */
 export function stepSweepOrStretchPointerMove(params: {
   e: React.PointerEvent;

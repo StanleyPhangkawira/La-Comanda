@@ -16,7 +16,6 @@ import {
 } from './useWorld1ThreeStage';
 import { useWorld1LockedPanLoop } from './useWorld1LockedPanLoop';
 import { useWorld1EditorDrag } from './useWorld1EditorDrag';
-import { useDeckHandleDrag } from './editor/useDeckHandleDrag';
 import { useUnifiedObjectHandleDrag } from './editor/useUnifiedObjectHandleDrag';
 import { useWorld1EditorAnchorSync } from './useWorld1EditorAnchorSync';
 import { World1Hybrid3DFloorProps } from './Hybrid3DFloorProps';
@@ -230,27 +229,6 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     onEditorDragUndoGroupChange: p.onEditorDragUndoGroupChange,
   });
 
-  const deckHandleDrag = useDeckHandleDrag({
-    tableEditorMode,
-    customizationExtra,
-    raycastPlaneAtClientRef: raycastPlaneRef,
-    clientToCanonCoords,
-    onEditorUpdateDeckGeom: p.onEditorUpdateDeckGeom,
-    onEditorDragUndoGroupChange: p.onEditorDragUndoGroupChange,
-  });
-
-  const handleCombinedEditorMove = useCallback(
-    (e: React.PointerEvent): boolean =>
-      deckHandleDrag.handleDeckHandleMove(e) || editorDrag.handleSvgPointerMove(e),
-    [deckHandleDrag.handleDeckHandleMove, editorDrag.handleSvgPointerMove]
-  );
-
-  const handleCombinedEditorEnd = useCallback(
-    (e: React.PointerEvent): boolean =>
-      deckHandleDrag.handleDeckHandleEnd(e) || editorDrag.handleSvgPointerEnd(e),
-    [deckHandleDrag.handleDeckHandleEnd, editorDrag.handleSvgPointerEnd]
-  );
-
   const packagingHit = useMemo(
     () => ({ x: roomCoords.packagingX, y: roomCoords.packagingY, halfW: 82, halfH: 56 }),
     [roomCoords.packagingX, roomCoords.packagingY]
@@ -442,14 +420,10 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           hoveredWaitingMember={hoveredWaitingMember}
           setHoveredWaitingMember={setHoveredWaitingMember}
           isDraggingEditorTarget={editorDrag.isDraggingEditorTarget}
-          handleEditorPointerMove={handleCombinedEditorMove}
-          handleEditorPointerEnd={handleCombinedEditorEnd}
+          handleEditorPointerMove={editorDrag.handleSvgPointerMove}
+          handleEditorPointerEnd={editorDrag.handleSvgPointerEnd}
           handleEditorPointerLeave={editorDrag.handleSvgPointerLeave}
           handleEditorFloorPointerDown={editorDrag.handleFloorPointerDown}
-          handleEditorTargetPointerDown={editorDrag.handleTargetPointerDown}
-          handleEditorStretchTableStart={editorDrag.handleStretchTableStart}
-          handleDeckEdgeStart={deckHandleDrag.handleDeckEdgeStart}
-          handleDeckHeightStart={deckHandleDrag.handleDeckHeightStart}
           consumeEditorHandledClick={editorDrag.consumeHandledClick}
           handleDragMove={dragCtrl.handlePointerMoveEvent}
           handleDragEnd={dragCtrl.handlePointerEndEvent}

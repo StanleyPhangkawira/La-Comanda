@@ -195,11 +195,6 @@ export interface PlayingShiftStageProps {
   onTogglePlaytestAutoFill: () => void;
   playtestSpeed: 1 | 2;
   onTogglePlaytestSpeed: () => void;
-  playtestBlackoutBg: boolean;
-  onTogglePlaytestBlackoutBg: () => void;
-  playtestCustomBgUrl: string | null;
-  onUploadPlaytestBg: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onClearPlaytestBg: () => void;
   onPlaytestSpawnGuest: () => void;
   onPlaytestFastCook: () => void;
   onPlaytestBusAll: () => void;
@@ -232,8 +227,6 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     visualStyle,
     onToggleVisualStyle,
     playtestMode,
-    playtestBlackoutBg,
-    playtestCustomBgUrl,
   } = props;
 
   const activeSlotIndex = props.selectedSlotIndex ?? shiftCtx?.selection.selectedSlotIndex ?? null;
@@ -345,12 +338,6 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
           playtestSpeed={props.playtestSpeed}
           onToggleSpeed={props.onTogglePlaytestSpeed}
           electricityOutage={floorState.electricityOutage}
-          visualStyle={visualStyle}
-          playtestBlackoutBg={playtestBlackoutBg}
-          onToggleBlackoutBg={props.onTogglePlaytestBlackoutBg}
-          playtestCustomBgUrl={playtestCustomBgUrl}
-          onUploadCustomBg={props.onUploadPlaytestBg}
-          onClearCustomBg={props.onClearPlaytestBg}
           onSpawnGuest={props.onPlaytestSpawnGuest}
           onFastCook={props.onPlaytestFastCook}
           onBusAll={props.onPlaytestBusAll}

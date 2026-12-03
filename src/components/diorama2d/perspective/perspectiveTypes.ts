@@ -102,16 +102,9 @@ export interface FloorProjectorDelegate {
   ) => { x: number; y: number };
 }
 
-let floorProjectorVersion = 0;
-
-export function getFloorProjectorVersion(): number {
-  return floorProjectorVersion;
-}
-
 /**
  * Single-source-of-truth 3D surface elevations (Three.js world Y units) shared between
  * 3D geometry builders and height-aware 2D SVG interactive overlays.
- * In 2D SVG mode, projectFloorAtHeight ignores elevY so 2D rendering stays 100% identical.
  */
 export const DIORAMA_3D_ELEVATIONS = {
   TABLE_TOP_Y: 80,

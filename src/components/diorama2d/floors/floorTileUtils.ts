@@ -47,24 +47,6 @@ export function projectQuadPathSubpath(
   return `${d}Z`;
 }
 
-export function makeTransformedQuad(
-  pts: Array<[number, number]>,
-  cx: number,
-  cy: number,
-  rotDeg: number,
-  roomSize: DioramaRoomSize,
-  env?: ProjectionOverrides
-): string {
-  const rad = (rotDeg * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const worldPts: Array<[number, number]> = pts.map(([x, y]) => [
-    cx + x * cos - y * sin,
-    cy + x * sin + y * cos,
-  ]);
-  return baseProjectQuadPoints(worldPts, roomSize, env);
-}
-
 export function makeTransformedQuadPathSubpath(
   pts: Array<[number, number]>,
   cx: number,

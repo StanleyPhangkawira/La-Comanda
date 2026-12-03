@@ -321,18 +321,6 @@ const NOOP_SUBSCRIBE = () => () => {};
 const RETURN_NULL = () => null;
 const RETURN_FALSE = () => false;
 
-export function useEditorHoveredTargetKey(
-  store?: RoomEditorInteractionStore | null,
-  fallback: string | null = null
-): string | null {
-  const val = useSyncExternalStore(
-    store ? store.subscribeHoveredTargetKey : NOOP_SUBSCRIBE,
-    store ? store.getHoveredTargetKey : RETURN_NULL,
-    store ? store.getHoveredTargetKey : RETURN_NULL
-  );
-  return store ? val : fallback;
-}
-
 export function useEditorHoverWhisper(
   store?: RoomEditorInteractionStore | null,
   fallback: EditorHoverWhisper | null = null

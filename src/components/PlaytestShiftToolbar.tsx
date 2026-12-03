@@ -1,6 +1,5 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { soundFX } from '../utils/sound';
-import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 
 interface PlaytestShiftToolbarProps {
   playtestBarOpen: boolean;
@@ -12,12 +11,6 @@ interface PlaytestShiftToolbarProps {
   playtestSpeed: 1 | 2;
   onToggleSpeed: () => void;
   electricityOutage: boolean;
-  visualStyle: ShiftVisualStyle;
-  playtestBlackoutBg: boolean;
-  onToggleBlackoutBg: () => void;
-  playtestCustomBgUrl: string | null;
-  onUploadCustomBg: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onClearCustomBg: () => void;
   onSpawnGuest: () => void;
   onFastCook: () => void;
   onBusAll: () => void;
@@ -35,20 +28,12 @@ export const PlaytestShiftToolbar: React.FC<PlaytestShiftToolbarProps> = ({
   playtestSpeed,
   onToggleSpeed,
   electricityOutage,
-  visualStyle,
-  playtestBlackoutBg,
-  onToggleBlackoutBg,
-  playtestCustomBgUrl,
-  onUploadCustomBg,
-  onClearCustomBg,
   onSpawnGuest,
   onFastCook,
   onBusAll,
   onToggleOutage,
   onWinShift,
 }) => {
-  const playtestBgInputRef = useRef<HTMLInputElement | null>(null);
-
   return (
     <div className="fixed bottom-2.5 left-2.5 z-40 flex items-center gap-1.5 max-w-[calc(100vw-20px)]">
       <button

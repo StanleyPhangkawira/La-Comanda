@@ -73,15 +73,8 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   handleEditorPointerEnd,
   handleEditorPointerLeave,
   handleEditorFloorPointerDown,
-  handleEditorTargetPointerDown,
-  handleEditorStretchTableStart,
-  handleDeckEdgeStart,
-  handleDeckHeightStart,
   editorToolMode = 'MOVE',
-  activeBuildBrush = 'ADD_ROOM',
   editorInteractionStore,
-  hoveredTargetKey = null,
-  onEditorHoverTarget,
   handleDragMove,
   handleDragEnd,
   startPartyPointerDown,
@@ -111,7 +104,6 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
   editorSnapGrid,
   onEditorSelectTarget,
   consumeEditorHandledClick,
-  onStepRoomEdge,
 }) => {
   const worldTheme = dioramaTheme.worldTheme;
   const hideOsCursor = useEditorHideOsCursor(tableEditorMode ? editorInteractionStore : null);
@@ -204,19 +196,9 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         waitingQueue={waitingQueue}
         waitingSlotY={waitingSlotY}
         server={dioramaServerActor}
-        showDemoGuests={false}
         showAllStations={showAllStations}
-        isFurnitureUpgraded={upgradeFlags.isFurnitureUpgraded}
-        isDecorUpgraded={upgradeFlags.isDecorUpgraded}
-        isFloorUpgraded={upgradeFlags.isFloorUpgraded}
-        isCarpetUpgraded={upgradeFlags.isCarpetUpgraded}
-        tallWall={true}
-        hideFloorAndCarpets={true}
-        hide3DProps={true}
-        hideSvgPeople={true}
         hideHighFreqInScene={Boolean(floorSimStore)}
         tablePerspective={true}
-        hasMoreCustomers={hasMoreCustomers}
         hasDrinkCooler={showAllStations || hasDrinkCooler}
         hasPodium={showAllStations || upgradeFlags.displayedHasPodium}
         hasDessertStand={showAllStations || hasDessertStand}
@@ -227,9 +209,6 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         isStartingPeriod={isStartingPeriod}
         isOldStartingPhase={upgradeFlags.isOldStartingPhase}
         showingPrevLayout={upgradeFlags.showingPrevLayout}
-        floorDiff={floorDiff}
-        playtestMode={false}
-        chef={chef}
         passSlots={passSlots}
         activePhoneCall={activePhoneCall}
         packagingSlot={packagingSlot}
@@ -260,7 +239,6 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
         floorTapRing={floorTapRing}
         dragState={dragState}
         hoveredHit={hoveredHit}
-        hoveredWaitingMember={hoveredWaitingMember}
         setHoveredWaitingMember={setHoveredWaitingMember}
         baseFloatingPopups={floatingPopups}
         baseSmokePuffs={smokePuffs}
@@ -321,15 +299,6 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
           validationBySlot={editorValidationBySlot}
           snapGrid={editorSnapGrid}
           editorToolMode={editorToolMode}
-          activeBuildBrush={activeBuildBrush}
-          editorInteractionStore={editorInteractionStore}
-          hoveredTargetKey={hoveredTargetKey}
-          onStepRoomEdge={onStepRoomEdge}
-          onEditorHoverTarget={onEditorHoverTarget}
-          onEditorTargetPointerDown={handleEditorTargetPointerDown}
-          onEditorStretchTableStart={handleEditorStretchTableStart}
-          onDeckEdgeStart={handleDeckEdgeStart}
-          onDeckHeightStart={handleDeckHeightStart}
         />
       )}
     </svg>

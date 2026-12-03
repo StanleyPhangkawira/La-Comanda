@@ -330,22 +330,6 @@ export function cloneRoomCustomizationExtra(
   };
 }
 
-export function getElevationAtCanonPoint(
-  x: number,
-  y: number,
-  zones: readonly RoomElevationZone[]
-): number {
-  let elev = 0;
-  for (const z of zones) {
-    if (Math.abs(x - z.x) <= z.w * 0.5 && Math.abs(y - z.y) <= z.d * 0.5) {
-      if (Math.abs(z.elevation) > Math.abs(elev)) {
-        elev = z.elevation;
-      }
-    }
-  }
-  return elev;
-}
-
 export function getCustomRoomContour(
   shape: CustomRoomShape,
   leftX: number,

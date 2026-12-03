@@ -1,11 +1,6 @@
 import React from 'react';
-import { BistroColor, TableSlot } from '../../../types/game';
-import { LevelFloorDiffSummary } from '../../../engine/tableProgression';
-import {
-  getFloorElevationAt,
-  resolveTableSurfaceElevationY,
-} from '../../../engine/floorTopology';
-import { WorldThemePalette } from '../../../data/worldThemes';
+import { TableSlot } from '../../../types/game';
+import { resolveTableSurfaceElevationY } from '../../../engine/floorTopology';
 import {
   DIORAMA_3D_ELEVATIONS,
   DioramaRoomSize,
@@ -16,9 +11,6 @@ import {
   DirtyTableClutterSVG,
   PatienceHeartsBarSVG,
 } from '../../floor/FloorSharedWidgetsSVGs';
-import { BistroStylistSVG } from '../../VoxelCustomerSVG';
-import { TableSlotValidation } from '../../../utils/tableEditorLayout';
-import { RoomEditorTarget } from '../../../utils/customRoomLayout';
 import { computeDioramaTableState } from './dioramaTableLogic';
 import { DioramaTableBubblesSVG } from './DioramaTableBubblesSVG';
 import { DioramaTableSeatsAndMenusSVG } from './DioramaTableSeatsAndMenusSVG';
@@ -32,46 +24,16 @@ export interface DioramaTableEntitySVGProps {
   idx: number;
   roomSize: DioramaRoomSize;
   projectionRev?: number;
-  worldTheme: WorldThemePalette;
   tablePerspective: boolean;
-  isFurnitureUpgraded: boolean;
-  didFurnitureUpgrade: boolean;
   isStartingPeriod: boolean;
   isOldStartingPhase: boolean;
   showingPrevLayout: boolean;
-  diffEntry?: LevelFloorDiffSummary['entries'][number];
-  aiScreenshotMode: boolean;
-  hideActors: boolean;
-  hideShadows: boolean;
-  hide3DProps?: boolean;
-  hideSvgPeople?: boolean;
-  isBaseGameInteractive: boolean;
-  playtestMode: boolean;
   isSelectedTable: boolean;
   isCleaningThisTable: boolean;
   effectiveCleanProgress: number;
   isHovered: boolean;
   activeDrag: DragState | null;
-  isDrinkArmed: boolean;
-  isDessertArmed: boolean;
-  isTapasArmed: boolean;
-  isStylistArmed: boolean;
-  serverCarryingDessert: boolean;
-  serverCarryingTapas: boolean;
   hasHeldTrayForThisTable: boolean;
-  isSelectedTrayForThisTable: boolean;
-  selectedWaitingPartyColor: BistroColor | null;
-  selectedPartySize: number | null;
-  tableEditorMode: boolean;
-  editorStatus?: TableSlotValidation;
-  isEditorSelected: boolean;
-  isEditorDragging: boolean;
-  onEditorTargetPointerDown?: (
-    e: React.PointerEvent,
-    target: RoomEditorTarget,
-    originX: number,
-    originY: number
-  ) => void;
   hasClickHandler: boolean;
   onClickTableEntity: (slot: TableSlot) => void;
 }
@@ -80,73 +42,24 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   slot,
   idx,
   roomSize,
-  worldTheme,
   tablePerspective,
-  isFurnitureUpgraded,
-  didFurnitureUpgrade,
   isStartingPeriod,
   isOldStartingPhase,
   showingPrevLayout,
-  diffEntry,
-  aiScreenshotMode,
-  hideActors,
-  hideShadows,
-  hide3DProps = false,
-  hideSvgPeople = false,
-  isBaseGameInteractive,
-  playtestMode,
   isSelectedTable,
   isCleaningThisTable,
   effectiveCleanProgress,
   isHovered,
   activeDrag,
-  isDrinkArmed,
-  isDessertArmed,
-  isTapasArmed,
-  isStylistArmed,
-  serverCarryingDessert,
-  serverCarryingTapas,
   hasHeldTrayForThisTable,
-  isSelectedTrayForThisTable,
-  selectedWaitingPartyColor,
-  selectedPartySize,
-  tableEditorMode,
-  editorStatus,
-  isEditorSelected,
-  isEditorDragging,
-  onEditorTargetPointerDown,
   hasClickHandler,
   onClickTableEntity,
 }) => {
-  const st = computeDioramaTableState({
-    slot,
-    idx,
-    diffEntry,
-    isStartingPeriod,
-    isHovered,
-    activeDrag,
-    isDrinkArmed,
-    isDessertArmed,
-    isTapasArmed,
-    isStylistArmed,
-    serverCarryingDessert,
-    serverCarryingTapas,
-    hasHeldTrayForThisTable,
-    isSelectedTrayForThisTable,
-    isSelectedTable,
-    isBaseGameInteractive,
-    playtestMode,
-    selectedPartySize,
-    hideActors,
-    hide3DProps,
-  });
-
-  const { party, isLarge, tw, th, frontDepth, isEmpty, isDirty } = st;
+  const st = computeDioramaTableState({ slot, idx, isHovered, activeDrag });
+  const { party, isLarge, tw, th, isDirty } = st;
   const proj = useRoomProjection();
 
-  const floorElevY = hide3DProps
-    ? resolveTableSurfaceElevationY(slot, proj.buildTopologyContext(roomSize))
-    : 0;
+  const floorElevY = resolveTableSurfaceElevationY(slot, proj.buildTopologyContext(roomSize));
   const p =
     floorElevY !== 0
       ? proj.projectFloorAtHeight(slot.x, slot.y, floorElevY, roomSize)
@@ -154,7 +67,6 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   const projectLocal = tablePerspective
     ? proj.createTableLocalProjector(slot.x, slot.y, p, roomSize)
     : undefined;
-  const [frontCenterX, frontCenterY] = projectLocal ? projectLocal(0, th / 2) : [0, th / 2];
 
   const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
   const isBarCompanion = isCounterBarCompanion(slot);
@@ -165,33 +77,28 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   const invScale = 1 / Math.max(0.05, p.scale);
   const topAnchorX = slot.x + barGroupOffsetX;
   const topAnchorY = isCounterBar ? slot.y - 24 : slot.y;
-  const topCenterPt = hide3DProps
-    ? proj.projectFloorAtHeight(topAnchorX, topAnchorY, floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
-    : p;
-  const topLocalX = hide3DProps ? (topCenterPt.x - p.x) * invScale : barGroupOffsetX;
-  const topLocalY = hide3DProps ? (topCenterPt.y - p.y) * invScale : 0;
-  const stoolHitCenterPt =
-    hide3DProps && isCounterBar
-      ? proj.projectFloorAtHeight(slot.x, slot.y - 24, floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
-      : topCenterPt;
-  const stoolHitLocalX = hide3DProps ? (stoolHitCenterPt.x - p.x) * invScale : 0;
-  const stoolHitLocalY = hide3DProps ? (stoolHitCenterPt.y - p.y) * invScale : 0;
-  const frontSkirtBottomPt = hide3DProps
-    ? proj.projectFloorAtHeight(
-        topAnchorX,
-        isCounterBar ? slot.y + 34 : slot.y + th / 2,
-        floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_SKIRT_BOTTOM_Y,
-        roomSize
-      )
-    : null;
-  const heartsX = frontSkirtBottomPt
-    ? (frontSkirtBottomPt.x - p.x) * invScale
-    : frontCenterX + barGroupOffsetX;
-  const heartsY = frontSkirtBottomPt
-    ? (frontSkirtBottomPt.y - p.y) * invScale + 13
-    : frontCenterY + frontDepth + 16;
-  const seatElevY = hide3DProps ? floorElevY + DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y : 0;
-  const seatedCustomerOffsetY = hide3DProps ? -14 : -8;
+  const topCenterPt = proj.projectFloorAtHeight(
+    topAnchorX,
+    topAnchorY,
+    floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+    roomSize
+  );
+  const topLocalX = (topCenterPt.x - p.x) * invScale;
+  const topLocalY = (topCenterPt.y - p.y) * invScale;
+  const stoolHitCenterPt = isCounterBar
+    ? proj.projectFloorAtHeight(slot.x, slot.y - 24, floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y, roomSize)
+    : topCenterPt;
+  const stoolHitLocalX = (stoolHitCenterPt.x - p.x) * invScale;
+  const stoolHitLocalY = (stoolHitCenterPt.y - p.y) * invScale;
+  const frontSkirtBottomPt = proj.projectFloorAtHeight(
+    topAnchorX,
+    isCounterBar ? slot.y + 34 : slot.y + th / 2,
+    floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_SKIRT_BOTTOM_Y,
+    roomSize
+  );
+  const heartsX = (frontSkirtBottomPt.x - p.x) * invScale;
+  const heartsY = (frontSkirtBottomPt.y - p.y) * invScale + 13;
+  const seatElevY = floorElevY + DIORAMA_3D_ELEVATIONS.CHAIR_SEAT_Y;
   const customerScaleMult = isCounterBar ? 1.18 : st.isSix ? 1.14 : 1.22;
 
   return (
@@ -199,69 +106,26 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       transform={`translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)}) scale(${p.scale.toFixed(3)})`}
       opacity={isOldStartingPhase && !showingPrevLayout ? 0.48 : 1}
       data-diorama-interactive="true"
-      className={
-        tableEditorMode
-          ? isEditorDragging
-            ? 'cursor-grabbing'
-            : 'cursor-grab'
-          : !aiScreenshotMode && !isStartingPeriod && hasClickHandler
-          ? 'cursor-pointer'
-          : undefined
-      }
-      onPointerDown={(e) => {
-        if (tableEditorMode && onEditorTargetPointerDown) {
-          onEditorTargetPointerDown(e, { kind: 'TABLE', slotIndex: slot.slotIndex }, slot.x, slot.y);
-        }
-      }}
+      className={!isStartingPeriod && hasClickHandler ? 'cursor-pointer' : undefined}
       onClick={(e) => {
-        if (tableEditorMode) {
-          e.stopPropagation();
-          return;
-        }
-        if (aiScreenshotMode || !hasClickHandler) return;
+        if (!hasClickHandler) return;
         e.stopPropagation();
         if (isStartingPeriod) return;
         onClickTableEntity(slot);
       }}
     >
-      {/* Seats & Animated Drag Preview Ghosts */}
       <DioramaTableSeatsAndMenusSVG
         slot={slot}
-        idx={idx}
         roomSize={roomSize}
-        worldTheme={worldTheme}
         st={st}
         p={p}
         invScale={invScale}
         seatElevY={seatElevY}
-        seatedCustomerOffsetY={seatedCustomerOffsetY}
+        seatedCustomerOffsetY={-14}
         customerScaleMult={customerScaleMult}
-        isCounterBar={isCounterBar}
-        isBarCompanion={isBarCompanion}
-        isFurnitureUpgraded={isFurnitureUpgraded}
-        isSelectedTable={isSelectedTable}
-        hasHeldTrayForThisTable={hasHeldTrayForThisTable}
-        selectedWaitingPartyColor={selectedWaitingPartyColor}
-        isHovered={isHovered}
         activeDrag={activeDrag}
-        hideActors={hideActors}
-        hideShadows={hideShadows}
-        hide3DProps={hide3DProps}
-        hideSvgPeople={hideSvgPeople}
-        aiScreenshotMode={aiScreenshotMode}
         projectLocal={projectLocal}
       />
-
-      {/* Bistro Stylist Standing Behind Table */}
-      {!aiScreenshotMode && !hideSvgPeople && st.isSettingUpDecor && st.stylistHopPos.behindTable && (
-        <BistroStylistSVG
-          x={st.stylistHopPos.x}
-          y={st.stylistHopPos.y}
-          scale={1.12}
-          facing={st.stylistHopPos.facing}
-          isWorking
-        />
-      )}
 
       {/* 3D Transparent Click Hitbox */}
       <rect
@@ -273,35 +137,9 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
         fill="transparent"
       />
 
-      {/* Bistro Stylist Orbiting Front/Sides or Celebrating */}
-      {!hideActors && !hideSvgPeople && st.isSettingUpDecor && !st.stylistHopPos.behindTable && (
-        <BistroStylistSVG
-          x={st.stylistHopPos.x}
-          y={st.stylistHopPos.y}
-          scale={1.12}
-          facing={st.stylistHopPos.facing}
-          isWorking
-        />
-      )}
-      {!hideActors && !hideSvgPeople && st.isFinishingDecor && (
-        <BistroStylistSVG
-          x={heartsX}
-          y={hide3DProps ? heartsY : frontCenterY + frontDepth + 14}
-          scale={1.18}
-          facing="down"
-          isCelebrating
-        />
-      )}
-
-      {/* Dirty Table Scrubbing Progress (and 2D Clutter) */}
-      {!isBarCompanion && !hideActors && isDirty && (!hide3DProps || isCleaningThisTable) && (
-        <g
-          transform={
-            hide3DProps
-              ? `translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`
-              : undefined
-          }
-        >
+      {/* Dirty Table Scrubbing Progress */}
+      {!isBarCompanion && isDirty && isCleaningThisTable && (
+        <g transform={`translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`}>
           <DirtyTableClutterSVG
             isLarge={isLarge}
             isCleaning={isCleaningThisTable}
@@ -316,13 +154,8 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           slot={slot}
           party={party}
           th={th}
-          hideActors={hideActors}
-          hide3DProps={hide3DProps}
           topLocalX={topLocalX}
           topLocalY={topLocalY}
-          tableEditorMode={tableEditorMode}
-          editorStatus={editorStatus}
-          isEditorSelected={isEditorSelected}
           isSelectedTable={isSelectedTable}
           isCookingOrReady={st.isCookingOrReady}
           needsPreMealTapas={st.needsPreMealTapas}
@@ -333,7 +166,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
       )}
 
       {/* Patience Hearts Bar */}
-      {!isBarCompanion && !hideActors && party && !st.isCelebratingPayment && (
+      {!isBarCompanion && party && !st.isCelebratingPayment && (
         <PatienceHeartsBarSVG
           x={heartsX}
           y={heartsY}

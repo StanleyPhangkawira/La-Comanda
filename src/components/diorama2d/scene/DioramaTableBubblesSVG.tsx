@@ -1,6 +1,5 @@
 import React from 'react';
 import { CustomerParty, TableSlot } from '../../../types/game';
-import { TableSlotValidation } from '../../../utils/tableEditorLayout';
 import { AngryParticlesGroup } from '../../floor/FloorSharedWidgetsSVGs';
 import { CriticRosetteSVG, TapasPlateSVG } from '../../WorldDecorSVGs';
 
@@ -8,13 +7,8 @@ export interface DioramaTableBubblesSVGProps {
   slot: TableSlot;
   party: CustomerParty | null;
   th: number;
-  hideActors: boolean;
-  hide3DProps: boolean;
   topLocalX: number;
   topLocalY: number;
-  tableEditorMode: boolean;
-  editorStatus?: TableSlotValidation;
-  isEditorSelected: boolean;
   isSelectedTable: boolean;
   isCookingOrReady: boolean;
   needsPreMealTapas: boolean;
@@ -24,20 +18,14 @@ export interface DioramaTableBubblesSVGProps {
 }
 
 /**
- * Elevated tabletop status bubbles, badges, cravings, critic seal, and Room Editor tag.
- * Lifted to TABLE_TOP_Y in 3D mode (`hide3DProps=true`).
+ * Elevated tabletop status bubbles, badges, cravings, and critic seal lifted to TABLE_TOP_Y.
  */
 export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
   slot,
   party,
   th,
-  hideActors,
-  hide3DProps,
   topLocalX,
   topLocalY,
-  tableEditorMode,
-  editorStatus,
-  isEditorSelected,
   isSelectedTable,
   isCookingOrReady,
   needsPreMealTapas,
@@ -45,61 +33,9 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
   hasHeldTrayForThisTable,
   isAngry,
 }) => (
-  <g
-    transform={
-      hide3DProps
-        ? `translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`
-        : undefined
-    }
-  >
-    {/* Table Editor Tabletop Badge */}
-    {tableEditorMode && (
-      <g pointerEvents="none">
-        <rect
-          x="-46"
-          y="-15"
-          width="92"
-          height="30"
-          rx="9"
-          fill={
-            editorStatus && !editorStatus.isValid
-              ? '#881337'
-              : isEditorSelected
-              ? '#1E1118'
-              : '#120D14'
-          }
-          fillOpacity="0.9"
-          stroke={
-            editorStatus && !editorStatus.isValid
-              ? '#FB7185'
-              : isEditorSelected
-              ? '#FDE047'
-              : '#34D399'
-          }
-          strokeWidth={isEditorSelected ? '2.6' : '1.8'}
-        />
-        <text
-          x="0"
-          y="4.5"
-          textAnchor="middle"
-          fill={
-            editorStatus && !editorStatus.isValid
-              ? '#FECDD3'
-              : isEditorSelected
-              ? '#FDE047'
-              : '#FFFDF7'
-          }
-          fontSize="13.5"
-          fontWeight="900"
-          fontFamily="JetBrains Mono, monospace"
-        >
-          T{slot.tableNumber} · {slot.capacity}p
-        </text>
-      </g>
-    )}
-
+  <g transform={`translate(${topLocalX.toFixed(1)}, ${topLocalY.toFixed(1)})`}>
     {/* Subtle Icon-Only Micro-Emblems for Scenic Edge Seats & Locked-Color Plush Booths */}
-    {!hideActors && !tableEditorMode && slot.isScenic && !party && (
+    {slot.isScenic && !party && (
       <g transform={`translate(0, ${-th / 2 + 12})`} pointerEvents="none" opacity="0.92">
         <circle cx="0" cy="0" r="11" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="2.2" />
         <circle cx="0" cy="0" r="4.5" fill="#F59E0B" />
@@ -118,7 +54,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
         ))}
       </g>
     )}
-    {!hideActors && !tableEditorMode && slot.colorLocked && (
+    {slot.colorLocked && (
       <g transform={`translate(0, ${th / 2 - 12})`} pointerEvents="none" opacity="0.94">
         <circle cx="0" cy="0" r="10.5" fill="#23132B" stroke="#FACC15" strokeWidth="2" />
         <path
@@ -133,7 +69,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Reading Menu Bubble */}
-    {!hideActors && party?.phase === 'READING_MENU' && (
+    {party?.phase === 'READING_MENU' && (
       <g transform={`translate(${needsPreMealTapas ? -27 : 0}, -10)`} pointerEvents="none">
         <rect x="-20" y="-12" width="40" height="24" rx="10" fill="#B49B7A" />
         <rect x="-20" y="-14" width="40" height="24" rx="10" fill="#FFFDF7" />
@@ -144,48 +80,22 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Ready to Order Bubble */}
-    {!hideActors &&
-      party?.phase === 'READY_TO_ORDER' &&
-      party.orderStatus === 'WAITING_ORDER' && (
-        <g transform={`translate(${needsPreMealTapas ? -27 : 0}, -6)`}>
-          <g className="animate-float-bubble">
-            <rect
-              x="-26"
-              y="-14"
-              width="52"
-              height="32"
-              rx="14"
-              fill={isSelectedTable ? '#B45309' : '#D5C3A6'}
-            />
-            <path d="M -6 16 L 0 23 L 6 16 Z" fill={isSelectedTable ? '#B45309' : '#D5C3A6'} />
-            <rect
-              x="-26"
-              y="-17"
-              width="52"
-              height="32"
-              rx="14"
-              fill={isSelectedTable ? '#F7BA55' : '#FFFDF7'}
-            />
-            <path d="M -6 14 L 0 21 L 6 14 Z" fill={isSelectedTable ? '#F7BA55' : '#FFFDF7'} />
-            <path
-              d="M -9 2 A 9 7.5 0 0 1 9 2 Z"
-              fill={isSelectedTable ? '#2A1824' : '#2E856E'}
-            />
-            <circle cx="0" cy="-7" r="2.2" fill={isSelectedTable ? '#2A1824' : '#2E856E'} />
-            <rect
-              x="-11"
-              y="3"
-              width="22"
-              height="2.6"
-              rx="1.3"
-              fill={isSelectedTable ? '#2A1824' : '#2E856E'}
-            />
-          </g>
+    {party?.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER' && (
+      <g transform={`translate(${needsPreMealTapas ? -27 : 0}, -6)`}>
+        <g className="animate-float-bubble">
+          <rect x="-26" y="-14" width="52" height="32" rx="14" fill={isSelectedTable ? '#B45309' : '#D5C3A6'} />
+          <path d="M -6 16 L 0 23 L 6 16 Z" fill={isSelectedTable ? '#B45309' : '#D5C3A6'} />
+          <rect x="-26" y="-17" width="52" height="32" rx="14" fill={isSelectedTable ? '#F7BA55' : '#FFFDF7'} />
+          <path d="M -6 14 L 0 21 L 6 14 Z" fill={isSelectedTable ? '#F7BA55' : '#FFFDF7'} />
+          <path d="M -9 2 A 9 7.5 0 0 1 9 2 Z" fill={isSelectedTable ? '#2A1824' : '#2E856E'} />
+          <circle cx="0" cy="-7" r="2.2" fill={isSelectedTable ? '#2A1824' : '#2E856E'} />
+          <rect x="-11" y="3" width="22" height="2.6" rx="1.3" fill={isSelectedTable ? '#2A1824' : '#2E856E'} />
         </g>
-      )}
+      </g>
+    )}
 
     {/* Cooking Status Indicator */}
-    {!hideActors && isCookingOrReady && party?.orderStatus === 'COOKING' && (
+    {isCookingOrReady && party?.orderStatus === 'COOKING' && (
       <g transform={`translate(${needsPreMealTapas ? -27 : 0}, -4)`} pointerEvents="none">
         <rect x="-29" y="-12" width="58" height="30" rx="15" fill="#26141F" />
         <rect x="-29" y="-15" width="58" height="29" rx="15" fill="#4B303D" />
@@ -197,22 +107,14 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
         </g>
         <circle cx="13" cy="0" r="10.5" fill="#F7BA55" />
         <circle cx="13" cy="-0.5" r="9.5" fill="#2A1824" />
-        <text
-          x="13"
-          y="4"
-          textAnchor="middle"
-          fill="#FDE68A"
-          fontSize="12.5"
-          fontWeight="800"
-          fontFamily="JetBrains Mono, monospace"
-        >
+        <text x="13" y="4" textAnchor="middle" fill="#FDE68A" fontSize="12.5" fontWeight="800" fontFamily="JetBrains Mono, monospace">
           {slot.tableNumber}
         </text>
       </g>
     )}
 
     {/* Ready on Pass Indicator */}
-    {!hideActors && isCookingOrReady && party?.orderStatus === 'READY_ON_PASS' && (
+    {isCookingOrReady && party?.orderStatus === 'READY_ON_PASS' && (
       <g transform={`translate(${needsPreMealTapas ? -27 : 0}, -6)`} pointerEvents="none">
         <g className="animate-float-bubble">
           <rect x="-31" y="-13" width="62" height="32" rx="16" fill="#166534" />
@@ -223,15 +125,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
             <rect x="-11" y="4" width="22" height="2.4" rx="1.2" fill="#064E3B" />
           </g>
           <circle cx="14" cy="0" r="11" fill="#FFFDF7" />
-          <text
-            x="14"
-            y="4.2"
-            textAnchor="middle"
-            fill="#064E3B"
-            fontSize="13"
-            fontWeight="800"
-            fontFamily="JetBrains Mono, monospace"
-          >
+          <text x="14" y="4.2" textAnchor="middle" fill="#064E3B" fontSize="13" fontWeight="800" fontFamily="JetBrains Mono, monospace">
             {slot.tableNumber}
           </text>
         </g>
@@ -239,7 +133,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Dessert Craving Bubble */}
-    {!hideActors && party?.phase === 'WAITING_DESSERT' && (
+    {party?.phase === 'WAITING_DESSERT' && (
       <g transform="translate(0, -6)">
         <g className="animate-float-bubble">
           <rect x="-26" y="-14" width="52" height="32" rx="14" fill="#BE185D" />
@@ -254,7 +148,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Pre-Meal Tapas Craving Bubble */}
-    {!hideActors && needsPreMealTapas && (
+    {needsPreMealTapas && (
       <g transform={`translate(${party?.phase === 'READY_TO_ORDER' ? 29 : 0}, -6)`}>
         <g className="animate-float-bubble">
           <rect x="-26" y="-14" width="52" height="32" rx="14" fill="#9A3412" />
@@ -267,7 +161,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Tourist Photo Request Camera Bubble */}
-    {!hideActors && party?.photoPending && (
+    {party?.photoPending && (
       <g transform="translate(0, -38)">
         <g className="animate-float-bubble">
           <rect x="-18" y="-12" width="36" height="28" rx="14" fill="#0F766E" />
@@ -281,12 +175,12 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Food Critic Rosette Seal */}
-    {!hideActors && party?.isCritic && !isCelebratingPayment && (
+    {party?.isCritic && !isCelebratingPayment && (
       <CriticRosetteSVG x={0} y={-44} scale={1.04} />
     )}
 
     {/* Held Tray Delivery Arrow Indicator */}
-    {!hideActors && hasHeldTrayForThisTable && (
+    {hasHeldTrayForThisTable && (
       <g transform={`translate(0, ${-th / 2 - 22})`} pointerEvents="none">
         <g className="animate-float-bubble">
           <ellipse cx="0" cy="4" rx="16" ry="7" fill="#B45309" />
@@ -297,7 +191,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
     )}
 
     {/* Angry Particles */}
-    {!hideActors && isAngry && !isCelebratingPayment && (
+    {isAngry && !isCelebratingPayment && (
       <AngryParticlesGroup x={0} y={-th / 2 - 8} />
     )}
   </g>

@@ -3,59 +3,6 @@ import { ChainActionType } from '../types/game';
 import { HoverSeatSparkle, WrongTableHint } from '../hooks/dragFeedbackHelpers';
 
 /**
- * Rich, layered billowing smoke clouds & aromatic wisps rising from the chef's stove.
- * Designed to read clearly in 3D, 2D Diorama, and Classic floor views.
- */
-export const ChefCookingSmokeSVG: React.FC<{
-  x?: number;
-  y?: number;
-  scale?: number;
-}> = ({ x = 0, y = 0, scale = 1 }) => (
-  <g transform={`translate(${x}, ${y}) scale(${scale})`} pointerEvents="none">
-    {/* Plume 1: Main plump central rising cloud */}
-    <g className="animate-cook-smoke-a">
-      <circle cx="-4" cy="-6" r="10.5" fill="#E2E8F0" fillOpacity="0.82" />
-      <circle cx="5" cy="-11" r="9" fill="#FFFDF7" fillOpacity="0.9" />
-      <circle cx="-1" cy="-16" r="7.5" fill="#FFFFFF" fillOpacity="0.86" />
-    </g>
-
-    {/* Plume 2: Staggered left drifting puff */}
-    <g className="animate-cook-smoke-b">
-      <circle cx="-13" cy="-8" r="8.5" fill="#F1F5F9" fillOpacity="0.78" />
-      <circle cx="-9" cy="-18" r="10" fill="#FFFDF7" fillOpacity="0.84" />
-      <circle cx="-16" cy="-24" r="6.8" fill="#FEF3C7" fillOpacity="0.72" />
-    </g>
-
-    {/* Plume 3: Staggered right drifting puff */}
-    <g className="animate-cook-smoke-c">
-      <circle cx="12" cy="-7" r="8" fill="#F1F5F9" fillOpacity="0.78" />
-      <circle cx="15" cy="-18" r="9.5" fill="#FFFDF7" fillOpacity="0.84" />
-      <circle cx="9" cy="-26" r="6.5" fill="#FEF3C7" fillOpacity="0.72" />
-    </g>
-
-    {/* Aromatic curled heat wisps */}
-    <g className="animate-steam-rise">
-      <path
-        d="M -7 -6 Q -12 -18 -5 -30"
-        fill="none"
-        stroke="#FFFDF7"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        strokeOpacity="0.88"
-      />
-      <path
-        d="M 6 -8 Q 12 -20 4 -33"
-        fill="none"
-        stroke="#FEF08A"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-        strokeOpacity="0.82"
-      />
-    </g>
-  </g>
-);
-
-/**
  * Big noticeable concentric expanding & fading soundwave circles radiating from a ringing phone.
  */
 export const PhoneRingPulseSVG: React.FC<{

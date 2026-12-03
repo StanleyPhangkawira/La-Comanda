@@ -9,7 +9,6 @@ import {
   getRoomBounds,
   projectFloor,
   projectFloorAtHeight,
-  projectQuadPoints,
   ProjectionOverrides,
 } from '../dioramaPerspective';
 import {
@@ -37,24 +36,6 @@ export interface DioramaServerActorState {
   activeTask?: ServerTask | null;
   taskQueue?: ServerTask[];
   taskWaitSec?: number;
-}
-
-export interface DioramaFloatingPopup {
-  id: string;
-  x: number;
-  y: number;
-  text: string;
-  color: string;
-  ageSec: number;
-  durationSec: number;
-}
-
-export interface DioramaSmokePuff {
-  id: string;
-  x: number;
-  y: number;
-  ageSec: number;
-  durationSec: number;
 }
 
 export function getDioramaStationCoords(
@@ -174,26 +155,10 @@ export function buildDioramaStaticGeo(
     coords,
     bounds,
     shiftWalkCoords,
-    doorPt: projectFloor(coords.doorX, coords.doorY, roomSize, env),
     podiumPt: projectFloorAtHeight(
       coords.podiumX,
       coords.podiumY,
       DIORAMA_3D_ELEVATIONS.PODIUM_TOP_Y,
-      roomSize,
-      env
-    ),
-    alcovePt: projectFloor(coords.alcoveX, coords.alcoveY, roomSize, env),
-    stovePt: projectFloorAtHeight(
-      coords.stoveX,
-      coords.stoveY,
-      DIORAMA_3D_ELEVATIONS.STOVE_TOP_Y,
-      roomSize,
-      env
-    ),
-    bellPt: projectFloorAtHeight(
-      coords.bellX,
-      coords.bellY,
-      DIORAMA_3D_ELEVATIONS.PASS_DECK_Y + 2,
       roomSize,
       env
     ),
@@ -248,7 +213,6 @@ export function buildDioramaStaticGeo(
       roomSize,
       env
     ),
-    chainBadgePt: projectFloor(260, 108, roomSize, env),
     passSlotPts: coords.passSlotYs.map((slotY) =>
       projectFloorAtHeight(
         coords.passSlotCenterX,
@@ -257,60 +221,6 @@ export function buildDioramaStaticGeo(
         roomSize,
         env
       )
-    ),
-    planterPts: coords.planters.map((pt) => ({
-      pid: pt.pid,
-      proj: projectFloor(pt.x, pt.y, roomSize, env),
-    })),
-    passShadowCastPts: projectQuadPoints(
-      [
-        [coords.passLeftX + 10, coords.passTopY + 12],
-        [coords.passRightX + 14, coords.passTopY + 12],
-        [coords.passRightX + 14, coords.passBotY + 24],
-        [coords.passLeftX + 10, coords.passBotY + 24],
-      ],
-      roomSize,
-      env
-    ),
-    passShadowPts: projectQuadPoints(
-      [
-        [coords.passLeftX - 6, coords.passTopY + 8],
-        [coords.passRightX, coords.passTopY + 8],
-        [coords.passRightX, coords.passBotY + 18],
-        [coords.passLeftX - 6, coords.passBotY + 18],
-      ],
-      roomSize,
-      env
-    ),
-    passOuterPts: projectQuadPoints(
-      [
-        [coords.passLeftX, coords.passTopY],
-        [coords.passRightX, coords.passTopY],
-        [coords.passRightX, coords.passBotY],
-        [coords.passLeftX, coords.passBotY],
-      ],
-      roomSize,
-      env
-    ),
-    passInnerPts: projectQuadPoints(
-      [
-        [coords.passLeftX + 6, coords.passTopY + 8],
-        [coords.passRightX - 6, coords.passTopY + 8],
-        [coords.passRightX - 6, coords.passBotY - 8],
-        [coords.passLeftX + 6, coords.passBotY - 8],
-      ],
-      roomSize,
-      env
-    ),
-    passAccentPts: projectQuadPoints(
-      [
-        [coords.passLeftX + 14, coords.passTopY + 14],
-        [coords.passRightX - 14, coords.passTopY + 14],
-        [coords.passRightX - 14, coords.passTopY + 22],
-        [coords.passLeftX + 14, coords.passTopY + 22],
-      ],
-      roomSize,
-      env
     ),
   };
 }
