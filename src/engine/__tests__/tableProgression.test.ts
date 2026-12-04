@@ -43,7 +43,7 @@ describe('tableProgression', () => {
 
   it('unlocks colors and archetypes progressively across the 384-shift campaign', () => {
     expect(getUnlockedColorsForLevel(getShiftNumber(1, 1))).toEqual(['CORAL', 'TEAL']);
-    expect(getUnlockedColorsForLevel(getShiftNumber(2, 32))).toEqual(['CORAL', 'TEAL']);
+    expect(getUnlockedColorsForLevel(getShiftNumber(2, 16))).toEqual(['CORAL', 'TEAL']);
     expect(getUnlockedColorsForLevel(getShiftNumber(3, 1))).toEqual(['CORAL', 'TEAL', 'GOLD']);
     expect(getUnlockedColorsForLevel(getShiftNumber(5, 1))).toEqual([
       'CORAL',
@@ -114,8 +114,9 @@ describe('tableProgression', () => {
     });
     expect(w1L16.every((s) => s.seatColors.every((c) => c === null))).toBe(true);
 
-    const w1L17 = buildInitialTableSlots(getLayoutForShiftNumber(17), {
-      levelNumber: 17,
+    const w1L17Shift = getShiftNumber(1, 17);
+    const w1L17 = buildInitialTableSlots(getLayoutForShiftNumber(w1L17Shift), {
+      levelNumber: w1L17Shift,
       rng: createSeededRng(17),
     });
     expect(w1L17.some((s) => s.seatColors.some((c) => c !== null))).toBe(true);
@@ -169,9 +170,9 @@ describe('tableProgression', () => {
     expect(w2L23.isFloorUpgraded).toBe(true);
 
     expect(getWirePairCountForLevel(getShiftNumber(1, 5))).toBe(3);
-    expect(getWirePairCountForLevel(getShiftNumber(3, 32))).toBe(3);
+    expect(getWirePairCountForLevel(getShiftNumber(3, 16))).toBe(3);
     expect(getWirePairCountForLevel(getShiftNumber(4, 1))).toBe(4);
-    expect(getWirePairCountForLevel(getShiftNumber(7, 32))).toBe(4);
+    expect(getWirePairCountForLevel(getShiftNumber(7, 16))).toBe(4);
     expect(getWirePairCountForLevel(getShiftNumber(8, 1))).toBe(5);
     expect(getWirePairCountForLevel(getShiftNumber(12, 32))).toBe(5);
   });

@@ -1,4 +1,5 @@
 import React from 'react';
+import { getActiveCourseMeta } from '../courses/activeCourse';
 import {
   AlertTriangle,
   BookOpen,
@@ -11,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  ACCENT_CHARS,
+  getSpecialCharsForActiveCourse,
   PASTEL_BUTTON_STYLES,
   REVEAL_ANSWER_COST,
 } from '../engine/shiftTicketHelpers';
@@ -125,13 +126,13 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   const renderSpanishSentence = (sentence: string) => {
     const isWordToSpanishChoice = Boolean(
       activeTicketQuestion?.isWordTranslation &&
-        /^Choose the Spanish\b/i.test(activeTicketQuestion.englishPrompt.trim())
+        /^Choose the (?:Spanish|German|Japanese)\b/i.test(activeTicketQuestion.englishPrompt.trim())
     );
     const isFullSpanishTypingPrompt = Boolean(
       activeTicketQuestion?.inputMode === 'CLOZE' &&
         !sentence.includes('___') &&
         activeTicketQuestion.answerLanguage !== 'en' &&
-        /^Type the full Spanish\b/i.test(activeTicketQuestion.englishPrompt.trim())
+        /^Type the full (?:Spanish|German|Japanese)\b/i.test(activeTicketQuestion.englishPrompt.trim())
     );
     const promptLang =
       activeTicketQuestion?.inputMode === 'SCRAMBLE' ||
@@ -453,7 +454,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                     {activeTicketQuestion.inputMode === 'CLOZE' &&
                       activeTicketQuestion.answerLanguage !== 'en' && (
                         <div className="flex flex-wrap items-center justify-center gap-1 desktop:gap-1.5 bg-[#F2E7D4] px-2 desktop:px-3 py-1.5 desktop:py-2 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
-                          {ACCENT_CHARS.map((ch) => (
+                          {getSpecialCharsForActiveCourse().map((ch) => (
                             <button
                               key={ch}
                               type="button"
@@ -578,7 +579,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                             onClick={() => {
                               const phrase = selectedScrambleIndices
                                 .map((i) => activeTicketQuestion.scrambleTokens![i])
-                                .join(' ');
+                                .join(getActiveCourseMeta().scrambleJoiner);
                               onAnswerSubmit(phrase);
                             }}
                             className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-sm desktop:text-base font-display font-bold transition-all cursor-pointer"
@@ -607,7 +608,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                           placeholder={
                             activeTicketQuestion.answerLanguage === 'en'
                               ? 'Type English translation...'
-                              : 'Type Spanish answer...'
+                              : getActiveCourseMeta().inputHint
                           }
                           className="w-full px-3 py-2 desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_2px_0_#E4B45E] desktop:shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-sm desktop:text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
                         />
@@ -662,7 +663,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                       {shiftHasNewMaterial && (
                         <span
                           className="ml-0.5 inline-flex items-center gap-0.5 px-1 desktop:px-1.5 py-0.5 rounded-md bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white text-[9px] desktop:text-[10px] font-mono font-extrabold tracking-wide shadow-[0_1.5px_0_#154236]"
-                          title="New Spanish vocabulary or grammar rule in this shift"
+                          title={`New ${getActiveCourseMeta().label} vocabulary or grammar rule in this shift`}
                         >
                           <Sparkles className="w-2.5 h-2.5" />
                           NEW

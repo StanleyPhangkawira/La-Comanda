@@ -1,4 +1,5 @@
 import React from 'react';
+import { getActiveCourseMeta } from '../../courses/activeCourse';
 import { AlmanacDrillInputMode, StarDifficulty } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { ArrowLeftRight, BookOpen, Play, Search, Star } from 'lucide-react';
@@ -49,6 +50,7 @@ export const AlmanacHeaderAndDrillBar: React.FC<AlmanacHeaderAndDrillBarProps> =
   onChangeDrillDifficulty,
   onStartAlmanacDrill,
 }) => {
+  const courseMeta = getActiveCourseMeta();
   return (
     <div className="rounded-2xl desktop:rounded-3xl cozy-slab-cream text-[#2A1824] p-2.5 desktop:p-5 space-y-2 desktop:space-y-4 shrink-0">
       <div className="flex flex-wrap items-center justify-between gap-2 desktop:gap-4">
@@ -58,7 +60,7 @@ export const AlmanacHeaderAndDrillBar: React.FC<AlmanacHeaderAndDrillBarProps> =
           </div>
           <div>
             <div className="hidden desktop:block text-xs font-display font-bold uppercase tracking-wider text-[#9A571A]">
-              Spanish Word Almanac
+              {courseMeta.label} Word Almanac
             </div>
             <div className="text-sm desktop:text-2xl font-display font-bold text-[#2A1824] font-mono tabular-nums">
               {totalDiscovered}/{totalCatalog} <span className="hidden desktop:inline">Words</span> ({pct}%)
@@ -111,7 +113,7 @@ export const AlmanacHeaderAndDrillBar: React.FC<AlmanacHeaderAndDrillBarProps> =
             </div>
             <div>
               <div className="text-sm font-display font-bold text-[#2A1824] leading-tight">
-                1-to-1 Translations (ES ↔ EN)
+                1-to-1 Translations ({courseMeta.shortCode} ↔ EN)
               </div>
               <div className="text-xs font-mono font-bold text-[#2E856E]">
                 Deck: {drillDeck.deckLabel}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CAMPAIGN_LEVELS } from '../data/curriculum';
+import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import { PendingPartySpec } from '../engine/floorSimHelpers';
 import {
   PartyFactoryContext,
@@ -70,8 +70,8 @@ export function useCampaignShiftController({
   navigateWithTransition,
 }: UseCampaignShiftControllerArgs) {
   const [currentLevel, setCurrentLevel] = useState<LevelConfig>(() => {
-    const idx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, progress.lastShiftNumber - 1));
-    return CAMPAIGN_LEVELS[idx];
+    const idx = Math.min(getCourseCampaignLevels().length - 1, Math.max(0, progress.lastShiftNumber - 1));
+    return getCourseCampaignLevels()[idx];
   });
   const [selectedDifficulty, setSelectedDifficulty] = useState<StarDifficulty>(
     progress.preferredDifficulty

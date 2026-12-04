@@ -195,8 +195,10 @@ describe('Almanac 4,600+ catalog filtering and pagination', () => {
     expect(searchRes.some((i) => i.id === w12Items[0].id)).toBe(true);
     expect(searchRes.every((i) => i.world === 12 && discovered.has(i.id))).toBe(true);
 
-    expect(getWorldForLevel(32)).toBe(1);
-    expect(getWorldForLevel(33)).toBe(2);
+    expect(getWorldForLevel(16)).toBe(1);
+    expect(getWorldForLevel(17)).toBe(2);
+    expect(getWorldForLevel(192)).toBe(12);
+    expect(getWorldForLevel(193)).toBe(1);
     expect(getWorldForLevel(384)).toBe(12);
   });
 });

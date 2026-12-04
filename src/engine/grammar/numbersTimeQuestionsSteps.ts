@@ -1,5 +1,5 @@
 import { CAMPAIGN_LEVELS, WORLDS } from '../../data/curriculum';
-import { getWorldForLevel } from '../../data/curriculum/worldScale';
+import { getCurriculumTierForLevel } from '../../data/curriculum/worldScale';
 import { ALL_NOUNS } from '../../data/vocabCatalog';
 import { buildModularMessageCloze } from '../messageScenarios';
 import {
@@ -45,7 +45,7 @@ export function buildNumbersTimeQuestionsStep(ctx: StepBuildContext): StepBuildO
     case 40: {
       const built = buildModularMessageCloze(
         maxVocabShift,
-        Math.max(2, Math.min(WORLDS.length, getWorldForLevel(maxVocabShift))),
+        Math.max(2, Math.min(WORLDS.length, getCurriculumTierForLevel(maxVocabShift))),
         tracker,
         maxVocabShift >= CAMPAIGN_LEVELS.length,
         discoveredWordIds,

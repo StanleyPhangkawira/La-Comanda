@@ -101,6 +101,30 @@ export function buildNounFrames(
 
   if (noun.category === 'food' || noun.category === 'drink') {
     const isDrink = noun.category === 'drink';
+    // Beginner-safe frames for Levels 1–2 (before Step 1 el/la, Step 3 adj, Step 6 ser, Step 14 gustar)
+    if (!isStepUnlocked(1, shiftNumber)) {
+      frames.push(
+        {
+          frameId: `nf_beg_4c_${noun.id}`,
+          mode: 'FOUR_CHOICE',
+          englishPrompt: `Choose the Spanish word for "${cleanEnSg}".`,
+          spanishPrompt: `___, por favor.`,
+          choices: shuffleArray([noun.singular, ...distractors]),
+          correctAnswer: noun.singular,
+          explanation: `"${noun.singular}" means "${cleanEnSg}".`,
+        },
+        {
+          frameId: `nf_beg_cloze_${noun.id}`,
+          mode: 'CLOZE',
+          englishPrompt: `Order "${cleanEnSg}, please." in Spanish.`,
+          spanishPrompt: `___, por favor.`,
+          correctAnswer: noun.singular,
+          acceptedAlternatives: [`${artDef} ${noun.singular}`, `${artIndef} ${noun.singular}`],
+          explanation: `"${noun.singular}" means "${cleanEnSg}".`,
+        }
+      );
+      return frames;
+    }
     if (mass) {
       const prefVerbEs = isDrink ? 'tomar' : 'preparar';
       const prefVerbEn = isDrink ? 'drink' : 'make';

@@ -98,14 +98,14 @@ export function resolveWorldForCampaignLevel(
   return Math.min(TOTAL_WORLDS, Math.max(1, getWorldForLevel(levelNumber)));
 }
 
-/** Splits a world's levels into 4 Acts of 8 when >10 levels exist, or 1 Act when <=10 (transitional). */
+/** Splits a 32-level world into 2 horizontal-scroll Tour Parts of 16 levels (Part 1: 1–16, Part 2: 17–32). */
 export function buildWorldActChunks(worldLevels: readonly LevelConfig[]): WorldActChunk[] {
   if (worldLevels.length === 0) return [];
-  const chunkSize = worldLevels.length > 10 ? 8 : worldLevels.length;
+  const chunkSize = worldLevels.length > 16 ? 16 : worldLevels.length;
   const chunks: WorldActChunk[] = [];
   for (let start = 0; start < worldLevels.length; start += chunkSize) {
     const slice = worldLevels.slice(start, start + chunkSize);
-    const actIndex = Math.min(4, Math.floor(start / Math.max(1, chunkSize)) + 1) as WorldAct;
+    const partIndex = Math.min(2, Math.floor(start / Math.max(1, chunkSize)) + 1) as WorldAct;
     const isFullWorld = worldLevels.length >= LEVELS_PER_WORLD;
     const hasMidBoss = slice.some((lvl, i) =>
       getNodeMilestoneKind(lvl, start + i, worldLevels.length, isFullWorld) === 'MID_BOSS'
@@ -115,7 +115,7 @@ export function buildWorldActChunks(worldLevels: readonly LevelConfig[]): WorldA
     );
     const hasReview = slice.some((lvl) => lvl.type === 'Review');
     chunks.push({
-      actNumber: actIndex,
+      actNumber: partIndex,
       startIndexInWorld: start,
       levels: slice,
       hasMidBoss,

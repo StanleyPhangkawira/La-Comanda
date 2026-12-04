@@ -1,5 +1,5 @@
 import { CAMPAIGN_LEVELS } from '../../data/curriculum';
-import { getWorldForLevel } from '../../data/curriculum/worldScale';
+import { getCurriculumTierForLevel } from '../../data/curriculum/worldScale';
 
 const FALLBACK_STEP_UNLOCK_SHIFTS: Record<number, number> = {
   1: 1,
@@ -60,12 +60,12 @@ export function isStepUnlocked(stepNumber: number, shiftNumber: number): boolean
 
 /** True from World 2 onward — activates harder scramble distractors cleanly across 120 or 384 levels. */
 export function hasHarderDistractors(shiftNumber: number): boolean {
-  return getWorldForLevel(shiftNumber) >= 2;
+  return getCurriculumTierForLevel(shiftNumber) >= 2;
 }
 
 /** True once `ser` (Step 6) is unlocked or the player has reached World 2. */
 export function hasSerFrameUnlocked(shiftNumber: number): boolean {
-  return isStepUnlocked(6, shiftNumber) || getWorldForLevel(shiftNumber) >= 2;
+  return isStepUnlocked(6, shiftNumber) || getCurriculumTierForLevel(shiftNumber) >= 2;
 }
 
 /** True once `estar` (Step 7) is unlocked. */
@@ -75,7 +75,7 @@ export function hasEstarFrameUnlocked(shiftNumber: number): boolean {
 
 /** True once regular present-tense conjugation (Step 9) is unlocked or the player is in World 2+. */
 export function hasPresentConjugationUnlocked(shiftNumber: number): boolean {
-  return isStepUnlocked(9, shiftNumber) || getWorldForLevel(shiftNumber) >= 2;
+  return isStepUnlocked(9, shiftNumber) || getCurriculumTierForLevel(shiftNumber) >= 2;
 }
 
 export function escapeRegExp(str: string): string {

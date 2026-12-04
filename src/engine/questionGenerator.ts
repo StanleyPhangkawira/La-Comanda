@@ -1,3 +1,18 @@
+import { getActiveCourseId } from '../courses/activeCourse';
+import { getCourseVocabCatalog } from '../courses/courseRegistry';
+import {
+  buildDeMessageCloze,
+  buildDeTopicTicket,
+  buildDeVocabTicket,
+  generateGermanQuestionForLevel,
+} from '../courses/de/deQuestionEngine';
+import {
+  buildJaMessageCloze,
+  buildJaTopicTicket,
+  buildJaVocabTicket,
+  generateJapaneseQuestionForLevel,
+} from '../courses/ja/jaQuestionEngine';
+import { dedupeChoices } from '../courses/courseSessionHelpers';
 import { ALMANAC_CATALOG, getVocabItemsForShift } from '../data/vocabCatalog';
 import {
   AlmanacDrillInputMode,
@@ -25,6 +40,7 @@ import { getTrapWordCountForLevel, pickRandom } from './spanishHelpers';
 import { AnswerValidationResult, validateSpanishAnswer } from './answerValidation';
 import {
   attachWordMetadata,
+  getUnlockedGrammarStepsForLevel,
   getWorldAppliedGrammarSteps,
   pickNonRepeatingQuestion,
   resolveMessageNonNoteStep,
@@ -41,6 +57,7 @@ export type { AnswerValidationResult };
 export {
   generateQuestionForStep,
   getTrapWordCountForLevel,
+  getUnlockedGrammarStepsForLevel,
   getWorldAppliedGrammarSteps,
   resolveSafeActiveVerbs,
   validateSpanishAnswer,
@@ -59,7 +76,46 @@ export function generateVocabQuestion(
   wrongQuestions: TicketQuestion[] = [],
   wordSrsById?: Record<string, WordSrsRecord>
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
+  if (activeCourse === 'de') {
+    return pickNonRepeatingQuestion(
+      `de_vocab_${vocabShift}`,
+      () => {
+        const question = buildDeVocabTicket(
+          vocabShift,
+          vocabShift,
+          filterMode,
+          false,
+          discoveredWordIds,
+          tracker,
+          tableCtx,
+          effectiveSrs
+        );
+        return { question, conceptId: question.featuredWordIds?.[0] || question.conceptKey };
+      },
+      tracker
+    );
+  }
+  if (activeCourse === 'ja') {
+    return pickNonRepeatingQuestion(
+      `ja_vocab_${vocabShift}`,
+      () => {
+        const question = buildJaVocabTicket(
+          vocabShift,
+          vocabShift,
+          filterMode,
+          false,
+          discoveredWordIds,
+          tracker,
+          tableCtx,
+          effectiveSrs
+        );
+        return { question, conceptId: question.featuredWordIds?.[0] || question.conceptKey };
+      },
+      tracker
+    );
+  }
   return pickNonRepeatingQuestion(
     `vocab_${vocabShift}`,
     () => {
@@ -96,7 +152,46 @@ export function generateWordTranslationQuestion(
   wrongQuestions: TicketQuestion[] = [],
   wordSrsById?: Record<string, WordSrsRecord>
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById);
+  if (activeCourse === 'de') {
+    return pickNonRepeatingQuestion(
+      `de_word_tr_${maxShift}`,
+      () => {
+        const question = buildDeVocabTicket(
+          maxShift,
+          focusShift,
+          filterMode,
+          true,
+          discoveredWordIds,
+          tracker,
+          undefined,
+          effectiveSrs
+        );
+        return { question, conceptId: question.featuredWordIds?.[0] || question.conceptKey };
+      },
+      tracker
+    );
+  }
+  if (activeCourse === 'ja') {
+    return pickNonRepeatingQuestion(
+      `ja_word_tr_${maxShift}`,
+      () => {
+        const question = buildJaVocabTicket(
+          maxShift,
+          focusShift,
+          filterMode,
+          true,
+          discoveredWordIds,
+          tracker,
+          undefined,
+          effectiveSrs
+        );
+        return { question, conceptId: question.featuredWordIds?.[0] || question.conceptKey };
+      },
+      tracker
+    );
+  }
   return pickNonRepeatingQuestion(
     `word_tr_${maxShift}`,
     () => {
@@ -136,7 +231,14 @@ export function generateQuestionForTopic(
   wrongQuestions: TicketQuestion[] = [],
   wordSrsById?: Record<string, WordSrsRecord>
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
+  if (activeCourse === 'de') {
+    return buildDeTopicTicket(topic, filterMode, discoveredWordIds, tracker, tableCtx, effectiveSrs);
+  }
+  if (activeCourse === 'ja') {
+    return buildJaTopicTicket(topic, filterMode, discoveredWordIds, tracker, tableCtx, effectiveSrs);
+  }
   return pickNonRepeatingQuestion(
     `topic_${topic.topicNumber}`,
     () => {
@@ -173,6 +275,80 @@ export function generateAlmanacTranslationQuestion(
   inputMode: AlmanacDrillInputMode = 'MIXED',
   tracker?: ShiftSessionTracker
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse !== 'es') {
+    return pickNonRepeatingQuestion(
+      `almanac_${activeCourse}_${inputMode}`,
+      () => {
+        const catalog = getCourseVocabCatalog(activeCourse);
+        const pool =
+          wordIds.length > 0 ? catalog.filter((w) => wordIds.includes(w.id)) : catalog.slice(0, 16);
+        const safePool = pool.length > 0 ? pool : catalog.slice(0, 12);
+        const freshId = pickFreshId(
+          safePool.map((w) => w.id),
+          tracker
+        );
+        const target = (freshId && safePool.find((w) => w.id === freshId)) || pickRandom(safePool);
+        const askToTarget = Math.random() < 0.5;
+        const useCloze =
+          inputMode === 'WRITING_CLOZE' || (inputMode === 'MIXED' && Math.random() < 0.4);
+        const sameTypePool = catalog.filter(
+          (w) => w.id !== target.id && w.wordType === target.wordType
+        );
+        const fallbackPool = catalog.filter((w) => w.id !== target.id);
+        const distractorSource = sameTypePool.length >= 3 ? sameTypePool : fallbackPool;
+        if (askToTarget) {
+          const choices = dedupeChoices(
+            target.headword,
+            distractorSource.sort(() => Math.random() - 0.5).slice(0, 6).map((d) => d.headword)
+          );
+          const langName = activeCourse === 'de' ? 'German' : 'Japanese';
+          const question: TicketQuestion = {
+            id: `alm_${activeCourse}_${target.id}_${Date.now()}`,
+            stepId: 0,
+            stepTitle: `Almanac Drill (${langName})`,
+            tableLabel: 'Almanac',
+            dishName: target.english,
+            inputMode: useCloze ? 'CLOZE' : 'FOUR_CHOICE',
+            answerLanguage: 'es',
+            isWordTranslation: true,
+            englishPrompt: `Translate into ${langName}: "${target.english}"`,
+            spanishPrompt: useCloze ? `Translate: "${target.english}" → ___` : `"${target.english}"`,
+            correctAnswer: target.headword,
+            acceptedAlternatives: target.forms,
+            choices: useCloze ? undefined : choices,
+            explanation: `${target.headword} = ${target.english}. ${target.exampleEs} (${target.exampleEn})`,
+            featuredWordIds: [target.id],
+            conceptKey: `almanac_${activeCourse}|${target.id}`,
+          };
+          return { question, frameId: `alm_${activeCourse}_to_target`, conceptId: target.id };
+        }
+        const choices = dedupeChoices(
+          target.english,
+          distractorSource.sort(() => Math.random() - 0.5).slice(0, 6).map((d) => d.english)
+        );
+        const question: TicketQuestion = {
+          id: `alm_${activeCourse}_${target.id}_${Date.now()}`,
+          stepId: 0,
+          stepTitle: 'Almanac Drill (EN)',
+          tableLabel: 'Almanac',
+          dishName: target.headword,
+          inputMode: useCloze ? 'CLOZE' : 'FOUR_CHOICE',
+          answerLanguage: 'en',
+          isWordTranslation: true,
+          englishPrompt: `Translate into English: ${target.headword}`,
+          spanishPrompt: target.headword,
+          correctAnswer: target.english,
+          choices: useCloze ? undefined : choices,
+          explanation: `${target.headword} = ${target.english}. ${target.exampleEs} (${target.exampleEn})`,
+          featuredWordIds: [target.id],
+          conceptKey: `almanac_${activeCourse}|${target.id}`,
+        };
+        return { question, frameId: `alm_${activeCourse}_to_en`, conceptId: target.id };
+      },
+      tracker
+    );
+  }
   return pickNonRepeatingQuestion(
     `almanac_${inputMode}`,
     () => {
@@ -203,6 +379,27 @@ export function generateMessageClozeQuestion(
   discoveredWordIds: string[] = [],
   wrongQuestions: TicketQuestion[] = []
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse === 'de') {
+    return pickNonRepeatingQuestion(
+      `de_msg_w${worldNumber}_s${shiftNumber}`,
+      () => {
+        const question = buildDeMessageCloze(shiftNumber);
+        return { question, conceptId: question.conceptKey };
+      },
+      tracker
+    );
+  }
+  if (activeCourse === 'ja') {
+    return pickNonRepeatingQuestion(
+      `ja_msg_w${worldNumber}_s${shiftNumber}`,
+      () => {
+        const question = buildJaMessageCloze(shiftNumber);
+        return { question, conceptId: question.conceptKey };
+      },
+      tracker
+    );
+  }
   return pickNonRepeatingQuestion(
     `msg_w${worldNumber}_s${shiftNumber}`,
     () => {
@@ -242,6 +439,34 @@ export function generateQuestionForLevel(
   wrongQuestions: TicketQuestion[] = [],
   wordSrsById?: Record<string, WordSrsRecord>
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse === 'de') {
+    return generateGermanQuestionForLevel(
+      level,
+      stepId,
+      filterMode,
+      discoveredWordIds,
+      tracker,
+      tableCtx,
+      requestedWeight,
+      wrongQuestions,
+      wordSrsById
+    );
+  }
+  if (activeCourse === 'ja') {
+    return generateJapaneseQuestionForLevel(
+      level,
+      stepId,
+      filterMode,
+      discoveredWordIds,
+      tracker,
+      tableCtx,
+      requestedWeight,
+      wrongQuestions,
+      wordSrsById
+    );
+  }
+
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
 
   // Dedicated SRS Review shift branch (routes both W1 and W3 through srsSelector.ts)
@@ -322,13 +547,14 @@ export function generateQuestionForLevel(
       .filter((w) => w.wordType === 'noun' || w.wordType === 'adjective' || w.wordType === 'verb')
       .map((w) => w.id);
 
-    const canRunSeededGrammar = level.levelNumber >= 2 && grammarFriendlyIds.length > 0;
+    const seededGrammarStep = resolveVocabSeededGrammarStep(level);
+    const canRunSeededGrammar = seededGrammarStep !== null && grammarFriendlyIds.length > 0;
     const grammarShare = level.primaryStep ? 0.42 : 0.32;
 
     if (canRunSeededGrammar && Math.random() < grammarShare) {
       const targetWordId =
         pickFreshId(grammarFriendlyIds, tracker) || pickRandom(grammarFriendlyIds);
-      const chosenStep = resolveVocabSeededGrammarStep(level);
+      const chosenStep = seededGrammarStep;
       return generateQuestionForStep(
         chosenStep,
         filterMode,
@@ -371,9 +597,10 @@ export function generateQuestionForLevel(
   }
 
   const rawEffectiveStep = stepId || level.primaryStep || level.legacySteps[0] || 1;
+  const unlockedFallbackSteps = getUnlockedGrammarStepsForLevel(level.levelNumber, level.sector);
   const effectiveStep =
     requestedWeight === 3 && rawEffectiveStep === 40
-      ? pickRandom(getWorldAppliedGrammarSteps(level.sector))
+      ? (unlockedFallbackSteps.length > 0 ? pickRandom(unlockedFallbackSteps) : 1)
       : rawEffectiveStep;
   return generateQuestionForStep(
     effectiveStep,

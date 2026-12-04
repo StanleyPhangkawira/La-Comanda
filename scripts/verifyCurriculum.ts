@@ -85,23 +85,34 @@ function main(): void {
     );
     const reviewSlots = worldLevels
       .filter((l) => l.type === 'Review')
-      .map((l) => getLevelInWorld(l.levelNumber));
+      .map((l) => getLevelInWorld(l.levelNumber))
+      .sort((a, b) => a - b);
     assert(
       reviewSlots.length === 4 &&
-        reviewSlots[0] === 8 &&
-        reviewSlots[1] === 15 &&
-        reviewSlots[2] === 24 &&
-        reviewSlots[3] === 30,
-      `World ${world} expected 4 Review shifts at [8, 15, 24, 30], got ${JSON.stringify(reviewSlots)}`
+        reviewSlots.filter((s) => s <= 16).length === 2 &&
+        reviewSlots.filter((s) => s >= 17).length === 2,
+      `World ${world} expected 4 Review shifts (2 in Tour 1, 2 in Tour 2), got ${JSON.stringify(reviewSlots)}`
     );
   }
 
-  // 1b. Almanac unlockShift bounds (1..384)
+  // 1b. Almanac unlockShift bounds (1..384) & per-shift pacing caps
+  const newWordsPerShift = new Map<number, number>();
   for (const item of ALMANAC_CATALOG) {
     assert(
       item.unlockShift >= 1 && item.unlockShift <= 384,
       `Almanac item "${item.id}" (${item.headword}) has out-of-range unlockShift ${item.unlockShift}`
     );
+    newWordsPerShift.set(item.unlockShift, (newWordsPerShift.get(item.unlockShift) || 0) + 1);
+  }
+  for (const lvl of CAMPAIGN_LEVELS) {
+    const count = newWordsPerShift.get(lvl.levelNumber) || 0;
+    if (lvl.type === 'Vocab') {
+      const cap = lvl.levelNumber === 1 ? 14 : lvl.levelNumber === 2 ? 18 : 29;
+      assert(
+        count >= 8 && count <= cap,
+        `Vocab Shift ${lvl.levelNumber} (${lvl.title}) has ${count} new words (expected 8..${cap})`
+      );
+    }
   }
 
   // 1c. Step introduction order (Steps 1..72) & Step 32 W6+ placement

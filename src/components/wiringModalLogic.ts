@@ -1,4 +1,4 @@
-import { getWorldForLevel } from '../data/curriculum/worldScale';
+import { getShiftNumber } from '../data/curriculum/worldScale';
 import { VocabItem } from '../types/game';
 
 export interface WirePair {
@@ -24,8 +24,9 @@ export const WIRE_COLORS = [
 
 /** Scales breaker-panel wire count by campaign World (W1–3: 3, W4–7: 4, W8–12: 5). */
 export function getWirePairCountForLevel(levelNumber: number): number {
-  const worldNumber = getWorldForLevel(levelNumber);
-  return worldNumber >= 8 ? 5 : worldNumber >= 4 ? 4 : 3;
+  if (levelNumber >= getShiftNumber(8, 1)) return 5;
+  if (levelNumber >= getShiftNumber(4, 1)) return 4;
+  return 3;
 }
 
 export function formatEnglishShort(raw: string): string {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { WORLDS } from '../../data/curriculum';
+import { getCourseWorlds } from '../../courses/courseRegistry';
 import { DOMAIN_LABELS } from '../../data/vocabCatalog';
 import {
   StepDefinition,
@@ -62,7 +62,7 @@ export const StudyHubTopicsAndRecipes: React.FC<StudyHubTopicsAndRecipesProps> =
           >
             All Worlds
           </button>
-          {WORLDS.map((w) => (
+          {getCourseWorlds().map((w) => (
             <button
               key={w.worldNumber}
               type="button"

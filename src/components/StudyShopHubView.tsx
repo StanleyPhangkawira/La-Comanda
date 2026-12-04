@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
+import { useActiveCourse } from '../courses/activeCourse';
+import { getCourseCurriculumSteps, getCourseWorlds } from '../courses/courseRegistry';
 import { getWorldForLevel } from '../data/curriculum/worldScale';
 import { CURRICULUM_TOPICS } from '../data/topics';
 import { getTotalStars, isWorldUnlocked } from '../utils/progressStorage';
@@ -73,12 +74,13 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
     useState<PendingPracticeTarget | null>(null);
 
   const totalStars = getTotalStars(progress.starsByShift);
+  const [activeCourse] = useActiveCourse();
   const unlockedWorlds = useMemo(
     () =>
-      WORLDS.filter((w) => isWorldUnlocked(w.worldNumber, progress.starsByShift)).map(
-        (w) => w.worldNumber
-      ),
-    [progress.starsByShift]
+      getCourseWorlds(activeCourse)
+        .filter((w) => isWorldUnlocked(w.worldNumber, progress.starsByShift))
+        .map((w) => w.worldNumber),
+    [activeCourse, progress.starsByShift]
   );
 
   const filteredTopics = useMemo(() => {
@@ -98,7 +100,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
 
   const filteredSteps = useMemo(() => {
     const q = practiceSearchQuery.trim().toLowerCase();
-    return CURRICULUM_STEPS.filter((s) => {
+    return getCourseCurriculumSteps(activeCourse).filter((s) => {
       if (topicWorldFilter !== 'ALL' && s.sector !== topicWorldFilter) return false;
       if (!q) return true;
       return (
@@ -109,7 +111,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
         String(s.stepNumber) === q
       );
     });
-  }, [topicWorldFilter, practiceSearchQuery]);
+  }, [activeCourse, topicWorldFilter, practiceSearchQuery]);
 
   return (
     <div className="h-[100dvh] w-full overflow-hidden flex flex-col px-2.5 py-2 desktop:block desktop:overflow-y-auto desktop:px-8 desktop:py-5 bg-[#2A1824] text-[#FFFDF7]">

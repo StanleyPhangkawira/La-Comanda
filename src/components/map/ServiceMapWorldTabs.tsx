@@ -58,6 +58,7 @@ interface ServiceMapActPillsProps {
   starsByShift: Record<number, StarDifficulty>;
   currentLevelNumber: number;
   variant: 'desktop' | 'mobile';
+  partUnlocked?: boolean[];
   onSelectAct: (actIndex: number) => void;
 }
 
@@ -68,6 +69,7 @@ export const ServiceMapActPills: React.FC<ServiceMapActPillsProps> = ({
   starsByShift,
   currentLevelNumber,
   variant,
+  partUnlocked,
   onSelectAct,
 }) => {
   if (acts.length <= 1) return null;
@@ -116,12 +118,13 @@ export const ServiceMapActPills: React.FC<ServiceMapActPillsProps> = ({
                   : 'bg-[#FFFDF7] text-[#3D2432] hover:bg-[#FAF1E0] shadow-[0_2px_0_#D5C3A6]'
               }`}
             >
-              <span>Act {act.actNumber}</span>
-              {!isMobile && (
-                <span className="font-mono text-[10px] opacity-80">
-                  L{startNum}–{endNum}
-                </span>
+              {partUnlocked && partUnlocked[idx] === false && (
+                <Lock className="w-3 h-3 shrink-0 opacity-85" />
               )}
+              <span>Part {act.actNumber}</span>
+              <span className="font-mono text-[10px] opacity-80">
+                {startNum}–{endNum}
+              </span>
               {act.hasWorldBoss ? (
                 <Crown
                   className={`w-3 h-3 shrink-0 ${

@@ -1,4 +1,4 @@
-import { WORLDS } from '../../../data/curriculum';
+import { getCourseWorlds } from '../../../courses/courseRegistry';
 import { TableCapacity } from '../../../types/game';
 import {
   Diorama2DThemeSpec,
@@ -10,18 +10,18 @@ import { DioramaRoomSize } from '../dioramaPerspective';
 export type StudioRenderer = 'THREE_D' | 'DIORAMA_2D' | 'CLASSIC_2D';
 
 export const ALL_DIORAMA_THEMES: Diorama2DThemeSpec[] = [
-  ...WORLDS.map((w) => getDioramaThemeForWorld(w.worldNumber, w.title)),
+  ...getCourseWorlds().map((w) => getDioramaThemeForWorld(w.worldNumber, w.title)),
   ...EXPERIMENTAL_2D_THEMES,
 ];
 
 export const UPGRADE_STAGES = [
-  { id: 1, label: 'x1 Base', desc: 'Starting world furniture & floor' },
-  { id: 3, label: 'x3 Rugs', desc: 'Waiting carpet upgraded' },
-  { id: 4, label: 'x4 Chairs', desc: 'World tables & unique chair silhouettes' },
-  { id: 5, label: 'x5 Walls', desc: 'Framed windows & botanical plants' },
-  { id: 6, label: 'x6 Seats', desc: 'Pre-colored seating booths' },
-  { id: 7, label: 'x7 Floor', desc: 'Custom flooring & centerpiece rug' },
-  { id: 10, label: 'x10 Full', desc: 'Full world + all counter stations' },
+  { id: 1, label: 'T1 · L1 Base', desc: 'Tour 1 opener (1–16) · Starting world furniture & floor' },
+  { id: 3, label: 'T1 · L6 Rugs', desc: 'Tour 1 · Waiting carpet upgraded' },
+  { id: 4, label: 'T1 · L11 Chairs', desc: 'Tour 1 · World tables & unique chair silhouettes' },
+  { id: 5, label: 'T2 · L17 Encore', desc: 'Tour 2 opener (17–32) · Pre-colored chairs & framed walls' },
+  { id: 6, label: 'T2 · L17 Seats', desc: 'Tour 2 · Pre-colored seating booths' },
+  { id: 7, label: 'T2 · L23 Floor', desc: 'Tour 2 · Custom flooring & centerpiece rug' },
+  { id: 10, label: 'T2 · L32 Full', desc: 'Tour 2 Boss · Full world + all counter stations' },
 ] as const;
 
 export function getPlaytestCapacities(

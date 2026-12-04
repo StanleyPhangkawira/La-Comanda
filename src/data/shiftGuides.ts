@@ -1,4 +1,7 @@
 import { LevelConfig, StepDefinition, TopicDefinition, VocabItem } from '../types/game';
+import { getActiveCourseId } from '../courses/activeCourse';
+import { getGermanVisualGuideForShift } from '../courses/de/deQuestionEngine';
+import { getJapaneseVisualGuideForShift } from '../courses/ja/jaQuestionEngine';
 import { CURRICULUM_STEPS } from './curriculum';
 import {
   HighlightRole,
@@ -63,6 +66,13 @@ export function getVisualGuideForShift(params: {
   vocabItems: VocabItem[];
   almanacTitle?: string | null;
 }): ShiftVisualGuide {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse === 'de') {
+    return getGermanVisualGuideForShift(params);
+  }
+  if (activeCourse === 'ja') {
+    return getJapaneseVisualGuideForShift(params);
+  }
   const { step, topic, level, vocabItems, almanacTitle } = params;
 
   if (almanacTitle) {

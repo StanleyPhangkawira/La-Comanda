@@ -1,5 +1,5 @@
 import React from 'react';
-import { CAMPAIGN_LEVELS } from '../../data/curriculum';
+import { getCourseCampaignLevels } from '../../courses/courseRegistry';
 import { AudioVolumeControl } from '../AudioVolumeControl';
 import { soundFX } from '../../utils/sound';
 import { Download, RotateCcw, Upload, Wrench, X } from 'lucide-react';
@@ -54,7 +54,7 @@ export const MainMenuSettingsModal: React.FC<MainMenuSettingsModalProps> = ({
               Audio &amp; Save Data
             </h2>
             <div className="text-[10px] font-mono font-bold text-[#694656] mt-0.5">
-              Shifts Cleared: {clearedCount} / {CAMPAIGN_LEVELS.length}
+              Shifts Cleared: {clearedCount} / {getCourseCampaignLevels().length}
             </div>
           </div>
           <button

@@ -1,4 +1,5 @@
 import React from 'react';
+import { getActiveCourseMeta } from '../courses/activeCourse';
 import { AlmanacWordDetails } from '../data/almanacDetails';
 import { DOMAIN_LABELS } from '../data/vocabCatalog';
 import { VocabItem } from '../types/game';
@@ -77,7 +78,7 @@ export const AlmanacWordModal: React.FC<AlmanacWordModalProps> = ({
                     type="button"
                     onClick={() => handleSpeak(item.headword)}
                     aria-label={`Listen to ${item.headword}`}
-                    title="Listen in Spanish"
+                    title={`Listen in ${getActiveCourseMeta().label}`}
                     className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#8CE0D5] to-[#58B9AD] hover:brightness-105 text-[#0E332B] shadow-[0_2px_0_#2E7D73] active:translate-y-[1px] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />

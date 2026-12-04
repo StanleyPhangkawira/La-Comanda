@@ -1,4 +1,4 @@
-import { getWorldForLevel } from '../../../data/curriculum/worldScale';
+import { getCurriculumTierForLevel } from '../../../data/curriculum/worldScale';
 import { ALL_ADJECTIVES } from '../../../data/vocabCatalog';
 import { NounEntry } from '../../../types/game';
 import {
@@ -170,7 +170,7 @@ export function buildDeterminersStep(ctx: StepBuildContext): StepBuildOutput | n
       const n2Pool = compPool.filter((n) => n.category === n1.category && n.id !== n1.id);
       const n2 = pickRandom(n2Pool.length > 0 ? n2Pool : activeNouns.filter((n) => n.id !== n1.id));
 
-      const superChance = getWorldForLevel(levelNumber) >= 6 ? 0.55 : 0.25;
+      const superChance = getCurriculumTierForLevel(levelNumber) >= 6 ? 0.55 : 0.25;
       if (Math.random() < superChance) {
         const compAdjs = getMatchingAdjectives(n1, activeAdjs, ALL_ADJECTIVES, 'ser').filter(
           (a) => a.supportsComparative !== false

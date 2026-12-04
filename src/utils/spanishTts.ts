@@ -1,4 +1,5 @@
-// Web Speech API Spanish Text-to-Speech helper (used strictly inside the Almanac UI)
+// Web Speech API multi-language Text-to-Speech helper (ES / DE / JA)
+import { getActiveCourseMeta } from '../courses/activeCourse';
 
 let cachedVoices: SpeechSynthesisVoice[] = [];
 
@@ -32,19 +33,23 @@ export function isSpanishTtsSupported(): boolean {
   );
 }
 
-function pickBestSpanishVoice(): SpeechSynthesisVoice | null {
+function pickBestVoiceForLocale(locale: string): SpeechSynthesisVoice | null {
   const voices = loadVoices();
   if (voices.length === 0) return null;
 
-  const esVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('es'));
-  if (esVoices.length === 0) return null;
+  const langPrefix = locale.toLowerCase().split('-')[0];
+  const matching = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+  if (matching.length === 0) return null;
 
+  const exact = locale.toLowerCase();
   const preferred =
-    esVoices.find((v) => v.lang.toLowerCase() === 'es-es' && v.localService) ||
-    esVoices.find((v) => v.lang.toLowerCase() === 'es-mx' && v.localService) ||
-    esVoices.find((v) => v.lang.toLowerCase() === 'es-es') ||
-    esVoices.find((v) => v.lang.toLowerCase() === 'es-mx') ||
-    esVoices[0];
+    matching.find((v) => v.lang.toLowerCase() === exact && v.localService) ||
+    (langPrefix === 'es'
+      ? matching.find((v) => v.lang.toLowerCase() === 'es-mx' && v.localService)
+      : undefined) ||
+    matching.find((v) => v.lang.toLowerCase() === exact) ||
+    matching.find((v) => v.localService) ||
+    matching[0];
 
   return preferred || null;
 }
@@ -65,12 +70,13 @@ export function speakSpanish(text: string, rate = 0.92): boolean {
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(cleaned);
-    const voice = pickBestSpanishVoice();
+    const locale = getActiveCourseMeta().ttsLocale;
+    const voice = pickBestVoiceForLocale(locale);
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
     } else {
-      utterance.lang = 'es-ES';
+      utterance.lang = locale;
     }
     utterance.rate = Math.max(0.6, Math.min(1.2, rate));
     utterance.pitch = 1;

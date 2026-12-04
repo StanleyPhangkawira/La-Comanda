@@ -1,4 +1,4 @@
-import { getWorldForLevel } from '../../../data/curriculum/worldScale';
+import { getCurriculumTierForLevel } from '../../../data/curriculum/worldScale';
 import { REFLEXIVE_PRONOUNS, SUBJECT_PRONOUNS } from '../../../data/lexicon';
 import { ALL_VERBS } from '../../../data/vocabCatalog';
 import { NounEntry } from '../../../types/game';
@@ -302,7 +302,7 @@ export function buildReflexiveGustarStep(ctx: StepBuildContext): StepBuildOutput
           complement: 'a las diez',
           forms: { 'yo': 'acuesto', 'tú': 'acuestas', 'él/ella/ud.': 'acuesta', 'nosotros': 'acostamos', 'vosotros': 'acostáis', 'ellos/ellas/uds.': 'acuestan' },
         },
-        ...(getWorldForLevel(levelNumber) >= 5
+        ...(getCurriculumTierForLevel(levelNumber) >= 5
           ? [
               {
                 id: 'vx_ducharse',

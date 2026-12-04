@@ -106,7 +106,7 @@ describe('worldMechanics', () => {
     expect(getStationUnlocksForLevel(8).hasPhoneOrders).toBe(false);
     expect(getStationUnlocksForLevel(getShiftNumber(1, 9)).hasPhoneOrders).toBe(true);
 
-    expect(getStationUnlocksForLevel(getShiftNumber(1, 32)).hasDrinkCooler).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(1, 16)).hasDrinkCooler).toBe(false);
     expect(getStationUnlocksForLevel(getShiftNumber(1, 1), false, true).hasDrinkCooler).toBe(true);
     expect(getStationUnlocksForLevel(getShiftNumber(2, 1)).hasDrinkCooler).toBe(true);
 
@@ -116,7 +116,7 @@ describe('worldMechanics', () => {
     expect(getStationUnlocksForLevel(getShiftNumber(4, 8)).hasVinylPlayer).toBe(false);
     expect(getStationUnlocksForLevel(getShiftNumber(4, 9)).hasVinylPlayer).toBe(true);
 
-    expect(getStationUnlocksForLevel(getShiftNumber(4, 32)).hasDessertStand).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(4, 16)).hasDessertStand).toBe(false);
     expect(getStationUnlocksForLevel(getShiftNumber(5, 1)).hasDessertStand).toBe(true);
 
     expect(getStationUnlocksForLevel(getShiftNumber(6, 12)).hasTapasStand).toBe(false);
@@ -128,9 +128,9 @@ describe('worldMechanics', () => {
     expect(hasCriticForLevel(getShiftNumber(2, 6))).toBe(true);
     expect(hasCriticForLevel(getShiftNumber(2, 6), true)).toBe(false);
 
-    expect(hasStylistForLevel(getShiftNumber(5, 16))).toBe(false);
-    expect(hasStylistForLevel(getShiftNumber(5, 17))).toBe(true);
-    expect(hasStylistForLevel(getShiftNumber(5, 17), true)).toBe(false);
+    expect(hasStylistForLevel(getShiftNumber(6, 16))).toBe(false);
+    expect(hasStylistForLevel(getShiftNumber(7, 1))).toBe(true);
+    expect(hasStylistForLevel(getShiftNumber(7, 1), true)).toBe(false);
   });
 
   it('selects EXPANDED room size for Counter Bar, Indoor Patio, and Plush Booth shifts', () => {

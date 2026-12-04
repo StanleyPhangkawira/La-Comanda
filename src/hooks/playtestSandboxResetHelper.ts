@@ -1,5 +1,6 @@
 import React from 'react';
-import { CAMPAIGN_LEVELS, getDifficultyProfile } from '../data/curriculum';
+import { getCourseCampaignLevels } from '../courses/courseRegistry';
+import { getDifficultyProfile } from '../data/curriculum';
 import {
   LEVELS_PER_WORLD,
   clampCampaignLevel,
@@ -21,20 +22,21 @@ import type { CustomerParty, LevelConfig, StarDifficulty } from '../types/game';
 
 /** Resolves a valid LevelConfig for any 1..384 levelNumber, gracefully handling transitional 120-level data. */
 function resolvePlaytestLevelConfig(levelNumber: number): LevelConfig {
+  const levels = getCourseCampaignLevels();
   const clamped = clampCampaignLevel(levelNumber);
-  const direct = CAMPAIGN_LEVELS.find((l) => l.levelNumber === clamped);
+  const direct = levels.find((l) => l.levelNumber === clamped);
   if (direct) return direct;
 
   const targetWorld = getWorldForLevel(clamped);
-  const worldSlice = CAMPAIGN_LEVELS.filter((l) => l.sector === targetWorld);
+  const worldSlice = levels.filter((l) => l.sector === targetWorld);
   if (worldSlice.length > 0) {
     const ratio = (getLevelInWorld(clamped) - 1) / Math.max(1, LEVELS_PER_WORLD - 1);
     const localIdx = Math.min(worldSlice.length - 1, Math.round(ratio * (worldSlice.length - 1)));
     return worldSlice[localIdx];
   }
 
-  const fallbackIdx = Math.min(CAMPAIGN_LEVELS.length - 1, Math.max(0, clamped - 1));
-  return CAMPAIGN_LEVELS[fallbackIdx] ?? CAMPAIGN_LEVELS[0];
+  const fallbackIdx = Math.min(levels.length - 1, Math.max(0, clamped - 1));
+  return levels[fallbackIdx] ?? levels[0];
 }
 
 /** Derives level config, heart loss interval, and station unlock flags for Playtest Studio. */

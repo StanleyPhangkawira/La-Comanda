@@ -1,8 +1,8 @@
 import React from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../../types/game';
-import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../../data/curriculum';
+import { COURSE_METAS, COURSE_ORDER, CourseId } from '../../courses/activeCourse';
+import { getCourseCampaignLevels, getCourseCurriculumSteps, getCourseVocabCatalog, getCourseWorlds } from '../../courses/courseRegistry';
 import { CURRICULUM_TOPICS } from '../../data/topics';
-import { ALMANAC_CATALOG } from '../../data/vocabCatalog';
 import { isWorldUnlocked } from '../../utils/progressStorage';
 import { soundFX } from '../../utils/sound';
 import { MainMenuSceneBackdrop } from './MainMenuSceneBackdrop';
@@ -32,6 +32,8 @@ export interface MainMenuPaceOption {
 }
 
 interface MainMenuDesktopViewProps {
+  activeCourse: CourseId;
+  onSelectCourse: (courseId: CourseId) => void;
   progress: PlayerProgressState;
   playableLevel: LevelConfig;
   activeWorldNumber: number;
@@ -57,6 +59,8 @@ interface MainMenuDesktopViewProps {
 }
 
 export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
+  activeCourse,
+  onSelectCourse,
   progress,
   playableLevel,
   activeWorldNumber,
@@ -89,14 +93,45 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
 
       {/* TOP HUD BAR: Floating right-aligned utility pills */}
       <header className="relative z-10 w-full px-7 xl:px-10 pt-5 flex items-center justify-between gap-4 shrink-0">
-        {/* Subtle World Pill */}
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#24121D]/72 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.35)] text-xs font-display font-bold text-[#F5E6CC]">
-          <span className="w-2 h-2 rounded-full bg-[#4ADE80] shadow-[0_0_8px_#4ADE80]" />
-          <span>World {activeWorldNumber}</span>
-          <span className="text-[#FDE68A]/40" aria-hidden="true">
-            ·
-          </span>
-          <span className="text-[#FDE68A] truncate max-w-[200px]">{activeWorldTitle}</span>
+        {/* Left HUD Cluster: World Pill + Language Course Switcher */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#24121D]/72 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.35)] text-xs font-display font-bold text-[#F5E6CC]">
+            <span className="w-2 h-2 rounded-full bg-[#4ADE80] shadow-[0_0_8px_#4ADE80]" />
+            <span>World {activeWorldNumber}</span>
+            <span className="text-[#FDE68A]/40" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[#FDE68A] truncate max-w-[200px]">{activeWorldTitle}</span>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Choose learning language"
+            className="inline-flex items-center gap-1 p-1 rounded-full bg-[#24121D]/78 backdrop-blur-md border border-[#FDE68A]/20 shadow-[0_6px_18px_rgba(16,7,13,0.35)]"
+          >
+            {COURSE_ORDER.map((cid) => {
+              const meta = COURSE_METAS[cid];
+              const isSelected = cid === activeCourse;
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    onSelectCourse(cid);
+                  }}
+                  title={`${meta.label} (${meta.proficiencyLabel})`}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-display font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-gradient-to-b from-[#FDE68A] to-[#F7BA55] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
+                      : 'text-[#E8D8C0]/80 hover:text-[#FFFDF7] hover:bg-white/10'
+                  }`}
+                >
+                  {meta.shortCode} · {meta.nativeLabel}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Right HUD Cluster: Currency, Stars, Quick Audio, Playtest, Settings */}
@@ -195,10 +230,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   La Comanda
                 </h1>
                 <div className="mt-1.5 flex items-center gap-2 text-[11px] font-mono font-bold tracking-wider uppercase text-[#F5E2C4]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
-                  <span>Spanish Bistro</span>
+                  <span>{COURSE_METAS[activeCourse].label} Bistro</span>
                   <span className="text-[#F7BA55]">•</span>
                   <span>
-                    {clearedCount}/{CAMPAIGN_LEVELS.length} Shifts
+                    {clearedCount}/{getCourseCampaignLevels(activeCourse).length} Shifts
                   </span>
                 </div>
               </div>
@@ -288,7 +323,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
 
               {/* Minimal visual 12-world progress pips */}
               <div className="w-full grid grid-cols-12 gap-1 pt-0.5">
-                {WORLDS.map((w) => {
+                {getCourseWorlds(activeCourse).map((w) => {
                   const unlocked = unlockAllLevels || isWorldUnlocked(w.worldNumber, progress.starsByShift);
                   const isCurrent = w.worldNumber === activeWorldNumber;
                   return (
@@ -339,7 +374,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   <span className="font-display font-bold text-sm truncate">Almanac</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-[#2E856E]/14 font-mono font-bold text-[10px] text-[#143D33] tabular-nums shrink-0">
-                  {progress.discoveredWordIds.length}/{ALMANAC_CATALOG.length}
+                  {progress.discoveredWordIds.length}/{getCourseVocabCatalog(activeCourse).length}
                 </span>
               </button>
 
@@ -373,7 +408,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   <span className="font-display font-bold text-sm truncate">Recipes</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-white/10 font-mono font-bold text-[10px] text-[#83D6CB] tabular-nums shrink-0">
-                  {CURRICULUM_STEPS.length}
+                  {getCourseCurriculumSteps(activeCourse).length}
                 </span>
               </button>
             </div>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { CAMPAIGN_LEVELS } from '../data/curriculum';
+import { CourseId } from '../courses/activeCourse';
+import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import { isWorldUnlocked, resetProgressState } from '../utils/progressStorage';
 import {
   BistroUpgradeId,
@@ -16,6 +17,8 @@ import { StudyShopHubView } from './StudyShopHubView';
 import { PlaytestStudioView } from './PlaytestStudioView';
 
 export interface AppNonShiftScreensProps {
+  activeCourse: CourseId;
+  onSelectCourse: (courseId: CourseId) => void;
   screen: Exclude<GameScreen, 'PLAYING'>;
   progress: PlayerProgressState;
   setProgress: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
@@ -62,6 +65,8 @@ export interface AppNonShiftScreensProps {
 }
 
 export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
+  activeCourse,
+  onSelectCourse,
   screen,
   progress,
   setProgress,
@@ -82,10 +87,13 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
   if (screen === 'MAIN_MENU') {
     const isNextWorldLocked =
       !playtest.unlockAllLevels && !isWorldUnlocked(currentLevel.sector, progress.starsByShift);
-    const playableLevel = isNextWorldLocked ? CAMPAIGN_LEVELS[0] : currentLevel;
+    const courseLevels = getCourseCampaignLevels(activeCourse);
+    const playableLevel = isNextWorldLocked ? courseLevels[0] : currentLevel;
 
     return (
       <MainMenuView
+        activeCourse={activeCourse}
+        onSelectCourse={onSelectCourse}
         progress={progress}
         playableLevel={playableLevel}
         selectedDifficulty={selectedDifficulty}
@@ -112,16 +120,16 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
         onResetProgress={() => {
           const fresh = resetProgressState();
           setProgress(fresh);
-          setCurrentLevel(CAMPAIGN_LEVELS[0]);
+          setCurrentLevel(getCourseCampaignLevels(activeCourse)[0]);
           setSelectedDifficulty(1);
         }}
         onImportProgress={(imported) => {
           setProgress(imported);
           const targetIdx = Math.max(
             0,
-            Math.min(CAMPAIGN_LEVELS.length - 1, imported.lastShiftNumber - 1)
+            Math.min(getCourseCampaignLevels(activeCourse).length - 1, imported.lastShiftNumber - 1)
           );
-          setCurrentLevel(CAMPAIGN_LEVELS[targetIdx]);
+          setCurrentLevel(getCourseCampaignLevels(activeCourse)[targetIdx]);
           setSelectedDifficulty(imported.preferredDifficulty);
         }}
         isMusicMuted={audio.isMusicMuted}

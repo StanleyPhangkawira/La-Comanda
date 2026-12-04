@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { getActiveCourseId, getActiveCourseMeta } from '../courses/activeCourse';
 import { LevelConfig, StepDefinition, TopicDefinition, VocabItem } from '../types/game';
 import { buildSituationalVerbCard, SituationalVerbCardData } from '../engine/verbShiftCards';
 import {
@@ -249,8 +250,23 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
     ? topic.title
     : visualGuide.title || step?.title || 'Shift Guide';
 
+  const activeCourse = getActiveCourseId();
+  const courseMeta = getActiveCourseMeta();
+  const enjoyPhrase =
+    activeCourse === 'de'
+      ? 'Guten Appetit!'
+      : activeCourse === 'ja'
+      ? 'いただきます!'
+      : '¡Buen provecho!';
+  const enjoyStamp =
+    activeCourse === 'de'
+      ? 'GUTEN APPETIT!'
+      : activeCourse === 'ja'
+      ? 'いただきます!'
+      : '¡BUEN PROVECHO!';
+
   const shortBadge = almanacTitle
-    ? 'ES ↔ EN'
+    ? `${courseMeta.shortCode} ↔ EN`
     : topic
     ? topic.shortTag
     : visualGuide.badge || step?.shortTag || `${vocabItems.length} Words`;
@@ -390,7 +406,7 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
                 {page.shiftTitle}
               </div>
               <div className="text-[10px] desktop:text-xs font-semibold text-[#2E856E]">
-                ¡Buen provecho!
+                {enjoyPhrase}
               </div>
             </div>
           </div>
@@ -573,7 +589,7 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
         </div>
 
         <div className="px-3 py-1 rounded-lg border-2 border-[#2E856E]/60 text-[#2E856E] font-display font-extrabold text-[10px] desktop:text-xs tracking-widest uppercase -rotate-3">
-          ¡BUEN PROVECHO!
+          {enjoyStamp}
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 import { type Dispatch, type SetStateAction, useCallback } from 'react';
-import { WORLDS } from '../../data/curriculum';
+import { getCourseWorlds } from '../../courses/courseRegistry';
 import type { RoomEditorTarget } from '../../utils/customRoomLayout';
 import type { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import type { StudioRenderer } from '../diorama2d/viewer/dioramaViewerFixtures';
@@ -71,7 +71,7 @@ export function usePlaytestStudioHandlers({
         roomEditor.setTableEditorMode(false);
         if (roomSize === 'EXPANDED') setRoomSize('STANDARD');
       }
-      if (next !== 'THREE_D' && themeIdx >= WORLDS.length) setThemeIdx(0);
+      if (next !== 'THREE_D' && themeIdx >= getCourseWorlds().length) setThemeIdx(0);
       if (next !== 'THREE_D') setAllowOrbitInspect(false);
       setRenderer(next);
     },

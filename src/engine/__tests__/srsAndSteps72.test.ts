@@ -274,7 +274,7 @@ describe('Curriculum quirk fixes, abstract noun safety & worldScale helpers', ()
 
   it('routes Review shifts through srsSelector for both W1 and W3 tickets', () => {
     const reviewLevel: LevelConfig = {
-      levelNumber: 30,
+      levelNumber: getShiftNumber(1, 30),
       sector: 1,
       type: 'Review',
       title: 'SRS Gauntlet',

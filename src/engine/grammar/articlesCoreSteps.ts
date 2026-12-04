@@ -10,6 +10,7 @@ import {
   shuffleArray,
   withIndefiniteArticle,
 } from '../spanishHelpers';
+import { isStepUnlocked } from '../vocab/frameUnlockHelpers';
 import { StepBuildContext, StepBuildOutput } from './types';
 
 export function buildArticlesCoreStep(ctx: StepBuildContext): StepBuildOutput | null {
@@ -33,7 +34,12 @@ export function buildArticlesCoreStep(ctx: StepBuildContext): StepBuildOutput | 
       const regularNouns = activeNouns.filter((n) => !n.singularArticle && !n.invariablePlural);
       const noun = pickNoun(regularNouns.length > 0 ? regularNouns : activeNouns);
       const correctArt = defArt(noun, false);
-      const mode = chooseMode(['BINARY_TOGGLE', 'FOUR_CHOICE', 'CLOZE', 'SCRAMBLE']);
+      const canUseScramble = isStepUnlocked(3, levelNumber) && isStepUnlocked(6, levelNumber);
+      const mode = chooseMode(
+        canUseScramble
+          ? ['BINARY_TOGGLE', 'FOUR_CHOICE', 'CLOZE', 'SCRAMBLE']
+          : ['BINARY_TOGGLE', 'FOUR_CHOICE', 'CLOZE']
+      );
       const explanation = `"${noun.singular}" (${noun.englishSg}) is ${
         noun.gender === 'm' ? 'masculine' : 'feminine'
       } singular, so it takes "${correctArt}".`;
@@ -128,7 +134,10 @@ export function buildArticlesCoreStep(ctx: StepBuildContext): StepBuildOutput | 
         ? `some ${noun.englishPl}`
         : withIndefiniteArticle(noun.englishSg);
       const correctArt = indefArt(noun, isPlural);
-      const mode = chooseMode(['FOUR_CHOICE', 'CLOZE', 'SCRAMBLE']);
+      const canUseAdjScramble = isStepUnlocked(3, levelNumber);
+      const mode = chooseMode(
+        canUseAdjScramble ? ['FOUR_CHOICE', 'CLOZE', 'SCRAMBLE'] : ['FOUR_CHOICE', 'CLOZE']
+      );
 
       if (mode === 'CLOZE') {
         if (isPlural) {

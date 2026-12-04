@@ -5,6 +5,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { GameScreen, PlayerProgressState, StudyHubTab } from './types/game';
+import { CourseId, useActiveCourse } from './courses/activeCourse';
+import { getCourseCampaignLevels } from './courses/courseRegistry';
 import { loadProgressState } from './utils/progressStorage';
 import { usePlaytestShiftSettings } from './hooks/usePlaytestShiftSettings';
 import { useScreenTransition } from './hooks/useScreenTransition';
@@ -23,6 +25,7 @@ export default function App() {
     isMobileViewportRef.current = isMobileViewport;
   }, [isMobileViewport]);
 
+  const [activeCourse, setActiveCourse] = useActiveCourse();
   const [progress, setProgress] = useState<PlayerProgressState>(() => loadProgressState());
   const [screen, setScreen] = useState<GameScreen>('MAIN_MENU');
   const [studyHubTab, setStudyHubTab] = useState<StudyHubTab>('SHOP');
@@ -55,10 +58,24 @@ export default function App() {
     navigateWithTransition,
   });
 
+  const handleSelectCourse = (nextCourse: CourseId) => {
+    if (nextCourse === activeCourse) return;
+    setActiveCourse(nextCourse);
+    const nextProgress = loadProgressState(nextCourse);
+    setProgress(nextProgress);
+    const nextLevels = getCourseCampaignLevels(nextCourse);
+    const idx = Math.min(nextLevels.length - 1, Math.max(0, nextProgress.lastShiftNumber - 1));
+    campaign.setCustomSession(null);
+    campaign.setCurrentLevel(nextLevels[idx]);
+    campaign.setSelectedDifficulty(nextProgress.preferredDifficulty);
+  };
+
   return (
     <>
       {screen !== 'PLAYING' ? (
         <AppNonShiftScreens
+          activeCourse={activeCourse}
+          onSelectCourse={handleSelectCourse}
           screen={screen}
           progress={progress}
           setProgress={setProgress}

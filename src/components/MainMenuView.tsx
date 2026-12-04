@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../types/game';
-import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
+import { CourseId } from '../courses/activeCourse';
+import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
 import {
   exportProgressJson,
   getTotalStars,
@@ -12,6 +13,8 @@ import { MainMenuSettingsModal } from './menu/MainMenuSettingsModal';
 import { MainMenuPlaytestModal } from './menu/MainMenuPlaytestModal';
 
 interface MainMenuViewProps {
+  activeCourse: CourseId;
+  onSelectCourse: (courseId: CourseId) => void;
   progress: PlayerProgressState;
   playableLevel: LevelConfig;
   selectedDifficulty: StarDifficulty;
@@ -44,6 +47,8 @@ const PACE_OPTIONS: MainMenuPaceOption[] = [
 ];
 
 export const MainMenuView: React.FC<MainMenuViewProps> = ({
+  activeCourse,
+  onSelectCourse,
   progress,
   playableLevel,
   selectedDifficulty,
@@ -110,10 +115,12 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
     reader.readAsText(file);
   };
 
+  const courseLevels = getCourseCampaignLevels(activeCourse);
+  const courseWorlds = getCourseWorlds(activeCourse);
   const totalStars = getTotalStars(progress.starsByShift);
-  const maxStars = CAMPAIGN_LEVELS.length * 3;
+  const maxStars = courseLevels.length * 3;
   const clearedCount = Object.keys(progress.starsByShift).length;
-  const activeWorld = WORLDS.find((w) => w.worldNumber === playableLevel.sector) || WORLDS[0];
+  const activeWorld = courseWorlds.find((w) => w.worldNumber === playableLevel.sector) || courseWorlds[0];
 
   return (
     <div className="h-[100dvh] w-full bg-[#2A1824] text-[#FFFDF7] relative overflow-hidden select-none">
@@ -128,6 +135,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
 
       {/* MOBILE MAIN MENU VIEW */}
       <MainMenuMobileView
+        activeCourse={activeCourse}
+        onSelectCourse={onSelectCourse}
         progress={progress}
         playableLevel={playableLevel}
         activeWorldNumber={activeWorld.worldNumber}
@@ -149,6 +158,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
 
       {/* DESKTOP MODERN GAME TITLE SCREEN */}
       <MainMenuDesktopView
+        activeCourse={activeCourse}
+        onSelectCourse={onSelectCourse}
         progress={progress}
         playableLevel={playableLevel}
         activeWorldNumber={activeWorld.worldNumber}

@@ -1,5 +1,5 @@
 import { LevelConfig, LevelType, StarDifficulty, TableCapacity } from '../types/game';
-import { getLevelInWorld, getWorldForLevel } from '../data/curriculum/worldScale';
+import { getLevelInWorld, getCurriculumTierForLevel } from '../data/curriculum/worldScale';
 import { getStationUnlocksForLevel } from './worldMechanics';
 
 export interface SpawnPacingContext {
@@ -32,7 +32,7 @@ export function estimateAverageTableCycleSec(
   const dessertEnabled = hasDessertStand ?? unlocks.hasDessertStand;
   const tapasEnabled = hasTapasStand ?? unlocks.hasTapasStand;
 
-  const worldNumber = getWorldForLevel(levelNumber);
+  const worldNumber = getCurriculumTierForLevel(levelNumber);
   // World 2 introduces slower senior/relaxed guests before brisker mid-campaign floors
   const slowGuestFactor = worldNumber === 2 ? 1.12 : 1.0;
   const readSec = 5.7 * slowGuestFactor;
@@ -95,7 +95,7 @@ export function computeBalancedSpawnIntervalMs({
   const dessertEnabled = hasDessertStand ?? unlocks.hasDessertStand;
   const tapasEnabled = hasTapasStand ?? unlocks.hasTapasStand;
 
-  const worldNumber = getWorldForLevel(levelNumber);
+  const worldNumber = getCurriculumTierForLevel(levelNumber);
   const levelInWorld = getLevelInWorld(levelNumber);
 
   // Sustainable floor service interval = cycleSec / tableCount

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, RotateCcw, XCircle } from 'lucide-react';
-import { CAMPAIGN_LEVELS, WORLDS } from '../data/curriculum';
+import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
 import {
   CustomPracticeSession,
   LevelConfig,
@@ -9,7 +9,7 @@ import {
   StarDifficulty,
   StudyHubTab,
 } from '../types/game';
-import { isWorldUnlocked } from '../utils/progressStorage';
+import { getRequiredStarsForShift, isShiftUnlocked } from '../utils/progressStorage';
 import { OstTrackInfo, soundFX } from '../utils/sound';
 import { AudioVolumeControl } from './AudioVolumeControl';
 import { VictoryBillModal } from './VictoryBillModal';
@@ -196,17 +196,14 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
       {shiftStatus === 'VICTORY' &&
         (() => {
           const nextLvl =
-            !customSession && currentLevel.levelNumber < CAMPAIGN_LEVELS.length
-              ? CAMPAIGN_LEVELS[currentLevel.levelNumber]
+            !customSession && currentLevel.levelNumber < getCourseCampaignLevels().length
+              ? getCourseCampaignLevels()[currentLevel.levelNumber]
               : null;
-          const nextWorldMeta = nextLvl
-            ? WORLDS.find((w) => w.worldNumber === nextLvl.sector)
-            : undefined;
           const nextLevelInfo = nextLvl
             ? {
                 levelNumber: nextLvl.levelNumber,
-                unlocked: isWorldUnlocked(nextLvl.sector, progress.starsByShift),
-                requiredStars: nextWorldMeta?.requiredTotalStars,
+                unlocked: isShiftUnlocked(nextLvl.levelNumber, progress.starsByShift),
+                requiredStars: getRequiredStarsForShift(nextLvl.levelNumber),
                 worldNumber: nextLvl.sector,
               }
             : null;

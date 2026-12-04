@@ -1,4 +1,9 @@
-import { CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
+import { getActiveCourseId, getActiveCourseMeta } from '../courses/activeCourse';
+import {
+  getCourseCurriculumSteps,
+  getCourseVocabItemsForShift,
+  getCourseWorlds,
+} from '../courses/courseRegistry';
 import {
   getLevelInWorld,
   getShiftNumber,
@@ -37,7 +42,13 @@ export function buildLevelIntroBrief(params: {
   shiftVocabItems: VocabItem[];
   hasTutorialGuide: boolean;
 }): LevelIntroBrief {
-  const { level, customSession, shiftVocabItems, hasTutorialGuide } = params;
+  const { level, customSession, hasTutorialGuide } = params;
+  const activeCourse = getActiveCourseId();
+  const courseMeta = getActiveCourseMeta();
+  const shiftVocabItems =
+    params.shiftVocabItems.length > 0 || customSession || activeCourse === 'es'
+      ? params.shiftVocabItems
+      : getCourseVocabItemsForShift(level.vocabFocusShift ?? level.levelNumber, activeCourse);
   const proceedLabel = hasTutorialGuide ? 'Tap to open Shift Guide' : 'Tap to open Café';
 
   if (customSession) {
@@ -68,7 +79,7 @@ export function buildLevelIntroBrief(params: {
     return {
       badge: 'Almanac Drill',
       headline: customSession.title,
-      speech: `Quick ES ↔ EN translation run on ${customSession.wordIds.length} collected words!`,
+      speech: `Quick ${courseMeta.shortCode} ↔ EN translation run on ${customSession.wordIds.length} collected words!`,
       chips: [
         { kind: 'LESSON', label: `${customSession.wordIds.length} Words` },
         { kind: 'FEATURE', label: `${customSession.difficulty}★ Pace` },
@@ -78,9 +89,11 @@ export function buildLevelIntroBrief(params: {
   }
 
   const n = level.levelNumber;
-  const world = WORLDS.find((w) => w.worldNumber === level.sector) || WORLDS[0];
+  const worlds = getCourseWorlds(activeCourse);
+  const steps = getCourseCurriculumSteps(activeCourse);
+  const world = worlds.find((w) => w.worldNumber === level.sector) || worlds[0];
   const step = level.primaryStep
-    ? CURRICULUM_STEPS.find((s) => s.stepNumber === level.primaryStep) || null
+    ? steps.find((s) => s.stepNumber === level.primaryStep) || null
     : null;
   const floorDiff = computeLevelFloorDiff(n);
   const addedTables = floorDiff.entries.filter((e) => e.status === 'ADDED');
@@ -217,7 +230,7 @@ export function buildLevelIntroBrief(params: {
   } else if (level.type === 'Message') {
     chips.push({ kind: 'LESSON', label: 'Mini-Note Tickets' });
     if (highlights.length === 0) {
-      highlights.push('Guests are ordering with multi-blank Spanish notes — fill every blank carefully!');
+      highlights.push(`Guests are ordering with multi-blank ${courseMeta.label} notes — fill every blank carefully!`);
     }
   } else if (level.type === 'Rush') {
     chips.push({ kind: 'LESSON', label: 'Double Rush Wave' });

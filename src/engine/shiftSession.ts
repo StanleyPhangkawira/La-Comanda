@@ -7,7 +7,7 @@ import {
   StepDefinition,
   TicketQuestion,
 } from '../types/game';
-import { getVocabItemsForShift } from '../data/vocabCatalog';
+import { getCourseVocabItemsForShift } from '../courses/courseRegistry';
 import {
   getWorldForLevel,
   isMidWorldBoss,
@@ -194,7 +194,7 @@ export function createShiftSessionTracker(
   } else if (customSession?.kind === 'ALMANAC') {
     focusIds = [...customSession.wordIds];
   } else if (!stepDrill && !customSession && level.vocabFocusShift) {
-    focusIds = getVocabItemsForShift(level.vocabFocusShift).map((item) => item.id);
+    focusIds = getCourseVocabItemsForShift(level.vocabFocusShift).map((item) => item.id);
   }
 
   const isCustom = Boolean(stepDrill || customSession);

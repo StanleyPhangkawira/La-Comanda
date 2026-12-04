@@ -1,3 +1,5 @@
+import { getActiveCourseId } from '../courses/activeCourse';
+import { buildNonSpanishWordDetails } from '../courses/courseAlmanacDetails';
 import {
   ALL_ADJECTIVES,
   ALL_NOUNS,
@@ -487,6 +489,10 @@ function buildPhraseDetails(item: VocabItem, phrase?: PhraseEntry): AlmanacWordD
 }
 
 export function getAlmanacWordDetails(item: VocabItem): AlmanacWordDetails {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse === 'de' || activeCourse === 'ja') {
+    return buildNonSpanishWordDetails(item, activeCourse);
+  }
   const specialVerb = SPECIAL_VERB_SPECS[item.id];
   if (specialVerb) {
     return {

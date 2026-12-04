@@ -1,4 +1,4 @@
-import { getWorldForLevel } from '../data/curriculum/worldScale';
+import { getCurriculumTierForLevel } from '../data/curriculum/worldScale';
 import {
   AdjectiveEntry,
   NounEntry,
@@ -172,7 +172,7 @@ export function getDynamicComplementsForVerb(
  * W1 = 0, W2–W3 = 1, W4–W6 = 2, W7+ = 3.
  */
 export function getTrapWordCountForLevel(levelNumber: number): number {
-  const world = getWorldForLevel(levelNumber);
+  const world = getCurriculumTierForLevel(levelNumber);
   if (world <= 1) return 0;
   if (world <= 3) return 1;
   if (world <= 6) return 2;

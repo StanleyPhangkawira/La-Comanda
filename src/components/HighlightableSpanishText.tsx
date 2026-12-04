@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { getActiveCourseId, getActiveCourseMeta } from '../courses/activeCourse';
 import { VocabItem } from '../types/game';
 import {
   MULTIWORD_BY_FIRST_WORD,
@@ -102,9 +103,11 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
   const discSet = React.useMemo(() => new Set(discoveredWordIds), [discoveredWordIds]);
   const shiftNewSet = React.useMemo(() => new Set(shiftNewWordIds), [shiftNewWordIds]);
   const suppressSet = React.useMemo(() => new Set(suppressWordIds), [suppressWordIds]);
+  const activeCourse = getActiveCourseId();
+  const courseMeta = getActiveCourseMeta();
   const segments = React.useMemo(
     () => (language === 'en' ? segmentEnglishText(text) : segmentSpanishText(text)),
-    [language, text]
+    [language, text, activeCourse]
   );
 
   return (
@@ -154,7 +157,9 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
                 setOpenKey((prev) => (prev === cardKey ? null : cardKey));
               }}
               aria-label={
-                language === 'en' ? `${seg.raw} — tap for Spanish` : `${seg.raw} — tap for English`
+                language === 'en'
+                  ? `${seg.raw} — tap for ${courseMeta.label}`
+                  : `${seg.raw} — tap for English`
               }
               aria-expanded={isOpen}
               className={

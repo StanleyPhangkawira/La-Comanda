@@ -16,7 +16,7 @@ import {
 } from './vocab/wordTranslationBuilder';
 import {
   attachWordMetadata,
-  getWorldAppliedGrammarSteps,
+  getUnlockedGrammarStepsForLevel,
   pickNonRepeatingQuestion,
 } from './questionGeneratorHelpers';
 
@@ -110,10 +110,12 @@ export function buildReviewShiftQuestion(args: ReviewTicketBuilderArgs): TicketQ
         ? [level.primaryStep, ...legacyNonNote]
         : legacyNonNote.length > 0
         ? legacyNonNote
-        : getWorldAppliedGrammarSteps(level.sector);
-    const chosenStep = pickRandom(stepCandidates);
-    const stepQuestion = generateStepTicket(chosenStep, targetForGrammarCheck.id);
-    return attachWordMetadata(stepQuestion, [targetForGrammarCheck]);
+        : getUnlockedGrammarStepsForLevel(level.levelNumber, level.sector);
+    if (stepCandidates.length > 0) {
+      const chosenStep = pickRandom(stepCandidates);
+      const stepQuestion = generateStepTicket(chosenStep, targetForGrammarCheck.id);
+      return attachWordMetadata(stepQuestion, [targetForGrammarCheck]);
+    }
   }
 
   const titleLabel =

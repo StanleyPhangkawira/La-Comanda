@@ -65,7 +65,7 @@ export const STATION_UNLOCK_SHIFTS = {
 } as const;
 
 export const CRITIC_UNLOCK_SHIFT = getShiftNumber(2, 6); // Shift 38 (W2 L6)
-export const STYLIST_UNLOCK_SHIFT = getShiftNumber(5, 17); // Shift 145 (W5 L17)
+export const STYLIST_UNLOCK_SHIFT = getShiftNumber(7, 1); // Shift 97 (W7 L1, Tour 1)
 
 export function hasCounterBarForLevel(levelNumber: number, isCustomSession = false): boolean {
   if (isCustomSession) return false;

@@ -4,6 +4,8 @@ import {
   getSpanishSynonyms,
 } from '../data/vocabCatalog';
 import { TicketQuestion } from '../types/game';
+import { getActiveCourseId } from '../courses/activeCourse';
+import { normalizeJapaneseForCompare } from '../courses/ja/jaRomaji';
 import { numberToSpanishWords } from './numbersTimeEngine';
 
 function stripAccents(str: string): string {
@@ -47,6 +49,75 @@ export function validateSpanishAnswer(
   const baseTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])].map((t) =>
     t.trim().replace(/\s+/g, ' ').replace(/[.,!?¡¿]/g, '').toLowerCase()
   );
+
+  // Course-specific validation for Japanese (Romaji / Hiragana / Katakana / Kanji) & German (ß/ss + umlauts)
+  const activeCourse = getActiveCourseId();
+  if (question.answerLanguage !== 'en' && activeCourse === 'ja') {
+    const rawTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])];
+    const cleanJaRaw = rawInput.trim().replace(/[\s.,!?。、！？「」『』]/g, '');
+    const normJaInput = normalizeJapaneseForCompare(rawInput);
+    for (const target of rawTargets) {
+      const cleanJaTarget = target.trim().replace(/[\s.,!?。、！？「」『』]/g, '');
+      if (cleanJaRaw && cleanJaRaw === cleanJaTarget) {
+        return { isCorrect: true };
+      }
+      const normJaTarget = normalizeJapaneseForCompare(target);
+      if (normJaInput && normJaTarget && normJaInput === normJaTarget) {
+        return { isCorrect: true };
+      }
+    }
+    return { isCorrect: false };
+  }
+
+  if (question.answerLanguage !== 'en' && activeCourse === 'de') {
+    const foldDeStrict = (s: string) =>
+      s
+        .trim()
+        .replace(/\s+/g, ' ')
+        .replace(/[.,!?¡¿„“"']/g, '')
+        .toLowerCase()
+        .replace(/ß/g, 'ss');
+    const foldDeSoft = (s: string) =>
+      foldDeStrict(s)
+        .replace(/ä/g, 'ae')
+        .replace(/ö/g, 'oe')
+        .replace(/ü/g, 'ue');
+    const foldDeBare = (s: string) =>
+      foldDeStrict(s)
+        .replace(/ä/g, 'a')
+        .replace(/ö/g, 'o')
+        .replace(/ü/g, 'u');
+    const stripDeArt = (s: string) =>
+      s.replace(/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer)\s+/i, '').trim();
+
+    const isWordDrill = question.stepId === 0 || Boolean(question.isWordTranslation);
+    const strictInput = foldDeStrict(rawInput);
+    const softInput = foldDeSoft(rawInput);
+    const bareInput = foldDeBare(rawInput);
+    const rawTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])];
+
+    for (const target of rawTargets) {
+      const tStrict = foldDeStrict(target);
+      const tStrictNoArt = isWordDrill ? stripDeArt(tStrict) : tStrict;
+      if (strictInput === tStrict || (isWordDrill && strictInput === tStrictNoArt)) {
+        return { isCorrect: true };
+      }
+      const tSoft = foldDeSoft(target);
+      const tSoftNoArt = isWordDrill ? stripDeArt(tSoft) : tSoft;
+      if (softInput === tSoft || (isWordDrill && softInput === tSoftNoArt)) {
+        return { isCorrect: true };
+      }
+      const tBare = foldDeBare(target);
+      const tBareNoArt = isWordDrill ? stripDeArt(tBare) : tBare;
+      if (bareInput === tBare || (isWordDrill && bareInput === tBareNoArt)) {
+        return {
+          isCorrect: true,
+          softAccentWarning: `Nice! Watch the umlaut: "${question.correctAnswer}"`,
+        };
+      }
+    }
+    return { isCorrect: false };
+  }
 
   // Clean 1-to-1 English validation path for ES -> EN typing drills
   if (question.answerLanguage === 'en') {

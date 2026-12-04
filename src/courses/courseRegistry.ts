@@ -1,0 +1,265 @@
+import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
+import {
+  ALMANAC_CATALOG,
+  VOCAB_BY_ID,
+  extractVocabItemsFromText,
+  findVocabItemForToken,
+} from '../data/vocabCatalog';
+import { LevelConfig, StepDefinition, VocabItem, WorldConfig } from '../types/game';
+import { CourseId, getActiveCourseId } from './activeCourse';
+import { DE_LEVELS, DE_STEPS, DE_WORLDS } from './de/deCurriculum';
+import { DE_ALMANAC_CATALOG, DE_VOCAB_BY_ID } from './de/deVocabData';
+import { JA_LEVELS, JA_STEPS, JA_WORLDS } from './ja/jaCurriculum';
+import { JA_ALMANAC_CATALOG, JA_VOCAB_BY_ID } from './ja/jaVocabData';
+
+export function getCourseCampaignLevels(courseId: CourseId = getActiveCourseId()): LevelConfig[] {
+  if (courseId === 'de') return DE_LEVELS;
+  if (courseId === 'ja') return JA_LEVELS;
+  return CAMPAIGN_LEVELS;
+}
+
+export function getCourseWorlds(courseId: CourseId = getActiveCourseId()): WorldConfig[] {
+  if (courseId === 'de') return DE_WORLDS;
+  if (courseId === 'ja') return JA_WORLDS;
+  return WORLDS;
+}
+
+export function getCourseCurriculumSteps(courseId: CourseId = getActiveCourseId()): StepDefinition[] {
+  if (courseId === 'de') return DE_STEPS;
+  if (courseId === 'ja') return JA_STEPS;
+  return CURRICULUM_STEPS;
+}
+
+export function getCourseVocabCatalog(courseId: CourseId = getActiveCourseId()): VocabItem[] {
+  if (courseId === 'de') return DE_ALMANAC_CATALOG;
+  if (courseId === 'ja') return JA_ALMANAC_CATALOG;
+  return ALMANAC_CATALOG;
+}
+
+export function getCourseVocabById(courseId: CourseId = getActiveCourseId()): Record<string, VocabItem> {
+  if (courseId === 'de') return DE_VOCAB_BY_ID;
+  if (courseId === 'ja') return JA_VOCAB_BY_ID;
+  return VOCAB_BY_ID;
+}
+
+export function getCourseVocabItemsForShift(
+  shiftNumber: number,
+  courseId: CourseId = getActiveCourseId()
+): VocabItem[] {
+  return getCourseVocabCatalog(courseId).filter((w) => w.unlockShift === shiftNumber);
+}
+
+// ── Course-aware text-to-vocab indexing & extraction ──────────────────────────
+
+const DE_PUNCT_RE = /^[¿¡.,!?;:"'()«»—\-…„“”‚‘’\[\]{}]+|[.,!?;:"'()«»—\-…„“”‚‘’\[\]{}]+$/g;
+const JA_SCRIPT_RE = /[\u3040-\u30ff\u3400-\u9fff]/;
+
+function cleanGermanToken(raw: string): string {
+  return raw.trim().replace(DE_PUNCT_RE, '').toLowerCase();
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+interface DeVocabIndex {
+  catalogLength: number;
+  formMap: Map<string, VocabItem>;
+  multiwordPhrases: Array<{ phraseLower: string; regex: RegExp; item: VocabItem }>;
+}
+
+interface JaVocabIndex {
+  catalogLength: number;
+  exactMap: Map<string, VocabItem>;
+  scriptForms: Array<{ surface: string; item: VocabItem }>;
+  asciiForms: Array<{ surfaceLower: string; regex: RegExp; item: VocabItem }>;
+}
+
+let cachedDeIndex: DeVocabIndex | null = null;
+let cachedJaIndex: JaVocabIndex | null = null;
+
+function getDeVocabIndex(): DeVocabIndex {
+  const catalog = DE_ALMANAC_CATALOG;
+  if (cachedDeIndex && cachedDeIndex.catalogLength === catalog.length) {
+    return cachedDeIndex;
+  }
+  const formMap = new Map<string, VocabItem>();
+  const sorted = [...catalog].sort((a, b) => a.unlockShift - b.unlockShift);
+  const multiwordRaw: Array<{ phraseLower: string; item: VocabItem }> = [];
+  const seenPhrases = new Set<string>();
+
+  for (const item of sorted) {
+    const candidates = new Set<string>();
+    if (item.headword) {
+      candidates.add(item.headword);
+      const stripped = item.headword.replace(/^(der|die|das|ein|eine|einen|einem|einer)\s+/i, '').trim();
+      if (stripped) candidates.add(stripped);
+    }
+    for (const f of item.forms || []) {
+      if (f) candidates.add(f);
+    }
+
+    for (const cand of candidates) {
+      const cleaned = cleanGermanToken(cand);
+      if (!cleaned) continue;
+      if (cleaned.includes(' ')) {
+        if (!seenPhrases.has(cleaned)) {
+          seenPhrases.add(cleaned);
+          multiwordRaw.push({ phraseLower: cleaned, item });
+        }
+      } else if (!formMap.has(cleaned)) {
+        formMap.set(cleaned, item);
+      }
+    }
+  }
+
+  multiwordRaw.sort((a, b) => b.phraseLower.length - a.phraseLower.length);
+  const multiwordPhrases = multiwordRaw.map(({ phraseLower, item }) => ({
+    phraseLower,
+    regex: new RegExp(`(?<![a-zA-ZäöüßÄÖÜ])${escapeRegExp(phraseLower)}(?![a-zA-ZäöüßÄÖÜ])`, 'i'),
+    item,
+  }));
+
+  cachedDeIndex = { catalogLength: catalog.length, formMap, multiwordPhrases };
+  return cachedDeIndex;
+}
+
+function getJaVocabIndex(): JaVocabIndex {
+  const catalog = JA_ALMANAC_CATALOG;
+  if (cachedJaIndex && cachedJaIndex.catalogLength === catalog.length) {
+    return cachedJaIndex;
+  }
+  const exactMap = new Map<string, VocabItem>();
+  const scriptSeen = new Map<string, VocabItem>();
+  const asciiSeen = new Map<string, VocabItem>();
+  const sorted = [...catalog].sort((a, b) => a.unlockShift - b.unlockShift);
+
+  for (const item of sorted) {
+    const candidates = new Set<string>();
+    if (item.headword) {
+      candidates.add(item.headword.trim());
+      // If headword contains parenthetical reading like "水 (みず)" or "コーヒー / koohii", split clean variants
+      const beforeParen = item.headword.split(/[（(]/)[0].trim();
+      if (beforeParen) candidates.add(beforeParen);
+    }
+    for (const f of item.forms || []) {
+      if (f && f.trim()) candidates.add(f.trim());
+    }
+
+    for (const raw of candidates) {
+      const trimmed = raw.replace(/[。、！？!?,.\s]+$/g, '').trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (!exactMap.has(lower)) {
+        exactMap.set(lower, item);
+      }
+      if (JA_SCRIPT_RE.test(trimmed)) {
+        if (!scriptSeen.has(trimmed)) {
+          scriptSeen.set(trimmed, item);
+        }
+      } else if (lower.length >= 2) {
+        if (!asciiSeen.has(lower)) {
+          asciiSeen.set(lower, item);
+        }
+      }
+    }
+  }
+
+  const scriptForms = Array.from(scriptSeen.entries())
+    .map(([surface, item]) => ({ surface, item }))
+    .sort((a, b) => b.surface.length - a.surface.length);
+
+  const asciiForms = Array.from(asciiSeen.entries())
+    .map(([surfaceLower, item]) => ({
+      surfaceLower,
+      regex: new RegExp(`(?<![a-zA-Z])${escapeRegExp(surfaceLower)}(?![a-zA-Z])`, 'i'),
+      item,
+    }))
+    .sort((a, b) => b.surfaceLower.length - a.surfaceLower.length);
+
+  cachedJaIndex = { catalogLength: catalog.length, exactMap, scriptForms, asciiForms };
+  return cachedJaIndex;
+}
+
+export function findCourseVocabItemForToken(
+  token: string,
+  courseId: CourseId = getActiveCourseId()
+): VocabItem | undefined {
+  if (!token) return undefined;
+  if (courseId === 'es') {
+    return findVocabItemForToken(token);
+  }
+  if (courseId === 'de') {
+    const cleaned = cleanGermanToken(token);
+    if (!cleaned) return undefined;
+    const idx = getDeVocabIndex();
+    const direct = idx.formMap.get(cleaned);
+    if (direct) return direct;
+    // Also check stripped article if a two-word token like "der Kaffee" was passed
+    const stripped = cleaned.replace(/^(der|die|das|ein|eine|einen|einem|einer)\s+/i, '').trim();
+    return stripped ? idx.formMap.get(stripped) : undefined;
+  }
+  if (courseId === 'ja') {
+    const trimmed = token.trim().replace(/^[「」『』（）()、。！？!?.,\s]+|[「」『』（）()、。！？!?.,\s]+$/g, '');
+    if (!trimmed) return undefined;
+    const idx = getJaVocabIndex();
+    const exact = idx.exactMap.get(trimmed.toLowerCase());
+    if (exact) return exact;
+    if (JA_SCRIPT_RE.test(trimmed)) {
+      for (const entry of idx.scriptForms) {
+        if (trimmed.includes(entry.surface)) {
+          return entry.item;
+        }
+      }
+    }
+    return undefined;
+  }
+  return findVocabItemForToken(token);
+}
+
+export function extractCourseVocabItemsFromText(
+  text: string,
+  courseId: CourseId = getActiveCourseId()
+): VocabItem[] {
+  if (!text) return [];
+  if (courseId === 'es') {
+    return extractVocabItemsFromText(text);
+  }
+  if (courseId === 'de') {
+    const found = new Map<string, VocabItem>();
+    const idx = getDeVocabIndex();
+    for (const entry of idx.multiwordPhrases) {
+      if (entry.regex.test(text)) {
+        found.set(entry.item.id, entry.item);
+      }
+    }
+    const rawTokens = text.split(/[\s/]+/);
+    for (const raw of rawTokens) {
+      const cleaned = cleanGermanToken(raw);
+      if (!cleaned) continue;
+      const match = idx.formMap.get(cleaned);
+      if (match) found.set(match.id, match);
+    }
+    return Array.from(found.values());
+  }
+  if (courseId === 'ja') {
+    const found = new Map<string, VocabItem>();
+    const idx = getJaVocabIndex();
+    if (JA_SCRIPT_RE.test(text)) {
+      let remaining = text;
+      for (const entry of idx.scriptForms) {
+        if (remaining.includes(entry.surface)) {
+          found.set(entry.item.id, entry.item);
+          remaining = remaining.split(entry.surface).join(' ');
+        }
+      }
+    }
+    for (const entry of idx.asciiForms) {
+      if (entry.regex.test(text)) {
+        found.set(entry.item.id, entry.item);
+      }
+    }
+    return Array.from(found.values());
+  }
+  return extractVocabItemsFromText(text);
+}

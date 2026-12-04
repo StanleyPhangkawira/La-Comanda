@@ -116,7 +116,13 @@ Compact codebase index for rapid pre-scan before editing.
 
 ---
 
-## Data, Simulation & Language Engine (`/src/data`, `/src/engine`)
+## Data, Simulation & Language Engine (`/src/data`, `/src/engine`, `/src/courses`)
+
+- **Multi-Language Courses (`/src/courses`)**:
+  - `activeCourse.ts`, `courseRegistry.ts`, `courseSessionHelpers.ts`, `courseAlmanacDetails.ts` — Active course state (`es` | `de` | `ja`), course-scoped curriculum/vocab/token lookup, shared SRS/mistake-recycling/deduplication helpers, Japanese particle segmentation, and DE/JA Almanac inspector details (including German verb conjugation tables).
+  - `/src/courses/de/{deCurriculum,deQuestionEngine,deVisualGuide,deVocabData}.ts` + `/src/courses/de/vocab/{types,w01_04,w05_08,w09_12}.ts` — German (CEFR A1–B2) 384-shift curriculum, 48 steps, 2,000+ word catalog, question engine, and shift visual guides.
+  - `/src/courses/ja/{jaCurriculum,jaQuestionEngine,jaVisualGuide,jaRomaji,jaVocabData}.ts` + `/src/courses/ja/vocab/{helpers,w01_04,w05_08,w09_12}.ts` — Japanese (JLPT N5–N2) 384-shift curriculum, 48 steps, 2,000+ word catalog, Romaji/Kana/Kanji normalizer, question engine, and shift visual guides.
+  - `/src/courses/__tests__/multiLanguageCourses.test.ts` — Vitest unit suite verifying DE/JA curricula, zero Spanish leaks, filter modes, SRS/deduplication, answer validation, and per-course save isolation.
 
 - **Curriculum, Topics & Guides (`/src/data`)**:
   - `curriculum.ts` + `curriculum/{worldScale,worlds,stepsPart1,stepsPart2,stepsPart3,stepsPart4B1,stepsPart5B2,campaignLevels,difficultyProfiles}.ts` + `curriculum/levels/{w01Levels,w02Levels,w03Levels,w01To03Levels,w04To06Levels,w07To09Levels,w10To12Levels}.ts` — **12 Worlds, 384 Shifts (32/world, 4 Acts), 72 Grammar Steps**, difficulty profiles.

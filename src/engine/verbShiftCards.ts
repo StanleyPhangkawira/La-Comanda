@@ -1,3 +1,5 @@
+import { getActiveCourseId } from '../courses/activeCourse';
+import { getCourseVocabCatalog } from '../courses/courseRegistry';
 import { ESTAR_CONJUGATION, SER_CONJUGATION } from '../data/lexicon';
 import { ALL_VERBS, VOCAB_BY_ID } from '../data/vocabCatalog';
 import { StepDefinition, VerbEntry, VocabItem } from '../types/game';
@@ -201,6 +203,27 @@ export function buildSituationalVerbCard(
   item: VocabItem,
   step: StepDefinition | null = null
 ): SituationalVerbCardData {
+  const activeCourse = getActiveCourseId();
+  if (activeCourse !== 'es') {
+    const extraForms = (item.forms || []).filter(
+      (f) => f && f.toLowerCase() !== item.headword.toLowerCase()
+    );
+    const pills: SituationalVerbPill[] = [{ situation: 'Base', form: item.headword }];
+    if (extraForms[0]) {
+      pills.push({ situation: activeCourse === 'ja' ? 'Reading' : 'Form', form: extraForms[0] });
+    }
+    if (item.exampleEs) {
+      pills.push({ situation: 'Example', form: item.exampleEs });
+    }
+    return {
+      id: item.id,
+      infinitive: item.headword,
+      english: item.english,
+      pills: pills.slice(0, 3),
+      usageCue: item.exampleEn || item.partOfSpeechLabel || item.english,
+    };
+  }
+
   const special = buildSpecialCatalogVerbCard(item, step);
   if (special) return special;
 
@@ -480,6 +503,16 @@ const STEP_FEATURED_VERB_IDS: Record<number, string[]> = {
  */
 export function getGrammarShiftFeaturedVerbs(step: StepDefinition | null): VocabItem[] {
   if (!step) return [];
+  const activeCourse = getActiveCourseId();
+  if (activeCourse !== 'es') {
+    const catalogVerbs = getCourseVocabCatalog(activeCourse).filter(
+      (v) => v.wordType === 'verb'
+    );
+    const inWorld = catalogVerbs.filter((v) => v.world === step.sector);
+    if (inWorld.length > 0) return inWorld.slice(0, 3);
+    const upToWorld = catalogVerbs.filter((v) => v.world <= step.sector);
+    return (upToWorld.length > 0 ? upToWorld : catalogVerbs).slice(0, 3);
+  }
   const ids = STEP_FEATURED_VERB_IDS[step.stepNumber];
   if (!ids) return [];
   return ids

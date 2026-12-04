@@ -1,5 +1,6 @@
 import React from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../../types/game';
+import { COURSE_METAS, COURSE_ORDER, CourseId } from '../../courses/activeCourse';
 import { CURRICULUM_TOPICS } from '../../data/topics';
 import { soundFX } from '../../utils/sound';
 import {
@@ -26,6 +27,8 @@ interface PaceOption {
 }
 
 interface MainMenuMobileViewProps {
+  activeCourse: CourseId;
+  onSelectCourse: (courseId: CourseId) => void;
   progress: PlayerProgressState;
   playableLevel: LevelConfig;
   activeWorldNumber: number;
@@ -47,6 +50,8 @@ interface MainMenuMobileViewProps {
 }
 
 export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
+  activeCourse,
+  onSelectCourse,
   progress,
   playableLevel,
   activeWorldNumber,
@@ -103,6 +108,35 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Compact Mobile Course Switcher (ES / DE / JA) */}
+      <div
+        role="group"
+        aria-label="Choose learning language"
+        className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#24121D]/82 border border-[#FDE68A]/22 shadow-[0_3px_0_#1E1018] shrink-0"
+      >
+        {COURSE_ORDER.map((cid) => {
+          const meta = COURSE_METAS[cid];
+          const isSelected = cid === activeCourse;
+          return (
+            <button
+              key={cid}
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onSelectCourse(cid);
+              }}
+              className={`px-2 py-1 rounded-full text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                isSelected
+                  ? 'bg-gradient-to-b from-[#FDE68A] to-[#F7BA55] text-[#2A1824]'
+                  : 'text-[#E8D8C0]/80 hover:text-white'
+              }`}
+            >
+              {meta.shortCode}
+            </button>
+          );
+        })}
       </div>
 
       {/* Top-Right Tips + Music + SFX + Settings */}

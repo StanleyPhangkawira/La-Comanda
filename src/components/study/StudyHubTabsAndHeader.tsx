@@ -1,6 +1,6 @@
 import React from 'react';
 import { CURRICULUM_TOPICS } from '../../data/topics';
-import { ALMANAC_CATALOG } from '../../data/vocabCatalog';
+import { getCourseVocabCatalog } from '../../courses/courseRegistry';
 import { StudyHubTab } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { ArrowLeft, Coins, ShoppingBag } from 'lucide-react';
@@ -100,7 +100,7 @@ export const StudyHubTabsAndHeader: React.FC<StudyHubTabsAndHeaderProps> = ({
             </h1>
             <div className="text-xs font-mono font-semibold text-[#E8D8C0] mt-0.5 tabular-nums">
               Tips: {tips.toLocaleString()} · Stars: {totalStars}★ · Almanac:{' '}
-              {discoveredCount} / {ALMANAC_CATALOG.length} Words
+              {discoveredCount} / {getCourseVocabCatalog().length} Words
             </div>
           </div>
         </div>

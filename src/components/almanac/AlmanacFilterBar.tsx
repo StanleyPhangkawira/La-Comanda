@@ -1,5 +1,5 @@
 import React from 'react';
-import { WORLDS } from '../../data/curriculum';
+import { getCourseWorlds } from '../../courses/courseRegistry';
 import { VocabDomain } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { AlertCircle, MessageSquare } from 'lucide-react';
@@ -63,6 +63,7 @@ export const AlmanacFilterBar: React.FC<AlmanacFilterBarProps> = ({
   onChangeSort,
   onJumpToTopicForDomain,
 }) => {
+  const worlds = getCourseWorlds();
   return (
     <>
       {/* World Filter Tabs */}
@@ -81,7 +82,7 @@ export const AlmanacFilterBar: React.FC<AlmanacFilterBarProps> = ({
         >
           All Worlds
         </button>
-        {WORLDS.map((w) => {
+        {worlds.map((w) => {
           const count = worldCounts.get(w.worldNumber) ?? { total: 0, found: 0 };
           return (
             <button

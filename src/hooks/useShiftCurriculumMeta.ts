@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
-import { CURRICULUM_STEPS, getDifficultyProfile } from '../data/curriculum';
-import { CURRICULUM_TOPICS } from '../data/topics';
+import { getActiveCourseId, useActiveCourse } from '../courses/activeCourse';
 import {
-  VOCAB_BY_ID,
-  expandSuppressedVocabIds,
-  extractVocabItemsFromText,
-  getVocabItemsForShift,
-} from '../data/vocabCatalog';
+  extractCourseVocabItemsFromText,
+  getCourseCurriculumSteps,
+  getCourseVocabById,
+  getCourseVocabItemsForShift,
+} from '../courses/courseRegistry';
+import { getDifficultyProfile } from '../data/curriculum';
+import { CURRICULUM_TOPICS } from '../data/topics';
+import { expandSuppressedVocabIds } from '../data/vocabCatalog';
 import { computeLevelFloorDiff } from '../engine/tableProgression';
 import { getStationUnlocksForLevel } from '../engine/worldMechanics';
 import { PODIUM_RECHARGE_SEC } from '../engine/floorSimHelpers';
@@ -50,6 +52,10 @@ export function useShiftCurriculumMeta({
   hasViewedShiftGuide,
   score,
 }: UseShiftCurriculumMetaParams) {
+  const [activeCourse] = useActiveCourse();
+  const courseSteps = useMemo(() => getCourseCurriculumSteps(activeCourse), [activeCourse]);
+  const courseVocabById = useMemo(() => getCourseVocabById(activeCourse), [activeCourse]);
+
   const upgradeEffects = useMemo(
     () => getUpgradeEffects(progress.activeUpgrades),
     [progress.activeUpgrades]
@@ -99,7 +105,7 @@ export function useShiftCurriculumMeta({
       ? customSession.step
       : null
     : currentLevel.primaryStep
-    ? CURRICULUM_STEPS.find((s) => s.stepNumber === currentLevel.primaryStep) || null
+    ? courseSteps.find((s) => s.stepNumber === currentLevel.primaryStep) || null
     : null;
 
   const tutorialTopic: TopicDefinition | null =
@@ -108,18 +114,18 @@ export function useShiftCurriculumMeta({
   const tutorialVocabItems: VocabItem[] = useMemo(() => {
     if (customSession?.kind === 'TOPIC') {
       return customSession.topic.vocabIds
-        .map((id) => VOCAB_BY_ID[id])
+        .map((id) => courseVocabById[id])
         .filter((v): v is VocabItem => Boolean(v));
     }
     if (customSession?.kind === 'ALMANAC') {
       return customSession.wordIds
         .slice(0, 24)
-        .map((id) => VOCAB_BY_ID[id])
+        .map((id) => courseVocabById[id])
         .filter((v): v is VocabItem => Boolean(v));
     }
     const baseItems =
       !customSession && currentLevel.vocabFocusShift
-        ? getVocabItemsForShift(currentLevel.vocabFocusShift)
+        ? getCourseVocabItemsForShift(currentLevel.vocabFocusShift)
         : [];
     const featuredVerbs = tutorialStep ? getGrammarShiftFeaturedVerbs(tutorialStep) : [];
     if (featuredVerbs.length === 0) return baseItems;
@@ -132,9 +138,9 @@ export function useShiftCurriculumMeta({
     const ids = new Set<string>();
     if (!customSession) {
       const shiftNum = effectiveLevelConfig.vocabFocusShift ?? effectiveLevelConfig.levelNumber;
-      for (const item of getVocabItemsForShift(shiftNum)) ids.add(item.id);
+      for (const item of getCourseVocabItemsForShift(shiftNum)) ids.add(item.id);
       if (effectiveLevelConfig.levelNumber !== shiftNum) {
-        for (const item of getVocabItemsForShift(effectiveLevelConfig.levelNumber)) {
+        for (const item of getCourseVocabItemsForShift(effectiveLevelConfig.levelNumber)) {
           ids.add(item.id);
         }
       }
@@ -253,7 +259,7 @@ export function useShiftLiveMeta(params: {
   const disableInlineHints = isAlmanacDrill;
   const isMetaEnglishPrompt = Boolean(
     activeTicketQuestion &&
-      /^(?:Build |Choose |What does this |Type the English|Type the Spanish article|About\s+")/i.test(
+      /^(?:Build |Choose |What does this |Type the English|Type the (?:Spanish|German|Japanese) article|About\s+")/i.test(
         activeTicketQuestion.englishPrompt.trim()
       )
   );
@@ -265,19 +271,20 @@ export function useShiftLiveMeta(params: {
   const suppressedHintWordIds: string[] = useMemo(() => {
     const q = activeTicketQuestion;
     if (!q) return [];
+    const activeCourse = getActiveCourseId();
     const ids = new Set<string>();
-    for (const item of extractVocabItemsFromText(q.correctAnswer)) ids.add(item.id);
+    for (const item of extractCourseVocabItemsFromText(q.correctAnswer, activeCourse)) ids.add(item.id);
     if (q.messageBlanks) {
       for (const blank of q.messageBlanks) {
-        for (const item of extractVocabItemsFromText(blank.correctAnswer)) ids.add(item.id);
+        for (const item of extractCourseVocabItemsFromText(blank.correctAnswer, activeCourse)) ids.add(item.id);
       }
     }
     if (q.hideHintsOnChoices && q.choices) {
       for (const choice of q.choices) {
-        for (const item of extractVocabItemsFromText(choice)) ids.add(item.id);
+        for (const item of extractCourseVocabItemsFromText(choice, activeCourse)) ids.add(item.id);
       }
     }
-    return expandSuppressedVocabIds(ids);
+    return activeCourse === 'es' ? expandSuppressedVocabIds(ids) : Array.from(ids);
   }, [activeTicketQuestion]);
 
   return {

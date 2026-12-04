@@ -1,8 +1,8 @@
+import { useActiveCourse } from '../courses/activeCourse';
+import { getCourseVocabById, getCourseVocabCatalog } from '../courses/courseRegistry';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  ALMANAC_CATALOG,
   DOMAIN_LABELS,
-  VOCAB_BY_ID,
 } from '../data/vocabCatalog';
 import { getAlmanacWordDetails } from '../data/almanacDetails';
 import {
@@ -88,9 +88,12 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
     }
   }, [weakWordIds.length, weakOnly]);
 
-  const totalCatalog = ALMANAC_CATALOG.length;
+  const [activeCourse] = useActiveCourse();
+  const courseCatalog = useMemo(() => getCourseVocabCatalog(activeCourse), [activeCourse]);
+  const courseVocabById = useMemo(() => getCourseVocabById(activeCourse), [activeCourse]);
+  const totalCatalog = courseCatalog.length;
   const allDiscoveredItems = useMemo(
-    () => ALMANAC_CATALOG.filter((item) => discoveredSet.has(item.id)),
+    () => courseCatalog.filter((item) => discoveredSet.has(item.id)),
     [discoveredSet]
   );
   const totalDiscovered = allDiscoveredItems.length;
@@ -177,7 +180,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
   );
 
   const selectedItem = useMemo(
-    () => (selectedWordId && discoveredSet.has(selectedWordId) ? VOCAB_BY_ID[selectedWordId] || null : null),
+    () => (selectedWordId && discoveredSet.has(selectedWordId) ? courseVocabById[selectedWordId] || null : null),
     [selectedWordId, discoveredSet]
   );
   const selectedDetails = useMemo(

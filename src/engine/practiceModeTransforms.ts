@@ -1,11 +1,12 @@
-import { VOCAB_BY_ID } from '../data/vocabCatalog';
+import { getActiveCourseMeta } from '../courses/activeCourse';
+import { getCourseVocabById } from '../courses/courseRegistry';
 import { PracticeFilterMode, TicketQuestion } from '../types/game';
 import { shuffleArray } from './spanishHelpers';
 
 function cleanEnglishSentencePrompt(raw: string): string {
   const stripped = raw
     .replace(
-      /^(Build the Spanish sentence|Unscramble the Spanish sentence|Type the full Spanish sentence|Type the Spanish sentence|Complete the sentence|Complete|Fill in the blank|Choose the right [^:]+|Choose the correct [^:]+|Choose the Spanish [^:]+|Choose)\s*:\s*/i,
+      /^(Build the (?:Spanish|German|Japanese) sentence|Unscramble the (?:Spanish|German|Japanese) sentence|Type the full (?:Spanish|German|Japanese) (?:sentence|word)|Type the (?:Spanish|German|Japanese) sentence|Complete the sentence|Complete|Fill in the blank|Choose the right [^:]+|Choose the correct [^:]+|Choose the (?:Spanish|German|Japanese) [^:]+|Choose)\s*:\s*/i,
       ''
     )
     .trim();
@@ -128,7 +129,9 @@ export function convertQuestionToFullTyping(question: TicketQuestion): TicketQue
   const { fullEs, fullEn, fullAlternatives } = reconstructFullSpanishSentence(question);
   const wordCount = tokenizeSentenceWords(fullEs).length;
   const promptHeader =
-    wordCount <= 1 ? 'Type the full Spanish word:' : 'Type the full Spanish sentence:';
+    wordCount <= 1
+      ? `Type the full ${getActiveCourseMeta().label} word:`
+      : `Type the full ${getActiveCourseMeta().label} sentence:`;
 
   return {
     ...question,
@@ -159,7 +162,7 @@ export function convertQuestionToWordBankScramble(
   ) {
     return {
       ...question,
-      englishPrompt: 'Unscramble the Spanish sentence:',
+      englishPrompt: `Unscramble the ${getActiveCourseMeta().label} sentence:`,
     };
   }
 
@@ -169,7 +172,7 @@ export function convertQuestionToWordBankScramble(
   // If the base ticket only had a single word, promote to the featured word's example sentence
   if (tokens.length < 2) {
     const vocabId = question.featuredWordIds?.[0];
-    const vocabItem = vocabId ? VOCAB_BY_ID[vocabId] : undefined;
+    const vocabItem = vocabId ? getCourseVocabById()[vocabId] : undefined;
     if (vocabItem && tokenizeSentenceWords(vocabItem.exampleEs).length >= 2) {
       fullEs = vocabItem.exampleEs.trim();
       fullEn = vocabItem.exampleEn.trim();
@@ -185,7 +188,7 @@ export function convertQuestionToWordBankScramble(
   return {
     ...question,
     inputMode: 'SCRAMBLE',
-    englishPrompt: 'Unscramble the Spanish sentence:',
+    englishPrompt: `Unscramble the ${getActiveCourseMeta().label} sentence:`,
     spanishPrompt: fullEn,
     scrambleTokens: shuffleTokensOutOfOrder(tokens),
     correctAnswer: fullEs,
@@ -259,7 +262,7 @@ export function convertQuestionToTypedBlank(question: TicketQuestion): TicketQue
   const words = tokenizeSentenceWords(fullEs);
   if (words.length >= 2) {
     const featuredItem = question.featuredWordIds?.[0]
-      ? VOCAB_BY_ID[question.featuredWordIds[0]]
+      ? getCourseVocabById()[question.featuredWordIds[0]]
       : undefined;
     const featuredForms = new Set(
       featuredItem

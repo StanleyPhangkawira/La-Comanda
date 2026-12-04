@@ -1,8 +1,8 @@
 import React, { useCallback } from 'react';
 import {
-  VOCAB_BY_ID,
-  extractVocabItemsFromText,
-} from '../data/vocabCatalog';
+  extractCourseVocabItemsFromText,
+  getCourseVocabById,
+} from '../courses/courseRegistry';
 import { createBadgeFloatingPopup } from '../engine/floatingPopups';
 import {
   FloorSimState,
@@ -80,9 +80,10 @@ export function useOrderTicketFinalize({
 }: UseOrderTicketFinalizeParams) {
   const captureWordsFromQuestion = useCallback(
     (question: TicketQuestion) => {
+      const courseVocabById = getCourseVocabById();
       const candidateMap = new Map<string, VocabItem>();
       for (const id of question.featuredWordIds || []) {
-        const item = VOCAB_BY_ID[id];
+        const item = courseVocabById[id];
         if (item) candidateMap.set(item.id, item);
       }
       const textSources = [
@@ -92,7 +93,7 @@ export function useOrderTicketFinalize({
       ];
       for (const src of textSources) {
         if (!src) continue;
-        for (const item of extractVocabItemsFromText(src)) {
+        for (const item of extractCourseVocabItemsFromText(src)) {
           candidateMap.set(item.id, item);
         }
       }

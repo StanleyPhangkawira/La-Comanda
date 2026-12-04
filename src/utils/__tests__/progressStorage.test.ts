@@ -12,7 +12,7 @@ import {
   sanitizeProgressState,
   updateWordSrsRecords,
 } from '../progressStorage';
-import { getWorldForLevel } from '../../data/curriculum/worldScale';
+import { getShiftNumber, getWorldForLevel } from '../../data/curriculum/worldScale';
 import { TicketQuestion } from '../../types/game';
 
 function createMemoryStorage(): Storage {
@@ -104,12 +104,15 @@ describe('progressStorage v1->v2 migration & 384-level support', () => {
     expect(migrated.activeUpgrades.velvet_cushions).toBe(3);
 
     // Stars & world preservation (1->W1 L1, 10->W1 L32, 11->W2 L1, 21->W3 L1)
+    const w1L32 = getShiftNumber(1, 32);
+    const w2L1 = getShiftNumber(2, 1);
+    const w3L1 = getShiftNumber(3, 1);
     expect(migrated.starsByShift[1]).toBe(3);
-    expect(migrated.starsByShift[32]).toBe(2);
-    expect(migrated.starsByShift[33]).toBe(1);
-    expect(migrated.starsByShift[65]).toBe(3);
-    expect(migrated.lastShiftNumber).toBe(65);
-    expect(migrated.expertShifts).toEqual([1, 32]);
+    expect(migrated.starsByShift[w1L32]).toBe(2);
+    expect(migrated.starsByShift[w2L1]).toBe(1);
+    expect(migrated.starsByShift[w3L1]).toBe(3);
+    expect(migrated.lastShiftNumber).toBe(w3L1);
+    expect(migrated.expertShifts).toEqual([1, w1L32]);
 
     // Words, wrong questions, and SRS initialized cleanly
     expect(migrated.discoveredWordIds).toEqual(['n_cafe', 'n_agua']);
@@ -176,10 +179,11 @@ describe('progressStorage v1->v2 migration & 384-level support', () => {
 
   it('supports 384-level shift clears and 32-level world star totals', () => {
     const fresh = sanitizeProgressState({ version: CURRENT_PROGRESS_VERSION });
-    const afterW1 = recordShiftClear(fresh, 32, 3, ['n_cafe'], 320, 45, true);
+    const w1End = getShiftNumber(1, 32);
+    const afterW1 = recordShiftClear(fresh, w1End, 3, ['n_cafe'], 320, 45, true);
     const afterW12 = recordShiftClear(afterW1, 384, 2, ['v_lograr'], 410, 60, false);
 
-    expect(afterW12.starsByShift[32]).toBe(3);
+    expect(afterW12.starsByShift[w1End]).toBe(3);
     expect(afterW12.starsByShift[384]).toBe(2);
     expect(afterW12.lastShiftNumber).toBe(384);
     expect(getWorldStars(1, afterW12.starsByShift)).toBe(3);

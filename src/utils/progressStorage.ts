@@ -1,6 +1,7 @@
 import { BistroUpgradeId, PlayerProgressState, StarDifficulty, TicketQuestion } from '../types/game';
-import { WORLDS } from '../data/curriculum';
-import { TOTAL_CAMPAIGN_LEVELS, getWorldLevelRange } from '../data/curriculum/worldScale';
+import { CourseId, getActiveCourseId } from '../courses/activeCourse';
+import { getCourseWorlds } from '../courses/courseRegistry';
+import { CampaignTour, TOTAL_CAMPAIGN_LEVELS, getTourForLevel, getWorldForLevel, getWorldShiftNumbers } from '../data/curriculum/worldScale';
 import {
   BISTRO_UPGRADES,
   BistroUpgradeSpec,
@@ -38,27 +39,39 @@ function getLocalStorageSafe(): Storage | null {
   return null;
 }
 
-export function saveProgressState(state: PlayerProgressState): void {
+export function getStorageKeyForCourse(courseId: CourseId = getActiveCourseId()): string {
+  return courseId === 'es' ? STORAGE_KEY : `${STORAGE_KEY}_${courseId}`;
+}
+
+export function saveProgressState(
+  state: PlayerProgressState,
+  courseId: CourseId = getActiveCourseId()
+): void {
   try {
-    getLocalStorageSafe()?.setItem(STORAGE_KEY, JSON.stringify(state));
+    getLocalStorageSafe()?.setItem(getStorageKeyForCourse(courseId), JSON.stringify(state));
   } catch {
     // Ignore storage quota errors gracefully
   }
 }
 
-export function loadProgressState(): PlayerProgressState {
+export function loadProgressState(
+  courseId: CourseId = getActiveCourseId()
+): PlayerProgressState {
   try {
     const storage = getLocalStorageSafe();
     if (!storage) return createFreshProgressState();
 
-    const rawV2 = storage.getItem(STORAGE_KEY);
+    const key = getStorageKeyForCourse(courseId);
+    const rawV2 = storage.getItem(key);
     if (rawV2) return sanitizeProgressState(JSON.parse(rawV2));
 
-    const legacyV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
-    if (legacyV1) {
-      const migrated = sanitizeProgressState(JSON.parse(legacyV1));
-      saveProgressState(migrated);
-      return migrated;
+    if (courseId === 'es') {
+      const legacyV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
+      if (legacyV1) {
+        const migrated = sanitizeProgressState(JSON.parse(legacyV1));
+        saveProgressState(migrated, 'es');
+        return migrated;
+      }
     }
     return createFreshProgressState();
   } catch {
@@ -68,7 +81,7 @@ export function loadProgressState(): PlayerProgressState {
 
 export function exportProgressJson(state: PlayerProgressState): string {
   return JSON.stringify(
-    { app: 'la_comanda', exportedAt: new Date().toISOString(), progress: state },
+    { app: 'la_comanda', courseId: getActiveCourseId(), exportedAt: new Date().toISOString(), progress: state },
     null,
     2
   );
@@ -116,18 +129,46 @@ export function getWorldStars(
   worldNumber: number,
   starsByShift: Record<number, StarDifficulty>
 ): number {
-  const [startShift, endShift] = getWorldLevelRange(worldNumber);
   let sum = 0;
-  for (let s = startShift; s <= endShift; s++) sum += starsByShift[s] || 0;
+  for (const s of getWorldShiftNumbers(worldNumber)) {
+    sum += starsByShift[s] || 0;
+  }
   return sum;
+}
+
+export function getRequiredStarsForWorldTour(worldNumber: number, tour: CampaignTour): number {
+  const world = getCourseWorlds().find((w) => w.worldNumber === worldNumber);
+  if (!world) return 0;
+  if (tour === 2) {
+    return world.requiredTour2Stars ?? (260 + (worldNumber - 1) * 22);
+  }
+  return world.requiredTotalStars;
+}
+
+export function getRequiredStarsForShift(levelNumber: number): number {
+  return getRequiredStarsForWorldTour(getWorldForLevel(levelNumber), getTourForLevel(levelNumber));
+}
+
+export function isWorldTourUnlocked(
+  worldNumber: number,
+  tour: CampaignTour,
+  starsByShift: Record<number, StarDifficulty>
+): boolean {
+  return getTotalStars(starsByShift) >= getRequiredStarsForWorldTour(worldNumber, tour);
+}
+
+export function isShiftUnlocked(
+  levelNumber: number,
+  starsByShift: Record<number, StarDifficulty>
+): boolean {
+  return getTotalStars(starsByShift) >= getRequiredStarsForShift(levelNumber);
 }
 
 export function isWorldUnlocked(
   worldNumber: number,
   starsByShift: Record<number, StarDifficulty>
 ): boolean {
-  const world = WORLDS.find((w) => w.worldNumber === worldNumber);
-  return world ? getTotalStars(starsByShift) >= world.requiredTotalStars : false;
+  return isWorldTourUnlocked(worldNumber, 1, starsByShift);
 }
 
 export function recordShiftClear(

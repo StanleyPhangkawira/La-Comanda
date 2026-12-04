@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getActiveCourseId } from '../courses/activeCourse';
 import { StarDifficulty } from '../types/game';
 import { soundFX } from '../utils/sound';
 import {
@@ -241,7 +242,11 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                   aria-hidden="true"
                   className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 -rotate-12 px-2.5 py-0.5 rounded-lg border-2 border-[#2E856E] text-[#2E856E] font-display font-extrabold text-[11px] desktop:text-sm tracking-widest uppercase bg-[#FFFDF7]/85 shadow-sm animate-customer-pop"
                 >
-                  PAID · ¡LISTO!
+                  {getActiveCourseId() === 'de'
+                    ? 'PAID · FERTIG!'
+                    : getActiveCourseId() === 'ja'
+                    ? 'PAID · 完了!'
+                    : 'PAID · ¡LISTO!'}
                 </div>
               )}
             </div>

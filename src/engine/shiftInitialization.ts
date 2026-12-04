@@ -1,6 +1,6 @@
 import { getDifficultyProfile } from '../data/curriculum';
 import { isWorldOpener } from '../data/curriculum/worldScale';
-import { getVocabItemsForShift } from '../data/vocabCatalog';
+import { getCourseVocabItemsForShift } from '../courses/courseRegistry';
 import {
   ShiftSessionTracker,
   buildPracticeWeightDeck,
@@ -201,7 +201,7 @@ export function buildShiftSetup(params: {
 
   const shiftVocabPack =
     !isCustomSession && levelToRun.vocabFocusShift
-      ? getVocabItemsForShift(levelToRun.vocabFocusShift)
+      ? getCourseVocabItemsForShift(levelToRun.vocabFocusShift)
       : [];
   const hasNewConcept = sessionToRun
     ? sessionToRun.kind !== 'ALMANAC'

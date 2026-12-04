@@ -1,6 +1,7 @@
 import React from 'react';
 import { Lock, Play, Star, Trophy } from 'lucide-react';
 import { getDifficultyProfile } from '../../data/curriculum';
+import { formatWorldShiftCode } from '../../data/curriculum/worldScale';
 import { getTableLayoutForLevel } from '../../engine/tableProgression';
 import { LevelConfig, StarDifficulty, WorldConfig } from '../../types/game';
 import { soundFX } from '../../utils/sound';
@@ -14,6 +15,7 @@ interface ServiceMapDockProps {
   actNumber: number | null;
   activeWorldMeta: WorldConfig;
   activeWorldUnlocked: boolean;
+  requiredStarsForPart?: number;
   activeWorldStars: number;
   activeWorldMaxStars: number;
   totalStars: number;
@@ -33,6 +35,7 @@ export const ServiceMapDock: React.FC<ServiceMapDockProps> = ({
   actNumber,
   activeWorldMeta,
   activeWorldUnlocked,
+  requiredStarsForPart,
   activeWorldStars,
   activeWorldMaxStars,
   totalStars,
@@ -47,19 +50,23 @@ export const ServiceMapDock: React.FC<ServiceMapDockProps> = ({
   const tableSummary = formatTableComposition(inspectedLayout);
   const inspectedProfile = getDifficultyProfile(inspectedLevel, chosenDifficulty);
   const cleanTitle = getShortShiftTitle(inspectedLevel.title);
+  const shiftCode = formatWorldShiftCode(inspectedLevel.levelNumber);
+  const neededStars = Math.max(0, (requiredStarsForPart ?? activeWorldMeta.requiredTotalStars) - totalStars);
 
   if (variant === 'mobile') {
     return (
       <footer className="absolute bottom-2 inset-x-2.5 z-20 pointer-events-none flex justify-center">
-        <div className="pointer-events-auto w-full max-w-[540px] cozy-slab-plum rounded-[20px] p-1.5 shadow-xl">
+        <div className="pointer-events-auto w-full max-w-[540px] desktop:max-w-[680px] cozy-slab-plum rounded-[20px] p-1.5 shadow-xl">
           <div className="cozy-slab-cream rounded-[14px] px-3 py-2 text-[#2A1824] flex items-center justify-between gap-2.5">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-[#694656]">
+                <span>{shiftCode}</span>
+                <span>·</span>
                 <span>Shift {inspectedLevel.levelNumber}</span>
                 {actNumber !== null && (
                   <>
                     <span>·</span>
-                    <span>Act {actNumber}</span>
+                    <span>Part {actNumber}</span>
                   </>
                 )}
                 <span>·</span>
@@ -115,7 +122,7 @@ export const ServiceMapDock: React.FC<ServiceMapDockProps> = ({
             ) : (
               <div className="px-2.5 py-1.5 rounded-xl bg-[#FCE8EC] text-rose-900 font-display font-bold text-[11px] flex items-center gap-1 shrink-0">
                 <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>Need {Math.max(0, activeWorldMeta.requiredTotalStars - totalStars)}★</span>
+                <span>Need {neededStars}★</span>
               </div>
             )}
           </div>
@@ -210,7 +217,7 @@ export const ServiceMapDock: React.FC<ServiceMapDockProps> = ({
         <div className="px-5 py-3 rounded-2xl bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] shadow-[0_4px_0_#CF8A97] text-rose-950 font-display font-bold text-sm flex items-center gap-2 shrink-0">
           <Lock className="w-4 h-4 text-rose-700 shrink-0" />
           <span>
-            Earn {Math.max(0, activeWorldMeta.requiredTotalStars - totalStars)} more ★ in earlier
+            Earn {neededStars} more ★ in earlier
             Worlds
           </span>
         </div>

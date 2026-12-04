@@ -1,3 +1,6 @@
+import { getActiveCourseId } from '../courses/activeCourse';
+import { generateGermanQuestionForStep } from '../courses/de/deQuestionEngine';
+import { generateJapaneseQuestionForStep } from '../courses/ja/jaQuestionEngine';
 import { DINER_DISH_LABELS } from '../data/lexicon';
 import {
   AdjectiveEntry,
@@ -60,7 +63,28 @@ export function generateQuestionForStep(
   discoveredWordIds: string[] = [],
   wordSrsById?: Record<string, WordSrsRecord>
 ): TicketQuestion {
+  const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
+  if (activeCourse === 'de') {
+    return generateGermanQuestionForStep(
+      stepId,
+      filterMode,
+      levelNumber,
+      tracker,
+      tableCtx,
+      effectiveSrs
+    );
+  }
+  if (activeCourse === 'ja') {
+    return generateJapaneseQuestionForStep(
+      stepId,
+      filterMode,
+      levelNumber,
+      tracker,
+      tableCtx,
+      effectiveSrs
+    );
+  }
   return pickNonRepeatingQuestion(
     `step_${stepId}`,
     () => {

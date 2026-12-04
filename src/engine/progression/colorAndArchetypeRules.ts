@@ -1,5 +1,5 @@
 import { BistroColor, CustomerArchetype } from '../../types/game';
-import { getShiftNumber, getWorldForLevel } from '../../data/curriculum/worldScale';
+import { getShiftNumber } from '../../data/curriculum/worldScale';
 import { CRITIC_UNLOCK_SHIFT } from '../worldMechanics';
 
 export const CUSTOMER_NAMES = [
@@ -72,11 +72,10 @@ export const BISTRO_COLOR_THEMES: Record<BistroColor, BistroColorTheme> = {
 };
 
 export function getUnlockedColorsForLevel(levelNumber: number): BistroColor[] {
-  const world = getWorldForLevel(levelNumber);
   const colors: BistroColor[] = ['CORAL', 'TEAL'];
-  if (world >= 3) colors.push('GOLD');
-  if (world >= 5) colors.push('PLUM');
-  if (world >= 7) colors.push('GREEN');
+  if (levelNumber >= getShiftNumber(3, 1)) colors.push('GOLD');
+  if (levelNumber >= getShiftNumber(5, 1)) colors.push('PLUM');
+  if (levelNumber >= getShiftNumber(7, 1)) colors.push('GREEN');
   return colors;
 }
 

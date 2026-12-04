@@ -91,9 +91,10 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
   const svgWidth = isMobile ? mobileLayout.svgWidth : 1000;
   const svgHeight = isMobile ? 560 : 420;
 
+  const partRangeLabel = activeAct.actNumber === 1 ? '1–16' : '17–32';
   const plaqueLabel =
     totalActs > 1
-      ? `W${activeWorldMeta.worldNumber} · ACT ${activeAct.actNumber} / ${totalActs}`
+      ? `WORLD ${activeWorldMeta.worldNumber} · PART ${activeAct.actNumber} (${partRangeLabel})`
       : `WORLD ${activeWorldMeta.worldNumber} · ${activeWorldMeta.title.toUpperCase()}`;
 
   const renderNodes = () =>
@@ -169,7 +170,7 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
                 isMobile ? 'text-xs' : 'text-sm'
               }`}
             >
-              {lvl.levelNumber}
+              {activeWorldMeta.worldNumber}-{levelInWorld}
             </span>
           </button>
 
@@ -205,7 +206,7 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
   const roadSvg = (
     <svg
       viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-      preserveAspectRatio={isMobile ? 'none' : undefined}
+      preserveAspectRatio="xMidYMid meet"
       className="absolute inset-0 w-full h-full pointer-events-none"
       aria-hidden="true"
     >
@@ -302,8 +303,18 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
 
   if (isMobile) {
     return (
-      <div className="absolute inset-0 overflow-x-auto overflow-y-hidden bistro-scroll-none touch-pan-x">
-        <div className="relative h-full" style={{ width: `${svgWidth}px` }}>
+      <div
+        className="absolute inset-0 overflow-x-auto overflow-y-hidden bistro-scroll-none touch-pan-x flex items-center pt-[86px] desktop:pt-[138px] pb-[88px] desktop:pb-[102px]"
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
+      >
+        <div
+          className="relative shrink-0 mx-auto"
+          style={{ width: `${svgWidth}px`, height: `${svgHeight}px` }}
+        >
           <div
             className="absolute inset-0 opacity-25 pointer-events-none"
             style={{

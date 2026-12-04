@@ -1,4 +1,4 @@
-import { CAMPAIGN_LEVELS } from '../data/curriculum';
+import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import { getShiftNumber } from '../data/curriculum/worldScale';
 import {
   generateAlmanacTranslationQuestion,
@@ -42,7 +42,7 @@ export interface PartyFactoryContext {
 function ensureTypedClozeQuestion(question: TicketQuestion): TicketQuestion {
   if (question.inputMode === 'CLOZE') return question;
   const updatedPrompt = question.englishPrompt
-    .replace(/^Build the Spanish sentence:/i, 'Type the Spanish sentence:')
+    .replace(/^Build the (Spanish|German|Japanese) sentence:/i, 'Type the $1 sentence:')
     .replace(/^Choose /i, 'Type ');
   return {
     ...question,
@@ -115,7 +115,7 @@ export function buildWaitingPartyEntity(
         sessionToUse.step.stepNumber,
         sessionToUse.inputMode,
         Math.max(20, sessionToUse.step.stepNumber * 2),
-        CAMPAIGN_LEVELS.length,
+        getCourseCampaignLevels().length,
         tracker,
         tableCtx,
         undefined,
@@ -143,7 +143,7 @@ export function buildWaitingPartyEntity(
     question = { ...pickedWrong, tableLabel: 'Counter' };
   } else if (isCritic && levelToUse.levelNumber > 1) {
     const earlierIdx = Math.floor(rng() * Math.max(1, levelToUse.levelNumber - 1));
-    const reviewLevel = CAMPAIGN_LEVELS[earlierIdx] ?? levelToUse;
+    const reviewLevel = getCourseCampaignLevels()[earlierIdx] ?? levelToUse;
     const reviewStepId = pickStepForTicket(reviewLevel, rng);
     question = generateQuestionForLevel(
       reviewLevel,

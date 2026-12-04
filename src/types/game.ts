@@ -253,6 +253,8 @@ export interface WorldConfig {
   subtitle: string;
   domainFocus: string;
   requiredTotalStars: number;
+  /** Star threshold to unlock Tour 2 (levels 17–32) of this world early or in sequence. */
+  requiredTour2Stars?: number;
 }
 
 export interface LevelConfig {

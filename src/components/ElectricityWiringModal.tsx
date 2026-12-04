@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
-import { ALMANAC_CATALOG } from '../data/vocabCatalog';
+import { getCourseVocabCatalog } from '../courses/courseRegistry';
 import { soundFX } from '../utils/sound';
 import { Zap, X, Check } from 'lucide-react';
 import {
@@ -24,7 +24,7 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
   onClose,
 }) => {
   const { leftPairs, rightItems } = useMemo(
-    () => buildWirePuzzlePairs(levelNumber, discoveredWordIds, ALMANAC_CATALOG),
+    () => buildWirePuzzlePairs(levelNumber, discoveredWordIds, getCourseVocabCatalog()),
     [levelNumber, discoveredWordIds]
   );
 

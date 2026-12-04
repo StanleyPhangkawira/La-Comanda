@@ -20,7 +20,7 @@ import { W04_TO_06_VOCAB_PACK } from './vocab/w04To06Pack';
 import { W07_TO_09_VOCAB_PACK } from './vocab/w07To09Pack';
 import { W10_TO_12_VOCAB_PACK } from './vocab/w10To12Pack';
 import { CORE_SPECIAL_VERBS } from './vocabCatalogCoreVerbs';
-import { remapLegacyItems } from './vocabCatalogLegacyRemap';
+import { applyPackShiftOverrides, remapLegacyItems } from './vocabCatalogLegacyRemap';
 import {
   defArt,
   getConditionalConjugation,
@@ -40,7 +40,7 @@ export const ALL_NOUNS: NounEntry[] = [
   ...remapLegacyItems(NOUN_LEXICON, 2),
   ...remapLegacyItems(EXPANSION_NOUNS, 2),
   ...remapLegacyItems(EXTRA_A2_NOUNS, 2),
-  ...W01_TO_03_VOCAB_PACK.nouns,
+  ...applyPackShiftOverrides(W01_TO_03_VOCAB_PACK.nouns),
   ...W04_TO_06_VOCAB_PACK.nouns,
   ...W07_TO_09_VOCAB_PACK.nouns,
   ...W10_TO_12_VOCAB_PACK.nouns,
@@ -50,7 +50,7 @@ export const ALL_ADJECTIVES: AdjectiveEntry[] = [
   ...remapLegacyItems(ADJECTIVE_LEXICON, 6),
   ...remapLegacyItems(EXPANSION_ADJECTIVES, 6),
   ...remapLegacyItems(EXTRA_A2_ADJECTIVES, 6),
-  ...W01_TO_03_VOCAB_PACK.adjectives,
+  ...applyPackShiftOverrides(W01_TO_03_VOCAB_PACK.adjectives),
   ...W04_TO_06_VOCAB_PACK.adjectives,
   ...W07_TO_09_VOCAB_PACK.adjectives,
   ...W10_TO_12_VOCAB_PACK.adjectives,
@@ -60,7 +60,7 @@ export const ALL_VERBS: VerbEntry[] = [
   ...remapLegacyItems(VERB_LEXICON, 23),
   ...remapLegacyItems(EXPANSION_VERBS, 23),
   ...remapLegacyItems(EXTRA_A2_VERBS, 23),
-  ...W01_TO_03_VOCAB_PACK.verbs,
+  ...applyPackShiftOverrides(W01_TO_03_VOCAB_PACK.verbs),
   ...W04_TO_06_VOCAB_PACK.verbs,
   ...W07_TO_09_VOCAB_PACK.verbs,
   ...W10_TO_12_VOCAB_PACK.verbs,
@@ -69,7 +69,7 @@ export const ALL_VERBS: VerbEntry[] = [
 export const ALL_PHRASES: PhraseEntry[] = [
   ...remapLegacyItems(PHRASE_LEXICON, 1),
   ...remapLegacyItems(EXTRA_A2_PHRASES, 1),
-  ...W01_TO_03_VOCAB_PACK.phrases,
+  ...applyPackShiftOverrides(W01_TO_03_VOCAB_PACK.phrases),
   ...W04_TO_06_VOCAB_PACK.phrases,
   ...W07_TO_09_VOCAB_PACK.phrases,
   ...W10_TO_12_VOCAB_PACK.phrases,

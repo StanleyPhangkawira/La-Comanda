@@ -24,6 +24,7 @@ import {
   ShiftSessionTracker,
 } from './shiftSession';
 import { pickRandom } from './spanishHelpers';
+import { isStepUnlocked } from './vocab/frameUnlockHelpers';
 
 // Anti-repeat ring buffer fallback when no ShiftSessionTracker is passed
 const RECENT_PROMPT_KEYS: string[] = [];
@@ -196,8 +197,27 @@ export function getWorldAppliedGrammarSteps(sector: number): number[] {
  * Resolves the grammar step for non-W5 carrier tickets on a `Message` shift.
  * Respects `level.primaryStep` (when present and !== 40) while mixing `legacySteps`.
  */
+/**
+ * Returns only grammar steps that have ALREADY been introduced at or before `levelNumber`.
+ * Prevents early shifts (e.g. Level 1–2) or mid-world shifts from leaking future grammar steps.
+ */
+export function getUnlockedGrammarStepsForLevel(levelNumber: number, sector?: number): number[] {
+  const sameWorld = sector !== undefined
+    ? getWorldAppliedGrammarSteps(sector).filter((s) => isStepUnlocked(s, levelNumber))
+    : [];
+  if (sameWorld.length > 0) return sameWorld;
+  const unlocked: number[] = [];
+  for (const lvl of CAMPAIGN_LEVELS) {
+    if (lvl.levelNumber > levelNumber) break;
+    if (lvl.primaryStep !== null && lvl.primaryStep !== 40 && !unlocked.includes(lvl.primaryStep)) {
+      unlocked.push(lvl.primaryStep);
+    }
+  }
+  return unlocked;
+}
+
 export function resolveMessageNonNoteStep(level: LevelConfig): number {
-  const legacyNonNote = level.legacySteps.filter((s) => s !== 40);
+  const legacyNonNote = level.legacySteps.filter((s) => s !== 40 && isStepUnlocked(s, level.levelNumber));
   const primaryNonNote =
     level.primaryStep && level.primaryStep !== 40 ? level.primaryStep : null;
 
@@ -206,15 +226,17 @@ export function resolveMessageNonNoteStep(level: LevelConfig): number {
     return Math.random() < 0.58 ? primaryNonNote : pickRandom(legacyNonNote);
   }
   if (legacyNonNote.length > 0) return pickRandom(legacyNonNote);
-  return pickRandom(getWorldAppliedGrammarSteps(level.sector));
+  const unlocked = getUnlockedGrammarStepsForLevel(level.levelNumber, level.sector);
+  return unlocked.length > 0 ? pickRandom(unlocked) : 1;
 }
 
 /**
  * Resolves the grammar step for seeded grammar drills on a `Vocab` shift.
- * Mixes `level.primaryStep` with `level.legacySteps` cleanly instead of discarding `legacySteps`.
+ * Returns `null` if no grammar steps have been introduced yet (e.g. Levels 1–2),
+ * preventing unintroduced grammar from leaking into early Vocab shifts.
  */
-export function resolveVocabSeededGrammarStep(level: LevelConfig): number {
-  const legacyNonNote = level.legacySteps.filter((s) => s !== 40);
+export function resolveVocabSeededGrammarStep(level: LevelConfig): number | null {
+  const legacyNonNote = level.legacySteps.filter((s) => s !== 40 && isStepUnlocked(s, level.levelNumber));
   const primaryNonNote =
     level.primaryStep && level.primaryStep !== 40 ? level.primaryStep : null;
 
@@ -223,5 +245,6 @@ export function resolveVocabSeededGrammarStep(level: LevelConfig): number {
   }
   if (primaryNonNote !== null) return primaryNonNote;
   if (legacyNonNote.length > 0) return pickRandom(legacyNonNote);
-  return pickRandom(getWorldAppliedGrammarSteps(level.sector));
+  const unlocked = getUnlockedGrammarStepsForLevel(level.levelNumber, level.sector);
+  return unlocked.length > 0 ? pickRandom(unlocked) : null;
 }

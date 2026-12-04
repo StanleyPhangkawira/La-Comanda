@@ -1,5 +1,8 @@
-import { CAMPAIGN_LEVELS } from '../data/curriculum';
-import { extractVocabItemsFromText } from '../data/vocabCatalog';
+import { getActiveCourseMeta } from '../courses/activeCourse';
+import {
+  extractCourseVocabItemsFromText,
+  getCourseCampaignLevels,
+} from '../courses/courseRegistry';
 import {
   buildInitialTableSlots,
   getTableLayoutForLevel,
@@ -20,6 +23,10 @@ import { getTableVisualDims } from './worldMechanics';
 import { getBarGroupCenterX } from './counterBarLogic';
 
 export const ACCENT_CHARS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'];
+
+export function getSpecialCharsForActiveCourse(): readonly string[] {
+  return getActiveCourseMeta().specialChars;
+}
 
 export const PASTEL_BUTTON_STYLES = [
   {
@@ -48,22 +55,22 @@ export function checkQuestionHasUncollectedWord(
 ): boolean {
   const discoveredSet = new Set(discoveredWordIds);
   const candidateIds = new Set<string>(question.featuredWordIds || []);
-  for (const item of extractVocabItemsFromText(question.spanishPrompt)) {
+  for (const item of extractCourseVocabItemsFromText(question.spanishPrompt)) {
     candidateIds.add(item.id);
   }
-  for (const item of extractVocabItemsFromText(question.correctAnswer)) {
+  for (const item of extractCourseVocabItemsFromText(question.correctAnswer)) {
     candidateIds.add(item.id);
   }
   if (question.messageBlanks) {
     for (const blank of question.messageBlanks) {
-      for (const item of extractVocabItemsFromText(blank.correctAnswer)) {
+      for (const item of extractCourseVocabItemsFromText(blank.correctAnswer)) {
         candidateIds.add(item.id);
       }
     }
   }
   if (question.messageSegments) {
     for (const seg of question.messageSegments) {
-      for (const item of extractVocabItemsFromText(seg)) {
+      for (const item of extractCourseVocabItemsFromText(seg)) {
         candidateIds.add(item.id);
       }
     }
@@ -139,7 +146,7 @@ export function pickStepForTicket(levelToUse: LevelConfig, rng: () => number): n
 
 export function createInitialEmptyFloorState(): FloorSimState {
   return {
-    slots: buildInitialTableSlots(getTableLayoutForLevel(CAMPAIGN_LEVELS[0], null)),
+    slots: buildInitialTableSlots(getTableLayoutForLevel(getCourseCampaignLevels()[0], null)),
     waitingQueue: [],
     pendingParties: [],
     spawnTimerSec: 1.5,

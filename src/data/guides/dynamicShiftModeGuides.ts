@@ -1,5 +1,6 @@
 import { LevelConfig, StepDefinition, VocabItem } from '../../types/game';
 import { defArt, indefArt } from '../../engine/spanishHelpers';
+import { isStepUnlocked } from '../../engine/vocab/frameUnlockHelpers';
 import { CURRICULUM_STEPS } from '../curriculum';
 import { isMidWorldBoss } from '../curriculum/worldScale';
 import { ALL_NOUNS } from '../vocabCatalog';
@@ -25,30 +26,51 @@ export function buildVocabShiftGuide(level: LevelConfig, vocabItems: VocabItem[]
   const phrases = vocabItems.filter((v) => v.wordType === 'phrase');
   const rules: VisualRuleBlock[] = [];
 
+  const articlesUnlocked = isStepUnlocked(1, level.levelNumber);
+  const indefUnlocked = isStepUnlocked(2, level.levelNumber);
+  const adjAgreementUnlocked = isStepUnlocked(3, level.levelNumber);
+
   if (nouns.length > 0) {
-    const nounMap = new Map(ALL_NOUNS.map((n) => [n.id, n]));
-    const sampleA = nouns[0];
-    const sampleB = nouns.find((n) => n.gender !== sampleA.gender) || nouns[1];
-    const transformations: VisualTransformation[] = [sampleA, sampleB]
-      .filter((x): x is VocabItem => Boolean(x))
-      .map((item) => {
-        const entry = nounMap.get(item.id);
-        const def = entry ? defArt(entry) : item.gender === 'f' ? 'la' : 'el';
-        const indef = entry ? indefArt(entry) : item.gender === 'f' ? 'una' : 'un';
-        return {
-          before: [t(`${def} `, 'article'), t(item.headword, 'plain')],
-          after: [t(`${indef} `, 'article'), t(item.headword, 'plain')],
-          english: `the ${item.english} · a ${item.english}`,
-        };
+    if (!articlesUnlocked) {
+      rules.push({
+        headline: 'Spot today’s café words (Spanish → English)',
+        detail: 'Focus on recognizing each new word first — gender articles (el / la) arrive in Shift 3!',
+        transformations: nouns.slice(0, 2).map((item) => ({
+          before: [t(item.headword, 'article')],
+          after: [t(item.english, 'plain')],
+          english: 'Core café vocabulary',
+        })),
       });
-    rules.push({
-      headline: 'Check each noun’s team: "el" (m.) vs. "la" (f.)',
-      detail: 'Scan the article on every card below to lock in gender right away.',
-      transformations,
-    });
+    } else {
+      const nounMap = new Map(ALL_NOUNS.map((n) => [n.id, n]));
+      const sampleA = nouns[0];
+      const sampleB = nouns.find((n) => n.gender !== sampleA.gender) || nouns[1];
+      const transformations: VisualTransformation[] = [sampleA, sampleB]
+        .filter((x): x is VocabItem => Boolean(x))
+        .map((item) => {
+          const entry = nounMap.get(item.id);
+          const def = entry ? defArt(entry) : item.gender === 'f' ? 'la' : 'el';
+          const indef = entry ? indefArt(entry) : item.gender === 'f' ? 'una' : 'un';
+          return indefUnlocked
+            ? {
+                before: [t(`${def} `, 'article'), t(item.headword, 'plain')],
+                after: [t(`${indef} `, 'article'), t(item.headword, 'plain')],
+                english: `the ${item.english} · a ${item.english}`,
+              }
+            : {
+                before: [t(`${def} `, 'article'), t(item.headword, 'plain')],
+                english: `the ${item.english}`,
+              };
+        });
+      rules.push({
+        headline: 'Check each noun’s team: "el" (m.) vs. "la" (f.)',
+        detail: 'Scan the article on every card below to lock in gender right away.',
+        transformations,
+      });
+    }
   }
 
-  if (adjs.length > 0) {
+  if (adjs.length > 0 && adjAgreementUnlocked) {
     const firstAdj = adjs[0];
     const hasFem = firstAdj.forms.length >= 2 && firstAdj.forms[1] !== firstAdj.forms[0];
     rules.push({

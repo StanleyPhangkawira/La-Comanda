@@ -1,9 +1,12 @@
+import { CourseId, getActiveCourseId, getActiveCourseMeta } from '../../courses/activeCourse';
 import {
-  ALMANAC_CATALOG,
+  extractCourseVocabItemsFromText,
+  getCourseVocabById,
+  getCourseVocabCatalog,
+} from '../../courses/courseRegistry';
+import {
   ALL_VERBS,
   DOMAIN_LABELS,
-  extractVocabItemsFromText,
-  VOCAB_BY_ID,
 } from '../../data/vocabCatalog';
 import {
   TicketQuestion,
@@ -59,17 +62,62 @@ const EN_COLLATOR = new Intl.Collator('en');
 
 const VERB_ENTRY_BY_ID = new Map<string, VerbEntry>(ALL_VERBS.map((v) => [v.id, v]));
 
-/** Pre-lowercased search index computed once for the full catalog. */
-const SEARCHABLE_CATALOG: IndexedAlmanacEntry[] = ALMANAC_CATALOG.map((item) => ({
-  item,
-  headwordLower: item.headword.toLowerCase(),
-  englishLower: item.english.toLowerCase(),
-  domainLower: DOMAIN_LABELS[item.domain].toLowerCase(),
-  formsLower: item.forms.map((f) => f.toLowerCase()),
-}));
+/** Pre-lowercased search index cached lazily per course. */
+const SEARCHABLE_BY_COURSE = new Map<CourseId, IndexedAlmanacEntry[]>();
+function getSearchableCatalog(courseId: CourseId = getActiveCourseId()): IndexedAlmanacEntry[] {
+  let cached = SEARCHABLE_BY_COURSE.get(courseId);
+  if (!cached) {
+    cached = getCourseVocabCatalog(courseId).map((item) => ({
+      item,
+      headwordLower: item.headword.toLowerCase(),
+      englishLower: item.english.toLowerCase(),
+      domainLower: DOMAIN_LABELS[item.domain].toLowerCase(),
+      formsLower: item.forms.map((f) => f.toLowerCase()),
+    }));
+    SEARCHABLE_BY_COURSE.set(courseId, cached);
+  }
+  return cached;
+}
 
 export function matchesVerbPattern(itemId: string, filter: VerbPatternFilter): boolean {
   if (filter === 'ALL') return true;
+  const activeCourse = getActiveCourseId();
+  if (activeCourse !== 'es') {
+    const item = getCourseVocabById(activeCourse)[itemId];
+    if (!item || item.wordType !== 'verb') return false;
+    const pos = (item.partOfSpeechLabel || '').toLowerCase();
+    const headLower = item.headword.toLowerCase();
+    if (filter === 'REFLEXIVE') {
+      return pos.includes('reflex') || headLower.startsWith('sich ');
+    }
+    if (filter === 'IRREGULAR') {
+      return (
+        pos.includes('irreg') ||
+        pos.includes('modal') ||
+        pos.includes('strong') ||
+        pos.includes('suru') ||
+        pos.includes('kuru')
+      );
+    }
+    if (filter === 'BOOT') {
+      return (
+        pos.includes('stem') ||
+        pos.includes('vowel') ||
+        pos.includes('separable') ||
+        pos.includes('ichidan') ||
+        pos.includes('godan')
+      );
+    }
+    if (filter === 'REGULAR') {
+      return (
+        !pos.includes('irreg') &&
+        !pos.includes('reflex') &&
+        !pos.includes('modal') &&
+        !headLower.startsWith('sich ')
+      );
+    }
+    return true;
+  }
   if (itemId === 'v_ser' || itemId === 'v_estar' || itemId === 'v_hay') {
     return filter === 'IRREGULAR';
   }
@@ -94,8 +142,8 @@ export function matchesVerbPattern(itemId: string, filter: VerbPatternFilter): b
 /** Computes total and discovered word counts per world in a single O(N) pass. */
 export function computeWorldWordCounts(discoveredSet: Set<string>): Map<number, WorldWordCount> {
   const counts = new Map<number, WorldWordCount>();
-  for (let i = 0; i < ALMANAC_CATALOG.length; i++) {
-    const item = ALMANAC_CATALOG[i];
+  for (let i = 0; i < getCourseVocabCatalog().length; i++) {
+    const item = getCourseVocabCatalog()[i];
     let entry = counts.get(item.world);
     if (!entry) {
       entry = { total: 0, found: 0 };
@@ -109,7 +157,7 @@ export function computeWorldWordCounts(discoveredSet: Set<string>): Map<number, 
   return counts;
 }
 
-/** Filters and sorts ALMANAC_CATALOG using pre-lowercased fields. */
+/** Filters and sorts getCourseVocabCatalog() using pre-lowercased fields. */
 export function filterAndSortAlmanacItems(criteria: AlmanacFilterCriteria): VocabItem[] {
   const {
     selectedWorld,
@@ -127,8 +175,8 @@ export function filterAndSortAlmanacItems(criteria: AlmanacFilterCriteria): Voca
   const q = searchQuery.trim().toLowerCase();
   const matched: VocabItem[] = [];
 
-  for (let i = 0; i < SEARCHABLE_CATALOG.length; i++) {
-    const entry = SEARCHABLE_CATALOG[i];
+  for (let i = 0; i < getSearchableCatalog().length; i++) {
+    const entry = getSearchableCatalog()[i];
     const { item } = entry;
     if (selectedWorld !== 'ALL' && item.world !== selectedWorld) continue;
     if (selectedType !== 'ALL' && item.wordType !== selectedType) continue;
@@ -233,12 +281,12 @@ export function extractWeakWordIds(wrongQuestions: TicketQuestion[]): string[] {
   const ids = new Set<string>();
   for (const q of wrongQuestions) {
     for (const fid of q.featuredWordIds || []) {
-      if (VOCAB_BY_ID[fid]) ids.add(fid);
+      if (getCourseVocabById()[fid]) ids.add(fid);
     }
-    for (const item of extractVocabItemsFromText(q.spanishPrompt)) {
+    for (const item of extractCourseVocabItemsFromText(q.spanishPrompt)) {
       ids.add(item.id);
     }
-    for (const item of extractVocabItemsFromText(q.correctAnswer)) {
+    for (const item of extractCourseVocabItemsFromText(q.correctAnswer)) {
       ids.add(item.id);
     }
   }
@@ -278,23 +326,24 @@ export function buildAlmanacDrillDeck(params: {
     allDiscoveredItems,
   } = params;
 
+  const pairTag = `${getActiveCourseMeta().shortCode} ↔ EN`;
   if (weakOnly && weakWordIds.length > 0) {
     return {
       wordIds: weakWordIds,
       deckLabel: `Weak Words (${weakWordIds.length})`,
       title: 'Weak Words Review',
-      subtitle: `${weakWordIds.length} missed words · ES ↔ EN`,
+      subtitle: `${weakWordIds.length} missed words · ${pairTag}`,
     };
   }
   if (totalDiscovered === 0) {
-    const starterWords = [...ALMANAC_CATALOG]
+    const starterWords = [...getCourseVocabCatalog()]
       .sort((a, b) => a.unlockShift - b.unlockShift)
       .slice(0, 12);
     return {
       wordIds: starterWords.map((w) => w.id),
       deckLabel: 'Starter Pack (12)',
       title: 'Almanac Starter Pack',
-      subtitle: '12 World-1 words · ES ↔ EN',
+      subtitle: `12 World-1 words · ${pairTag}`,
     };
   }
   if (hasActiveFilter && discoveredFilteredIds.length > 0 && discoveredFilteredIds.length < totalDiscovered) {
@@ -307,13 +356,13 @@ export function buildAlmanacDrillDeck(params: {
       wordIds: discoveredFilteredIds,
       deckLabel: `Filtered (${discoveredFilteredIds.length})`,
       title: `Almanac · ${parts.join(' ')}`,
-      subtitle: `${discoveredFilteredIds.length} words · ES ↔ EN`,
+      subtitle: `${discoveredFilteredIds.length} words · ${pairTag}`,
     };
   }
   return {
     wordIds: allDiscoveredItems.map((i) => i.id),
     deckLabel: `Collected (${totalDiscovered})`,
     title: 'Almanac Translations',
-    subtitle: `${totalDiscovered} collected words · ES ↔ EN`,
+    subtitle: `${totalDiscovered} collected words · ${pairTag}`,
   };
 }

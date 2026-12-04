@@ -3,13 +3,22 @@ import { W01_TO_03_LEVELS } from './levels/w01To03Levels';
 import { W04_TO_06_LEVELS } from './levels/w04To06Levels';
 import { W07_TO_09_LEVELS } from './levels/w07To09Levels';
 import { W10_TO_12_LEVELS } from './levels/w10To12Levels';
+import { getWorldForLevel } from './worldScale';
 
-/**
- * Full 12-World CEFR A1 -> B2 campaign levels (384 shifts: 12 Worlds × 32 Levels).
- */
-export const CAMPAIGN_LEVELS: LevelConfig[] = [
+const RAW_CAMPAIGN_LEVELS: LevelConfig[] = [
   ...W01_TO_03_LEVELS,
   ...W04_TO_06_LEVELS,
   ...W07_TO_09_LEVELS,
   ...W10_TO_12_LEVELS,
 ];
+
+/**
+ * Full 12-World 2-Loop CEFR A1 -> B2 campaign levels (384 shifts):
+ * - Shifts 1..192   -> Tour 1 across Worlds 1..12 (`1-1..1-16` through `12-1..12-16`)
+ * - Shifts 193..384 -> Tour 2 across Worlds 1..12 (`1-17..1-32` through `12-17..12-32`)
+ * Monotonic `levelNumber` (1..384) preserves the A1->B2 teaching spine while `sector` maps to the visual world.
+ */
+export const CAMPAIGN_LEVELS: LevelConfig[] = RAW_CAMPAIGN_LEVELS.map((lvl) => ({
+  ...lvl,
+  sector: getWorldForLevel(lvl.levelNumber),
+}));
