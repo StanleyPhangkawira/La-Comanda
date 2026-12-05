@@ -104,3 +104,53 @@ export function useActiveCourse(): [CourseId, (next: CourseId) => void] {
   useEffect(() => subscribeActiveCourse(setCourseState), []);
   return [courseId, setActiveCourseId];
 }
+
+// ── Japanese Romaji Hint Preference ───────────────────────────────────────────
+
+const JA_ROMAJI_STORAGE_KEY = 'la_comanda_ja_show_romaji_v1';
+
+function readStoredJaRomaji(): boolean {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(JA_ROMAJI_STORAGE_KEY);
+      if (raw === '0' || raw === 'false') return false;
+      if (raw === '1' || raw === 'true') return true;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return true;
+}
+
+let showJaRomaji: boolean = readStoredJaRomaji();
+const romajiListeners = new Set<(show: boolean) => void>();
+
+export function getShowJaRomaji(): boolean {
+  return showJaRomaji;
+}
+
+export function setShowJaRomaji(next: boolean): void {
+  if (next === showJaRomaji) return;
+  showJaRomaji = next;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(JA_ROMAJI_STORAGE_KEY, next ? '1' : '0');
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  for (const fn of romajiListeners) {
+    fn(next);
+  }
+}
+
+export function useShowJaRomaji(): [boolean, (next: boolean) => void] {
+  const [show, setShow] = useState<boolean>(() => getShowJaRomaji());
+  useEffect(() => {
+    romajiListeners.add(setShow);
+    return () => {
+      romajiListeners.delete(setShow);
+    };
+  }, []);
+  return [show, setShowJaRomaji];
+}

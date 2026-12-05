@@ -3,6 +3,7 @@ import { CURRICULUM_TOPICS } from '../../data/topics';
 import { getCourseVocabCatalog } from '../../courses/courseRegistry';
 import { StudyHubTab } from '../../types/game';
 import { soundFX } from '../../utils/sound';
+import { CourseSwitcherPill } from '../CourseSwitcherPill';
 import { ArrowLeft, Coins, ShoppingBag } from 'lucide-react';
 
 interface StudyHubTabsAndHeaderProps {
@@ -74,15 +75,19 @@ export const StudyHubTabsAndHeader: React.FC<StudyHubTabsAndHeaderProps> = ({
           ))}
         </nav>
 
-        <div className="px-2 py-1.5 rounded-xl bg-[#341E2B] text-[#FDE68A] font-mono font-bold text-[11px] shadow-[0_3px_0_#1A0D14] flex items-center gap-1 shrink-0 tabular-nums">
-          <Coins className="w-3 h-3 text-[#F7BA55]" />
-          <span>{tips.toLocaleString()}</span>
+        <div className="flex items-center gap-1 shrink-0">
+          <CourseSwitcherPill compact />
+          <div className="px-2 py-1.5 rounded-xl bg-[#341E2B] text-[#FDE68A] font-mono font-bold text-[11px] shadow-[0_3px_0_#1A0D14] flex items-center gap-1 shrink-0 tabular-nums">
+            <Coins className="w-3 h-3 text-[#F7BA55]" />
+            <span>{tips.toLocaleString()}</span>
+          </div>
         </div>
       </header>
 
       {/* Desktop Hub Header & 4 Tabs */}
       <header className="hidden desktop:flex cozy-slab-plum rounded-3xl px-6 py-4 flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
+          <CourseSwitcherPill />
           <button
             type="button"
             onClick={() => {

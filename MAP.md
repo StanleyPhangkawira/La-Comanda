@@ -67,7 +67,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `PlaytestShiftToolbar.tsx`, `PlaytestStudioView.tsx` + `/src/components/playtest/{buildPlaytestFloorProps,dispatchPlaytestEditorMove,usePlaytestStudioHandlers,PlaytestStudioStageArea,PlaytestStudioEditorAndDock,buildEditorRadialCallbacks,PlaytestStudioHudAndModals}.*`, `ScreenTransitionOverlay.tsx`, `AudioVolumeControl.tsx`.
   - `/src/components/floor/{floorCoords,floorSeatsAndTiles,FloorSharedSvgDefs,floorUpgradeVisualFlags,FloorSharedWidgetsSVGs}.*` — Shared floor coordinates, seats/tiles helpers, SVG defs, `DECOR_UPGRADE_BEATS` (`x6`/`x11`/`x17`/`x23`) visual flags, and hearts/widgets.
 - **Menus, Service Map, Study Hub & Almanac**:
-  - `MainMenuView.tsx` + `/src/components/menu/{MainMenuDesktopView,MainMenuSceneBackdrop,MainMenuMobileView,MainMenuSettingsModal,MainMenuPlaytestModal}.tsx`.
+  - `MainMenuView.tsx` + `CourseSwitcherPill.tsx` + `/src/components/menu/{MainMenuDesktopView,MainMenuSceneBackdrop,MainMenuMobileView,MainMenuSettingsModal,MainMenuPlaytestModal}.tsx`.
   - `ServiceMapView.tsx` + `/src/components/map/{serviceMapBadges,serviceMapCoords,ServiceMapDock,ServiceMapRoad,ServiceMapWorldTabs}.*` — 12 Worlds / 384 Shifts (4 Acts × 8 nodes/world) campaign map with `SRS`/`MID`/`RUSH`/`BOSS` milestone badges and `2p`/`4p`/`6p` table composition labels.
   - `StudyShopHubView.tsx` + `/src/components/study/{StudyHubPracticeModal,StudyHubTabsAndHeader,StudyHubTopicsAndRecipes}.tsx`, `BistroShopModal.tsx`.
   - `AlmanacView.tsx` + `/src/components/almanac/{AlmanacFilterBar,almanacFiltersAndPagination,AlmanacHeaderAndDrillBar,AlmanacWordGrid}.*`, `AlmanacWordModal.tsx` — Windowed 60-card paginated Almanac over 4,619 catalog items.

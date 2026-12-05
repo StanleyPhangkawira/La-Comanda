@@ -21,6 +21,7 @@ import {
   segmentJapaneseSentence,
   selectDueCourseVocab,
 } from '../courseSessionHelpers';
+import { getShowJaRomaji } from '../activeCourse';
 import { JA_STEPS } from './jaCurriculum';
 import {
   JA_ALMANAC_CATALOG,
@@ -84,7 +85,9 @@ export function buildJaVocabTicket(
       tableLabel,
       dishName: target.english,
       isWordTranslation: isSingleWord,
-      englishPrompt: `Choose the Japanese for "${target.english}" (${target.romaji}).`,
+      englishPrompt: getShowJaRomaji()
+        ? `Choose the Japanese for "${target.english}" (${target.romaji}).`
+        : `Choose the Japanese for "${target.english}".`,
       spanishPrompt: isSingleWord ? `"${target.english}"` : `___、お願いします。`,
       choices: dedupeChoices(displayTarget, shuffleArray(distractorPool).slice(0, 6)),
       correctAnswer: displayTarget,
@@ -238,7 +241,9 @@ function buildJaStepTicketCore(
         inputMode: 'SCRAMBLE',
         tableLabel,
         dishName: n.english,
-        englishPrompt: `Build: "This is ${n.english}." (kore wa ${n.romaji} desu)`,
+        englishPrompt: getShowJaRomaji()
+          ? `Build: "This is ${n.english}." (kore wa ${n.romaji} desu)`
+          : `Build: "This is ${n.english}."`,
         spanishPrompt: `This is ${n.english}.`,
         scrambleTokens: shuffleArray([...tokens, 'を']),
         correctAnswer: tokens.join(''),
@@ -301,7 +306,9 @@ function buildJaStepTicketCore(
       inputMode: mode,
       tableLabel,
       dishName: n.english,
-      englishPrompt: `Link the two nouns: "my ${n.english}" (watashi ___ ${n.romaji}).`,
+      englishPrompt: getShowJaRomaji()
+        ? `Link the two nouns: "my ${n.english}" (watashi ___ ${n.romaji}).`
+        : `Link the two nouns: "my ${n.english}".`,
       spanishPrompt: `わたし ___ ${formatJaDisplay(n)}`,
       choices: mode === 'BINARY_TOGGLE' ? ['の', 'を'] : undefined,
       correctAnswer: 'の',

@@ -2,6 +2,7 @@ import React from 'react';
 import { Crown, Lock, RefreshCw, ShieldAlert, Star } from 'lucide-react';
 import { StarDifficulty, WorldConfig } from '../../types/game';
 import { soundFX } from '../../utils/sound';
+import { CourseSwitcherPill } from '../CourseSwitcherPill';
 import { WorldActChunk } from './serviceMapCoords';
 
 interface ServiceMapWorldTabsProps {
@@ -21,6 +22,7 @@ export const ServiceMapWorldTabs: React.FC<ServiceMapWorldTabsProps> = ({
   onSelectSector,
 }) => (
   <div className="flex items-center gap-2.5 overflow-x-auto bistro-scroll-none pb-1.5">
+    <CourseSwitcherPill />
     {worlds.map((w) => {
       const stats = starsByWorld[w.worldNumber] || { earned: 0, max: 96 };
       const unlocked = Boolean(unlockedByWorld[w.worldNumber]);

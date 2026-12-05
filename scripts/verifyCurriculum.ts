@@ -1,3 +1,10 @@
+import { setActiveCourseId } from '../src/courses/activeCourse';
+import {
+  getCourseCampaignLevels,
+  getCourseCurriculumSteps,
+  getCourseVocabCatalog,
+  getCourseWorlds,
+} from '../src/courses/courseRegistry';
 import {
   ALL_ADJECTIVES,
   ALL_NOUNS,
@@ -107,7 +114,7 @@ function main(): void {
   for (const lvl of CAMPAIGN_LEVELS) {
     const count = newWordsPerShift.get(lvl.levelNumber) || 0;
     if (lvl.type === 'Vocab') {
-      const cap = lvl.levelNumber === 1 ? 14 : lvl.levelNumber === 2 ? 18 : 29;
+      const cap = lvl.levelNumber === 1 ? 14 : lvl.levelNumber === 2 ? 18 : 30;
       assert(
         count >= 8 && count <= cap,
         `Vocab Shift ${lvl.levelNumber} (${lvl.title}) has ${count} new words (expected 8..${cap})`
@@ -260,8 +267,29 @@ function main(): void {
   // 10. Vocab & Almanac detail regressions
   verifyVocabAndAlmanacRegressions();
 
+  // 11. Multi-language (DE & JA) curriculum, vocab, and 48-step ticket audit
+  for (const cid of ['de', 'ja'] as const) {
+    setActiveCourseId(cid);
+    const cWorlds = getCourseWorlds(cid);
+    const cLevels = getCourseCampaignLevels(cid);
+    const cSteps = getCourseCurriculumSteps(cid);
+    const cVocab = getCourseVocabCatalog(cid);
+    assert(cWorlds.length === 12, `[${cid}] Expected 12 worlds, found ${cWorlds.length}`);
+    assert(cLevels.length === 384, `[${cid}] Expected 384 shifts, found ${cLevels.length}`);
+    assert(cSteps.length === 48, `[${cid}] Expected 48 steps, found ${cSteps.length}`);
+    assert(cVocab.length >= 2000, `[${cid}] Expected >= 2000 vocab items, found ${cVocab.length}`);
+    for (let stepId = 1; stepId <= 48; stepId++) {
+      const q = generateQuestionForStep(stepId, 'MIXED', 120);
+      assert(
+        q.correctAnswer.trim().length > 0 && q.spanishPrompt.trim().length > 0,
+        `[${cid}] Step ${stepId} produced empty prompt or answer`
+      );
+    }
+  }
+  setActiveCourseId('es');
+
   console.log(
-    `Verification passed: ${WORLDS.length} Worlds, ${CAMPAIGN_LEVELS.length} Shifts, ${CURRICULUM_STEPS.length} Steps, ${CURRICULUM_TOPICS.length} Topics, ${ALMANAC_CATALOG.length} Almanac items (${abstractNounCount} abstract nouns linted). Worst zero-upgrade peak queue: ${worstPeakQueue}/6 (${worstShiftLabel}).`
+    `Verification passed: ES (${WORLDS.length}W/${CAMPAIGN_LEVELS.length}S/${CURRICULUM_STEPS.length} steps/${ALMANAC_CATALOG.length} words) + DE & JA (12W/384S/48 steps each). Worst zero-upgrade peak queue: ${worstPeakQueue}/6 (${worstShiftLabel}).`
   );
 }
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useActiveCourse, useShowJaRomaji } from '../../courses/activeCourse';
 import { getCourseCampaignLevels } from '../../courses/courseRegistry';
 import { AudioVolumeControl } from '../AudioVolumeControl';
 import { soundFX } from '../../utils/sound';
@@ -44,7 +45,11 @@ export const MainMenuSettingsModal: React.FC<MainMenuSettingsModalProps> = ({
   onCancelConfirmReset,
   onConfirmReset,
   onClose,
-}) => (
+}) => {
+  const [activeCourse] = useActiveCourse();
+  const [showJaRomaji, setShowJaRomaji] = useShowJaRomaji();
+
+  return (
   <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 z-50">
     <div className="max-w-[360px] sm:max-w-[490px] mobile-landscape:max-w-[520px] w-full cozy-slab-plum rounded-[22px] p-2">
       <div className="cozy-slab-cream rounded-[16px] p-3 text-[#2A1824] space-y-2.5 overflow-hidden">
@@ -88,6 +93,27 @@ export const MainMenuSettingsModal: React.FC<MainMenuSettingsModalProps> = ({
               onToggleMute={onToggleSfxMute}
               onChangeVolume={onChangeSfxVolume}
             />
+            {activeCourse === 'ja' && (
+              <div className="flex items-center justify-between gap-2 pt-1.5 mt-1 border-t border-dashed border-[#DFCEB2]">
+                <span className="font-display font-bold text-xs text-[#2A1824]">
+                  Romaji Hints (JA)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    setShowJaRomaji(!showJaRomaji);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] cursor-pointer transition-colors ${
+                    showJaRomaji
+                      ? 'bg-[#2B7A67] text-white shadow-[0_2px_0_#1A4E41]'
+                      : 'bg-[#E5D4B7] text-[#5C3D4B] shadow-[0_2px_0_#BEA986]'
+                  }`}
+                >
+                  {showJaRomaji ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2 mobile-landscape:col-span-5">
@@ -183,4 +209,5 @@ export const MainMenuSettingsModal: React.FC<MainMenuSettingsModalProps> = ({
       </div>
     </div>
   </div>
-);
+  );
+};

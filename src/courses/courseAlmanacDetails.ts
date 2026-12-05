@@ -25,6 +25,67 @@ function buildGermanVerbTable(v: DeVerbEntry): AlmanacVerbTable {
   };
 }
 
+function buildJapaneseVerbTable(item: VocabItem): AlmanacVerbTable | undefined {
+  const base = item.headword.split(/[（(]/)[0].trim();
+  if (!base) return undefined;
+
+  let stem = base;
+  let teForm = `${base}て`;
+  let patternLabel = 'Japanese Verb (Polite ～ます)';
+
+  if (base.endsWith('ます')) {
+    stem = base.slice(0, -2);
+    teForm = `${stem}て`;
+  } else if (base.endsWith('する')) {
+    stem = `${base.slice(0, -2)}し`;
+    teForm = `${stem}て`;
+    patternLabel = 'Suru Verb (～する)';
+  } else if (base.endsWith('る')) {
+    stem = base.slice(0, -1);
+    teForm = `${stem}て`;
+    patternLabel = 'Ru-Verb (Ichidan)';
+  } else if (base.endsWith('う')) {
+    stem = `${base.slice(0, -1)}い`;
+    teForm = `${base.slice(0, -1)}って`;
+    patternLabel = 'U-Verb (Godan)';
+  } else if (base.endsWith('く')) {
+    stem = `${base.slice(0, -1)}き`;
+    teForm = `${base.slice(0, -1)}いて`;
+    patternLabel = 'U-Verb (Godan)';
+  } else if (base.endsWith('ぐ')) {
+    stem = `${base.slice(0, -1)}ぎ`;
+    teForm = `${base.slice(0, -1)}いで`;
+    patternLabel = 'U-Verb (Godan)';
+  } else if (base.endsWith('す')) {
+    stem = `${base.slice(0, -1)}し`;
+    teForm = `${base.slice(0, -1)}して`;
+    patternLabel = 'U-Verb (Godan)';
+  } else if (base.endsWith('つ')) {
+    stem = `${base.slice(0, -1)}ち`;
+    teForm = `${base.slice(0, -1)}って`;
+    patternLabel = 'U-Verb (Godan)';
+  } else if (base.endsWith('ぬ') || base.endsWith('ぶ') || base.endsWith('む')) {
+    const map: Record<string, string> = { ぬ: 'に', ぶ: 'び', む: 'み' };
+    stem = `${base.slice(0, -1)}${map[base.slice(-1)]}`;
+    teForm = `${base.slice(0, -1)}んで`;
+    patternLabel = 'U-Verb (Godan)';
+  } else {
+    return undefined;
+  }
+
+  return {
+    patternLabel,
+    gerund: teForm,
+    participle: `${stem}ました`,
+    rows: [
+      { person: 'Polite (～ます)', present: `${stem}ます`, preterite: `${stem}ました` },
+      { person: 'Polite Neg.', present: `${stem}ません`, preterite: `${stem}ませんでした` },
+      { person: 'Te-Form (Request)', present: teForm, preterite: `${teForm}ください` },
+      { person: 'Dictionary / Base', present: base },
+    ],
+  };
+}
+
 export function buildNonSpanishWordDetails(
   item: VocabItem,
   courseId: 'de' | 'ja'
@@ -86,6 +147,7 @@ export function buildNonSpanishWordDetails(
       forms.push({ label, value: f });
     }
     if (item.wordType === 'verb') {
+      verbTable = buildJapaneseVerbTable(item);
       usageTip = `Japanese verbs go at the end of the sentence. Use polite ～ます / ～ません forms with guests in the café!`;
     } else if (item.wordType === 'adjective') {
       usageTip = `Japanese adjectives come directly before the noun they describe (い-adjectives keep い; な-adjectives link with な before a noun).`;
