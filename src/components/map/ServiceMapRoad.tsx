@@ -5,6 +5,10 @@ import { soundFX } from '../../utils/sound';
 import { VoxelCustomerSVG } from '../VoxelCustomerSVG';
 import { MilestoneCornerBadge, renderNodeIcon } from './serviceMapBadges';
 import {
+  getWorldMapSurfaceStyle,
+  ServiceMapWorldBackdropSVG,
+} from './ServiceMapWorldBackdropSVG';
+import {
   NodeMilestoneKind,
   WorldActChunk,
   buildSmoothRoadCurve,
@@ -84,6 +88,7 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
   nodeRefs,
 }) => {
   const isMobile = variant === 'mobile';
+  const worldStyle = getWorldMapSurfaceStyle(activeWorldMeta.worldNumber);
   const actLevels = activeAct.levels;
   const desktopLayout = getDesktopRoadLayout(actLevels.length);
   const mobileLayout = getMobileRoadLayout(actLevels.length);
@@ -175,8 +180,18 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
           </button>
 
           <div
-            className={`flex items-center gap-0.5 bg-[#FFFDF7] px-2 py-0.5 rounded-full ${
-              isMobile ? 'mt-1.5 shadow-[0_2px_0_#DFD1B8]' : 'mt-2 shadow-[0_3px_0_#DFD1B8]'
+            className={`flex items-center gap-0.5 px-2 py-0.5 rounded-full ${
+              worldStyle.isNight
+                ? 'bg-[#2A1824]/95 ring-1 ring-[#FDE68A]/30'
+                : 'bg-[#FFFDF7]'
+            } ${
+              isMobile
+                ? worldStyle.isNight
+                  ? 'mt-1.5 shadow-[0_2px_0_rgba(0,0,0,0.45)]'
+                  : 'mt-1.5 shadow-[0_2px_0_#DFD1B8]'
+                : worldStyle.isNight
+                ? 'mt-2 shadow-[0_3px_0_rgba(0,0,0,0.45)]'
+                : 'mt-2 shadow-[0_3px_0_#DFD1B8]'
             }`}
           >
             {[1, 2, 3].map((s) => (
@@ -185,15 +200,25 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
                 className={`${isMobile ? 'w-2.5 h-2.5' : 'w-3 h-3'} ${
                   earnedStars >= s
                     ? 'fill-[#F7BA55] text-[#D97706]'
+                    : worldStyle.isNight
+                    ? 'text-[#6B4E61]'
                     : 'text-[#D5C3A6]'
                 }`}
               />
             ))}
           </div>
           <span
-            className={`font-display font-bold text-[#3D2432] bg-[#FFFDF7]/95 px-2 py-0.5 rounded-md truncate whitespace-nowrap ${
+            className={`font-display font-bold px-2 py-0.5 rounded-md truncate whitespace-nowrap ${
+              worldStyle.isNight
+                ? 'text-[#FEF3C7] bg-[#2A1824]/92 ring-1 ring-[#FDE68A]/25'
+                : 'text-[#3D2432] bg-[#FFFDF7]/95'
+            } ${
               isMobile
-                ? 'mt-0.5 text-[10px] shadow-[0_1.5px_0_#E7D8BE] max-w-[105px]'
+                ? worldStyle.isNight
+                  ? 'mt-0.5 text-[10px] shadow-[0_1.5px_0_rgba(0,0,0,0.45)] max-w-[105px]'
+                  : 'mt-0.5 text-[10px] shadow-[0_1.5px_0_#E7D8BE] max-w-[105px]'
+                : worldStyle.isNight
+                ? 'mt-1 text-[11px] shadow-[0_2px_0_rgba(0,0,0,0.45)] max-w-[126px]'
                 : 'mt-1 text-[11px] shadow-[0_2px_0_#E7D8BE] max-w-[126px]'
             }`}
           >
@@ -210,49 +235,64 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
       className="absolute inset-0 w-full h-full pointer-events-none"
       aria-hidden="true"
     >
-      {/* Decorative Center Placemat */}
+      {/* Bespoke Illustrated World Panorama Backdrop */}
+      <ServiceMapWorldBackdropSVG
+        worldNumber={activeWorldMeta.worldNumber}
+        svgWidth={svgWidth}
+        svgHeight={svgHeight}
+        style={worldStyle}
+      />
+
+      {/* World-Themed Center Plaque */}
       <g
-        transform={`translate(${svgWidth / 2}, ${isMobile ? 112 : 210})`}
-        opacity="0.93"
+        transform={`translate(${svgWidth / 2}, ${isMobile ? 96 : 210})`}
+        opacity="0.96"
       >
-        <rect x="-140" y="-23" width="280" height="48" rx="24" fill="#DFCEB2" />
-        <rect x="-140" y="-27" width="280" height="46" rx="23" fill="#F5EAD4" />
+        <rect x="-156" y="-21" width="312" height="44" rx="22" fill={worldStyle.plaqueShadow} opacity="0.88" />
+        <rect
+          x="-156"
+          y="-25"
+          width="312"
+          height="44"
+          rx="22"
+          fill={worldStyle.plaqueBg}
+          stroke={worldStyle.plaqueBorder}
+          strokeWidth="2.5"
+        />
+        <circle cx="-136" cy="-3" r="4.5" fill={worldStyle.plaqueBorder} opacity="0.85" />
+        <circle cx="136" cy="-3" r="4.5" fill={worldStyle.plaqueBorder} opacity="0.85" />
         <text
           x="0"
-          y="1"
+          y="2"
           textAnchor="middle"
-          fill="#8D4B28"
+          fill={worldStyle.plaqueText}
           fontSize="13"
           fontWeight="800"
           fontFamily="Fredoka, sans-serif"
+          letterSpacing="0.5"
         >
           {plaqueLabel}
         </text>
       </g>
 
-      {/* Bistro Tabletop Props */}
-      <g transform={`translate(${isMobile ? 175 : 220}, ${isMobile ? 425 : 212})`} opacity="0.92">
-        <ellipse cx="4" cy="7" rx="22" ry="15" fill="#2A1824" opacity="0.16" />
-        <ellipse cx="0" cy="3" rx="22" ry="15" fill="#3B2331" />
-        <ellipse cx="0" cy="0" rx="17" ry="11" fill="#64748B" />
-        <rect x="16" y="-2.5" width="18" height="5" rx="2.5" fill="#9A5B32" />
-        <circle cx="-5" cy="-1" r="4" fill="#F7BA55" />
-        <circle cx="5" cy="2" r="3" fill="#D94E5D" />
-      </g>
+      {/* Road Outer Curb / 3D Shadow */}
+      {coords.slice(0, -1).map((coord, idx) => {
+        const next = coords[idx + 1];
+        const isHairpin = !isMobile && idx === desktopLayout.hairpinIndex;
+        return (
+          <path
+            key={`road-curb-${idx}`}
+            d={buildSmoothRoadCurve(coord, next, isHairpin)}
+            fill="none"
+            stroke={worldStyle.roadOuter}
+            strokeOpacity={worldStyle.isNight ? '0.68' : '0.42'}
+            strokeWidth={isMobile ? '30' : '28'}
+            strokeLinecap="round"
+          />
+        );
+      })}
 
-      <g
-        transform={`translate(${isMobile ? svgWidth - 260 : 780}, ${isMobile ? 415 : 210})`}
-        opacity="0.92"
-      >
-        <ellipse cx="-11" cy="6" rx="15" ry="11" fill="#2A1824" opacity="0.14" />
-        <ellipse cx="-14" cy="3" rx="15" ry="11" fill="#DFCEB2" />
-        <ellipse cx="-14" cy="1" rx="14" ry="10" fill="#FFFDF7" />
-        <circle cx="-14" cy="1" r="7" fill="#6F4E37" />
-        <path d="M 10 -4 Q 22 -12 30 0 Q 20 10 10 -4 Z" fill="#B86B29" />
-        <path d="M 10 -6 Q 22 -14 30 -2 Q 20 8 10 -6 Z" fill="#E9973E" />
-      </g>
-
-      {/* Road Base Shadow */}
+      {/* Road Terrace Surface */}
       {coords.slice(0, -1).map((coord, idx) => {
         const next = coords[idx + 1];
         const isHairpin = !isMobile && idx === desktopLayout.hairpinIndex;
@@ -261,8 +301,8 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
             key={`road-bg-${idx}`}
             d={buildSmoothRoadCurve(coord, next, isHairpin)}
             fill="none"
-            stroke="#E7D5B8"
-            strokeWidth={isMobile ? '24' : '22'}
+            stroke={worldStyle.roadBase}
+            strokeWidth={isMobile ? '22' : '20'}
             strokeLinecap="round"
           />
         );
@@ -280,8 +320,8 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
             <path
               d={d}
               fill="none"
-              stroke={cleared && activeWorldUnlocked ? '#2E856E' : '#C8B28E'}
-              strokeWidth="7"
+              stroke={cleared && activeWorldUnlocked ? worldStyle.roadCleared : worldStyle.roadPending}
+              strokeWidth="7.5"
               strokeDasharray={cleared && activeWorldUnlocked ? 'none' : '11 10'}
               strokeLinecap="round"
             />
@@ -289,8 +329,8 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
               <path
                 d={d}
                 fill="none"
-                stroke="#F7BA55"
-                strokeWidth="2.6"
+                stroke={worldStyle.roadSpark}
+                strokeWidth="2.8"
                 strokeDasharray="6 14"
                 strokeLinecap="round"
               />
@@ -316,24 +356,15 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
           style={{ width: `${svgWidth}px`, height: `${svgHeight}px` }}
         >
           <div
-            className="absolute inset-0 opacity-25 pointer-events-none"
+            className="absolute inset-x-0 top-0 h-2.5 opacity-60 pointer-events-none z-[1]"
             style={{
-              backgroundImage: 'radial-gradient(#D8A656 1.5px, transparent 1.5px)',
-              backgroundSize: '28px 28px',
+              backgroundImage: `repeating-linear-gradient(90deg, ${worldStyle.awningA} 0 22px, ${worldStyle.awningB} 22px 44px)`,
             }}
           />
           <div
-            className="absolute inset-x-0 top-0 h-2.5 opacity-35 pointer-events-none"
+            className="absolute inset-x-0 bottom-0 h-2.5 opacity-60 pointer-events-none z-[1]"
             style={{
-              backgroundImage:
-                'repeating-linear-gradient(90deg, #D94E5D 0 22px, transparent 22px 44px)',
-            }}
-          />
-          <div
-            className="absolute inset-x-0 bottom-0 h-2.5 opacity-35 pointer-events-none"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(90deg, #2E856E 0 22px, transparent 22px 44px)',
+              backgroundImage: `repeating-linear-gradient(90deg, ${worldStyle.awningA} 0 22px, ${worldStyle.awningB} 22px 44px)`,
             }}
           />
           {roadSvg}
@@ -344,19 +375,20 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
   }
 
   return (
-    <div className="relative w-full aspect-[1000/420] bg-[#FBF4E6] overflow-hidden">
+    <div
+      className="relative w-full aspect-[1000/420] overflow-hidden"
+      style={{ background: worldStyle.viewportBg }}
+    >
       <div
-        className="absolute inset-x-0 top-0 h-3 opacity-35"
+        className="absolute inset-x-0 top-0 h-3 opacity-60 z-[1]"
         style={{
-          backgroundImage:
-            'repeating-linear-gradient(90deg, #D94E5D 0 24px, transparent 24px 48px)',
+          backgroundImage: `repeating-linear-gradient(90deg, ${worldStyle.awningA} 0 24px, ${worldStyle.awningB} 24px 48px)`,
         }}
       />
       <div
-        className="absolute inset-x-0 bottom-0 h-3 opacity-35"
+        className="absolute inset-x-0 bottom-0 h-3 opacity-60 z-[1]"
         style={{
-          backgroundImage:
-            'repeating-linear-gradient(90deg, #2E856E 0 24px, transparent 24px 48px)',
+          backgroundImage: `repeating-linear-gradient(90deg, ${worldStyle.awningA} 0 24px, ${worldStyle.awningB} 24px 48px)`,
         }}
       />
       {roadSvg}

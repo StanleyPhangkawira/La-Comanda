@@ -8,7 +8,7 @@ import { useEditorHideOsCursor } from '../../state/roomEditorInteractionStore';
 
 export type { World1HybridSvgOverlayProps };
 
-export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
+export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = React.memo(({
   floorSimStore,
   drinkCooldownSec = 18,
   svgRef,
@@ -303,4 +303,4 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = ({
       )}
     </svg>
   );
-};
+});

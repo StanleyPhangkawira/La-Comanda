@@ -4,6 +4,8 @@ import type {
   FloorSlab,
   RoomCustomizationExtra,
   RoomElevationZone,
+  RoomStaircase,
+  RoomWallPanel,
 } from '../../utils/roomCustomizationTypes';
 import { getCrossWorldMaterialById } from '../../utils/editor/crossWorldMaterials';
 import {
@@ -136,6 +138,25 @@ function addContourPerimeterLip(params: {
   }
 }
 
+function subtractBlockedIntervals(
+  length: number,
+  blocked: Array<[number, number]>
+): Array<[number, number]> {
+  if (blocked.length === 0) return [[0, length]];
+  const sorted = blocked
+    .map(([a, b]) => [Math.max(0, Math.min(a, b)), Math.min(length, Math.max(a, b))] as [number, number])
+    .filter(([a, b]) => b - a > 1)
+    .sort((u, v) => u[0] - v[0]);
+  const out: Array<[number, number]> = [];
+  let cursor = 0;
+  for (const [a, b] of sorted) {
+    if (a > cursor + 4) out.push([cursor, a]);
+    cursor = Math.max(cursor, b);
+  }
+  if (length > cursor + 4) out.push([cursor, length]);
+  return out;
+}
+
 function addSlabPerimeterRailing(params: {
   slab: FloorSlab;
   zoneGrp: THREE.Group;
@@ -143,42 +164,111 @@ function addSlabPerimeterRailing(params: {
   centerY: number;
   usePbr: boolean;
   trimHex: string;
+  staircases?: readonly RoomStaircase[];
+  wallPanels?: readonly RoomWallPanel[];
 }): (() => void) | null {
-  const { slab, zoneGrp, centerX, centerY, usePbr, trimHex } = params;
+  const { slab, zoneGrp, centerX, centerY, usePbr, trimHex, staircases, wallPanels } = params;
   if (slab.railingMode === 'NONE' || slab.contour.length < 3 || slab.elevationY < 4) return null;
 
   const inset = 5;
-  const pts: Array<{ x: number; y: number }> = [];
+  const ringPts: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < slab.contour.length; i++) {
     const [x, y] = slab.contour[i];
     const dx = centerX - x;
     const dy = centerY - y;
     const len = Math.hypot(dx, dy) || 1;
-    pts.push({ x: x + (dx / len) * inset, y: y + (dy / len) * inset });
+    ringPts.push({ x: x + (dx / len) * inset, y: y + (dy / len) * inset });
   }
-  if (pts.length >= 3) pts.push({ x: pts[0].x, y: pts[0].y });
 
-  const built = buildFenceRunGroup3D(
-    {
-      id: `slab_rail_${slab.id}`,
-      styleId:
-        slab.railingStyleId ??
-        (slab.materialStyle === 'GLASS_SKY' ? 'fence_cafe_glass' : 'fence_wrought_iron'),
-      points: pts,
-      elevationY: slab.elevationY,
-      tintHex: trimHex,
-    },
-    usePbr,
-    undefined,
-    0,
-    true
-  );
-  built.group.name = `slab_railing_3d_${slab.id}`;
-  // Position in local zoneGrp coordinates (fence builder positions in world coords, so shift by -wxCenter/-wzCenter)
+  const stairLandings: Array<{ x: number; y: number; halfGap: number }> = [];
+  for (const st of staircases ?? []) {
+    if (Math.abs(st.topY - slab.elevationY) > 28) continue;
+    const dirX = Math.sin(st.rotationY);
+    const dirY = -Math.cos(st.rotationY);
+    stairLandings.push({
+      x: st.x + dirX * (st.run * 0.5),
+      y: st.y + dirY * (st.run * 0.5),
+      halfGap: st.width * 0.5 + 8,
+    });
+  }
+
+  const styleId =
+    slab.railingStyleId ??
+    (slab.materialStyle === 'GLASS_SKY' ? 'fence_cafe_glass' : 'fence_wrought_iron');
   const [wxC, , wzC] = canonToWorld3D(centerX, centerY, 0);
-  built.group.position.set(-wxC, 0, -wzC);
-  zoneGrp.add(built.group);
-  return built.dispose;
+  const disposers: Array<() => void> = [];
+
+  for (let i = 0; i < ringPts.length; i++) {
+    const rawA = slab.contour[i];
+    const rawB = slab.contour[(i + 1) % slab.contour.length];
+    const a = ringPts[i];
+    const b = ringPts[(i + 1) % ringPts.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const segLen = Math.hypot(ex, ey);
+    if (segLen < 12) continue;
+    const ux = ex / segLen;
+    const uy = ey / segLen;
+
+    const midRawX = (rawA[0] + rawB[0]) * 0.5;
+    const midRawY = (rawA[1] + rawB[1]) * 0.5;
+    const enclosedByWall = (wallPanels ?? []).some((wp) => {
+      if (wp.bottomY > slab.elevationY + 8 || wp.bottomY + wp.height < slab.elevationY + 36) {
+        return false;
+      }
+      const wtx = Math.cos(wp.rotationY);
+      const wty = Math.sin(wp.rotationY);
+      const relX = midRawX - wp.x;
+      const relY = midRawY - wp.y;
+      const along = relX * wtx + relY * wty;
+      const perp = Math.abs(-relX * wty + relY * wtx);
+      const parallel = Math.abs(ux * wtx + uy * wty) > 0.85;
+      return parallel && perp <= wp.thickness * 0.5 + 22 && Math.abs(along) <= wp.length * 0.5 + 12;
+    });
+    if (enclosedByWall) continue;
+
+    const blocked: Array<[number, number]> = [];
+    for (const st of stairLandings) {
+      const rx = st.x - a.x;
+      const ry = st.y - a.y;
+      const proj = rx * ux + ry * uy;
+      const perp = Math.abs(-rx * uy + ry * ux);
+      if (perp <= 34 && proj >= -st.halfGap && proj <= segLen + st.halfGap) {
+        blocked.push([proj - st.halfGap, proj + st.halfGap]);
+      }
+    }
+
+    const runs = subtractBlockedIntervals(segLen, blocked);
+    for (let rIdx = 0; rIdx < runs.length; rIdx++) {
+      const [s0, s1] = runs[rIdx];
+      if (s1 - s0 < 12) continue;
+      const built = buildFenceRunGroup3D(
+        {
+          id: `slab_rail_${slab.id}_${i}_${rIdx}`,
+          styleId,
+          points: [
+            { x: a.x + ux * s0, y: a.y + uy * s0 },
+            { x: a.x + ux * s1, y: a.y + uy * s1 },
+          ],
+          elevationY: slab.elevationY,
+          tintHex: trimHex,
+        },
+        usePbr,
+        undefined,
+        0,
+        true
+      );
+      built.group.name = `slab_railing_3d_${slab.id}_${i}_${rIdx}`;
+      built.group.position.set(-wxC, 0, -wzC);
+      zoneGrp.add(built.group);
+      disposers.push(built.dispose);
+    }
+  }
+
+  if (disposers.length === 0) return null;
+  return () => {
+    for (const fn of disposers) fn();
+  };
 }
 
 /**
@@ -192,9 +282,11 @@ export function buildFloorSlabGroup3D(
     usePbr: boolean;
     activeMaterials?: RoomCustomizationExtra['activeMaterials'];
     defaultFloorSwatchId?: string | null;
+    staircases?: readonly RoomStaircase[];
+    wallPanels?: readonly RoomWallPanel[];
   }
 ): BuiltEntity3D {
-  const { usePbr, activeMaterials, defaultFloorSwatchId = null } = opts;
+  const { usePbr, activeMaterials, defaultFloorSwatchId = null, staircases, wallPanels } = opts;
   const f = createExperimentalPbrFactory();
   const makeMat = (
     color: string,
@@ -389,6 +481,8 @@ export function buildFloorSlabGroup3D(
     centerY: bounds.centerY,
     usePbr,
     trimHex: trimColor,
+    staircases,
+    wallPanels,
   });
 
   return {

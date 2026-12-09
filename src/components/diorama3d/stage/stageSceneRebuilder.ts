@@ -9,6 +9,10 @@ import {
   RoomCustomizationExtra,
 } from '../../../utils/roomCustomizationTypes';
 import { createWorld1MaterialPool } from '../world1LightingAndMats';
+import {
+  enablePbrShadowsOnHierarchy,
+  setStylizedPbrBevelsEnabled,
+} from '../world1StylizedPbr';
 import { bakeWorld1RoomTextures, buildWorld1RoomShell } from '../world1RoomBuilder';
 import { buildWorld1FloorZones3D } from '../world1FloorZones3D';
 import { buildWorld1ArchProps } from '../world1ArchPropsBuilder';
@@ -23,6 +27,7 @@ import { getDefaultLightingMoodForExperimentalWorld } from '../experimental/buil
 import { getCrossWorldMaterialById } from '../../../utils/editor/crossWorldMaterials';
 import { resolveDioramaThemeForSwatch } from '../svgTextureRasterizer';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
+import { getEffectiveStageRoomLookConfig } from '../../../state/roomLookStore';
 
 export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
   return resolveDioramaThemeForSwatch(swatchId, null);
@@ -48,8 +53,17 @@ export function rebuildStageWorldManagers(params: {
   worldNumber: number;
   bonusThemeId: Diorama2DThemeId | null;
   tableMaterialId?: string | null;
+  stylizedPbrPrototype?: boolean;
 }): () => void {
-  const { scene, renderer, handles: h, worldNumber, bonusThemeId, tableMaterialId = null } = params;
+  const {
+    scene,
+    renderer,
+    handles: h,
+    worldNumber,
+    bonusThemeId,
+    tableMaterialId = null,
+    stylizedPbrPrototype = false,
+  } = params;
   const theme = bonusThemeId
     ? getDioramaThemeById(bonusThemeId)
     : getDioramaThemeForWorld(worldNumber);
@@ -79,13 +93,24 @@ export function rebuildStageWorldManagers(params: {
   h.mats?.dispose();
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const mats = createWorld1MaterialPool(theme);
-  const tableMats = tableTheme === theme ? mats : createWorld1MaterialPool(tableTheme);
+  setStylizedPbrBevelsEnabled(stylizedPbrPrototype);
+  const mats = createWorld1MaterialPool(theme, { stylizedPbr: stylizedPbrPrototype });
+  const tableMats =
+    tableTheme === theme
+      ? mats
+      : createWorld1MaterialPool(tableTheme, { stylizedPbr: stylizedPbrPrototype });
   const tablesMgr = buildWorld1TablesManager(tableMats, tableTheme, maxAniso);
   const stationsMgr = buildWorld1Stations(mats, theme);
   const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
   const people3DMgr = buildWorld1People3D(mats);
   const people2DMgr = buildWorld1People2DBillboards(mats, maxAniso);
+
+  if (stylizedPbrPrototype) {
+    enablePbrShadowsOnHierarchy(tablesMgr.group);
+    enablePbrShadowsOnHierarchy(stationsMgr.group);
+    enablePbrShadowsOnHierarchy(patioAwningMgr.group);
+    enablePbrShadowsOnHierarchy(people3DMgr.group);
+  }
 
   scene.add(tablesMgr.group);
   scene.add(stationsMgr.group);
@@ -220,6 +245,13 @@ export function rebuildStageRoomAndArchProps(params: {
     customShape,
     customLayout,
   });
+  if (mats.stylizedPbr) {
+    archProps.group.children.forEach((child) => {
+      if (child.name.startsWith('planter_3d_') || child.name === 'cocina_range_hood') {
+        enablePbrShadowsOnHierarchy(child);
+      }
+    });
+  }
   archProps.group.visible = !isExperimental;
   scene.add(archProps.group);
   h.archProps = archProps;
@@ -249,10 +281,23 @@ export function applyStagePbrLighting(params: {
   worldNumber: number;
   bonusThemeId: Diorama2DThemeId | null;
   isExperimental: boolean;
+  stylizedPbrPrototype?: boolean;
   customizationExtra: RoomCustomizationExtra | null;
   isOutage: boolean;
+  roomWidth?: number;
+  roomDepth?: number;
 }): void {
-  const { rig, worldNumber, bonusThemeId, isExperimental, customizationExtra, isOutage } = params;
+  const {
+    rig,
+    worldNumber,
+    bonusThemeId,
+    isExperimental,
+    stylizedPbrPrototype = false,
+    customizationExtra,
+    isOutage,
+    roomWidth,
+    roomDepth,
+  } = params;
   const theme = bonusThemeId
     ? getDioramaThemeById(bonusThemeId)
     : getDioramaThemeForWorld(worldNumber);
@@ -267,9 +312,13 @@ export function applyStagePbrLighting(params: {
 
   rig.applyConfig(resolvedConfig, {
     isExperimental,
+    stylizedPbrPrototype,
     isSoftwareGl: IS_SOFTWARE_GL,
     isOutage,
     fallbackBackdropHex: theme.exterior.backdropTop,
+    roomWidth,
+    roomDepth,
+    lookConfig: getEffectiveStageRoomLookConfig(),
   });
 }
 

@@ -29,6 +29,7 @@ import {
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { createPaperDollSpriteCache } from './people2dSvgLayerSplitter';
+import { getDevicePerfProfile } from '../../utils/devicePerfTier';
 import {
   animatePaperDollActor,
   bindPaperDollBundle,
@@ -102,7 +103,11 @@ export function buildWorld1People2DBillboards(
     depthWrite: false,
   });
 
-  const spriteCache = createPaperDollSpriteCache(180, maxAnisotropy);
+  const perfProfile = getDevicePerfProfile();
+  const spriteCache = createPaperDollSpriteCache(
+    perfProfile.paperDollCacheLimit,
+    Math.min(maxAnisotropy, perfProfile.maxAnisotropy)
+  );
   const actors = new Map<string, PaperDollActor>();
 
   const updateActorBillboard = (
@@ -393,7 +398,7 @@ export function buildWorld1People2DBillboards(
             isHappy: isSeatHappy,
             colorId: cust.colorId ?? party.colorId,
             phase: party.phase,
-            hideReadingMenu: true,
+            hideReadingMenu: false,
           })
         );
         updateActorBillboard(
@@ -404,7 +409,7 @@ export function buildWorld1People2DBillboards(
           CHAIR_3D_SEAT_Y + 18,
           bundle
         );
-        syncActorReadingMenuBook3D(actor, isReadingMenu, seat.facing, overlayShared);
+        syncActorReadingMenuBook3D(actor, false, seat.facing, overlayShared);
       });
     });
 

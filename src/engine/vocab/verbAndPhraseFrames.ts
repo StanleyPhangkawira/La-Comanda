@@ -272,7 +272,7 @@ export function buildPhraseFrames(
       {
         frameId: `pf_ex_cloze_${item.id}`,
         mode: 'CLOZE',
-        englishPrompt: `${item.exampleEn} (${item.english})`,
+        englishPrompt: item.exampleEn,
         spanishPrompt: blankedEs,
         correctAnswer: span,
         acceptedAlternatives: [span, hw],

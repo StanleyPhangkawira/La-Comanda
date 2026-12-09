@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { soundFX } from '../utils/sound';
 
-export type ShiftVisualStyle = 'CLASSIC' | 'DIORAMA' | 'THREE_D';
+export type ShiftVisualStyle = 'CLASSIC' | 'DIORAMA' | 'THREE_D' | 'THREE_D_PBR';
 
 export function usePlaytestShiftSettings() {
   const [unlockAllLevels, setUnlockAllLevels] = useState<boolean>(() => {
@@ -26,11 +26,8 @@ export function usePlaytestShiftSettings() {
   const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
     try {
       const saved = window.localStorage.getItem('la_comanda_visual_style_v2');
-      if (saved === 'THREE_D' || saved === 'CLASSIC') {
+      if (saved === 'THREE_D' || saved === 'THREE_D_PBR') {
         return saved;
-      }
-      if (saved === 'DIORAMA') {
-        return 'THREE_D';
       }
       return 'THREE_D';
     } catch {
@@ -41,7 +38,7 @@ export function usePlaytestShiftSettings() {
   const handleToggleVisualStyle = useCallback(() => {
     soundFX.playUiClick();
     setVisualStyle((prev) => {
-      const next: ShiftVisualStyle = prev === 'THREE_D' ? 'CLASSIC' : 'THREE_D';
+      const next: ShiftVisualStyle = prev === 'THREE_D_PBR' ? 'THREE_D' : 'THREE_D_PBR';
       try {
         window.localStorage.setItem('la_comanda_visual_style_v2', next);
       } catch {

@@ -150,7 +150,7 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 | **47** (L15) | 2 | **Review** · Mid-World Neighborhood Recall | `[2,2,4,4,2]` (5 tbl, 14 seats) | 23 · 5900ms | SRS Review (`50/50` current / prior 2 worlds) | — |
 | **48** (L16) | 2 | **Boss** · Mid-World Boss: Block Party | `[2,2,4,4,2]` (5 tbl, 14 seats) | 25 · 5700ms | Mid-World `Boss` (`+4` base weight) | — |
 | **49** (L17) | 3 | **Vocab** · Home & Social -ar Verbs I | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5900ms | — | **Walls, Windows & Planters (`x17`):** Brass canopy + arched balcony rails; sconce backplates/halos; accented plates; glazed cobalt pot rim + **Pre-Colored Chairs (`x17+`)** |
-| **50** (L18) | 3 | **Grammar** · Present Tense (-ar) | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
+| **50** (L18) | 3 | **Grammar** · Present Tense (-ar) | `[2,2,4,4,2,4]` (6 tbl, 18 seats; 3 upper gallery + 3 courtyard) | 21 · 5800ms | **Multi-Level Courtyard Gallery (`2-18..2-32`)** with dual Andalusian staircases | **Patio Andaluz Courtyard Loft (`2-18..2-32`):** Whitewashed 2-story courtyard walls w/ arched shuttered windows, wrap-around corner mezzanine gallery (`elevationY=108`) w/ timber railings & corner planters, plus dual accessible staircases |
 | **51** (L19) | 3 | **Vocab** · Everyday -ar Verbs II | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
 | **52** (L20) | 3 | **Vocab** · Essential -er & -ir Verbs | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 21 · 5800ms | — | — |
 | **53** (L21) | 3 | **Grammar** · Present Tense (-er / -ir) | `[2,2,4,4,2,4]` (6 tbl, 18 seats) | 22 · 5700ms | — | — |

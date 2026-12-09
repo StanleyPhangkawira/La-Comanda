@@ -133,7 +133,7 @@ export function buildNounFrames(
         {
           frameId: `nf_mass_want_${noun.id}`,
           mode: 'CLOZE',
-          englishPrompt: `I want some ${cleanEnSg}, please. (${cleanEnSg})`,
+          englishPrompt: `I want some ${cleanEnSg}, please.`,
           spanishPrompt: `Quiero un poco de ___, por favor.`,
           correctAnswer: noun.singular,
           explanation: `"${noun.singular}" (${artDef} ${noun.singular}) means "${cleanEnSg}".`,
@@ -150,7 +150,7 @@ export function buildNounFrames(
         {
           frameId: `nf_mass_pref_${noun.id}`,
           mode: 'CLOZE',
-          englishPrompt: `We like to ${prefVerbEn} the ${cleanEnSg} here. (${cleanEnSg})`,
+          englishPrompt: `We like to ${prefVerbEn} the ${cleanEnSg} here.`,
           spanishPrompt: `Nos gusta ${prefVerbEs} ${artDef} ___ aquí.`,
           correctAnswer: noun.singular,
           acceptedAlternatives: [`${artDef} ${noun.singular}`],
@@ -179,8 +179,8 @@ export function buildNounFrames(
         frameId: `nf_order_${noun.id}`,
         mode: 'CLOZE',
         englishPrompt: isDrink
-          ? `${capitalize(withIndefiniteArticle(cleanEnSg))} with ice or lemon, please. (${cleanEnSg})`
-          : `${capitalize(withIndefiniteArticle(cleanEnSg))} for the table, please. (${cleanEnSg})`,
+          ? `${capitalize(withIndefiniteArticle(cleanEnSg))} with ice or lemon, please.`
+          : `${capitalize(withIndefiniteArticle(cleanEnSg))} for the table, please.`,
         spanishPrompt: `${capitalize(artIndef)} ___, por favor.`,
         correctAnswer: noun.singular,
         acceptedAlternatives: [`${artIndef} ${noun.singular}`],
@@ -198,7 +198,7 @@ export function buildNounFrames(
       {
         frameId: `nf_pref_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: `We like to ${verbHint === 'tomar' ? 'drink' : 'eat'} the ${cleanEnSg}. (${cleanEnSg})`,
+        englishPrompt: `We like to ${verbHint === 'tomar' ? 'drink' : 'eat'} the ${cleanEnSg}.`,
         spanishPrompt: `Nos gusta ${verbHint} ${artDef} ___.`,
         correctAnswer: noun.singular,
         acceptedAlternatives: [`${artDef} ${noun.singular}`],
@@ -229,7 +229,7 @@ export function buildNounFrames(
       {
         frameId: `no_need_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: `Do you have ${withIndefiniteArticle(cleanEnSg)} here? (${cleanEnSg})`,
+        englishPrompt: `Do you have ${withIndefiniteArticle(cleanEnSg)} here?`,
         spanishPrompt: `¿Tienes ${artIndef} ___ aquí?`,
         correctAnswer: noun.singular,
         acceptedAlternatives: [`${artIndef} ${noun.singular}`],
@@ -270,7 +270,7 @@ export function buildNounFrames(
       {
         frameId: `np_is_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: `My ${cleanEnSg} is very kind. (${cleanEnSg})`,
+        englishPrompt: `My ${cleanEnSg} is very kind.`,
         spanishPrompt: `Mi ___ es muy amable.`,
         correctAnswer: noun.singular,
         explanation: `"${noun.singular}" means "${cleanEnSg}".`,

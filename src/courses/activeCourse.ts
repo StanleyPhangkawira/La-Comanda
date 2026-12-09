@@ -26,7 +26,7 @@ export const COURSE_METAS: Record<CourseId, CourseMeta> = {
     specialChars: ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'],
     scrambleJoiner: ' ',
     proficiencyLabel: 'CEFR A1–B2',
-    inputHint: 'Type Spanish (accents helpful)',
+    inputHint: 'Type Spanish...',
   },
   de: {
     id: 'de',

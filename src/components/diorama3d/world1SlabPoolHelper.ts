@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   FloorSlab,
   RoomCustomizationExtra,
+  RoomStaircase,
   RoomWallPanel,
 } from '../../utils/roomCustomizationTypes';
 import {
@@ -28,6 +29,7 @@ export interface CustomExtrasPoolStats {
 export interface CustomExtrasSyncOptions {
   floorSlabs?: readonly FloorSlab[];
   defaultFloorSwatchId?: string | null;
+  staircases?: readonly RoomStaircase[];
 }
 
 export interface PooledEntityEntry {
@@ -56,7 +58,9 @@ export function computeFloorSlabGeomKey(
   cy: number,
   usePbr: boolean,
   activeMaterials?: RoomCustomizationExtra['activeMaterials'],
-  defaultFloorSwatchId?: string | null
+  defaultFloorSwatchId?: string | null,
+  staircases?: readonly RoomStaircase[],
+  wallPanels?: readonly RoomWallPanel[]
 ): string {
   const relContour = slab.contour
     .map(([px, py]) => `${Math.round(px - cx)},${Math.round(py - cy)}`)
@@ -64,6 +68,13 @@ export function computeFloorSlabGeomKey(
   const relHoles = (slab.holes ?? [])
     .map((h) => h.map(([hx, hy]) => `${Math.round(hx - cx)},${Math.round(hy - cy)}`).join(';'))
     .join('/');
+  const stairSig = (staircases ?? [])
+    .filter((s) => Math.abs(s.topY - slab.elevationY) <= 28)
+    .map((s) => `${Math.round(s.x)},${Math.round(s.y)},${Math.round(s.width)},${Math.round(s.run)},${s.rotationY.toFixed(2)}`)
+    .join(';');
+  const wallSig = (wallPanels ?? [])
+    .map((w) => `${Math.round(w.x)},${Math.round(w.y)},${Math.round(w.length)},${w.rotationY.toFixed(2)}`)
+    .join(';');
   return [
     'slab',
     slab.kind,
@@ -82,6 +93,8 @@ export function computeFloorSlabGeomKey(
     usePbr ? 1 : 0,
     relContour,
     relHoles,
+    stairSig,
+    wallSig,
   ].join('|');
 }
 
@@ -109,6 +122,7 @@ export function syncPooledFloorSlabs(params: {
   roomBounds?: SmartDeckRoomBounds | null;
   wallPanels?: readonly RoomWallPanel[];
   defaultFloorSwatchId?: string | null;
+  staircases?: readonly RoomStaircase[];
 }): void {
   const {
     group,
@@ -120,6 +134,7 @@ export function syncPooledFloorSlabs(params: {
     roomBounds,
     wallPanels,
     defaultFloorSwatchId,
+    staircases,
   } = params;
   const activeIds = new Set<string>();
   const groundSlabs = slabs.filter((s) => s.kind === 'GROUND');
@@ -183,7 +198,9 @@ export function syncPooledFloorSlabs(params: {
         b.centerY,
         usePbr,
         activeMaterials,
-        defaultFloorSwatchId
+        defaultFloorSwatchId,
+        staircases,
+        wallPanels
       );
       const existing = elevPool.get(slab.id);
       if (existing && existing.geomKey === geomKey) {
@@ -200,6 +217,8 @@ export function syncPooledFloorSlabs(params: {
         usePbr,
         activeMaterials,
         defaultFloorSwatchId,
+        staircases,
+        wallPanels,
       });
       built.group.userData.storyElevY = slab.elevationY;
       group.add(built.group);

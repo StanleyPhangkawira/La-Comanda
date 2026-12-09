@@ -8,8 +8,8 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
   const isAquatic = theme.id === 'underwater';
   const w = theme.worldNumber ?? 1;
   const { worldTheme } = theme;
-  const chairLegMat = mats.getSolid(worldTheme.chairLeg);
-  const chairWoodMat = mats.getSolid(worldTheme.chairWood);
+  const chairLegMat = mats.getSolid(mats.stylizedPbr ? '#8C5832' : worldTheme.chairLeg);
+  const chairWoodMat = mats.getSolid(mats.stylizedPbr ? '#A66E44' : worldTheme.chairWood);
   const goldMat = mats.getSolid('#FACC15');
 
   const cGrp = new THREE.Group();

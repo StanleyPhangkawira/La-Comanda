@@ -1,6 +1,7 @@
 import React from 'react';
 import type { PlayingShiftStageProps } from '../components/PlayingShiftStage';
 import type { FloorRoomSize } from '../components/floor/floorCoords';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import type {
   CustomPracticeSession,
   LevelConfig,
@@ -111,6 +112,7 @@ export interface BuildCampaignStagePropsArgs {
   selectedDifficulty: StarDifficulty;
   progress: PlayerProgressState;
   campaignRoomSize: FloorRoomSize;
+  campaignCustomizationExtra?: RoomCustomizationExtra | null;
   isMobileViewport: boolean;
   playtest: ReturnType<typeof usePlaytestShiftSettings>;
   shiftMeta: ReturnType<typeof useShiftCurriculumMeta>;
@@ -159,6 +161,7 @@ export function buildCampaignStageProps(
     selectedDifficulty,
     progress,
     campaignRoomSize,
+    campaignCustomizationExtra = null,
     isMobileViewport,
     playtest,
     shiftMeta,
@@ -208,6 +211,8 @@ export function buildCampaignStageProps(
     currentFloorDiff: shiftMeta.currentFloorDiff,
     isMobileViewport,
     roomSize: campaignRoomSize,
+    customizationExtra: campaignCustomizationExtra,
+    customizationRev: campaignCustomizationExtra ? currentLevel.levelNumber : 0,
     visualStyle: playtest.visualStyle,
     onToggleVisualStyle: playtest.handleToggleVisualStyle,
     hasDrinkCooler: shiftMeta.hasDrinkCooler,

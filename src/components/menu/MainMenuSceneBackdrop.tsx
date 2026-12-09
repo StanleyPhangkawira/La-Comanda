@@ -35,28 +35,38 @@ export const MainMenuSceneBackdrop: React.FC<MainMenuSceneBackdropProps> = ({
     let currentY = 0;
     let rafId = 0;
 
+    const tick = () => {
+      rafId = 0;
+      currentX += (targetX - currentX) * 0.06;
+      currentY += (targetY - currentY) * 0.06;
+      const settled = Math.abs(targetX - currentX) < 0.04 && Math.abs(targetY - currentY) < 0.04;
+      if (settled) {
+        currentX = targetX;
+        currentY = targetY;
+      }
+      if (imgRef.current) {
+        imgRef.current.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0) scale(1.06)`;
+      }
+      if (!settled) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
     const handlePointerMove = (e: PointerEvent) => {
       const nx = e.clientX / Math.max(1, window.innerWidth) - 0.5;
       const ny = e.clientY / Math.max(1, window.innerHeight) - 0.5;
       targetX = -nx * 16;
       targetY = -ny * 10;
-    };
-
-    const tick = () => {
-      currentX += (targetX - currentX) * 0.06;
-      currentY += (targetY - currentY) * 0.06;
-      if (imgRef.current) {
-        imgRef.current.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0) scale(1.06)`;
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(tick);
       }
-      rafId = window.requestAnimationFrame(tick);
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-    rafId = window.requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
     };
   }, [enableParallax]);
 
@@ -66,14 +76,19 @@ export const MainMenuSceneBackdrop: React.FC<MainMenuSceneBackdropProps> = ({
       className="absolute inset-0 overflow-hidden pointer-events-none select-none"
     >
       {/* Full-bleed sunlit voxel bistro illustration with gentle parallax */}
-      <img
-        ref={imgRef}
-        src="/assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
-        alt=""
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover object-[62%_center] will-change-transform"
-        style={{ transform: 'translate3d(0px, 0px, 0) scale(1.06)' }}
-      />
+      <picture>
+        <source srcSet="/assets/aistudio/menu-backdrop.webp" type="image/webp" />
+        <img
+          ref={imgRef}
+          src="/assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-[62%_center] will-change-transform"
+          style={{ transform: 'translate3d(0px, 0px, 0) scale(1.06)' }}
+        />
+      </picture>
 
       {/* Cinematic directional scrim: anchors left menu rail & top/bottom HUD while keeping the bistro bright */}
       <div

@@ -32,6 +32,7 @@ export interface BuildDioramaDepthItemsParams {
   server: DioramaServerActorState;
   heldTrays: CookingTicket[];
   tablePerspective: boolean;
+  hideHighFreqInScene: boolean;
   isStartingPeriod: boolean;
   isOldStartingPhase: boolean;
   showingPrevLayout: boolean;
@@ -62,6 +63,7 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
     server,
     heldTrays,
     tablePerspective,
+    hideHighFreqInScene,
     isStartingPeriod,
     isOldStartingPhase,
     showingPrevLayout,
@@ -98,7 +100,8 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
       server.activeTask.slotIndex === slot.slotIndex &&
       (server.taskWaitSec ?? 0) > 0;
     const isCleaningThisTable =
-      isBeingCleanedFromServer || (isDirty && cleaningSlotIndex === slot.slotIndex);
+      !hideHighFreqInScene &&
+      (isBeingCleanedFromServer || (isDirty && cleaningSlotIndex === slot.slotIndex));
     const busDurationSec = getBusCleanDurationForSlot(slot, BUS_CLEAN_SECONDS);
     const effectiveCleanProgress = isBeingCleanedFromServer
       ? Math.max(0, Math.min(1, 1 - (server.taskWaitSec ?? 0) / busDurationSec))

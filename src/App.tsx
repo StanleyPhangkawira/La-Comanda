@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { GameScreen, PlayerProgressState, StudyHubTab } from './types/game';
 import { CourseId, useActiveCourse } from './courses/activeCourse';
 import { getCourseCampaignLevels } from './courses/courseRegistry';
@@ -14,7 +14,9 @@ import { useCampaignShiftController } from './hooks/useCampaignShiftController';
 import { ShiftProvider } from './state/shift/ShiftProvider';
 import { AppNonShiftScreens } from './components/AppNonShiftScreens';
 import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
-import { PlayingShiftStage } from './components/PlayingShiftStage';
+const PlayingShiftStage = lazy(() =>
+  import('./components/PlayingShiftStage').then((m) => ({ default: m.PlayingShiftStage }))
+);
 import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
 
 export default function App() {
@@ -95,7 +97,9 @@ export default function App() {
         />
       ) : (
         <ShiftProvider value={campaign.shiftContextValue}>
-          <PlayingShiftStage {...campaign.playingStageProps} />
+          <Suspense fallback={<div className="fixed inset-0 bg-[#2C1E16]" />}>
+            <PlayingShiftStage {...campaign.playingStageProps} />
+          </Suspense>
         </ShiftProvider>
       )}
       <ScreenTransitionOverlay

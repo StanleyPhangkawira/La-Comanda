@@ -138,6 +138,7 @@ export function buildCampaignFloorProps(
     ...(props.customizationRev !== undefined
       ? { customizationRev: props.customizationRev }
       : {}),
+    stylizedPbrPrototype: props.visualStyle === 'THREE_D_PBR',
   };
 }
 

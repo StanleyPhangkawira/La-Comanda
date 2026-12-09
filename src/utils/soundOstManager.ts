@@ -1,4 +1,5 @@
 import { Howl } from 'howler';
+import { getLevelInWorld } from '../data/curriculum/worldScale';
 import {
   MENU_OST_TRACK,
   OST_TRACKS,
@@ -41,6 +42,25 @@ export class OstTrackManager {
     const candidates = SHIFT_OST_TRACKS.filter((t) => t.id !== this.lastOstId);
     const pool = candidates.length > 0 ? candidates : SHIFT_OST_TRACKS;
     const picked = pool[Math.floor(Math.random() * pool.length)];
+    this.playOstTrack(picked.id);
+    return picked;
+  }
+
+  /**
+   * Selects the deterministic shift OST track for a campaign/custom level:
+   * - SRS Review levels (`type === 'Review'`) across all worlds -> `relaxing_jazz`
+   * - World Boss levels (level 32 in any world) -> `upbeat_swing`
+   * - All other shifts -> `bossa_town`
+   */
+  public playShiftOstForLevel(level?: { levelNumber: number; type: string } | null): OstTrackInfo {
+    this.isMusicPaused = false;
+    let targetId: OstTrackInfo['id'] = 'bossa_town';
+    if (level?.type === 'Review') {
+      targetId = 'relaxing_jazz';
+    } else if (level && getLevelInWorld(level.levelNumber) === 32) {
+      targetId = 'upbeat_swing';
+    }
+    const picked = SHIFT_OST_TRACKS.find((t) => t.id === targetId) || SHIFT_OST_TRACKS[0];
     this.playOstTrack(picked.id);
     return picked;
   }
@@ -99,7 +119,7 @@ export class OstTrackManager {
         src: [track.src],
         loop: true,
         volume: 0,
-        html5: false,
+        html5: true,
         onplayerror: () => {
           this.ensureAutoplayUnlockListener();
         },

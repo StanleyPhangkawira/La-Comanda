@@ -430,7 +430,12 @@ export function recordGeneratedTicket(
   if (primaryConceptId) {
     tracker.usedConceptIds.add(primaryConceptId);
   }
-  if (question.inputMode === 'MESSAGE_CLOZE') {
+  if (question.isWordTranslation && question.featuredWordIds) {
+    for (const wid of question.featuredWordIds) {
+      tracker.usedConceptIds.add(wid);
+    }
+  }
+  if (question.inputMode === 'MESSAGE_CLOZE' && !question.isWordTranslation) {
     tracker.messageNotesServed += 1;
   }
   if (question.isWordTranslation) {

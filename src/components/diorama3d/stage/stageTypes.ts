@@ -110,6 +110,7 @@ export interface UseWorld1ThreeStageOptions {
   stageSize: { width: number; height: number };
   allowOrbitInspect: boolean;
   tableEditorMode?: boolean;
+  stylizedPbrPrototype?: boolean;
   resetCameraSignal: number;
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;

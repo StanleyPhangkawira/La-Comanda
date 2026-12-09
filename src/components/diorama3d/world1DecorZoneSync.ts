@@ -83,7 +83,7 @@ export function getWorldWallItemSpecs(
   const winCenterY = 298;
   const kitchenBackWx = rightX - 154;
   const winSpanLeft = leftX + backChamfer + 168;
-  const winSpanRight = Math.min(rightX - backChamfer - 168, kitchenBackWx - 190);
+  const winSpanRight = Math.min(rightX - backChamfer - 168, kitchenBackWx - 248);
   const winCount =
     winSpanRight - winSpanLeft >= 760 ? 3 : winSpanRight - winSpanLeft >= 440 ? 2 : 1;
 
@@ -121,7 +121,11 @@ export function getWorldWallItemSpecs(
     for (let i = 0; i < winXs.length - 1; i++) {
       backSconceXs.push((winXs[i] + winXs[i + 1]) * 0.5);
     }
-    backSconceXs.push(Math.min(backSconceRight, Math.max(winXs[winXs.length - 1] + winW * 0.5 + 48, backSconceRight - 140)));
+    const kitchenLeftClear = kitchenBackWx - 104;
+    const lastWinRight = winXs[winXs.length - 1] + winW * 0.5;
+    if (kitchenLeftClear - lastWinRight >= 54) {
+      backSconceXs.push((lastWinRight + kitchenLeftClear) * 0.5);
+    }
   }
   backSconceXs.forEach((sx, idx) => {
     items.push({
@@ -141,8 +145,8 @@ export function getWorldWallItemSpecs(
 
   // 3. Side-wall Sconces & Framed Art Plaques (left & right walls — spaced cleanly to never overlap)
   const isChamfered = roomShape !== 'RECT';
-  const sideSconceUs = isChamfered ? [0.16, 0.84] : [0.12, 0.88];
-  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.66];
+  const sideSconceUs = isChamfered ? [0.16, 0.8] : [0.14, 0.8];
+  const sidePlaqueUs = isChamfered ? [0.36, 0.64] : [0.34, 0.62];
 
   (['left', 'right'] as const).forEach((side) => {
     const maxZSpan = side === 'left' && roomShape === 'L_LOUNGE' ? roomD * 0.68 : roomD;

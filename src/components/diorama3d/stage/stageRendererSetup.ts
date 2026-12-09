@@ -16,10 +16,16 @@ import { createEditorTactileFx3D } from '../editor/editorTactileFx3D';
 import { createEditorShapeOutline3D } from '../editor/editorShapeOutline3D';
 import { createEditorHoverArrows3D } from '../editor/editorHoverArrows3D';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
+import {
+  createStagePostProcessing,
+  StagePostProcessingHandle,
+} from './stagePostProcessing';
+import { getDevicePerfProfile } from '../../../utils/devicePerfTier';
 
 export interface StageRendererContext {
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
+  postProcessing: StagePostProcessingHandle;
   lockedRenderCam: THREE.PerspectiveCamera;
   pbrRig: PbrLightingRigHandle;
   controls: OrbitControls;
@@ -119,15 +125,16 @@ export function mountStageRendererAndControls(params: {
     );
   }
 
+  const perfProfile = getDevicePerfProfile(IS_SOFTWARE_GL);
   const renderer = new THREE.WebGLRenderer({
-    antialias: !IS_SOFTWARE_GL,
+    antialias: perfProfile.antialias,
     powerPreference: 'high-performance',
     alpha: false,
     stencil: true,
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setPixelRatio(IS_SOFTWARE_GL ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, perfProfile.maxPixelRatio));
   renderer.setSize(Math.max(1, stageWidth), Math.max(1, stageHeight), false);
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -137,6 +144,15 @@ export function mountStageRendererAndControls(params: {
 
   const pbrRig = createPbrLightingRig(renderer, scene, IS_SOFTWARE_GL);
   scene.add(pbrRig.group);
+
+  const postProcessing = createStagePostProcessing({
+    renderer,
+    scene,
+    initialCamera: lockedRenderCam,
+    width: stageWidth,
+    height: stageHeight,
+    isSoftwareGl: IS_SOFTWARE_GL,
+  });
 
   const customExtrasMgr = createWorld1CustomPropsAndElevations();
   scene.add(customExtrasMgr.group);
@@ -316,6 +332,7 @@ export function mountStageRendererAndControls(params: {
       people3DMgr: null,
       people2DMgr: null,
     };
+    postProcessing.dispose();
     pbrRig.dispose();
     renderer.dispose();
     if (renderer.domElement.parentNode === container) {
@@ -323,5 +340,5 @@ export function mountStageRendererAndControls(params: {
     }
   };
 
-  return { scene, renderer, lockedRenderCam, pbrRig, controls, disposeRendererAndScene };
+  return { scene, renderer, postProcessing, lockedRenderCam, pbrRig, controls, disposeRendererAndScene };
 }

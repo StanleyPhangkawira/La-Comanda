@@ -190,7 +190,7 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
                   placeBelow ? 'top-full mt-2.5' : 'bottom-full mb-2.5'
                 }`}
               >
-                <span className="block text-sm font-display font-bold text-[#FDE68A] leading-snug">
+                <span className="block text-sm font-sans font-bold text-[#FDE68A] leading-snug">
                   {primaryGloss}
                 </span>
                 <span className="block text-[10px] font-mono uppercase tracking-wide text-[#E8D8C0] mt-0.5">

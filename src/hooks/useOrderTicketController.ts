@@ -45,7 +45,7 @@ export interface UseOrderTicketControllerArgs {
   setWrongAnswersCount: React.Dispatch<React.SetStateAction<number>>;
   cookDurationSec: number;
   floorStateRef: React.MutableRefObject<FloorSimState>;
-  commitFloorState: (next: FloorSimState) => void;
+  commitFloorState: (next: FloorSimState, forceDiscrete?: boolean) => void;
   activeMenuSource: 'TABLE' | 'PHONE' | null;
   selectedSlotIndex: number | null;
   setSelectedSlotIndex: React.Dispatch<React.SetStateAction<number | null>>;
@@ -183,7 +183,12 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     scheduleTimeout,
   ]);
 
-  const { finalizePartyOrder, finalizePhoneOrder } = useOrderTicketFinalize({
+  const {
+    finalizePartyOrder,
+    finalizePhoneOrder,
+    captureWordsFromQuestion,
+    recordQuestionSrsOutcome,
+  } = useOrderTicketFinalize({
     roomSize,
     customLayoutRef,
     combo,
@@ -305,6 +310,54 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
         }, 1000);
       };
 
+      const advanceOrFinalizeTableOrder = () => {
+        if (
+          isTableSource &&
+          selectedSlotIndex !== null &&
+          activeParty?.questionQueue &&
+          activeParty.questionQueue.length > 0
+        ) {
+          const [nextQuestion, ...restQueue] = activeParty.questionQueue;
+          captureWordsFromQuestion(question);
+          recordQuestionSrsOutcome(question, !activeParty.hadWrongAnswer);
+
+          const prev = floorStateRef.current;
+          const nextSlots = prev.slots.map((s, idx) =>
+            (s.slotIndex === selectedSlotIndex || idx === selectedSlotIndex) && s.party
+              ? {
+                  ...s,
+                  party: {
+                    ...s.party,
+                    question: nextQuestion,
+                    questionQueue: restQueue,
+                    questionStepIndex: (s.party.questionStepIndex ?? 0) + 1,
+                  },
+                }
+              : s
+          );
+          commitFloorState({ ...prev, slots: nextSlots }, true);
+          soundFX.playTicketSpawn();
+          setClozeInput('');
+          setSelectedScrambleIndices([]);
+          setActiveBlankIdx(0);
+          setFilledBlanks([]);
+          setFeedbackBanner(null);
+          setShowCluelessConfirm(false);
+          if (nextQuestion.inputMode === 'CLOZE') {
+            scheduleTimeout(() => {
+              clozeInputRef.current?.focus();
+            }, 30);
+          }
+          return;
+        }
+
+        if (isTableSource) {
+          finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
+        } else if (activePhoneCall) {
+          finalizePhoneOrder(question, activePhoneCall);
+        }
+      };
+
       if (question.inputMode === 'MESSAGE_CLOZE' && question.messageBlanks) {
         const currentBlank = question.messageBlanks[activeBlankIdx];
         if (!currentBlank) return;
@@ -322,10 +375,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
           if (activeBlankIdx + 1 < question.messageBlanks.length) {
             soundFX.playTicketSpawn();
             setActiveBlankIdx((prev) => prev + 1);
-          } else if (isTableSource) {
-            finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
-          } else if (activePhoneCall) {
-            finalizePhoneOrder(question, activePhoneCall);
+          } else {
+            advanceOrFinalizeTableOrder();
           }
         } else {
           applyWrongAnswerPenalty(
@@ -341,11 +392,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       const validation = validateSpanishAnswer(submittedAnswer, question);
       if (validation.isCorrect) {
         setCorrectAnswersCount((c) => c + 1);
-        if (isTableSource) {
-          finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
-        } else if (activePhoneCall) {
-          finalizePhoneOrder(question, activePhoneCall);
-        }
+        advanceOrFinalizeTableOrder();
       } else {
         const accentNote = validation.strictAccentError ? 'Watch the accent mark! ' : '';
         applyWrongAnswerPenalty(
@@ -370,6 +417,9 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       filledBlanks,
       finalizePartyOrder,
       finalizePhoneOrder,
+      captureWordsFromQuestion,
+      recordQuestionSrsOutcome,
+      scheduleTimeout,
       floorStateRef,
       commitFloorState,
       setSelectedSlotIndex,

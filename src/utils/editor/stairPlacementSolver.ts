@@ -265,18 +265,35 @@ export function buildStairPortalsForTier(
           topY <= bot + margin;
     if (!nearContour) continue;
 
-    const dFront = Math.abs(topY - bot);
-    const dBack = Math.abs(topY - top);
-    const dLeft = Math.abs(topX - left);
-    const dRight = Math.abs(topX - right);
-    const m = Math.min(dFront, dBack, dLeft, dRight);
-    const side: StairPortal['side'] =
-      m === dFront ? 'front' : m === dBack ? 'back' : m === dLeft ? 'left' : 'right';
+    // Determine stair approach side from its actual climb vector (dirX, dirY)
+    // so U-shaped / L-shaped contours never snap portals to the outer bounding box!
+    let side: StairPortal['side'];
+    if (Math.abs(dirY) >= Math.abs(dirX)) {
+      side = dirY < 0 ? 'front' : 'back';
+    } else {
+      side = dirX > 0 ? 'left' : 'right';
+    }
+
+    const hasConcaveContour = Boolean(tierBounds.contour && tierBounds.contour.length > 4);
+    const portalX = hasConcaveContour
+      ? Math.max(left + 12, Math.min(right - 12, topX))
+      : side === 'left'
+      ? left
+      : side === 'right'
+      ? right
+      : Math.max(left + 20, Math.min(right - 20, topX));
+    const portalY = hasConcaveContour
+      ? Math.max(top + 12, Math.min(bot - 12, topY))
+      : side === 'back'
+      ? top
+      : side === 'front'
+      ? bot
+      : Math.max(top + 20, Math.min(bot - 20, topY));
 
     out.push({
       id: `stair_portal_${tierId}_${st.id}`,
-      x: side === 'left' ? left : side === 'right' ? right : Math.max(left + 20, Math.min(right - 20, topX)),
-      y: side === 'back' ? top : side === 'front' ? bot : Math.max(top + 20, Math.min(bot - 20, topY)),
+      x: portalX,
+      y: portalY,
       side,
       width: st.width,
       runLength: st.run,

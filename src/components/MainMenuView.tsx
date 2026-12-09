@@ -38,6 +38,7 @@ interface MainMenuViewProps {
   onTogglePlaytestMode: () => void;
   onLaunchPlaytestShift: () => void;
   onOpenPlaytestStudio: () => void;
+  onOpenRoomLookLab: () => void;
 }
 
 const PACE_OPTIONS: MainMenuPaceOption[] = [
@@ -72,6 +73,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   onTogglePlaytestMode,
   onLaunchPlaytestShift,
   onOpenPlaytestStudio,
+  onOpenRoomLookLab,
 }) => {
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -225,6 +227,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           onLaunchPlaytestShift={onLaunchPlaytestShift}
           onToggleUnlockAll={onToggleUnlockAll}
           onOpenPlaytestStudio={onOpenPlaytestStudio}
+          onOpenRoomLookLab={onOpenRoomLookLab}
           onClose={() => setIsPlaytestOpen(false)}
         />
       )}

@@ -25,6 +25,7 @@ import {
   mountStageRendererAndControls,
   syncStageOrbitControlsMode,
 } from './stage/stageRendererSetup';
+import type { StagePostProcessingHandle } from './stage/stagePostProcessing';
 import { startStageTickLoop } from './stage/stageTickLoop';
 import { createEmptyStageHandles } from './stage/stageTickHelpers';
 import { useStageEditorRaycasters } from './stage/useStageEditorRaycasters';
@@ -59,6 +60,7 @@ export function useWorld1ThreeStage({
   stageSize,
   allowOrbitInspect,
   tableEditorMode = false,
+  stylizedPbrPrototype = false,
   resetCameraSignal,
   isFloorUpgraded,
   isCarpetUpgraded,
@@ -70,6 +72,7 @@ export function useWorld1ThreeStage({
 }: UseWorld1ThreeStageOptions): World1ThreeStageHandle {
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const postProcessingRef = useRef<StagePostProcessingHandle | null>(null);
   const lockedRenderCamRef = useRef<THREE.PerspectiveCamera | null>(null);
   const lastViewBoxRef = useRef<{ vx: number; vy: number; vbW: number; vbH: number } | null>(null);
   const pbrRigRef = useRef<PbrLightingRigHandle | null>(null);
@@ -109,8 +112,9 @@ export function useWorld1ThreeStage({
   groundHolesRef.current = groundHoles;
   const isFloorUpgradedRef = useRef(isFloorUpgraded);
   isFloorUpgradedRef.current = isFloorUpgraded;
+  const isWorld1StylizedPbr = stylizedPbrPrototype && worldNumber === 1 && !bonusThemeId;
   const lightingPreset = customizationExtra?.lighting.preset ?? 'DEFAULT';
-  const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT';
+  const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT' || isWorld1StylizedPbr;
 
   const roomSizeRef = useRef(roomSize);
   roomSizeRef.current = roomSize;
@@ -154,6 +158,7 @@ export function useWorld1ThreeStage({
 
     sceneRef.current = mounted.scene;
     rendererRef.current = mounted.renderer;
+    postProcessingRef.current = mounted.postProcessing;
     lockedRenderCamRef.current = mounted.lockedRenderCam;
     pbrRigRef.current = mounted.pbrRig;
     controlsRef.current = mounted.controls;
@@ -161,6 +166,7 @@ export function useWorld1ThreeStage({
     const stopLoop = startStageTickLoop({
       scene: mounted.scene,
       renderer: mounted.renderer,
+      postProcessing: mounted.postProcessing,
       lockedRenderCam: mounted.lockedRenderCam,
       orbitCameraRef,
       controls: mounted.controls,
@@ -189,6 +195,7 @@ export function useWorld1ThreeStage({
       mounted.disposeRendererAndScene();
       controlsRef.current = null;
       pbrRigRef.current = null;
+      postProcessingRef.current = null;
       rendererRef.current = null;
       sceneRef.current = null;
       lockedRenderCamRef.current = null;
@@ -211,8 +218,9 @@ export function useWorld1ThreeStage({
       worldNumber,
       bonusThemeId,
       tableMaterialId: activeTableMatId,
+      stylizedPbrPrototype: isWorld1StylizedPbr,
     });
-  }, [worldNumber, bonusThemeId, activeTableMatId]);
+  }, [worldNumber, bonusThemeId, activeTableMatId, isWorld1StylizedPbr]);
 
   // 3. Butter-smooth 60fps In-Place Room Expansion + Granular Shell Rebuild Fallback
   const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY, customRoomLayout);
@@ -255,6 +263,7 @@ export function useWorld1ThreeStage({
     customShape,
     usePbrLighting,
     isExperimental,
+    isWorld1StylizedPbr,
     forceRoomRebuildRev,
   ]);
 
@@ -297,21 +306,27 @@ export function useWorld1ThreeStage({
   useEffect(() => {
     const rig = pbrRigRef.current;
     if (!rig) return;
+    const dims = getActive3DRoomDims(roomSize, customRoomLayoutRef.current);
     applyStagePbrLighting({
       rig,
       worldNumber,
       bonusThemeId,
       isExperimental,
+      stylizedPbrPrototype: isWorld1StylizedPbr,
       customizationExtra,
       isOutage: Boolean(sceneSnapshotRef.current?.electricityOutage),
+      roomWidth: dims.width,
+      roomDepth: dims.depth,
     });
   }, [
     worldNumber,
     bonusThemeId,
     isExperimental,
+    isWorld1StylizedPbr,
     customizationExtra,
     customizationRev,
     roomSize,
+    liveRoomDimsKey,
     sceneSnapshotRef,
   ]);
 
@@ -359,6 +374,7 @@ export function useWorld1ThreeStage({
     if (renderer) {
       renderer.setSize(w, h, false);
     }
+    postProcessingRef.current?.setSize(w, h);
     const orbitCam = orbitCameraRef.current;
     orbitCam.aspect = w / h;
     orbitCam.updateProjectionMatrix();

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { CourseId } from '../courses/activeCourse';
 import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import { isWorldUnlocked, resetProgressState } from '../utils/progressStorage';
@@ -12,9 +12,20 @@ import {
   StudyHubTab,
 } from '../types/game';
 import { MainMenuView } from './MainMenuView';
-import { ServiceMapView } from './ServiceMapView';
-import { StudyShopHubView } from './StudyShopHubView';
-import { PlaytestStudioView } from './PlaytestStudioView';
+const ServiceMapView = lazy(() =>
+  import('./ServiceMapView').then((m) => ({ default: m.ServiceMapView }))
+);
+const StudyShopHubView = lazy(() =>
+  import('./StudyShopHubView').then((m) => ({ default: m.StudyShopHubView }))
+);
+const PlaytestStudioView = lazy(() =>
+  import('./PlaytestStudioView').then((m) => ({ default: m.PlaytestStudioView }))
+);
+const RoomLookLabView = lazy(() =>
+  import('./diorama3d/lookLab/RoomLookLabView').then((m) => ({ default: m.RoomLookLabView }))
+);
+
+const LazyScreenFallback = <div className="fixed inset-0 bg-[#2C1E16]" />;
 
 export interface AppNonShiftScreensProps {
   activeCourse: CourseId;
@@ -157,46 +168,67 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
         onOpenPlaytestStudio={() =>
           navigateWithTransition('PLAYTEST_STUDIO', { showLoader: false })
         }
+        onOpenRoomLookLab={() =>
+          navigateWithTransition('ROOM_LOOK_LAB', { showLoader: false })
+        }
       />
+    );
+  }
+
+  if (screen === 'ROOM_LOOK_LAB') {
+    return (
+      <Suspense fallback={LazyScreenFallback}>
+        <RoomLookLabView
+          onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'PLAYTEST_STUDIO') {
     return (
-      <PlaytestStudioView
-        onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
-      />
+      <Suspense fallback={LazyScreenFallback}>
+        <PlaytestStudioView
+          onBack={() => navigateWithTransition('MAIN_MENU', { showLoader: false })}
+          onOpenRoomLookLab={() =>
+            navigateWithTransition('ROOM_LOOK_LAB', { showLoader: false })
+          }
+        />
+      </Suspense>
     );
   }
 
   if (screen === 'SERVICE_MAP') {
     return (
-      <ServiceMapView
-        starsByShift={progress.starsByShift}
-        tips={progress.tips}
-        bestScoresByShift={progress.bestScoresByShift}
-        expertShifts={progress.expertShifts}
-        currentLevelNumber={currentLevel.levelNumber}
-        preferredDifficulty={selectedDifficulty}
-        unlockAllLevels={playtest.unlockAllLevels}
-        onBack={() =>
-          navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...', showLoader: false })
-        }
-        onSelectLevel={(lvl, difficulty) => {
-          setCustomSession(null);
-          setCurrentLevel(lvl);
-          startNewShift(lvl, null, difficulty, {
-            showEntryIntro: true,
-            withTransition: true,
-            transitionLabel: `Opening Shift ${lvl.levelNumber}...`,
-          });
-        }}
-      />
+      <Suspense fallback={LazyScreenFallback}>
+        <ServiceMapView
+          starsByShift={progress.starsByShift}
+          tips={progress.tips}
+          bestScoresByShift={progress.bestScoresByShift}
+          expertShifts={progress.expertShifts}
+          currentLevelNumber={currentLevel.levelNumber}
+          preferredDifficulty={selectedDifficulty}
+          unlockAllLevels={playtest.unlockAllLevels}
+          onBack={() =>
+            navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...', showLoader: false })
+          }
+          onSelectLevel={(lvl, difficulty) => {
+            setCustomSession(null);
+            setCurrentLevel(lvl);
+            startNewShift(lvl, null, difficulty, {
+              showEntryIntro: true,
+              withTransition: true,
+              transitionLabel: `Opening Shift ${lvl.levelNumber}...`,
+            });
+          }}
+        />
+      </Suspense>
     );
   }
 
   return (
-    <StudyShopHubView
+    <Suspense fallback={LazyScreenFallback}>
+      <StudyShopHubView
       progress={progress}
       currentLevelNumber={currentLevel.levelNumber}
       activeTab={studyHubTab}
@@ -238,6 +270,7 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
           transitionLabel: 'Starting Almanac Drill...',
         });
       }}
-    />
+      />
+    </Suspense>
   );
 };

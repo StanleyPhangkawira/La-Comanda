@@ -204,8 +204,8 @@ export function useOrderTicketFinalize({
       const orderPopup = createBadgeFloatingPopup(
         badgePt.x,
         badgePt.y,
-        'star',
-        `+${orderPoints}`,
+        'none',
+        `+$${orderPoints}`,
         'green'
       );
 
@@ -301,8 +301,8 @@ export function useOrderTicketFinalize({
           createBadgeFloatingPopup(
             roomCoords.phoneX,
             roomCoords.phoneY - 50,
-            'star',
-            `+${orderPoints}`,
+            'none',
+            `+$${orderPoints}`,
             'green'
           ),
         ],
@@ -345,5 +345,10 @@ export function useOrderTicketFinalize({
     ]
   );
 
-  return { finalizePartyOrder, finalizePhoneOrder, recordQuestionSrsOutcome };
+  return {
+    finalizePartyOrder,
+    finalizePhoneOrder,
+    captureWordsFromQuestion,
+    recordQuestionSrsOutcome,
+  };
 }

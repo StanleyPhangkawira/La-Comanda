@@ -19,6 +19,9 @@ import { Active3DRoomDims, getActive3DRoomDims } from './world1CameraMath';
 import { applyFloorGeometryUvs } from './world1FloorGeometry';
 import type { World1RoomMaterials } from './world1RoomBuilder';
 import { rasterizeReactSvgToCanvas } from './svgTextureRasterizer';
+import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
+import { createStylizedDiningTilePbrMaps } from './world1StylizedPbrMaps';
+import { getEffectiveStageRoomLookConfig } from '../../state/roomLookStore';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
@@ -104,15 +107,32 @@ export function bakeWorld1RoomTextures(options: {
 
   const assignTexture = (
     mat: THREE.MeshBasicMaterial | THREE.MeshStandardMaterial,
-    tex: THREE.CanvasTexture
+    tex: THREE.CanvasTexture,
+    normalMap: THREE.Texture | null = null,
+    roughnessMap: THREE.Texture | null = null
   ) => {
     if (signal.cancelled) {
       tex.dispose();
+      normalMap?.dispose();
+      roughnessMap?.dispose();
       return;
     }
     const prev = mat.map;
     mat.map = tex;
     mat.color.setHex(0xffffff);
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      const prevNorm = mat.normalMap;
+      const prevRough = mat.roughnessMap;
+      mat.normalMap = normalMap;
+      mat.roughnessMap = roughnessMap;
+      mat.roughness = roughnessMap ? 1.0 : 0.68;
+      if (normalMap) mat.normalScale.set(0.68, 0.68);
+      prevNorm?.dispose();
+      prevRough?.dispose();
+    } else {
+      normalMap?.dispose();
+      roughnessMap?.dispose();
+    }
     mat.needsUpdate = true;
     prev?.dispose();
     onTextureApplied();
@@ -124,6 +144,48 @@ export function bakeWorld1RoomTextures(options: {
     roomDims ??
     getActive3DRoomDims(roomSize, customLayout);
   const tileSpec = getSeamlessFloorTileSpec(effectiveFloorTheme, isFloorUpgraded);
+
+  if (isStylizedPbrBevelsEnabled() && !floorThemeOverride && !tileSpec.nonRepeating) {
+    // 4x4 seamless glazed tile atlas spans 2x2 periods of tileSpec so individual tile scale stays 1:1
+    const look = getEffectiveStageRoomLookConfig();
+    const pbrSet = createStylizedDiningTilePbrMaps(maxAnisotropy, {
+      light: look.diningTileLight,
+      dark: look.diningTileDark,
+      grout: look.diningGrout,
+    });
+    materials.floorMat.userData.lookRole = 'diningFloor';
+    const atlasTileW = tileSpec.tileW * 2;
+    const atlasTileH = tileSpec.tileH * 2;
+    if (activeFloorMesh?.geometry && activeFloorMesh.geometry.userData.nonRepeating) {
+      applyFloorGeometryUvs(activeFloorMesh.geometry, baseDims, tileSpec);
+    }
+    const geoUserData = activeFloorMesh?.geometry?.userData;
+    const uvTileW =
+      typeof geoUserData?.uvTileW === 'number' && geoUserData.uvTileW > 0
+        ? geoUserData.uvTileW
+        : tileSpec.tileW;
+    const uvTileH =
+      typeof geoUserData?.uvTileH === 'number' && geoUserData.uvTileH > 0
+        ? geoUserData.uvTileH
+        : tileSpec.tileH;
+    materials.floorMat.userData = {
+      ...materials.floorMat.userData,
+      tileW: atlasTileW,
+      tileH: atlasTileH,
+      nonRepeating: false,
+    };
+    const scaleX = Number(materials.floorMat.userData.scaleX) || 1;
+    const scaleZ = Number(materials.floorMat.userData.scaleZ) || 1;
+    const repX = (scaleX * uvTileW) / atlasTileW;
+    const repZ = (scaleZ * uvTileH) / atlasTileH;
+    pbrSet.map.repeat.set(repX, repZ);
+    pbrSet.normalMap.repeat.set(repX, repZ);
+    pbrSet.roughnessMap.repeat.set(repX, repZ);
+    assignTexture(materials.floorMat, pbrSet.map, pbrSet.normalMap, pbrSet.roughnessMap);
+    return () => {
+      signal.cancelled = true;
+    };
+  }
 
   if (tileSpec.nonRepeating) {
     rasterizeSvgElementToTexture(

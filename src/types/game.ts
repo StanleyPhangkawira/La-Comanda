@@ -225,6 +225,8 @@ export interface TicketQuestion {
   featuredWordIds?: string[];
   /** True when this ticket is a fast 1-word translation (Weight 1) */
   isWordTranslation?: boolean;
+  /** Optional sequence of independent sub-questions asked one after another (e.g. 1/2, 2/2) */
+  sequentialSteps?: TicketQuestion[];
   /** Target language expected in typing mode ('es' default, 'en' for ES->EN Almanac drills) */
   answerLanguage?: 'es' | 'en';
   /** Stable concept key for deduplicating procedural variants in wrongQuestions */
@@ -276,7 +278,8 @@ export type GameScreen =
   | 'SERVICE_MAP'
   | 'STUDY_HUB'
   | 'PLAYING'
-  | 'PLAYTEST_STUDIO';
+  | 'PLAYTEST_STUDIO'
+  | 'ROOM_LOOK_LAB';
 export type PracticeFilterMode =
   | 'MIXED'
   | 'CHOICE_ONLY'

@@ -19,6 +19,7 @@ export type PaperDollSpriteCache = ReturnType<typeof createPaperDollSpriteCache>
 import {
   PaperDollActor,
 } from './people2dPaperDollRig';
+import { TABLE_3D_TOP_Y } from './world1CameraMath';
 
 export type BillboardFacing = 'front' | 'back' | 'left' | 'right';
 
@@ -26,19 +27,25 @@ export interface BillboardOverlaySharedResources {
   bookCoverGeo: THREE.BoxGeometry;
   bookPageGeo: THREE.BoxGeometry;
   bookSpineGeo: THREE.BoxGeometry;
+  bookLineGeo: THREE.BoxGeometry;
+  bookHandGeo: THREE.SphereGeometry;
   bookCoverMat: THREE.MeshBasicMaterial;
   bookPageMat: THREE.MeshBasicMaterial;
   bookSpineMat: THREE.MeshBasicMaterial;
+  bookLineMat: THREE.MeshBasicMaterial;
+  bookHandMat: THREE.MeshBasicMaterial;
   peekGeo: THREE.CircleGeometry;
   peekMat: THREE.MeshBasicMaterial;
   dispose: () => void;
 }
 
-/** Shared depth-tested geometries and materials for 3D reading menu books and overhang peek halos. */
+/** Shared depth-tested geometries and materials for 3D tabletop reading menus and overhang peek halos. */
 export function createBillboardOverlaySharedResources(): BillboardOverlaySharedResources {
-  const bookCoverGeo = new THREE.BoxGeometry(11.5, 14.5, 1.1);
-  const bookPageGeo = new THREE.BoxGeometry(10.2, 13.0, 0.7);
-  const bookSpineGeo = new THREE.BoxGeometry(2.2, 14.8, 1.4);
+  const bookCoverGeo = new THREE.BoxGeometry(11.5, 0.9, 15.0);
+  const bookPageGeo = new THREE.BoxGeometry(10.2, 0.5, 13.4);
+  const bookSpineGeo = new THREE.BoxGeometry(1.8, 1.1, 15.2);
+  const bookLineGeo = new THREE.BoxGeometry(7.0, 0.16, 0.9);
+  const bookHandGeo = new THREE.SphereGeometry(2.7, 10, 8);
   const bookCoverMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#881337'),
     depthTest: true,
@@ -51,6 +58,16 @@ export function createBillboardOverlaySharedResources(): BillboardOverlaySharedR
   });
   const bookPageMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#FFFBEB'),
+    depthTest: true,
+    depthWrite: true,
+  });
+  const bookLineMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#9A7B68'),
+    depthTest: true,
+    depthWrite: true,
+  });
+  const bookHandMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#F0C3A0'),
     depthTest: true,
     depthWrite: true,
   });
@@ -70,18 +87,26 @@ export function createBillboardOverlaySharedResources(): BillboardOverlaySharedR
     bookCoverGeo,
     bookPageGeo,
     bookSpineGeo,
+    bookLineGeo,
+    bookHandGeo,
     bookCoverMat,
     bookPageMat,
     bookSpineMat,
+    bookLineMat,
+    bookHandMat,
     peekGeo,
     peekMat,
     dispose: () => {
       bookCoverGeo.dispose();
       bookPageGeo.dispose();
       bookSpineGeo.dispose();
+      bookLineGeo.dispose();
+      bookHandGeo.dispose();
       bookCoverMat.dispose();
       bookSpineMat.dispose();
       bookPageMat.dispose();
+      bookLineMat.dispose();
+      bookHandMat.dispose();
       peekGeo.dispose();
       peekMat.dispose();
     },
@@ -152,8 +177,8 @@ export function isActorUnderUpperOverhang(
 }
 
 /**
- * Attaches or updates a depth-tested 3D open menu book prop in front of seated customers who are
- * currently reading their menus (`party.phase === 'READING_MENU'`).
+ * Attaches or updates a depth-tested 3D open menu book with resting hands on the tabletop
+ * directly in front of seated customers who are reading their menus (`party.phase === 'READING_MENU'`).
  */
 export function syncActorReadingMenuBook3D(
   actor: PaperDollActor,
@@ -168,46 +193,98 @@ export function syncActorReadingMenuBook3D(
 
   if (!actor.menuBookGroup) {
     const book = new THREE.Group();
-    book.name = `${actor.key}_menu_book_3d`;
+    book.name = `${actor.key}_table_menu_3d`;
 
-    const leftWing = new THREE.Mesh(shared.bookCoverGeo, shared.bookCoverMat);
-    leftWing.position.set(-5.6, 0, -1.2);
-    leftWing.rotation.y = 0.42;
+    // Upright open menu held in front of the customer; +Z faces the customer
+    const tilted = new THREE.Group();
+    tilted.rotation.x = -0.34;
 
-    const rightWing = new THREE.Mesh(shared.bookCoverGeo, shared.bookCoverMat);
-    rightWing.position.set(5.6, 0, -1.2);
-    rightWing.rotation.y = -0.42;
+    // Left & right halves angled in an open V-fold toward the customer
+    const leftHalf = new THREE.Group();
+    leftHalf.position.set(-5.6, 0, 0.8);
+    leftHalf.rotation.y = 0.22;
+
+    const rightHalf = new THREE.Group();
+    rightHalf.position.set(5.6, 0, 0.8);
+    rightHalf.rotation.y = -0.22;
+
+    const leftCover = new THREE.Mesh(shared.bookCoverGeo, shared.bookCoverMat);
+    leftCover.rotation.x = Math.PI * 0.5;
+    leftCover.position.set(0, 0, -0.35);
+
+    const rightCover = new THREE.Mesh(shared.bookCoverGeo, shared.bookCoverMat);
+    rightCover.rotation.x = Math.PI * 0.5;
+    rightCover.position.set(0, 0, -0.35);
 
     const leftPage = new THREE.Mesh(shared.bookPageGeo, shared.bookPageMat);
-    leftPage.position.set(-5.3, 0, -0.35);
-    leftPage.rotation.y = 0.42;
+    leftPage.rotation.x = Math.PI * 0.5;
+    leftPage.position.set(0, 0, 0.25);
 
     const rightPage = new THREE.Mesh(shared.bookPageGeo, shared.bookPageMat);
-    rightPage.position.set(5.3, 0, -0.35);
-    rightPage.rotation.y = -0.42;
+    rightPage.rotation.x = Math.PI * 0.5;
+    rightPage.position.set(0, 0, 0.25);
 
+    // Horizontal gold/tan band across the middle of each page (matching reference)
+    const leftBand = new THREE.Mesh(shared.bookSpineGeo, shared.bookSpineMat);
+    leftBand.rotation.z = Math.PI * 0.5;
+    leftBand.scale.set(0.75, 0.65, 0.22);
+    leftBand.position.set(0, 0, 0.45);
+
+    const rightBand = new THREE.Mesh(shared.bookSpineGeo, shared.bookSpineMat);
+    rightBand.rotation.z = Math.PI * 0.5;
+    rightBand.scale.set(0.75, 0.65, 0.22);
+    rightBand.position.set(0, 0, 0.45);
+
+    leftHalf.add(leftCover, leftPage, leftBand);
+    rightHalf.add(rightCover, rightPage, rightBand);
+
+    // Printed menu lines above and below the gold band on both pages
+    [-4.2, -2.4, 2.4, 4.2].forEach((yOff) => {
+      const lLine = new THREE.Mesh(shared.bookLineGeo, shared.bookLineMat);
+      lLine.rotation.x = Math.PI * 0.5;
+      lLine.position.set(0, yOff, 0.56);
+      const rLine = new THREE.Mesh(shared.bookLineGeo, shared.bookLineMat);
+      rLine.rotation.x = Math.PI * 0.5;
+      rLine.position.set(0, yOff, 0.56);
+      leftHalf.add(lLine);
+      rightHalf.add(rLine);
+    });
+
+    // Center vertical spine
     const spine = new THREE.Mesh(shared.bookSpineGeo, shared.bookSpineMat);
-    spine.position.set(0, 0, -2.2);
+    spine.rotation.x = Math.PI * 0.5;
+    spine.position.set(0, 0, -0.2);
 
-    book.add(leftWing, rightWing, leftPage, rightPage, spine);
+    // Two rounded hands holding the lower outer edges of the open menu
+    const leftHand = new THREE.Mesh(shared.bookHandGeo, shared.bookHandMat);
+    leftHand.position.set(-11.2, -5.2, 1.8);
+    leftHand.scale.set(0.95, 0.85, 0.95);
+
+    const rightHand = new THREE.Mesh(shared.bookHandGeo, shared.bookHandMat);
+    rightHand.position.set(11.2, -5.2, 1.8);
+    rightHand.scale.set(0.95, 0.85, 0.95);
+
+    tilted.add(leftHalf, rightHalf, spine, leftHand, rightHand);
+    book.add(tilted);
     actor.root.add(book);
     actor.menuBookGroup = book;
   }
 
   const grp = actor.menuBookGroup;
   grp.visible = true;
-  const distZ = facing === 'back' ? -13 : 13;
-  const sideX = facing === 'left' ? -12 : facing === 'right' ? 12 : 0;
+  grp.rotation.order = 'YXZ';
+  const posX = facing === 'left' ? -15 : facing === 'right' ? 15 : 0;
+  const posZ = facing === 'back' ? -14 : facing === 'front' ? 14 : 0;
   const yaw =
     facing === 'left'
-      ? -Math.PI * 0.42
+      ? Math.PI * 0.5
       : facing === 'right'
-      ? Math.PI * 0.42
-      : facing === 'back'
+      ? -Math.PI * 0.5
+      : facing === 'front'
       ? Math.PI
       : 0;
-  grp.position.set(sideX, 5.5, facing === 'left' || facing === 'right' ? 0 : distZ);
-  grp.rotation.set(-0.28, yaw, 0);
+  grp.position.set(posX, TABLE_3D_TOP_Y + 11.5, posZ);
+  grp.rotation.set(0, yaw, 0);
 }
 
 /**

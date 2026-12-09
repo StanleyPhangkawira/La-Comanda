@@ -11,6 +11,7 @@ import {
 import {
   createBorderRimGeo,
   createRoundedBlockGeo,
+  World1SolidMaterial,
   World1UnlitMaterialPool,
 } from './world1LightingAndMats';
 
@@ -28,10 +29,10 @@ export interface ChairVisualNode {
 }
 
 export interface ChairMaterialQuad {
-  top: THREE.MeshBasicMaterial;
-  front: THREE.MeshBasicMaterial;
-  shadow: THREE.MeshBasicMaterial;
-  highlight: THREE.MeshBasicMaterial;
+  top: World1SolidMaterial;
+  front: World1SolidMaterial;
+  shadow: World1SolidMaterial;
+  highlight: World1SolidMaterial;
 }
 
 export interface SpecialSeatingBuildResult {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { TableSlot } from '../../types/game';
 import { getFloorRoomLayoutCoords } from '../floor/floorCoords';
 import { computeFloorUpgradeVisualFlags } from '../floor/floorUpgradeVisualFlags';
+import { hasWorld2CourtyardLoftForLevel } from '../../engine/world2CourtyardLoft';
 import { useFloorDragController } from '../../hooks/useFloorDragController';
 import {
   getDioramaThemeById,
@@ -256,8 +257,20 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
 
   const dioramaServerActor = useMemo(() => buildDioramaServerActor(server), [server]);
 
+  const hideLoftForOldStartingFlash =
+    upgradeFlags.isOldStartingPhase &&
+    !tableEditorMode &&
+    hasWorld2CourtyardLoftForLevel(levelNumber) &&
+    !hasWorld2CourtyardLoftForLevel(upgradeFlags.displayedLevelNumber);
+  const displayedCustomizationExtra = hideLoftForOldStartingFlash
+    ? null
+    : customizationExtra ?? null;
+  const displayedCustomizationRev =
+    (customizationRev ?? 0) * 2 + (displayedCustomizationExtra ? 1 : 0);
+
   const liveSnapshot = buildWorld1SceneSnapshot({
     ...p,
+    customizationExtra: displayedCustomizationExtra,
     isStartingPeriod,
     waitingSlotY: roomCoords.waitingSlotY,
     activeDrag: dragCtrl.dragState,
@@ -290,14 +303,15 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       roomSize,
       customRoomLayout,
       roomLayoutRev,
-      customizationExtra,
-      customizationRev,
+      customizationExtra: displayedCustomizationExtra,
+      customizationRev: displayedCustomizationRev,
       canvasMountRef,
       orbitCameraRef: orbitCameraRef as React.RefObject<THREE.PerspectiveCamera>,
       sceneSnapshotRef,
       stageSize,
       allowOrbitInspect,
       tableEditorMode,
+      stylizedPbrPrototype: Boolean(p.stylizedPbrPrototype),
       resetCameraSignal,
       isFloorUpgraded: upgradeFlags.isFloorUpgraded,
       isCarpetUpgraded: upgradeFlags.isCarpetUpgraded,

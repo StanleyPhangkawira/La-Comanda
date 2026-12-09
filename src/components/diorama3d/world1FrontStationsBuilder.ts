@@ -59,9 +59,10 @@ export function buildWorld1FrontStations(
     return m;
   };
 
-  const walnutDarkMat = mats.getSolid('#4A2511');
-  const walnutMidMat = mats.getSolid('#6E3B1E');
-  const walnutLightMat = mats.getSolid('#8C4E28');
+  const isStylized = Boolean(mats.stylizedPbr);
+  const walnutDarkMat = mats.getSolid(isStylized ? '#6E3F22' : '#4A2511');
+  const walnutMidMat = mats.getSolid(isStylized ? '#8E5632' : '#6E3B1E');
+  const walnutLightMat = mats.getSolid(isStylized ? '#B07244' : '#8C4E28');
   const brassMat = mats.getSolid('#F7BA55');
   const brassDarkMat = mats.getSolid('#B45309');
   const chromeMat = mats.getSolid('#CBD5E1');
@@ -86,9 +87,9 @@ export function buildWorld1FrontStations(
   const orangeKnobMat = mats.getSolid('#F59E0B');
 
   // Current-world console materials
-  const tableSideMat = mats.getSolid(worldTheme.tableSide);
-  const tableTopMat = mats.getSolid(worldTheme.tableTop);
-  const chairLegMat = mats.getSolid(worldTheme.chairLeg);
+  const tableSideMat = mats.getSolid(isStylized ? '#8C532E' : worldTheme.tableSide);
+  const tableTopMat = mats.getSolid(isStylized ? '#B07244' : worldTheme.tableTop);
+  const chairLegMat = mats.getSolid(isStylized ? '#754322' : worldTheme.chairLeg);
   const goldMat = mats.getSolid('#F7BA55');
 
   const shadowMat = trackMat(

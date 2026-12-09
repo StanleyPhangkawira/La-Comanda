@@ -9,6 +9,7 @@ import { DioramaKitchenStandsSVG } from './DioramaKitchenStandsSVG';
 export interface DioramaKitchenZoneSVGProps {
   staticGeo: DioramaStaticGeo;
   roomSize: DioramaRoomSize;
+  hideHighFreqInScene?: boolean;
   passSlots: Array<CookingTicket | null>;
   selectedTrayId: string | null;
   dragState: DragState | null;
@@ -34,6 +35,7 @@ export interface DioramaKitchenZoneSVGProps {
 const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
   staticGeo,
   roomSize,
+  hideHighFreqInScene = false,
   passSlots,
   selectedTrayId,
   dragState,
@@ -85,8 +87,38 @@ const DioramaKitchenZoneSVGInner: React.FC<DioramaKitchenZoneSVGProps> = ({
           }}
         >
           <rect x="-48" y="-32" width="96" height="64" rx="14" fill="transparent" />
-          {isSelected && !isBeingDragged && (
-            <rect x="-49" y="-33" width="98" height="63" rx="14" fill="none" stroke="#FDE047" strokeWidth="4" />
+          {!hideHighFreqInScene && ticket && !isBeingDragged && (
+            <g pointerEvents="none">
+              <rect
+                x="-49"
+                y="-33"
+                width="98"
+                height="64"
+                rx="15"
+                fill={
+                  isSelected
+                    ? '#FDE047'
+                    : isTakeout
+                    ? '#0F766E'
+                    : BISTRO_COLOR_THEMES[ticket.colorId]?.clothHex ?? '#2E856E'
+                }
+                fillOpacity={isSelected ? 0.24 : 0.14}
+                className="animate-pass-outline-breath"
+              />
+              <rect
+                x="-49"
+                y="-33"
+                width="98"
+                height="64"
+                rx="15"
+                fill="none"
+                stroke={isSelected ? '#FFFBEB' : '#FDE047'}
+                strokeWidth={isSelected ? 4.5 : 3.6}
+                strokeDasharray={isSelected ? undefined : '11 7'}
+                strokeLinecap="round"
+                className={isSelected ? 'animate-pass-outline-selected' : 'animate-pass-outline-dash'}
+              />
+            </g>
           )}
           {ticket && !isBeingDragged && (
             <g className="animate-drink-pulse">

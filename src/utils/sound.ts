@@ -225,6 +225,9 @@ class SoundEngine {
   // OST delegation
   public getCurrentOst() { return this.ost.getCurrentOst(); }
   public playRandomShiftOst() { return this.ost.playRandomShiftOst(); }
+  public playShiftOstForLevel(level?: { levelNumber: number; type: string } | null) {
+    return this.ost.playShiftOstForLevel(level);
+  }
   public playMenuOst() { return this.ost.playMenuOst(); }
   public playOstTrack(trackId: OstTrackInfo['id']) { this.ost.playOstTrack(trackId); }
   public setMusicPaused(paused: boolean) { this.ost.setMusicPaused(paused); }

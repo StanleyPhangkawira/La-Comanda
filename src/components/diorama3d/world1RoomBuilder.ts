@@ -135,9 +135,13 @@ export function buildWorld1RoomShell(
 
   const floorMat = makeSurfaceMat(
     worldTheme.floorBase,
-    theme.id === 'neon' ? 0.28 : 0.68,
-    theme.id === 'neon' ? 0.32 : 0.08
+    theme.id === 'neon' ? 0.28 : mats.stylizedPbr ? 1.0 : 0.68,
+    theme.id === 'neon' ? 0.32 : mats.stylizedPbr ? 0.04 : 0.08
   );
+  if (mats.stylizedPbr && floorMat instanceof THREE.MeshStandardMaterial) {
+    floorMat.envMapIntensity = 0.72;
+    floorMat.normalScale.set(0.68, 0.68);
+  }
   const initTileSpec = getSeamlessFloorTileSpec(theme, false);
   floorMat.userData = {
     ...floorMat.userData,
@@ -292,7 +296,13 @@ export function buildWorld1RoomShell(
       const tileH = (floorMat.userData.tileH as number) || initTileSpec.tileH;
       const uvTileW = (floorMesh.geometry.userData.uvTileW as number) || tileW;
       const uvTileH = (floorMesh.geometry.userData.uvTileH as number) || tileH;
-      floorMat.map.repeat.set((sx * uvTileW) / tileW, (sz * uvTileH) / tileH);
+      const repX = (sx * uvTileW) / tileW;
+      const repZ = (sz * uvTileH) / tileH;
+      floorMat.map.repeat.set(repX, repZ);
+      if (floorMat instanceof THREE.MeshStandardMaterial) {
+        floorMat.normalMap?.repeat.set(repX, repZ);
+        floorMat.roughnessMap?.repeat.set(repX, repZ);
+      }
     }
 
     if (openAirHandle) {
@@ -372,11 +382,19 @@ export function buildWorld1RoomShell(
 
     if (floorMat.map && floorMat.map.wrapS === THREE.RepeatWrapping && !nonRepeating) {
       floorMat.map.repeat.set(1, 1);
+      if (floorMat instanceof THREE.MeshStandardMaterial) {
+        floorMat.normalMap?.repeat.set(1, 1);
+        floorMat.roughnessMap?.repeat.set(1, 1);
+      }
     }
   };
 
   const disposeMaterials = () => {
     floorMat.map?.dispose();
+    if (floorMat instanceof THREE.MeshStandardMaterial) {
+      floorMat.normalMap?.dispose();
+      floorMat.roughnessMap?.dispose();
+    }
     floorMat.dispose();
   };
 

@@ -79,6 +79,7 @@ export const DioramaStationTopHitboxesSVG: React.FC<DioramaStationHitboxesSVGPro
     <DioramaKitchenZoneSVG
       staticGeo={props.staticGeo}
       roomSize={props.roomSize}
+      hideHighFreqInScene={props.hideHighFreqInScene}
       passSlots={props.passSlots}
       selectedTrayId={props.selectedTrayId}
       dragState={props.dragState}

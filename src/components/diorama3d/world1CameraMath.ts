@@ -202,7 +202,12 @@ export function computeWorld1LockedCameraMetrics(
   }
   const zoom = isLargeRoom ? 1.16 : GAMEPLAY_DEFAULT_ZOOM;
   const desiredVbH = baseVbH / zoom;
-  const vbH = Math.min(desiredVbH, outer.height, outer.width / aspect);
+  // Reserve HUD-safe vertical clearance below the front plinth so bottom stations
+  // (Phone, Packaging Table, Vinyl Player) stay comfortably accessible above the HUD bar.
+  const hudSafeBottom = isPortrait ? 115 : 96;
+  const effectiveMaxY = outer.maxY + hudSafeBottom;
+  const effectiveHeight = effectiveMaxY - outer.minY;
+  const vbH = Math.min(desiredVbH, effectiveHeight, outer.width / aspect);
   const vbW = vbH * aspect;
 
   const halfW = vbW * 0.5;
@@ -210,7 +215,8 @@ export function computeWorld1LockedCameraMetrics(
   const minCamX = Math.min(outer.centerX, outer.minX + halfW);
   const maxCamX = Math.max(outer.centerX, outer.maxX - halfW);
   const minCamY = Math.min(outer.centerY, outer.minY + halfH);
-  const maxCamY = Math.max(outer.centerY, outer.maxY - halfH);
+  const maxCamY = Math.max(outer.centerY, effectiveMaxY - halfH);
+  const restingCenterY = outer.centerY + hudSafeBottom * 0.58;
 
   return {
     vbW,
@@ -220,7 +226,7 @@ export function computeWorld1LockedCameraMetrics(
     minCamY,
     maxCamY,
     baseCenterX: clamp(outer.centerX, minCamX, maxCamX),
-    baseCenterY: clamp(outer.centerY, minCamY, maxCamY),
+    baseCenterY: clamp(restingCenterY, minCamY, maxCamY),
   };
 }
 

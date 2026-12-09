@@ -1,9 +1,12 @@
 import { ServerWorkerState } from '../../../types/game';
 import { SERVER_SPEED_PX_PER_SEC } from '../../floorSimHelpers';
 
+const STAIR_SPEED_DIVISOR = 3;
+
 /**
  * Advances the server orthogonally along active waypoints and smoothly interpolates
  * `server.elevationY` along each segment without overshooting or vertical teleporting.
+ * Server walks 3x slower while ascending or descending stairs.
  */
 export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: number): boolean {
   let remainingStep = SERVER_SPEED_PX_PER_SEC * serverDt;
@@ -14,6 +17,9 @@ export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: nu
     const segDist = Math.abs(dx) + Math.abs(dy);
     const curElev = server.elevationY ?? 0;
     const targetElev = wp.elevationY ?? curElev;
+    const isStairSegment = Math.abs(targetElev - curElev) > 1;
+    const costMultiplier = isStairSegment ? STAIR_SPEED_DIVISOR : 1;
+    const effectiveStep = remainingStep / costMultiplier;
 
     if (Math.abs(dx) >= Math.abs(dy)) {
       if (Math.abs(dx) > 0.5) {
@@ -33,18 +39,18 @@ export function stepServerAlongWaypoints(server: ServerWorkerState, serverDt: nu
       continue;
     }
 
-    if (segDist <= remainingStep) {
+    if (segDist <= effectiveStep) {
       server.x = wp.x;
       server.y = wp.y;
       server.elevationY = targetElev;
       server.waypoints.shift();
-      remainingStep -= segDist;
+      remainingStep -= segDist * costMultiplier;
     } else {
-      const fraction = remainingStep / segDist;
+      const fraction = effectiveStep / segDist;
       if (Math.abs(dx) >= Math.abs(dy)) {
-        server.x += Math.sign(dx) * remainingStep;
+        server.x += Math.sign(dx) * effectiveStep;
       } else {
-        server.y += Math.sign(dy) * remainingStep;
+        server.y += Math.sign(dy) * effectiveStep;
       }
       server.elevationY = curElev + (targetElev - curElev) * fraction;
       remainingStep = 0;

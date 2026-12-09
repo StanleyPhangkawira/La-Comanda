@@ -15,6 +15,13 @@ import {
   RoomElevationZone,
 } from '../../utils/roomCustomizationTypes';
 import { createBlankTableSlot } from '../../utils/tableEditorLayout';
+import { getShiftNumber } from '../../data/curriculum/worldScale';
+import {
+  buildWorld2CourtyardLoftExtra,
+  hasWorld2CourtyardLoftForLevel,
+} from '../world2CourtyardLoft';
+import { buildInitialTableSlots, getLayoutForShiftNumber } from '../progression/shiftTableLayouts';
+import { resolveTableSurfaceElevationY } from '../floorTopology';
 import {
   applyOrbitPoseToCamera,
   canonToWorld3D,
@@ -335,6 +342,84 @@ describe('Milestone 4: Multi-level stair-climbing server pathfinding & loft clic
       expect(wp.x).toBeLessThanOrEqual(loft.x + loft.w * 0.5);
       expect(wp.y).toBeGreaterThanOrEqual(loft.y - loft.d * 0.5);
       expect(wp.y).toBeLessThanOrEqual(loft.y + loft.d * 0.5);
+    }
+  });
+
+  it('activates World 2 Patio Andaluz courtyard walls, wrap-around loft, and accessible stairs strictly on Shifts 2-18..2-32', () => {
+    const shift2_17 = getShiftNumber(2, 17);
+    const shift2_18 = getShiftNumber(2, 18);
+    const shift2_25 = getShiftNumber(2, 25);
+    const shift2_32 = getShiftNumber(2, 32);
+    const shift3_1 = getShiftNumber(3, 1);
+
+    expect(hasWorld2CourtyardLoftForLevel(shift2_17)).toBe(false);
+    expect(hasWorld2CourtyardLoftForLevel(shift2_18)).toBe(true);
+    expect(hasWorld2CourtyardLoftForLevel(shift2_32)).toBe(true);
+    expect(hasWorld2CourtyardLoftForLevel(shift3_1)).toBe(false);
+    expect(hasWorld2CourtyardLoftForLevel(shift2_18, true)).toBe(false); // custom session
+
+    const extra = buildWorld2CourtyardLoftExtra(shift2_18);
+    expect(extra).not.toBeNull();
+    expect(extra!.wallPanels?.length).toBe(3);
+    expect(extra!.staircases?.length).toBe(2);
+
+    const topo = buildFloorTopologyContext('STANDARD', extra, null, 'RECT');
+    expect(topo.tiers.length).toBeGreaterThanOrEqual(1);
+    const loftTier = topo.tiers.find((t) => t.elevation === 108);
+    expect(loftTier).toBeDefined();
+    expect(loftTier!.stairPortals.length).toBeGreaterThanOrEqual(2);
+    // Stair portals must sit on the actual staircase top landing (y≈272), not the outer U-shape bounding box (y=390)
+    for (const sp of loftTier!.stairPortals) {
+      expect(sp.y).toBeLessThan(290);
+      expect(sp.y).toBeGreaterThan(255);
+    }
+
+    // Verify server walks 3x slower on stairs than on flat ground
+    const flatServer = createInitialServer('STANDARD');
+    flatServer.x = 500;
+    flatServer.y = 400;
+    flatServer.elevationY = 0;
+    flatServer.waypoints = [{ x: 500, y: 300, elevationY: 0 }];
+    stepServerAlongWaypoints(flatServer, 0.1);
+    const flatDist = Math.abs(400 - flatServer.y);
+
+    const stairServer = createInitialServer('STANDARD');
+    stairServer.x = 500;
+    stairServer.y = 368;
+    stairServer.elevationY = 0;
+    stairServer.waypoints = [{ x: 500, y: 272, elevationY: 108 }];
+    stepServerAlongWaypoints(stairServer, 0.1);
+    const stairDist = Math.abs(368 - stairServer.y);
+    expect(stairDist).toBeCloseTo(flatDist / 3, 2);
+
+    // Verify both 6-table (2-18) and 7-table (2-25) layouts route cleanly from Kitchen Pass (y=0) to every upper & lower table
+    for (const shiftNum of [shift2_18, shift2_25]) {
+      const slots = buildInitialTableSlots(getLayoutForShiftNumber(shiftNum), {
+        levelNumber: shiftNum,
+        roomSize: 'STANDARD',
+      });
+      const elevatedTables = slots.filter((s) => resolveTableSurfaceElevationY(s, topo) === 108);
+      const groundTables = slots.filter((s) => resolveTableSurfaceElevationY(s, topo) === 0);
+      expect(elevatedTables.length).toBe(3);
+      expect(groundTables.length).toBe(slots.length - 3);
+
+      for (const tbl of elevatedTables) {
+        const wps = computeServerWaypoints(
+          1124,
+          390,
+          tbl.x,
+          tbl.y,
+          slots,
+          [],
+          'STANDARD',
+          false,
+          topo,
+          0,
+          108
+        );
+        expect(wps.length).toBeGreaterThanOrEqual(3);
+        expect(wps[wps.length - 1].elevationY).toBe(108);
+      }
     }
   });
 });

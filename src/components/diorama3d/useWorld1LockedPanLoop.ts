@@ -153,13 +153,13 @@ export function useWorld1LockedPanLoop({
             activeRoomSize
           );
           rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.12, -30, 30);
-          rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.12, -20, 20);
+          rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.18, -36, 52);
         } else if (!disablePanRef.current) {
           const dims = getActive3DRoomDims(activeRoomSize, activeCustomLayout);
           const roomScale = clamp(dims.width / WORLD1_ROOM_W, 1.0, 1.32);
-          // Expanded ~18% vs original (17.5 / 10.8 -> 21.0 / 13.0), strictly clamped inside room bounds
+          // Broad vertical reach lets players smoothly reveal front-row stations above the bottom HUD
           const panRangeX = 21.0 * roomScale;
-          const panRangeY = 13.0 * roomScale;
+          const panRangeY = 44.0 * roomScale;
           rawTargetX = metrics.baseCenterX + clamp(smoothedCursorRef.current.nx, -1, 1) * panRangeX;
           rawTargetY = metrics.baseCenterY + clamp(smoothedCursorRef.current.ny, -1, 1) * panRangeY;
         }

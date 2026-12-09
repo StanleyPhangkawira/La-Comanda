@@ -10,6 +10,7 @@ import {
   Lock,
   RotateCcw,
   Sliders,
+  Sparkles,
   Tag,
   X,
 } from 'lucide-react';
@@ -44,6 +45,7 @@ interface PlaytestStudioTopBarsProps {
   onDownloadAiScreenshot: () => void;
   onExitAiScreenshot: () => void;
   onOpenTableEditor: () => void;
+  onOpenRoomLookLab?: () => void;
   controlsCollapsed: boolean;
   onToggleControlsCollapsed: () => void;
   playtestHintText: string | null;
@@ -76,6 +78,7 @@ export const PlaytestStudioTopBars: React.FC<PlaytestStudioTopBarsProps> = ({
   onDownloadAiScreenshot,
   onExitAiScreenshot,
   onOpenTableEditor,
+  onOpenRoomLookLab,
   controlsCollapsed,
   onToggleControlsCollapsed,
   playtestHintText,
@@ -267,6 +270,21 @@ export const PlaytestStudioTopBars: React.FC<PlaytestStudioTopBarsProps> = ({
               >
                 <LayoutGrid className="w-3.5 h-3.5 text-[#F7BA55]" />
                 <span className="hidden md:inline">Room Editor</span>
+              </button>
+            )}
+
+            {is3D && onOpenRoomLookLab && (
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  onOpenRoomLookLab();
+                }}
+                title="Open dedicated 3D Look Lab (live lighting, color, material, FPS & reference editor)"
+                className="min-h-[40px] px-3 rounded-xl bg-[#522D14]/95 hover:bg-[#6B3B1A] text-[#FEF08A] border border-[#F7BA55]/70 font-display font-bold text-xs shadow-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#F7BA55]" />
+                <span className="hidden md:inline">3D Look Lab</span>
               </button>
             )}
 

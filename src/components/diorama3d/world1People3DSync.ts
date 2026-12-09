@@ -15,10 +15,16 @@ import {
   getFloorElevationAt,
   resolveTableSurfaceElevationY,
 } from '../../engine/floorTopology';
+import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
-import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import { World1UnlitMaterialPool } from './world1LightingAndMats';
+import { enablePbrShadowsOnHierarchy } from './world1StylizedPbr';
 import {
-  createPeople3DSharedAssets,
+  buildChefWorker3D,
+  buildChibiCustomerRig3D,
+  buildServerWorker3D,
+  buildStylistWorker3D,
+  createPeople3DGeometryPool,
   directionToYaw,
   PersonRig,
 } from './world1People3DRigs';
@@ -43,10 +49,17 @@ export interface World1People3DHandle {
   dispose: () => void;
 }
 
+function applyFaceState(rig: PersonRig, mode: 'neutral' | 'happy' | 'angry'): void {
+  rig.face.neutralGrp.visible = mode === 'neutral';
+  rig.face.happyGrp.visible = mode === 'happy';
+  rig.face.angryGrp.visible = mode === 'angry';
+}
+
 /**
- * Exact-style unlit 3D chibi voxel-rounded people manager for toggleable `People: 3D` mode.
- * Mirrors VoxelCustomerSVG, ServerWorkerSVG, ChefWorkerSVG, and BistroStylistSVG proportions,
- * hairstyles, expressions, and exact palette hexes with MeshBasicMaterial + NoToneMapping.
+ * Stylized toy-clay 3D chibi people manager active automatically in `3D PBR` mode
+ * (and toggleable `People: 3D` in Playtest Studio). Renders sculpted 3D regulars,
+ * all 9 special archetypes, and the Server / Chef / Bistro Stylist with smooth 60fps
+ * walking, cooking, tray-carrying, reading-menu, eating, celebrating, and angry poses.
  */
 export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People3DHandle {
   const coords = getDioramaStationCoords('STANDARD');
@@ -65,191 +78,15 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     return m;
   };
 
-  const {
-    shadowGeo,
-    legGeo,
-    torsoGeo,
-    armGeo,
-    headGeo,
-    hairCapGeo,
-    bunGeo,
-    trayGeo,
-    clocheGeo,
-    whiteMat,
-    shoeMat,
-    silverMat,
-    goldMat,
-    shadowMat,
-    addFaceFeatures,
-    buildCustomerRig,
-  } = createPeople3DSharedAssets(mats, trackGeo, trackMat);
+  const pool = createPeople3DGeometryPool(mats, trackGeo, trackMat);
+  const serverRig = buildServerWorker3D(pool, trackMat, trackGeo);
+  const chefRig = buildChefWorker3D(pool, trackMat, trackGeo);
+  const stylistRig = buildStylistWorker3D(pool, trackGeo);
 
-  // =========================================================================
-  // SERVER WORKER 3D RIG (#F0657D pink tunic + white apron + #43A7A1 headband)
-  // =========================================================================
-  const serverRoot = new THREE.Group();
-  serverRoot.name = 'server_3d';
-  const serverBody = new THREE.Group();
-  serverRoot.add(serverBody);
-  const svShadow = new THREE.Mesh(shadowGeo, shadowMat);
-  svShadow.rotation.x = -Math.PI / 2;
-  svShadow.position.y = 0.9;
-  serverRoot.add(svShadow);
+  const [initStX, , initStZ] = canonToWorld3D(coords.stylistX, coords.stylistY, 0);
+  stylistRig.root.position.set(initStX, 0, initStZ);
 
-  const svPinkMat = mats.getSolid('#F0657D');
-  const svTealMat = mats.getSolid('#43A7A1');
-  const svHairMat = mats.getSolid('#593326');
-  const svSkinMat = mats.getSolid('#FFE0C4');
-
-  const svLeftLeg = new THREE.Mesh(legGeo, shoeMat);
-  svLeftLeg.position.set(-5.8, 0, 0);
-  serverBody.add(svLeftLeg);
-  const svRightLeg = new THREE.Mesh(legGeo, shoeMat);
-  svRightLeg.position.set(5.8, 0, 0);
-  serverBody.add(svRightLeg);
-
-  const svTorso = new THREE.Mesh(torsoGeo, svPinkMat);
-  svTorso.position.y = 9;
-  serverBody.add(svTorso);
-  const svApron = new THREE.Mesh(trackGeo(createRoundedBlockGeo(18, 14, 3, 3)), whiteMat);
-  svApron.position.set(0, 9.5, 8.6);
-  serverBody.add(svApron);
-
-  const svLeftArm = new THREE.Mesh(armGeo, svSkinMat);
-  svLeftArm.position.set(-15, 13, 1);
-  serverBody.add(svLeftArm);
-  const svRightArm = new THREE.Mesh(armGeo, svSkinMat);
-  svRightArm.position.set(15, 13, 1);
-  serverBody.add(svRightArm);
-
-  const svHead = new THREE.Group();
-  svHead.position.y = 28;
-  svHead.add(new THREE.Mesh(headGeo, svSkinMat));
-  addFaceFeatures(svHead, '#F28482');
-  const svHair = new THREE.Mesh(hairCapGeo, svHairMat);
-  svHair.position.set(0, 19, -0.5);
-  svHead.add(svHair);
-  const svHeadband = new THREE.Mesh(trackGeo(createRoundedBlockGeo(32, 4.5, 28, 8)), svTealMat);
-  svHeadband.position.set(0, 18.5, 0);
-  svHead.add(svHeadband);
-  const svPonytail = new THREE.Mesh(bunGeo, svHairMat);
-  svPonytail.position.set(0, 16, -15);
-  svHead.add(svPonytail);
-  serverBody.add(svHead);
-
-  const svTrayGrp = new THREE.Group();
-  svTrayGrp.position.set(0, 29, 13);
-  svTrayGrp.add(new THREE.Mesh(trayGeo, whiteMat));
-  const svCloche = new THREE.Mesh(clocheGeo, silverMat);
-  svCloche.position.y = 1.6;
-  svTrayGrp.add(svCloche);
-  svTrayGrp.visible = false;
-  serverBody.add(svTrayGrp);
-  group.add(serverRoot);
-
-  // =========================================================================
-  // CHEF WORKER 3D RIG (White Coat + Red Neckerchief + Tall Puffy Toque)
-  // =========================================================================
-  const chefRoot = new THREE.Group();
-  chefRoot.name = 'chef_3d';
-  const chefBody = new THREE.Group();
-  chefRoot.add(chefBody);
-  const chShadow = new THREE.Mesh(shadowGeo, shadowMat);
-  chShadow.rotation.x = -Math.PI / 2;
-  chShadow.position.y = 0.9;
-  chefRoot.add(chShadow);
-
-  const chRedMat = mats.getSolid('#E11D48');
-  const chHairMat = mats.getSolid('#4A2C20');
-
-  const chLeftLeg = new THREE.Mesh(legGeo, shoeMat);
-  chLeftLeg.position.set(-5.8, 0, 0);
-  chefBody.add(chLeftLeg);
-  const chRightLeg = new THREE.Mesh(legGeo, shoeMat);
-  chRightLeg.position.set(5.8, 0, 0);
-  chefBody.add(chRightLeg);
-  const chTorso = new THREE.Mesh(torsoGeo, whiteMat);
-  chTorso.position.y = 9;
-  chefBody.add(chTorso);
-  const chScarf = new THREE.Mesh(trackGeo(createRoundedBlockGeo(18, 4.5, 19, 3)), chRedMat);
-  chScarf.position.set(0, 24, 0);
-  chefBody.add(chScarf);
-  const chLeftArm = new THREE.Mesh(armGeo, whiteMat);
-  chLeftArm.position.set(-15, 13, 1);
-  chefBody.add(chLeftArm);
-  const chRightArm = new THREE.Mesh(armGeo, whiteMat);
-  chRightArm.position.set(15, 13, 1);
-  chefBody.add(chRightArm);
-
-  const chHead = new THREE.Group();
-  chHead.position.y = 28;
-  chHead.add(new THREE.Mesh(headGeo, svSkinMat));
-  addFaceFeatures(chHead, '#F28482');
-  const mustache = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(13, 3.2, 3)), chHairMat);
-  mustache.position.set(0, 9.2, 13.4);
-  chHead.add(mustache);
-  const toqueBand = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(13, 13, 10, 14)), whiteMat);
-  toqueBand.position.set(0, 30, 0);
-  chHead.add(toqueBand);
-  [
-    [-8, 37, 0],
-    [0, 39, 0],
-    [8, 37, 0],
-  ].forEach(([tx, ty, tz]) => {
-    const puff = new THREE.Mesh(bunGeo, whiteMat);
-    puff.scale.setScalar(1.25);
-    puff.position.set(tx, ty, tz);
-    chHead.add(puff);
-  });
-  chefBody.add(chHead);
-
-  const chTrayGrp = new THREE.Group();
-  chTrayGrp.position.set(0, 24, 16);
-  chTrayGrp.add(new THREE.Mesh(trayGeo, whiteMat));
-  const chCloche = new THREE.Mesh(clocheGeo, silverMat);
-  chCloche.position.y = 1.6;
-  chTrayGrp.add(chCloche);
-  chTrayGrp.visible = false;
-  chefBody.add(chTrayGrp);
-  group.add(chefRoot);
-
-  // =========================================================================
-  // BISTRO STYLIST 3D RIG (Plum/Magenta Coat + Golden Beret)
-  // =========================================================================
-  const stylistRoot = new THREE.Group();
-  stylistRoot.name = 'stylist_3d';
-  const [stX, , stZ] = canonToWorld3D(coords.stylistX, coords.stylistY, 0);
-  stylistRoot.position.set(stX, 0, stZ);
-  const styShadow = new THREE.Mesh(shadowGeo, shadowMat);
-  styShadow.rotation.x = -Math.PI / 2;
-  styShadow.position.y = 0.9;
-  stylistRoot.add(styShadow);
-  const styCoatMat = mats.getSolid('#A855F7');
-  const styTorso = new THREE.Mesh(torsoGeo, styCoatMat);
-  styTorso.position.y = 9;
-  stylistRoot.add(styTorso);
-  const styLeftLeg = new THREE.Mesh(legGeo, shoeMat);
-  styLeftLeg.position.set(-5.8, 0, 0);
-  stylistRoot.add(styLeftLeg);
-  const styRightLeg = new THREE.Mesh(legGeo, shoeMat);
-  styRightLeg.position.set(5.8, 0, 0);
-  stylistRoot.add(styRightLeg);
-  const styLeftArm = new THREE.Mesh(armGeo, styCoatMat);
-  styLeftArm.position.set(-15, 13, 1);
-  stylistRoot.add(styLeftArm);
-  const styRightArm = new THREE.Mesh(armGeo, styCoatMat);
-  styRightArm.position.set(15, 15, 1);
-  stylistRoot.add(styRightArm);
-  const styHead = new THREE.Group();
-  styHead.position.y = 28;
-  styHead.add(new THREE.Mesh(headGeo, svSkinMat));
-  addFaceFeatures(styHead, '#F28482');
-  const beret = new THREE.Mesh(bunGeo, goldMat);
-  beret.scale.set(2.6, 1.0, 2.2);
-  beret.position.set(0, 27, -1);
-  styHead.add(beret);
-  stylistRoot.add(styHead);
-  group.add(stylistRoot);
+  group.add(serverRig.root, chefRig.root, stylistRig.root);
 
   const customerPool = new Map<string, PersonRig>();
 
@@ -279,7 +116,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     } = state;
     const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
 
-    // 1. Server
+    // 1. SERVER WORKER
     const svElev =
       typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
         ? server.elevationY
@@ -287,66 +124,140 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
         ? getFloorElevationAt(server.x, server.y, topology)
         : 0;
     const [svX, , svZ] = canonToWorld3D(server.x, server.y, 0);
-    serverRoot.position.set(svX, svElev, svZ);
-    serverBody.rotation.y = directionToYaw(server.direction);
+    serverRig.root.position.set(svX, svElev, svZ);
+    serverRig.bodyGrp.rotation.y = directionToYaw(server.direction);
+
+    const isTakingPhoto = server.cameraFlashSec > 0;
+    const isCleaning = server.activeTask?.type === 'BUS' && server.taskWaitSec > 0;
     const svMoving =
-      (server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
-      (server.activeTask === null && server.taskQueue.length > 0);
-    const stride = svMoving ? Math.sin(elapsedSec * 14) : 0;
-    svLeftLeg.position.z = stride * 4.5;
-    svRightLeg.position.z = -stride * 4.5;
-    serverBody.position.y = svMoving ? Math.abs(stride) * 2.5 : Math.sin(elapsedSec * 2.4) * 0.6;
+      !isTakingPhoto &&
+      !isCleaning &&
+      ((server.activeTask !== null && server.taskWaitSec <= 0 && server.waypoints.length > 0) ||
+        (server.activeTask === null && server.taskQueue.length > 0));
+
     const carryingAnything =
       server.heldTrays.length > 0 ||
       Boolean(server.carryingDrink || server.carryingDessert || server.carryingTapas);
-    svTrayGrp.visible = carryingAnything;
-    svLeftArm.rotation.x = carryingAnything ? -0.9 : -stride * 0.4;
-    svRightArm.rotation.x = carryingAnything ? -0.9 : stride * 0.4;
 
-    // 2. Chef
+    serverRig.syncCarriedProps(
+      server.heldTrays,
+      Boolean(server.carryingDrink),
+      Boolean(server.carryingDessert),
+      Boolean(server.carryingTapas),
+      isCleaning,
+      isTakingPhoto
+    );
+
+    const stride = svMoving ? Math.sin(elapsedSec * 14) : 0;
+    serverRig.leftLeg.rotation.x = stride * 0.58;
+    serverRig.rightLeg.rotation.x = -stride * 0.58;
+    serverRig.bodyGrp.position.y = svMoving
+      ? Math.abs(stride) * 2.6
+      : isCleaning
+      ? Math.abs(Math.sin(elapsedSec * 11)) * 1.4
+      : Math.sin(elapsedSec * 2.4) * 0.6;
+    serverRig.headGrp.rotation.z = svMoving ? stride * 0.04 : Math.sin(elapsedSec * 1.6) * 0.025;
+
+    if (isTakingPhoto) {
+      serverRig.leftArm.rotation.x = -1.35;
+      serverRig.rightArm.rotation.x = -1.35;
+      serverRig.leftArm.rotation.z = -0.32;
+      serverRig.rightArm.rotation.z = 0.32;
+    } else if (isCleaning) {
+      serverRig.leftArm.rotation.x = -1.05 + Math.sin(elapsedSec * 14) * 0.36;
+      serverRig.leftArm.rotation.z = 0.12 + Math.cos(elapsedSec * 14) * 0.22;
+      serverRig.rightArm.rotation.x = -0.35;
+      serverRig.rightArm.rotation.z = -0.18;
+    } else if (carryingAnything) {
+      serverRig.leftArm.rotation.x = -stride * 0.36;
+      serverRig.leftArm.rotation.z = 0.16;
+      serverRig.rightArm.rotation.x = -1.08;
+      serverRig.rightArm.rotation.z = -0.06;
+    } else {
+      serverRig.leftArm.rotation.x = -stride * 0.48;
+      serverRig.leftArm.rotation.z = 0.14;
+      serverRig.rightArm.rotation.x = stride * 0.48;
+      serverRig.rightArm.rotation.z = -0.14;
+    }
+
+    // 2. CHEF WORKER
     const cx = chef ? chef.x : liveCoords.chefX;
     const cy = chef ? chef.y : liveCoords.chefY;
     const chElev = topology ? getFloorElevationAt(cx, cy, topology, false) : 0;
     const [chX, , chZ] = canonToWorld3D(cx, cy, 0);
-    chefRoot.position.set(chX, chElev, chZ);
-    chefBody.rotation.y = directionToYaw(chef?.direction ?? 'left');
+    chefRig.root.position.set(chX, chElev, chZ);
     const chWalking = chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
     const chCooking = chef?.state === 'COOKING';
+    // Friendly front-3/4 angle when standing/cooking so Chef's face, mustache & toque read crisply!
+    chefRig.bodyGrp.rotation.y = chWalking ? directionToYaw(chef?.direction ?? 'left') : -0.42;
     const chStride = chWalking ? Math.sin(elapsedSec * 13) : 0;
-    chLeftLeg.position.z = chStride * 4;
-    chRightLeg.position.z = -chStride * 4;
-    chRightArm.rotation.x = chCooking ? -0.9 + Math.sin(elapsedSec * 12) * 0.35 : chStride * 0.35;
-    chTrayGrp.visible = Boolean(chef?.carryingOrder);
+    chefRig.leftLeg.rotation.x = chStride * 0.52;
+    chefRig.rightLeg.rotation.x = -chStride * 0.52;
+    chefRig.bodyGrp.position.y = chWalking
+      ? Math.abs(chStride) * 2.2
+      : chCooking
+      ? Math.abs(Math.sin(elapsedSec * 8.5)) * 1.4
+      : Math.sin(elapsedSec * 2.2) * 0.55;
+    chefRig.skilletGrp.visible = chCooking && !chef?.carryingOrder;
+    chefRig.trayGrp.visible = Boolean(chef?.carryingOrder);
+    if (chef?.carryingOrder && chefRig.trayRimMat) {
+      const hex = BISTRO_COLOR_THEMES[chef.carryingOrder.colorId]?.clothHex ?? '#F59E0B';
+      chefRig.trayRimMat.color.set(hex);
+    }
+    if (chef?.carryingOrder) {
+      chefRig.leftArm.rotation.x = -1.0;
+      chefRig.rightArm.rotation.x = -1.0;
+    } else if (chCooking) {
+      chefRig.leftArm.rotation.x = -0.65;
+      chefRig.rightArm.rotation.x = -1.05 + Math.sin(elapsedSec * 12) * 0.36;
+    } else {
+      chefRig.leftArm.rotation.x = -chStride * 0.42;
+      chefRig.rightArm.rotation.x = chStride * 0.42;
+    }
 
-    // 3. Stylist
-    stylistRoot.visible = stylistAvailable || showAllStations;
-    if (stylistRoot.visible) {
+    // 3. BISTRO STYLIST
+    stylistRig.root.visible = stylistAvailable || showAllStations;
+    if (stylistRig.root.visible) {
       const styElev = topology
         ? getFloorElevationAt(liveCoords.stylistX, liveCoords.stylistY, topology, false)
         : 0;
       const [stWx, , stWz] = canonToWorld3D(liveCoords.stylistX, liveCoords.stylistY, 0);
-      stylistRoot.position.set(stWx, styElev, stWz);
-      styRightArm.rotation.z = -2.2 + Math.sin(elapsedSec * 5.2) * 0.32;
+      stylistRig.root.position.set(stWx, styElev, stWz);
+      stylistRig.bodyGrp.position.y = Math.sin(elapsedSec * 2.5) * 0.65;
+      stylistRig.leftArm.rotation.z = 2.45 + Math.sin(elapsedSec * 5.2) * 0.34;
+      stylistRig.leftArm.rotation.x = -0.22;
+      const flamePulse = 0.92 + Math.sin(elapsedSec * 16) * 0.14;
+      stylistRig.candleFlame.scale.set(flamePulse, 1 + Math.sin(elapsedSec * 19) * 0.18, flamePulse);
     }
 
-    // 4. Waiting & Seated Customers
+    // 4. WAITING QUEUE & SEATED CUSTOMERS (ALL REGULARS + ALL 9 SPECIAL ARCHETYPES)
     const activeIds = new Set<string>();
 
     waitingQueue.forEach((party, wIdx) => {
       const wy = waitingSlotY[wIdx] ?? waitingSlotY[waitingSlotY.length - 1] ?? 656;
       const offsets = getWaitingClusterOffsets(party.customers.length);
-      const isAngry = party.hearts <= 1;
+      const isAngry = party.hearts <= 1 || (party.annoyedTimerSec ?? 0) > 0;
+      const isHappy = (party.happyTimerSec ?? 0) > 0;
 
       party.customers.forEach((cust, cIdx) => {
         const off = offsets[cIdx] ?? { dx: 0, dy: 0 };
         const id = `wait_${cust.id}`;
-        const key = `${cust.avatarVariant}_${cust.colorId ?? 'none'}_0`;
+        const key = `${cust.avatarVariant}_${cust.archetype}_${cust.colorId ?? 'none'}_${cust.genderHint ?? 'm'}_0`;
         activeIds.add(id);
 
         let rig = customerPool.get(id);
         if (!rig || rig.key !== key) {
           if (rig) removeRig(id);
-          rig = buildCustomerRig(key, cust.avatarVariant, cust.colorId, false);
+          rig = buildChibiCustomerRig3D({
+            pool,
+            key,
+            variant: cust.avatarVariant,
+            archetype: cust.archetype,
+            colorId: cust.colorId,
+            genderHint: cust.genderHint,
+            seated: false,
+          });
+          if (pool.isStylizedPbr) enablePbrShadowsOnHierarchy(rig.root);
           customerPool.set(id, rig);
           group.add(rig.root);
         }
@@ -357,8 +268,27 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
         const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
         rig.root.position.set(wx, wElev, wz);
         rig.bodyGrp.rotation.y = 0;
-        rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.6 + cIdx + wIdx) * 0.8;
-        rig.angryBrows.visible = isAngry;
+        rig.menuBookGrp.visible = false;
+
+        if (isHappy) {
+          applyFaceState(rig, 'happy');
+          rig.bodyGrp.position.y = Math.abs(Math.sin(elapsedSec * 7.5 + cIdx)) * 4.5;
+          rig.leftArm.rotation.x = -2.35;
+          rig.rightArm.rotation.x = -2.35;
+        } else if (isAngry) {
+          applyFaceState(rig, 'angry');
+          rig.bodyGrp.position.y = 0;
+          rig.bodyGrp.position.x = Math.sin(elapsedSec * 28 + cIdx) * 1.1;
+          rig.leftArm.rotation.x = -0.35;
+          rig.rightArm.rotation.x = -0.35;
+        } else {
+          applyFaceState(rig, 'neutral');
+          rig.bodyGrp.position.x = 0;
+          rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.5 + cIdx + wIdx) * 0.7;
+          rig.headGrp.rotation.z = Math.sin(elapsedSec * 1.4 + cIdx * 1.2) * 0.04;
+          rig.leftArm.rotation.x = 0;
+          rig.rightArm.rotation.x = 0;
+        }
       });
     });
 
@@ -369,20 +299,36 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
       const tableElev = resolveTableSurfaceElevationY(slot, topology);
       const seats = getSeatOffsetsForTableSlot(slot);
       const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
-      const isAngry = party.hearts <= 1;
+      const isHappy =
+        party.phase === 'CELEBRATING_PAYMENT' || (party.happyTimerSec ?? 0) > 0;
+      const isAngry =
+        !isHappy && (party.hearts <= 1 || (party.annoyedTimerSec ?? 0) > 0);
+      const isReading = !isHappy && party.phase === 'READING_MENU';
+      const isEating =
+        !isHappy &&
+        (party.phase === 'EATING' || party.phase === 'EATING_DESSERT');
       const seatedList = party.seatedSlots ?? party.customers;
 
       seats.forEach((seat, sIdx) => {
         const cust = seatedList[sIdx];
         if (!cust) return;
         const id = `seat_${slot.slotIndex}_${cust.id}`;
-        const key = `${cust.avatarVariant}_${cust.colorId ?? 'none'}_1`;
+        const key = `${cust.avatarVariant}_${cust.archetype}_${cust.colorId ?? 'none'}_${cust.genderHint ?? 'm'}_1`;
         activeIds.add(id);
 
         let rig = customerPool.get(id);
         if (!rig || rig.key !== key) {
           if (rig) removeRig(id);
-          rig = buildCustomerRig(key, cust.avatarVariant, cust.colorId, true);
+          rig = buildChibiCustomerRig3D({
+            pool,
+            key,
+            variant: cust.avatarVariant,
+            archetype: cust.archetype,
+            colorId: cust.colorId,
+            genderHint: cust.genderHint,
+            seated: true,
+          });
+          if (pool.isStylizedPbr) enablePbrShadowsOnHierarchy(rig.root);
           customerPool.set(id, rig);
           group.add(rig.root);
         }
@@ -393,11 +339,53 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
           0
         );
         rig.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElev + 1, wz);
+        // 3/4 camera-friendly seated angle (matching stylized isometric café reference!)
         rig.bodyGrp.rotation.y = isCounterBar
           ? Math.PI
+          : seat.facing === 'right'
+          ? Math.PI * 0.34
+          : seat.facing === 'left'
+          ? -Math.PI * 0.34
           : directionToYaw(seat.facing === 'back' ? 'up' : seat.facing);
-        rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.2 + sIdx + slot.slotIndex) * 0.5;
-        rig.angryBrows.visible = isAngry;
+
+        rig.menuBookGrp.visible = isReading;
+        rig.bodyGrp.position.x = 0;
+
+        if (isHappy) {
+          applyFaceState(rig, 'happy');
+          rig.bodyGrp.position.y = Math.abs(Math.sin(elapsedSec * 7.5 + sIdx)) * 3.8;
+          rig.leftArm.rotation.x = -2.3;
+          rig.rightArm.rotation.x = -2.3;
+          rig.headGrp.rotation.x = -0.28;
+          rig.headGrp.rotation.z = Math.sin(elapsedSec * 7.5 + sIdx) * 0.08;
+        } else if (isAngry) {
+          applyFaceState(rig, 'angry');
+          rig.bodyGrp.position.x = Math.sin(elapsedSec * 28 + sIdx) * 0.9;
+          rig.bodyGrp.position.y = 0;
+          rig.leftArm.rotation.x = -0.5;
+          rig.rightArm.rotation.x = -0.5;
+          rig.headGrp.rotation.x = -0.22;
+        } else if (isReading) {
+          applyFaceState(rig, 'neutral');
+          rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.1 + sIdx) * 0.45;
+          rig.leftArm.rotation.x = -1.12;
+          rig.rightArm.rotation.x = -1.12;
+          rig.headGrp.rotation.x = -0.06;
+        } else if (isEating) {
+          applyFaceState(rig, 'neutral');
+          const chew = Math.sin(elapsedSec * 5.8 + sIdx * 1.4);
+          rig.bodyGrp.position.y = Math.abs(chew) * 0.9;
+          rig.leftArm.rotation.x = -0.68;
+          rig.rightArm.rotation.x = -0.95 + chew * 0.34;
+          rig.headGrp.rotation.x = -0.14 + chew * 0.06;
+        } else {
+          applyFaceState(rig, 'neutral');
+          rig.bodyGrp.position.y = Math.sin(elapsedSec * 2.2 + sIdx + slot.slotIndex) * 0.5;
+          rig.leftArm.rotation.x = -0.45;
+          rig.rightArm.rotation.x = -0.45;
+          rig.headGrp.rotation.x = -0.26;
+          rig.headGrp.rotation.z = Math.sin(elapsedSec * 1.5 + sIdx) * 0.035;
+        }
       });
     });
 

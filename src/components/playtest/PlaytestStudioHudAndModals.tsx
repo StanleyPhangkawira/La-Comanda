@@ -42,6 +42,7 @@ export interface PlaytestStudioHudAndModalsProps {
   onDownloadAiScreenshot: () => void;
   onExitAiScreenshot: () => void;
   onOpenTableEditor: () => void;
+  onOpenRoomLookLab?: () => void;
   allowOrbitInspect: boolean;
   onToggleAllowOrbitInspect: () => void;
   onReset3DCamera: () => void;
@@ -97,6 +98,7 @@ export const PlaytestStudioHudAndModals: React.FC<PlaytestStudioHudAndModalsProp
   onDownloadAiScreenshot,
   onExitAiScreenshot,
   onOpenTableEditor,
+  onOpenRoomLookLab,
   allowOrbitInspect,
   onToggleAllowOrbitInspect,
   onReset3DCamera,
@@ -231,6 +233,7 @@ export const PlaytestStudioHudAndModals: React.FC<PlaytestStudioHudAndModalsProp
       onDownloadAiScreenshot={onDownloadAiScreenshot}
       onExitAiScreenshot={onExitAiScreenshot}
       onOpenTableEditor={onOpenTableEditor}
+      onOpenRoomLookLab={onOpenRoomLookLab}
       controlsCollapsed={controlsCollapsed}
       onToggleControlsCollapsed={onToggleControlsCollapsed}
       playtestHintText={playtestHintText}

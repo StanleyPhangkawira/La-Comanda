@@ -3,14 +3,22 @@ import {
   Diorama2DThemeSpec,
   getDioramaThemeForWorld,
 } from '../diorama2d/diorama2dThemes';
+import {
+  createStylizedPbrSolidMaterial,
+  getStylizedExtrudeOptions,
+} from './world1StylizedPbr';
+import { createStylizedSunnyWindowGlassTexture } from './world1StylizedTextures';
+
+export type World1SolidMaterial = THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
 
 export interface World1UnlitMaterialPool {
-  getSolid: (hex: string, opacity?: number) => THREE.MeshBasicMaterial;
+  getSolid: (hex: string, opacity?: number) => World1SolidMaterial;
   getAdditive: (
     hex: string,
     opacity: number,
     map?: THREE.Texture | null
   ) => THREE.MeshBasicMaterial;
+  stylizedPbr?: boolean;
   warmGlowTex: THREE.CanvasTexture;
   windowGlowTex: THREE.CanvasTexture;
   sunbeamTex: THREE.CanvasTexture;
@@ -47,11 +55,10 @@ export function createRoundedBlockGeo(
   shape.lineTo(-hw, -hd + r);
   shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height,
-    bevelEnabled: false,
-    curveSegments,
-  });
+  const geo = new THREE.ExtrudeGeometry(
+    shape,
+    getStylizedExtrudeOptions(width, height, depth, r, curveSegments)
+  );
   // ExtrudeGeometry extrudes along +Z; rotate -90° around X so extrusion goes upward (+Y)
   geo.rotateX(-Math.PI / 2);
   // Shift slightly so Y runs cleanly from 0 to +height
@@ -87,10 +94,10 @@ export function createOctagonBlockGeo(
   shape.lineTo(-hw, -hd + c);
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: height,
-    bevelEnabled: false,
-  });
+  const geo = new THREE.ExtrudeGeometry(
+    shape,
+    getStylizedExtrudeOptions(width, height, depth, c, 2)
+  );
   geo.rotateX(-Math.PI / 2);
   geo.computeBoundingBox();
   if (geo.boundingBox) {
@@ -313,10 +320,12 @@ function makeSkyGlassTexture(
  * exclusively for glowing windows, wall sconces, and active outage electric arcs.
  */
 export function createWorld1MaterialPool(
-  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1)
+  theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1),
+  options?: { stylizedPbr?: boolean }
 ): World1UnlitMaterialPool {
   const { worldTheme } = theme;
-  const solidCache = new Map<string, THREE.MeshBasicMaterial>();
+  const stylizedPbr = Boolean(options?.stylizedPbr);
+  const solidCache = new Map<string, World1SolidMaterial>();
   const additiveMaterials: THREE.MeshBasicMaterial[] = [];
 
   const warmGlowTex = makeRadialCanvasTexture([
@@ -339,29 +348,73 @@ export function createWorld1MaterialPool(
     [1, 'rgba(56, 189, 248, 0.0)'],
   ]);
 
-  const softShadowTex = makeRadialCanvasTexture([
-    [0, 'rgba(42, 18, 12, 0.34)'],
-    [0.58, 'rgba(42, 18, 12, 0.16)'],
-    [1, 'rgba(42, 18, 12, 0.0)'],
-  ]);
-
-  const sunbeamTex = makeSunbeamCanvasTexture();
-  const skyGlassTex = makeSkyGlassTexture(
-    worldTheme.skyTop,
-    worldTheme.skyBottom,
-    worldTheme.windowStyle === 'starry'
+  const softShadowTex = makeRadialCanvasTexture(
+    stylizedPbr
+      ? [
+          [0, 'rgba(18, 10, 6, 0.35)'],
+          [0.54, 'rgba(18, 10, 6, 0.16)'],
+          [1, 'rgba(18, 10, 6, 0.0)'],
+        ]
+      : [
+          [0, 'rgba(42, 18, 12, 0.34)'],
+          [0.58, 'rgba(42, 18, 12, 0.16)'],
+          [1, 'rgba(42, 18, 12, 0.0)'],
+        ]
   );
 
-  const getSolid = (hex: string, opacity = 1): THREE.MeshBasicMaterial => {
+  const sunbeamTex = makeSunbeamCanvasTexture();
+  const skyGlassTex =
+    stylizedPbr && worldTheme.windowStyle !== 'starry'
+      ? createStylizedSunnyWindowGlassTexture()
+      : makeSkyGlassTexture(
+          worldTheme.skyTop,
+          worldTheme.skyBottom,
+          worldTheme.windowStyle === 'starry'
+        );
+
+  let disposed = false;
+  if (
+    stylizedPbr &&
+    worldTheme.windowStyle !== 'starry' &&
+    typeof Image !== 'undefined' &&
+    typeof document !== 'undefined'
+  ) {
+    const vistaImg = new Image();
+    vistaImg.decoding = 'async';
+    vistaImg.onload = () => {
+      if (disposed) return;
+      const canvas = skyGlassTex.image as HTMLCanvasElement | undefined;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(vistaImg, 0, 0, canvas.width, canvas.height);
+      // Soft diagonal warm glass reflection gleam over the painterly sunlit garden
+      ctx.fillStyle = 'rgba(255, 252, 236, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(96, 0);
+      ctx.lineTo(0, 230);
+      ctx.lineTo(0, 118);
+      ctx.closePath();
+      ctx.fill();
+      skyGlassTex.needsUpdate = true;
+    };
+    vistaImg.src = '/assets/worlds/w1/w1_window_garden.jpg';
+  }
+
+  const getSolid = (hex: string, opacity = 1): World1SolidMaterial => {
     const key = `${hex}_${opacity.toFixed(2)}`;
     const existing = solidCache.get(key);
     if (existing) return existing;
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(hex),
-      transparent: opacity < 1,
-      opacity,
-      depthWrite: opacity >= 0.99,
-    });
+    const mat: World1SolidMaterial = stylizedPbr
+      ? createStylizedPbrSolidMaterial(hex, opacity)
+      : new THREE.MeshBasicMaterial({
+          color: new THREE.Color(hex),
+          transparent: opacity < 1,
+          opacity,
+          depthWrite: opacity >= 0.99,
+        });
     solidCache.set(key, mat);
     return mat;
   };
@@ -385,6 +438,7 @@ export function createWorld1MaterialPool(
   };
 
   const dispose = () => {
+    disposed = true;
     solidCache.forEach((m) => m.dispose());
     solidCache.clear();
     additiveMaterials.forEach((m) => m.dispose());
@@ -400,6 +454,7 @@ export function createWorld1MaterialPool(
   return {
     getSolid,
     getAdditive,
+    stylizedPbr,
     warmGlowTex,
     windowGlowTex,
     sunbeamTex,

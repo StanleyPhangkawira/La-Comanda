@@ -1,0 +1,155 @@
+diff --git a/src/engine/vocab/wordTranslationBuilder.ts b/src/engine/vocab/wordTranslationBuilder.ts
+--- a/src/engine/vocab/wordTranslationBuilder.ts
++++ b/src/engine/vocab/wordTranslationBuilder.ts
+@@ -348,8 +348,7 @@
+ 
+   targets.forEach((target, idx) => {
+     const distractors = buildEnglishDistractorsForTarget(target, safePool);
+-    const prefix = idx === 0 ? `1) ${target.headword} → ` : `  ·  ${idx + 1}) ${target.headword} → `;
+-    messageSegments.push(prefix);
++    messageSegments.push(target.headword);
+     messageBlanks.push({
+       id: `wt_${idx}_${target.id}`,
+       choices: shuffleArray([target.english, ...distractors]),
+@@ -371,7 +370,7 @@
+       isWordTranslation: true,
+       tableLabel,
+       dishName,
+-      englishPrompt: `Translate each Spanish word for this table (${targets.length} words):`,
++      englishPrompt: 'Match each Spanish word',
+       spanishPrompt: targets.map((t) => t.headword).join(' · '),
+       messageSegments,
+       messageBlanks,
+diff --git a/src/components/OrderTicketDrawer.tsx b/src/components/OrderTicketDrawer.tsx
+--- a/src/components/OrderTicketDrawer.tsx
++++ b/src/components/OrderTicketDrawer.tsx
+@@ -184,6 +184,69 @@
+     );
+   };
+ 
++  const renderMultiWordTranslationRows = (question: TicketQuestion) => {
++    if (!question.messageSegments || !question.messageBlanks) return null;
++    return (
++      <div className="space-y-1.5 desktop:space-y-2 text-left">
++        {question.messageBlanks.map((blank, idx) => {
++          const wordLabel = (question.messageSegments?.[idx] ?? '').trim();
++          const isFilled = idx < filledBlanks.length;
++          const isCurrent = idx === activeBlankIdx;
++
++          return (
++            <div
++              key={blank.id}
++              className={`flex items-center justify-between gap-2.5 px-2.5 py-2 desktop:px-3.5 desktop:py-2.5 rounded-xl transition-all duration-200 ${
++                isCurrent
++                  ? 'bg-[#FFFDF7] ring-2 ring-[#F7BA55] shadow-[0_3px_0_#DFCEB2]'
++                  : isFilled
++                  ? 'bg-[#F0FAF6] ring-1 ring-[#2E856E]/35'
++                  : 'bg-[#EDE2CC]/75 opacity-65'
++              }`}
++            >
++              <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
++                <span
++                  className={`w-5 h-5 desktop:w-6 desktop:h-6 rounded-full flex items-center justify-center font-mono text-[11px] desktop:text-xs font-extrabold shrink-0 transition-colors ${
++                    isFilled
++                      ? 'bg-[#2E856E] text-white'
++                      : isCurrent
++                      ? 'bg-[#F7BA55] text-[#2A1824] shadow-[0_1.5px_0_#B45309]'
++                      : 'bg-[#D9C8AC] text-[#694656]'
++                  }`}
++                >
++                  {isFilled ? '✓' : idx + 1}
++                </span>
++                <span
++                  className={`font-display font-bold truncate ${
++                    isCurrent
++                      ? 'text-base desktop:text-xl text-[#2A1824]'
++                      : isFilled
++                      ? 'text-sm desktop:text-lg text-[#143D33]'
++                      : 'text-sm desktop:text-lg text-[#5E3E4D]'
++                  }`}
++                >
++                  {wordLabel}
++                </span>
++              </div>
++
++              <span
++                className={`shrink-0 px-2.5 py-0.5 desktop:px-3 desktop:py-1 rounded-lg font-display font-bold text-xs desktop:text-sm transition-all ${
++                  isFilled
++                    ? 'bg-[#D1FAE5] text-[#065F46] border border-[#2E856E]/30'
++                    : isCurrent
++                    ? 'bg-[#FEF3C7] text-[#92400E] border-b-2 border-[#D97706]'
++                    : 'bg-[#E5D7BE] text-[#8C6275]'
++                }`}
++              >
++                {isFilled ? filledBlanks[idx] : isCurrent ? 'Pick meaning' : '···'}
++              </span>
++            </div>
++          );
++        })}
++      </div>
++    );
++  };
++
+   const renderMessageClozeNote = (question: TicketQuestion) => {
+     if (!question.messageSegments || !question.messageBlanks) return null;
+     return (
+@@ -421,30 +484,42 @@
+                 <div className="my-auto py-2 desktop:py-4 space-y-2.5 desktop:space-y-4">
+                   <div className="space-y-1.5 desktop:space-y-3 text-center">
+                     <p className="text-sm desktop:text-lg font-bold text-[#4B303D] leading-snug">
+-                      <HighlightableSpanishText
+-                        text={activeTicketQuestion.englishPrompt}
+-                        language="en"
+-                        discoveredWordIds={discoveredWordIds}
+-                        shiftNewWordIds={currentShiftNewWordIds}
+-                        suppressWordIds={suppressedHintWordIds}
+-                        disableHints={disableEnglishPromptHints}
+-                        allowNewWordSpoilers={!isAlmanacDrill}
+-                        hideGenderHint={hideNounGenderHints}
+-                      />
++                      {activeTicketQuestion.isWordTranslation ? (
++                        <span>{activeTicketQuestion.englishPrompt}</span>
++                      ) : (
++                        <HighlightableSpanishText
++                          text={activeTicketQuestion.englishPrompt}
++                          language="en"
++                          discoveredWordIds={discoveredWordIds}
++                          shiftNewWordIds={currentShiftNewWordIds}
++                          suppressWordIds={suppressedHintWordIds}
++                          disableHints={disableEnglishPromptHints}
++                          allowNewWordSpoilers={!isAlmanacDrill}
++                          hideGenderHint={hideNounGenderHints}
++                        />
++                      )}
+                     </p>
+ 
+-                    <div className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
+-                      {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE'
+-                        ? renderMessageClozeNote(activeTicketQuestion)
+-                        : renderSpanishSentence(activeTicketQuestion.spanishPrompt)}
+-                    </div>
++                    {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
++                    activeTicketQuestion.isWordTranslation ? (
++                      <div className="p-2 desktop:p-3 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)]">
++                        {renderMultiWordTranslationRows(activeTicketQuestion)}
++                      </div>
++                    ) : (
++                      <div className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
++                        {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE'
++                          ? renderMessageClozeNote(activeTicketQuestion)
++                          : renderSpanishSentence(activeTicketQuestion.spanishPrompt)}
++                      </div>
++                    )}
+                   </div>
+ 
+                   {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
+-                    activeTicketQuestion.messageBlanks && (
++                    activeTicketQuestion.messageBlanks &&
++                    !activeTicketQuestion.isWordTranslation && (
+                       <div className="flex items-center justify-center text-[11px] desktop:text-xs font-display font-bold text-[#694656] px-1">
+                         <span>
+-                          {activeTicketQuestion.isWordTranslation ? 'Word' : 'Blank'} [{activeBlankIdx + 1}] of{' '}
++                          Blank [{activeBlankIdx + 1}] of{' '}
+                           {activeTicketQuestion.messageBlanks.length}
+                         </span>
+                       </div>

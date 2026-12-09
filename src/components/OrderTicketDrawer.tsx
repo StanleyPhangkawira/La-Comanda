@@ -23,6 +23,7 @@ import {
   TicketQuestion,
 } from '../types/game';
 import { HighlightableSpanishText } from './HighlightableSpanishText';
+import { OrderTicketFeedbackBanner } from './OrderTicketFeedbackBanner';
 import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 
@@ -110,18 +111,16 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   onPlayTileTap,
   onOpenShiftGuide,
 }) => {
+  const partyStepTotal = activeParty?.questionStepTotal ?? 1;
+  const partyStepIndex = activeParty?.questionStepIndex ?? 0;
   const leadCustomer = activeParty?.customers[0];
   const activeArchetypeSpec = activeParty ? ARCHETYPE_RULES[activeParty.archetype] : null;
   const currentChoices =
     activeTicketQuestion?.inputMode === 'MESSAGE_CLOZE'
       ? activeTicketQuestion.messageBlanks?.[activeBlankIdx]?.choices || []
       : activeTicketQuestion?.choices || [];
-  const canPayWithScore = score >= REVEAL_ANSWER_COST;
-  const canPayWithTips = !canPayWithScore && tipsBalance >= REVEAL_ANSWER_COST;
-  const canAffordReveal = canPayWithScore || canPayWithTips;
-  const revealPriceLabel = canPayWithTips
-    ? `${REVEAL_ANSWER_COST} Tips`
-    : `$${REVEAL_ANSWER_COST.toLocaleString()}`;
+  const canAffordReveal = score >= REVEAL_ANSWER_COST;
+  const revealPriceLabel = `$${REVEAL_ANSWER_COST.toLocaleString()}`;
 
   const renderSpanishSentence = (sentence: string) => {
     const isWordToSpanishChoice = Boolean(
@@ -180,6 +179,36 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
           allowNewWordSpoilers={!isAlmanacDrill}
           hideGenderHint={hideNounGenderHints}
         />
+      </>
+    );
+  };
+
+  const renderWordTranslationInstruction = (prompt: string) => {
+    const parts = prompt.split(/("[^"]+")/g);
+    return (
+      <>
+        {parts.map((part, idx) => {
+          if (part.startsWith('"') && part.endsWith('"') && part.length >= 3) {
+            const inner = part.slice(1, -1);
+            return (
+              <React.Fragment key={idx}>
+                &ldquo;
+                <HighlightableSpanishText
+                  text={inner}
+                  language="en"
+                  discoveredWordIds={discoveredWordIds}
+                  shiftNewWordIds={currentShiftNewWordIds}
+                  suppressWordIds={suppressedHintWordIds}
+                  disableHints={disableEnglishPromptHints}
+                  allowNewWordSpoilers={!isAlmanacDrill}
+                  hideGenderHint={hideNounGenderHints}
+                />
+                &rdquo;
+              </React.Fragment>
+            );
+          }
+          return <React.Fragment key={idx}>{part}</React.Fragment>;
+        })}
       </>
     );
   };
@@ -327,61 +356,12 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                 ) : null}
 
                 {feedbackBanner && (
-                  <div
-                    className={`mt-2 desktop:mt-3 rounded-xl desktop:rounded-2xl px-2.5 desktop:px-4 py-1.5 desktop:py-2.5 flex flex-col gap-1 desktop:gap-1.5 text-xs desktop:text-sm ${
-                      feedbackBanner.type === 'SUCCESS'
-                        ? 'bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#143D33] shadow-[0_3px_0_#78C8BE]'
-                        : feedbackBanner.type === 'SOFT_ACCENT'
-                        ? 'bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-amber-950 shadow-[0_3px_0_#D8A656]'
-                        : 'bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] text-rose-950 shadow-[0_3px_0_#CF8A97]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 desktop:gap-2 font-display font-bold">
-                        {feedbackBanner.type === 'SUCCESS' ? (
-                          <Check className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-[#2E856E] shrink-0" />
-                        ) : (
-                          <AlertTriangle className="w-3.5 h-3.5 desktop:w-4 desktop:h-4 text-rose-600 shrink-0" />
-                        )}
-                        <span>{feedbackBanner.message}</span>
-                      </div>
-
-                      {feedbackBanner.type === 'ERROR' && !feedbackBanner.revealed && (
-                        <button
-                          type="button"
-                          onClick={onRevealWrongAnswer}
-                          disabled={!feedbackBanner.isFreeReveal && !canAffordReveal}
-                          className={`px-2 desktop:px-2.5 py-0.5 desktop:py-1 rounded-lg desktop:rounded-xl font-display font-extrabold text-[11px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
-                            feedbackBanner.isFreeReveal
-                              ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white shadow-[0_2px_0_#154236]'
-                              : 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
-                          }`}
-                        >
-                          <Eye className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
-                          <span>
-                            {feedbackBanner.isFreeReveal
-                              ? 'Reveal · FREE'
-                              : `Reveal · ${revealPriceLabel}`}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-
-                    {(feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) && (
-                      <div className="pl-5 desktop:pl-6 space-y-0.5">
-                        {feedbackBanner.revealAnswerText && (
-                          <div className="text-[11px] desktop:text-xs font-display font-extrabold text-[#2A1824]">
-                            {feedbackBanner.revealAnswerText}
-                          </div>
-                        )}
-                        {feedbackBanner.ruleExplanation && (
-                          <div className="text-[11px] desktop:text-xs font-semibold text-[#4B303D]">
-                            {feedbackBanner.ruleExplanation}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  <OrderTicketFeedbackBanner
+                    feedbackBanner={feedbackBanner}
+                    canAffordReveal={canAffordReveal}
+                    revealPriceLabel={revealPriceLabel}
+                    onRevealWrongAnswer={onRevealWrongAnswer}
+                  />
                 )}
 
                 {showCluelessConfirm && !feedbackBanner?.revealed && onConfirmCluelessReveal && (
@@ -420,17 +400,29 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
 
                 <div className="my-auto py-2 desktop:py-4 space-y-2.5 desktop:space-y-4">
                   <div className="space-y-1.5 desktop:space-y-3 text-center">
+                    {partyStepTotal > 1 && (
+                      <div className="flex items-center justify-center">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4EBD9] border border-[#DFCEB2] font-mono font-extrabold text-[11px] desktop:text-xs text-[#694656] tabular-nums shadow-[0_1.5px_0_#DFCEB2]">
+                          {partyStepIndex + 1}/{partyStepTotal}
+                        </span>
+                      </div>
+                    )}
+
                     <p className="text-sm desktop:text-lg font-bold text-[#4B303D] leading-snug">
-                      <HighlightableSpanishText
-                        text={activeTicketQuestion.englishPrompt}
-                        language="en"
-                        discoveredWordIds={discoveredWordIds}
-                        shiftNewWordIds={currentShiftNewWordIds}
-                        suppressWordIds={suppressedHintWordIds}
-                        disableHints={disableEnglishPromptHints}
-                        allowNewWordSpoilers={!isAlmanacDrill}
-                        hideGenderHint={hideNounGenderHints}
-                      />
+                      {activeTicketQuestion.isWordTranslation ? (
+                        renderWordTranslationInstruction(activeTicketQuestion.englishPrompt)
+                      ) : (
+                        <HighlightableSpanishText
+                          text={activeTicketQuestion.englishPrompt}
+                          language="en"
+                          discoveredWordIds={discoveredWordIds}
+                          shiftNewWordIds={currentShiftNewWordIds}
+                          suppressWordIds={suppressedHintWordIds}
+                          disableHints={disableEnglishPromptHints}
+                          allowNewWordSpoilers={!isAlmanacDrill}
+                          hideGenderHint={hideNounGenderHints}
+                        />
+                      )}
                     </p>
 
                     <div className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
@@ -441,7 +433,8 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                   </div>
 
                   {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
-                    activeTicketQuestion.messageBlanks && (
+                    activeTicketQuestion.messageBlanks &&
+                    !activeTicketQuestion.isWordTranslation && (
                       <div className="flex items-center justify-center text-[11px] desktop:text-xs font-display font-bold text-[#694656] px-1">
                         <span>
                           Blank [{activeBlankIdx + 1}] of{' '}
@@ -630,16 +623,22 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                     {onConfirmCluelessReveal && !feedbackBanner?.revealed && (
                       <button
                         type="button"
+                        disabled={!canAffordReveal}
                         onClick={() => {
+                          if (!canAffordReveal) return;
                           onPlayTileTap();
                           setShowCluelessConfirm?.((prev) => !prev);
                         }}
-                        className={`shrink-0 inline-flex items-center gap-1 px-2 desktop:px-2.5 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] ${
+                        className={`shrink-0 inline-flex items-center gap-1 px-2 desktop:px-2.5 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl font-display font-bold text-[11px] desktop:text-xs transition-all cursor-pointer active:translate-y-[2px] disabled:opacity-45 disabled:cursor-not-allowed ${
                           showCluelessConfirm
                             ? 'bg-gradient-to-b from-[#F59E0B] to-[#D97706] text-white shadow-[0_2px_0_#92400E]'
                             : 'bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] hover:brightness-105 text-[#881337] shadow-[0_2px_0_#CF8A97]'
                         }`}
-                        title="Pay to reveal the answer and prioritize it for the next Inspector"
+                        title={
+                          canAffordReveal
+                            ? `Pay ${revealPriceLabel} to reveal the answer and prioritize it for the next Inspector`
+                            : `Need ${revealPriceLabel} to reveal the answer`
+                        }
                       >
                         <HelpCircle className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
                         <span>I don&apos;t know</span>

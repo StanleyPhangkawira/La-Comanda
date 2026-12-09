@@ -1,0 +1,385 @@
+diff --git a/src/types/floorEntities.ts b/src/types/floorEntities.ts
+--- a/src/types/floorEntities.ts
++++ b/src/types/floorEntities.ts
+@@ -44,6 +44,10 @@
+   colorId: BistroColor;
+   weightTier: CustomerWeightTier;
+   question: TicketQuestion;
++  /** Remaining sequential questions for this party (e.g. 2/2, 3/3) so progress persists across table switches */
++  questionQueue?: TicketQuestion[];
++  questionStepIndex?: number;
++  questionStepTotal?: number;
+   orderStatus: PartyOrderStatus;
+   photoPending: boolean;
+   photoCompleted: boolean;
+diff --git a/src/engine/shiftInitHelpers.ts b/src/engine/shiftInitHelpers.ts
+--- a/src/engine/shiftInitHelpers.ts
++++ b/src/engine/shiftInitHelpers.ts
+@@ -169,7 +169,20 @@
+     );
+   }
+ 
+-  if (forceTypedWriter) {
++  let questionQueue: TicketQuestion[] | undefined;
++  let questionStepIndex: number | undefined;
++  let questionStepTotal: number | undefined;
++
++  if (question.sequentialSteps && question.sequentialSteps.length > 1) {
++    const normalizedSteps = question.sequentialSteps.map((step) => {
++      const cleanStep: TicketQuestion = { ...step, sequentialSteps: undefined };
++      return forceTypedWriter ? ensureTypedClozeQuestion(cleanStep) : cleanStep;
++    });
++    question = normalizedSteps[0];
++    questionQueue = normalizedSteps.slice(1);
++    questionStepIndex = 0;
++    questionStepTotal = normalizedSteps.length;
++  } else if (forceTypedWriter) {
+     question = ensureTypedClozeQuestion(question);
+   }
+ 
+@@ -206,6 +219,9 @@
+     colorId,
+     weightTier: effectiveWeightTier,
+     question,
++    questionQueue,
++    questionStepIndex,
++    questionStepTotal,
+     orderStatus: 'IDLE',
+     photoPending: false,
+     photoCompleted: false,
+diff --git a/src/hooks/useOrderTicketController.ts b/src/hooks/useOrderTicketController.ts
+--- a/src/hooks/useOrderTicketController.ts
++++ b/src/hooks/useOrderTicketController.ts
+@@ -338,26 +338,53 @@
+         return;
+       }
+ 
+-      const seqSteps = question.sequentialSteps;
+-      const activeStepQuestion = seqSteps?.[activeBlankIdx] ?? question;
+-
+-      const validation = validateSpanishAnswer(submittedAnswer, activeStepQuestion);
++      const validation = validateSpanishAnswer(submittedAnswer, question);
+       if (validation.isCorrect) {
+         setCorrectAnswersCount((c) => c + 1);
+-        if (seqSteps && activeBlankIdx + 1 < seqSteps.length) {
++
++        // If this table has more sequential questions (e.g. 1/2 -> 2/2), persist progression on floorState
++        if (
++          isTableSource &&
++          selectedSlotIndex !== null &&
++          activeParty?.questionQueue &&
++          activeParty.questionQueue.length > 0
++        ) {
++          const [nextQuestion, ...restQueue] = activeParty.questionQueue;
++          const stepWordIds = question.featuredWordIds ?? [];
++          if (stepWordIds.length > 0) {
++            onAddDiscoveredWords(stepWordIds);
++            if (onRecordWordSrs && currentShiftNumber) {
++              onRecordWordSrs(stepWordIds, currentShiftNumber, !activeParty.hadWrongAnswer);
++            }
++          }
++
++          const prev = floorStateRef.current;
++          const nextSlots = prev.slots.map((s) =>
++            s.slotIndex === selectedSlotIndex && s.party
++              ? {
++                  ...s,
++                  party: {
++                    ...s.party,
++                    question: nextQuestion,
++                    questionQueue: restQueue,
++                    questionStepIndex: (s.party.questionStepIndex ?? 0) + 1,
++                  },
++                }
++              : s
++          );
++          commitFloorState({ ...prev, slots: nextSlots });
+           soundFX.playTicketSpawn();
+-          const nextStepIdx = activeBlankIdx + 1;
+-          setActiveBlankIdx(nextStepIdx);
+           setClozeInput('');
+           setSelectedScrambleIndices([]);
+           setFeedbackBanner(null);
+-          if (seqSteps[nextStepIdx]?.inputMode === 'CLOZE') {
++          if (nextQuestion.inputMode === 'CLOZE') {
+             scheduleTimeout(() => {
+               clozeInputRef.current?.focus();
+             }, 30);
+           }
+           return;
+         }
++
+         if (isTableSource) {
+           finalizePartyOrder(question, selectedSlotIndex!, activeParty!);
+         } else if (activePhoneCall) {
+@@ -367,9 +394,9 @@
+         const accentNote = validation.strictAccentError ? 'Watch the accent mark! ' : '';
+         applyWrongAnswerPenalty(
+           accentNote ? 'Watch the accent mark!' : 'Not quite right!',
+-          `Answer: "${activeStepQuestion.correctAnswer}"`,
+-          activeStepQuestion.explanation,
+-          activeStepQuestion.correctAnswer
++          `Answer: "${question.correctAnswer}"`,
++          question.explanation,
++          question.correctAnswer
+         );
+       }
+     },
+diff --git a/src/hooks/useOrderTicketKeyboard.ts b/src/hooks/useOrderTicketKeyboard.ts
+--- a/src/hooks/useOrderTicketKeyboard.ts
++++ b/src/hooks/useOrderTicketKeyboard.ts
+@@ -130,18 +130,17 @@
+           ? ['A', 'B', 'C', 'D'].indexOf(keyUpper)
+           : ['1', '2', '3', '4'].indexOf(e.key);
+ 
+-      const currentQ = activeTicketQuestion.sequentialSteps?.[activeBlankIdx] ?? activeTicketQuestion;
+       if (
+-        currentQ.inputMode === 'BINARY_TOGGLE' ||
+-        currentQ.inputMode === 'FOUR_CHOICE'
++        activeTicketQuestion.inputMode === 'BINARY_TOGGLE' ||
++        activeTicketQuestion.inputMode === 'FOUR_CHOICE'
+       ) {
+         if (
+           choiceIdx !== -1 &&
+-          currentQ.choices &&
+-          currentQ.choices[choiceIdx]
++          activeTicketQuestion.choices &&
++          activeTicketQuestion.choices[choiceIdx]
+         ) {
+           e.preventDefault();
+-          handleAnswerSubmit(currentQ.choices[choiceIdx], choiceIdx);
++          handleAnswerSubmit(activeTicketQuestion.choices[choiceIdx], choiceIdx);
+         }
+       } else if (
+         activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
+diff --git a/src/hooks/useOrderTicketReveal.ts b/src/hooks/useOrderTicketReveal.ts
+--- a/src/hooks/useOrderTicketReveal.ts
++++ b/src/hooks/useOrderTicketReveal.ts
+@@ -91,11 +91,9 @@
+       return;
+     }
+ 
+-    const activeStepQuestion =
+-      activeTicketQuestion.sequentialSteps?.[activeBlankIdx] ?? activeTicketQuestion;
+-    let revealAnswerText = `Answer: "${activeStepQuestion.correctAnswer}"`;
+-    let ruleExplanation = activeStepQuestion.explanation;
+-    let mistakeCorrectAnswer = activeStepQuestion.correctAnswer;
++    let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
++    let ruleExplanation = activeTicketQuestion.explanation;
++    let mistakeCorrectAnswer = activeTicketQuestion.correctAnswer;
+     if (
+       activeTicketQuestion.inputMode === 'MESSAGE_CLOZE' &&
+       activeTicketQuestion.messageBlanks?.[activeBlankIdx]
+diff --git a/src/components/OrderTicketDrawer.tsx b/src/components/OrderTicketDrawer.tsx
+--- a/src/components/OrderTicketDrawer.tsx
++++ b/src/components/OrderTicketDrawer.tsx
+@@ -76,7 +76,7 @@
+ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
+   isMenuOpen,
+   isPenaltyLocked,
+-  activeTicketQuestion: rawTicketQuestion,
++  activeTicketQuestion,
+   activeMenuSource,
+   activeParty,
+   selectedSlotIndex,
+@@ -110,8 +110,8 @@
+   onPlayTileTap,
+   onOpenShiftGuide,
+ }) => {
+-  const sequentialSteps = rawTicketQuestion?.sequentialSteps;
+-  const activeTicketQuestion = sequentialSteps?.[activeBlankIdx] ?? rawTicketQuestion;
++  const partyStepTotal = activeParty?.questionStepTotal ?? 1;
++  const partyStepIndex = activeParty?.questionStepIndex ?? 0;
+   const leadCustomer = activeParty?.customers[0];
+   const activeArchetypeSpec = activeParty ? ARCHETYPE_RULES[activeParty.archetype] : null;
+   const currentChoices =
+@@ -452,10 +452,10 @@
+ 
+                 <div className="my-auto py-2 desktop:py-4 space-y-2.5 desktop:space-y-4">
+                   <div className="space-y-1.5 desktop:space-y-3 text-center">
+-                    {sequentialSteps && sequentialSteps.length > 1 && (
++                    {partyStepTotal > 1 && (
+                       <div className="flex items-center justify-center">
+                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4EBD9] border border-[#DFCEB2] font-mono font-extrabold text-[11px] desktop:text-xs text-[#694656] tabular-nums shadow-[0_1.5px_0_#DFCEB2]">
+-                          {activeBlankIdx + 1}/{sequentialSteps.length}
++                          {partyStepIndex + 1}/{partyStepTotal}
+                         </span>
+                       </div>
+                     )}
+diff --git a/src/data/vocabCatalogData.ts b/src/data/vocabCatalogData.ts
+--- a/src/data/vocabCatalogData.ts
++++ b/src/data/vocabCatalogData.ts
+@@ -170,7 +170,11 @@
+       )
+     );
+     const englishGloss =
+-      v.infinitive === 'poder' ? 'can / to be able to' : `to ${v.englishInf}`;
++      v.infinitive === 'poder'
++        ? 'can / to be able to'
++        : /^to\s+/i.test(v.englishInf.trim())
++        ? v.englishInf.trim()
++        : `to ${v.englishInf.trim()}`;
+     items.push({
+       id: v.id,
+       headword,
+diff --git a/src/components/wiringModalLogic.ts b/src/components/wiringModalLogic.ts
+--- a/src/components/wiringModalLogic.ts
++++ b/src/components/wiringModalLogic.ts
+@@ -33,6 +33,7 @@
+   const cleaned = raw
+     .replace(/\s*\([^)]*\)/g, '')
+     .split('/')[0]
++    .replace(/^(to\s+){2,}/i, 'to ')
+     .trim();
+   return cleaned || raw;
+ }
+@@ -54,17 +55,15 @@
+ ): { leftPairs: WirePair[]; rightItems: WirePair[] } {
+   const pairCount = getWirePairCountForLevel(levelNumber);
+   const discoveredSet = new Set(discoveredWordIds);
+-  const preferred = catalog.filter(
+-    (item) =>
+-      (discoveredSet.has(item.id) || item.unlockShift < levelNumber) &&
+-      item.headword.length <= 20
++  const discoveredOnly = catalog.filter(
++    (item) => discoveredSet.has(item.id) && item.headword.length <= 20
+   );
+   const secondary = catalog.filter(
+     (item) => item.unlockShift <= levelNumber && item.headword.length <= 22
+   );
+   const pool =
+-    preferred.length >= pairCount
+-      ? preferred
++    discoveredOnly.length >= pairCount
++      ? discoveredOnly
+       : secondary.length >= pairCount
+       ? secondary
+       : catalog;
+diff --git a/src/courses/activeCourse.ts b/src/courses/activeCourse.ts
+--- a/src/courses/activeCourse.ts
++++ b/src/courses/activeCourse.ts
+@@ -26,7 +26,7 @@
+     specialChars: ['á', 'é', 'í', 'ó', 'ú', 'ñ', '¿', '¡'],
+     scrambleJoiner: ' ',
+     proficiencyLabel: 'CEFR A1–B2',
+-    inputHint: 'Type Spanish (accents helpful)',
++    inputHint: 'Type Spanish...',
+   },
+   de: {
+     id: 'de',
+diff --git a/src/engine/vocab/vocabFrameBuilders.ts b/src/engine/vocab/vocabFrameBuilders.ts
+--- a/src/engine/vocab/vocabFrameBuilders.ts
++++ b/src/engine/vocab/vocabFrameBuilders.ts
+@@ -133,7 +133,7 @@
+         {
+           frameId: `nf_mass_want_${noun.id}`,
+           mode: 'CLOZE',
+-          englishPrompt: `I want some ${cleanEnSg}, please. (${cleanEnSg})`,
++          englishPrompt: `I want some ${cleanEnSg}, please.`,
+           spanishPrompt: `Quiero un poco de ___, por favor.`,
+           correctAnswer: noun.singular,
+           explanation: `"${noun.singular}" (${artDef} ${noun.singular}) means "${cleanEnSg}".`,
+@@ -150,7 +150,7 @@
+         {
+           frameId: `nf_mass_pref_${noun.id}`,
+           mode: 'CLOZE',
+-          englishPrompt: `We like to ${prefVerbEn} the ${cleanEnSg} here. (${cleanEnSg})`,
++          englishPrompt: `We like to ${prefVerbEn} the ${cleanEnSg} here.`,
+           spanishPrompt: `Nos gusta ${prefVerbEs} ${artDef} ___ aquí.`,
+           correctAnswer: noun.singular,
+           acceptedAlternatives: [`${artDef} ${noun.singular}`],
+@@ -179,8 +179,8 @@
+         frameId: `nf_order_${noun.id}`,
+         mode: 'CLOZE',
+         englishPrompt: isDrink
+-          ? `${capitalize(withIndefiniteArticle(cleanEnSg))} with ice or lemon, please. (${cleanEnSg})`
+-          : `${capitalize(withIndefiniteArticle(cleanEnSg))} for the table, please. (${cleanEnSg})`,
++          ? `${capitalize(withIndefiniteArticle(cleanEnSg))} with ice or lemon, please.`
++          : `${capitalize(withIndefiniteArticle(cleanEnSg))} for the table, please.`,
+         spanishPrompt: `${capitalize(artIndef)} ___, por favor.`,
+         correctAnswer: noun.singular,
+         acceptedAlternatives: [`${artIndef} ${noun.singular}`],
+@@ -198,7 +198,7 @@
+       {
+         frameId: `nf_pref_${noun.id}`,
+         mode: 'CLOZE',
+-        englishPrompt: `We like to ${verbHint === 'tomar' ? 'drink' : 'eat'} the ${cleanEnSg}. (${cleanEnSg})`,
++        englishPrompt: `We like to ${verbHint === 'tomar' ? 'drink' : 'eat'} the ${cleanEnSg}.`,
+         spanishPrompt: `Nos gusta ${verbHint} ${artDef} ___.`,
+         correctAnswer: noun.singular,
+         acceptedAlternatives: [`${artDef} ${noun.singular}`],
+@@ -229,7 +229,7 @@
+       {
+         frameId: `no_need_${noun.id}`,
+         mode: 'CLOZE',
+-        englishPrompt: `Do you have ${withIndefiniteArticle(cleanEnSg)} here? (${cleanEnSg})`,
++        englishPrompt: `Do you have ${withIndefiniteArticle(cleanEnSg)} here?`,
+         spanishPrompt: `¿Tienes ${artIndef} ___ aquí?`,
+         correctAnswer: noun.singular,
+         acceptedAlternatives: [`${artIndef} ${noun.singular}`],
+@@ -270,7 +270,7 @@
+       {
+         frameId: `np_is_${noun.id}`,
+         mode: 'CLOZE',
+-        englishPrompt: `My ${cleanEnSg} is very kind. (${cleanEnSg})`,
++        englishPrompt: `My ${cleanEnSg} is very kind.`,
+         spanishPrompt: `Mi ___ es muy amable.`,
+         correctAnswer: noun.singular,
+         explanation: `"${noun.singular}" means "${cleanEnSg}".`,
+diff --git a/src/engine/vocab/abstractNounFrames.ts b/src/engine/vocab/abstractNounFrames.ts
+--- a/src/engine/vocab/abstractNounFrames.ts
++++ b/src/engine/vocab/abstractNounFrames.ts
+@@ -22,7 +22,7 @@
+     {
+       frameId: `na_talk_${noun.id}`,
+       mode: 'CLOZE',
+-      englishPrompt: `Today we talk about the ${cleanEnSg}. (${cleanEnSg})`,
++      englishPrompt: `Today we talk about the ${cleanEnSg}.`,
+       spanishPrompt: `Hoy hablamos sobre ${artDef} ___.`,
+       correctAnswer: noun.singular,
+       acceptedAlternatives: [`${artDef} ${noun.singular}`],
+@@ -40,7 +40,7 @@
+     {
+       frameId: `na_think_${noun.id}`,
+       mode: 'CLOZE',
+-      englishPrompt: `Many people think about the ${cleanEnSg}. (${cleanEnSg})`,
++      englishPrompt: `Many people think about the ${cleanEnSg}.`,
+       spanishPrompt: `Mucha gente piensa en ${artDef} ___.`,
+       correctAnswer: noun.singular,
+       acceptedAlternatives: [`${artDef} ${noun.singular}`],
+diff --git a/src/engine/vocab/almanacDrillHelpers.ts b/src/engine/vocab/almanacDrillHelpers.ts
+--- a/src/engine/vocab/almanacDrillHelpers.ts
++++ b/src/engine/vocab/almanacDrillHelpers.ts
+@@ -161,7 +161,7 @@
+           answerLanguage: 'es',
+           tableLabel,
+           dishName,
+-          englishPrompt: `${target.exampleEn} (${target.english})`,
++          englishPrompt: target.exampleEn,
+           spanishPrompt: blanked,
+           correctAnswer: matchedSpan,
+           acceptedAlternatives: Array.from(new Set([matchedSpan, ...spanSyns])),
+diff --git a/src/engine/vocab/topicAndAlmanacDrills.ts b/src/engine/vocab/topicAndAlmanacDrills.ts
+--- a/src/engine/vocab/topicAndAlmanacDrills.ts
++++ b/src/engine/vocab/topicAndAlmanacDrills.ts
+@@ -235,7 +235,7 @@
+         {
+           frameId: `tp_${topic.topicNumber}_dlg_${dIdx}_${target.id}_cloze`,
+           mode: 'CLOZE',
+-          englishPrompt: `${dlg.en} (${target.english})`,
++          englishPrompt: dlg.en,
+           spanishPrompt: blanked,
+           correctAnswer: matchedSpan,
+           acceptedAlternatives: [matchedSpan, ...spanSyns],
+diff --git a/src/engine/vocab/verbAndPhraseFrames.ts b/src/engine/vocab/verbAndPhraseFrames.ts
+--- a/src/engine/vocab/verbAndPhraseFrames.ts
++++ b/src/engine/vocab/verbAndPhraseFrames.ts
+@@ -272,7 +272,7 @@
+       {
+         frameId: `pf_ex_cloze_${item.id}`,
+         mode: 'CLOZE',
+-        englishPrompt: `${item.exampleEn} (${item.english})`,
++        englishPrompt: item.exampleEn,
+         spanishPrompt: blankedEs,
+         correctAnswer: span,
+         acceptedAlternatives: [span, hw],

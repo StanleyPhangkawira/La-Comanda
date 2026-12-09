@@ -15,6 +15,10 @@ import {
   buildWorldExclusiveTableSlots,
   getCampaignRoomSizeForLevel,
 } from '../worldMechanics';
+import {
+  hasWorld2CourtyardLoftForLevel,
+  WORLD2_LOFT_ELEVATION_Y,
+} from '../world2CourtyardLoft';
 import { getUnlockedColorsForLevel } from './colorAndArchetypeRules';
 
 /** 5 smooth progression tiers per 32-level world: [L1–3, L4–8, L9–16, L17–24, L25–32]. */
@@ -346,11 +350,14 @@ export function buildInitialTableSlots(
     );
   }
 
+  const hasWorld2Loft = levelNum > 0 && hasWorld2CourtyardLoftForLevel(levelNum, isCustomSession);
+
   return capacities.map((capacity, idx) => {
     const seatColors = preColoredPerTable
       ? preColoredPerTable[idx]
       : Array.from({ length: capacity }, () => null);
     const pt = coords[idx] ?? coords[coords.length - 1];
+    const onWorld2Loft = hasWorld2Loft && pt.y <= 265;
     return {
       slotIndex: idx,
       tableNumber: idx + 1,
@@ -361,6 +368,7 @@ export function buildInitialTableSlots(
       decorSetupTimerSec: 0,
       x: pt.x,
       y: pt.y,
+      ...(onWorld2Loft ? { surfaceElevationY: WORLD2_LOFT_ELEVATION_Y } : {}),
       state: 'EMPTY',
       party: null,
     };

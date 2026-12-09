@@ -10,6 +10,8 @@ import { ShiftSessionTracker } from '../engine/shiftSession';
 import { registerActiveWordSrsLookup } from '../engine/srsSelector';
 import { createSeededRng } from '../engine/tableProgression';
 import { getCampaignRoomSizeForLevel } from '../engine/worldMechanics';
+import { buildWorld2CourtyardLoftExtra } from '../engine/world2CourtyardLoft';
+import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import {
   ActivePhoneCall,
   BistroUpgradeId,
@@ -158,9 +160,22 @@ export function useCampaignShiftController({
     shiftMeta.effectiveLevelConfig.levelNumber,
     Boolean(customSession)
   );
+  const campaignCustomizationExtra = useMemo<RoomCustomizationExtra | null>(
+    () =>
+      buildWorld2CourtyardLoftExtra(
+        shiftMeta.effectiveLevelConfig.levelNumber,
+        Boolean(customSession)
+      ),
+    [shiftMeta.effectiveLevelConfig.levelNumber, customSession]
+  );
+  const campaignCustomizationExtraRef = useRef<RoomCustomizationExtra | null>(
+    campaignCustomizationExtra
+  );
+  campaignCustomizationExtraRef.current = campaignCustomizationExtra;
 
   const floorCtrl = useShiftFloorController({
     roomSize: campaignRoomSize,
+    customizationExtraRef: campaignCustomizationExtraRef,
     screen,
     shiftStatus,
     isTutorialOpen,
@@ -374,6 +389,7 @@ export function useCampaignShiftController({
     selectedDifficulty,
     progress,
     campaignRoomSize,
+    campaignCustomizationExtra,
     isMobileViewport,
     playtest,
     shiftMeta,

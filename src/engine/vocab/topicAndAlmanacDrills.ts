@@ -235,7 +235,7 @@ export function buildTopicTicket(
         {
           frameId: `tp_${topic.topicNumber}_dlg_${dIdx}_${target.id}_cloze`,
           mode: 'CLOZE',
-          englishPrompt: `${dlg.en} (${target.english})`,
+          englishPrompt: dlg.en,
           spanishPrompt: blanked,
           correctAnswer: matchedSpan,
           acceptedAlternatives: [matchedSpan, ...spanSyns],

@@ -10,6 +10,9 @@ import {
   rasterizeReactSvgToCanvas,
   resolveDioramaThemeForSwatch,
 } from './svgTextureRasterizer';
+import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
+import { createStylizedWoodWallPbrMaps } from './world1StylizedPbrMaps';
+import { getEffectiveStageRoomLookConfig } from '../../state/roomLookStore';
 
 interface CachedWallTileEntry {
   canvas: HTMLCanvasElement | null;
@@ -75,6 +78,45 @@ export function bindCachedWallTileToMaterial(params: {
     typeof Image === 'undefined'
   ) {
     return () => {};
+  }
+
+  if (isStylizedPbrBevelsEnabled() && !swatchId) {
+    const liveRepeatX =
+      typeof mat.userData.wallRepeatX === 'number' && mat.userData.wallRepeatX > 0
+        ? (mat.userData.wallRepeatX as number)
+        : computeWallTileRepeatX(wallLength);
+    const liveOffsetX =
+      typeof mat.userData.wallUvOffsetX === 'number'
+        ? (mat.userData.wallUvOffsetX as number)
+        : 0;
+    const look = getEffectiveStageRoomLookConfig();
+    const woodSet = createStylizedWoodWallPbrMaps(maxAnisotropy, {
+      plank: look.wallPlankColor,
+      panel: look.wallPanelColor,
+      trim: look.wallTrimColor,
+      cap: look.wallCapColor,
+    });
+    woodSet.map.repeat.set(liveRepeatX, 1);
+    woodSet.map.offset.x = liveOffsetX;
+    woodSet.normalMap.repeat.set(liveRepeatX, 1);
+    woodSet.normalMap.offset.x = liveOffsetX;
+    woodSet.roughnessMap.repeat.set(liveRepeatX, 1);
+    woodSet.roughnessMap.offset.x = liveOffsetX;
+    mat.map = woodSet.map;
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      mat.normalMap = woodSet.normalMap;
+      mat.normalScale.set(look.wallNormalScale, look.wallNormalScale);
+      mat.roughnessMap = woodSet.roughnessMap;
+      mat.roughness = look.wallRoughness;
+      mat.metalness = look.wallMetalness;
+      mat.envMapIntensity = look.wallEnvIntensity;
+      mat.userData.lookRole = 'woodWall';
+    }
+    mat.color.setHex(0xffffff);
+    mat.needsUpdate = true;
+    return () => {
+      woodSet.dispose();
+    };
   }
 
   const cacheKey = swatchId ? `swatch:${swatchId}` : `theme:${resolvedTheme.id}`;

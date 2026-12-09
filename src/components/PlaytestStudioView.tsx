@@ -21,6 +21,7 @@ import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 
 interface PlaytestStudioViewProps {
   onBack: () => void;
+  onOpenRoomLookLab?: () => void;
 }
 
 const NOOP = () => {};
@@ -50,7 +51,10 @@ function mapStudioStageToLevelInWorld(stageInWorld: number): number {
   return Math.min(LEVELS_PER_WORLD, rounded);
 }
 
-export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }) => {
+export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({
+  onBack,
+  onOpenRoomLookLab,
+}) => {
   const isMobileViewport = useIsMobileViewport();
   const isMobileViewportRef = useRef<boolean>(isMobileViewport);
   useEffect(() => {
@@ -361,6 +365,7 @@ export const PlaytestStudioView: React.FC<PlaytestStudioViewProps> = ({ onBack }
         onDownloadAiScreenshot={NOOP}
         onExitAiScreenshot={NOOP}
         onOpenTableEditor={handleOpenRoomEditor}
+        onOpenRoomLookLab={onOpenRoomLookLab}
         allowOrbitInspect={allowOrbitInspect}
         onToggleAllowOrbitInspect={() => setAllowOrbitInspect((v) => !v)}
         onReset3DCamera={() => setResetCamSignal((n) => n + 1)}

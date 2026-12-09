@@ -4,6 +4,8 @@ import type { CustomRoomLayout } from '../../utils/customRoomLayout';
 import { canonToWorld3D } from './world1CameraMath';
 import { createRoundedBlockGeo } from './world1LightingAndMats';
 import type { ArchPropsBuildContext } from './world1ArchWindowsAndSconces';
+import { createCurvedBotanicalLeafGeo } from './world1ScenicWindowMesh';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 function makeDoorSignTexture(label: string, bgHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -71,12 +73,82 @@ export function buildArchPlantersAndDoor(
 
   const { worldTheme } = theme;
   const coords = getDioramaStationCoords(roomSize, customLayout);
-  const potDarkMat = mats.getSolid(worldTheme.potDark);
-  const potRimMat = mats.getSolid(worldTheme.potRim);
-  const soilMat = mats.getSolid('#422618');
-  const trunkMat = mats.getSolid('#6E4325');
+  const isStylized = Boolean(mats.stylizedPbr);
+  const potDarkMat = isStylized
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#BF633A'),
+          roughness: 0.36,
+          metalness: 0.04,
+          envMapIntensity: 0.62,
+        })
+      )
+    : mats.getSolid(worldTheme.potDark);
+  const potRimMat = isStylized
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#D97E52'),
+          roughness: 0.32,
+          metalness: 0.04,
+          envMapIntensity: 0.68,
+        })
+      )
+    : mats.getSolid(worldTheme.potRim);
+  const soilMat = mats.getSolid('#4A2A18');
+  const trunkMat = mats.getSolid('#7D5030');
+  const effLeafDarkMat = isStylized
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#2B742E'),
+          roughness: 0.48,
+          metalness: 0.02,
+          envMapIntensity: 0.46,
+        })
+      )
+    : leafDarkMat;
+  const effLeafMidMat = isStylized
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#4A9C3B'),
+          roughness: 0.42,
+          metalness: 0.02,
+          envMapIntensity: 0.52,
+        })
+      )
+    : leafMidMat;
+  const effLeafLightMat = isStylized
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#80C94F'),
+          roughness: 0.38,
+          metalness: 0.02,
+          envMapIntensity: 0.58,
+        })
+      )
+    : leafLightMat;
 
   const plantStyle = worldTheme.plantStyle;
+  // Smooth glazed terracotta pot LatheGeometry for Stylized PBR mode
+  const stylizedPotGeo = isStylized
+    ? trackGeo(
+        new THREE.LatheGeometry(
+          [
+            new THREE.Vector2(0, 0),
+            new THREE.Vector2(16.5, 0),
+            new THREE.Vector2(18, 5),
+            new THREE.Vector2(22.5, 29),
+            new THREE.Vector2(23.5, 34),
+            new THREE.Vector2(27, 35.5),
+            new THREE.Vector2(27.5, 41.5),
+            new THREE.Vector2(25.2, 44),
+            new THREE.Vector2(21.2, 44),
+            new THREE.Vector2(20.5, 39),
+          ],
+          22
+        )
+      )
+    : null;
+  const stylizedLeafGeo = isStylized ? trackGeo(createCurvedBotanicalLeafGeo(32, 16)) : null;
   const potBodyGeo = trackGeo(new THREE.CylinderGeometry(23, 17, 36, 18));
   const potRimGeo = trackGeo(new THREE.CylinderGeometry(26.5, 25.5, 11, 18));
   const potSoilGeo = trackGeo(new THREE.CylinderGeometry(21, 21, 3, 16));
@@ -84,7 +156,7 @@ export function buildArchPlantersAndDoor(
   const frondGeo = trackGeo(new THREE.BoxGeometry(28, 3.5, 9));
   const trunkGeo = trackGeo(new THREE.CylinderGeometry(3.8, 5.2, 26, 8));
   const bloomGeo = trackGeo(new THREE.SphereGeometry(4.4, 8, 6));
-  const planterShadowGeo = trackGeo(new THREE.PlaneGeometry(76, 56));
+  const planterShadowGeo = trackGeo(new THREE.PlaneGeometry(82, 62));
 
   coords.planters.forEach(({ pid, x, y }) => {
     let [wx, , wz] = canonToWorld3D(x, y, 0);
@@ -101,18 +173,28 @@ export function buildArchPlantersAndDoor(
     const sh = new THREE.Mesh(planterShadowGeo, shadowMat);
     sh.rotation.x = -Math.PI / 2;
     sh.position.set(6, 0.8, 6);
+    sh.userData.noMerge = true;
     pGrp.add(sh);
 
-    const body = new THREE.Mesh(potBodyGeo, potDarkMat);
-    body.position.y = 18;
-    pGrp.add(body);
+    if (stylizedPotGeo) {
+      const potMesh = new THREE.Mesh(stylizedPotGeo, potDarkMat);
+      pGrp.add(potMesh);
+      const rimGlowBand = new THREE.Mesh(potRimGeo, potRimMat);
+      rimGlowBand.scale.set(1.01, 0.72, 1.01);
+      rimGlowBand.position.y = 39.2;
+      pGrp.add(rimGlowBand);
+    } else {
+      const body = new THREE.Mesh(potBodyGeo, potDarkMat);
+      body.position.y = 18;
+      pGrp.add(body);
 
-    const rim = new THREE.Mesh(potRimGeo, potRimMat);
-    rim.position.y = 38;
-    pGrp.add(rim);
+      const rim = new THREE.Mesh(potRimGeo, potRimMat);
+      rim.position.y = 38;
+      pGrp.add(rim);
+    }
 
     const soil = new THREE.Mesh(potSoilGeo, soilMat);
-    soil.position.y = 43.2;
+    soil.position.y = stylizedPotGeo ? 40.5 : 43.2;
     pGrp.add(soil);
 
     if (isAquatic) {
@@ -153,16 +235,45 @@ export function buildArchPlantersAndDoor(
       upperTier.scale.set(1.1, 0.85, 1.1);
       upperTier.position.set(plantStyle === 'bonsai' ? 7 : 0, 76, 2);
       pGrp.add(upperTier);
+    } else if (stylizedLeafGeo) {
+      // Lush 3-tier sculpted botanical rosette (24 curved broadleaf blades radiating naturally)
+      const tiers: Array<{
+        count: number;
+        yBase: number;
+        rad: number;
+        tiltX: number;
+        scale: number;
+        mat: THREE.Material;
+        phase: number;
+      }> = [
+        { count: 10, yBase: 41, rad: 8, tiltX: 0.96, scale: 1.08, mat: effLeafDarkMat, phase: 0.15 },
+        { count: 8, yBase: 44, rad: 5.5, tiltX: 0.62, scale: 0.96, mat: effLeafMidMat, phase: 0.55 },
+        { count: 6, yBase: 47, rad: 2.5, tiltX: 0.3, scale: 0.78, mat: effLeafLightMat, phase: 0.9 },
+      ];
+      tiers.forEach((tier) => {
+        for (let li = 0; li < tier.count; li++) {
+          const ang = (li / tier.count) * Math.PI * 2 + tier.phase;
+          const leafPivot = new THREE.Group();
+          leafPivot.position.set(Math.cos(ang) * tier.rad, tier.yBase, Math.sin(ang) * tier.rad);
+          leafPivot.rotation.y = -ang + Math.PI * 0.5;
+          const leaf = new THREE.Mesh(stylizedLeafGeo, tier.mat);
+          leaf.rotation.x = tier.tiltX + (li % 2 === 0 ? 0.08 : -0.06);
+          leaf.scale.setScalar(tier.scale * (0.94 + (li % 3) * 0.06));
+          leaf.userData.skipPbrShadowCast = true;
+          leafPivot.add(leaf);
+          pGrp.add(leafPivot);
+        }
+      });
     } else {
       const crownOffsets: Array<[number, number, number, number, THREE.Material]> = [
-        [-15, 51, 3, 1.0, leafDarkMat],
-        [15, 51, 3, 1.0, leafDarkMat],
-        [0, 52, -13, 1.05, leafDarkMat],
-        [-9, 58, 10, 0.96, leafMidMat],
-        [10, 57, 9, 0.94, leafMidMat],
-        [0, 62, 0, 1.08, leafLightMat],
-        [-7, 66, -3, 0.82, leafLightMat],
-        [7, 65, -2, 0.8, leafLightMat],
+        [-15, 51, 3, 1.0, effLeafDarkMat],
+        [15, 51, 3, 1.0, effLeafDarkMat],
+        [0, 52, -13, 1.05, effLeafDarkMat],
+        [-9, 58, 10, 0.96, effLeafMidMat],
+        [10, 57, 9, 0.94, effLeafMidMat],
+        [0, 62, 0, 1.08, effLeafLightMat],
+        [-7, 66, -3, 0.82, effLeafLightMat],
+        [7, 65, -2, 0.8, effLeafLightMat],
       ];
       crownOffsets.forEach(([lx, ly, lz, sc, mat]) => {
         const leaf = new THREE.Mesh(leafPetalGeo, mat);
@@ -170,6 +281,22 @@ export function buildArchPlantersAndDoor(
         leaf.position.set(lx, ly, lz);
         pGrp.add(leaf);
       });
+
+      if (isStylized) {
+        // Fan out sunlit leafy fronds around the planter rim for a lush organic silhouette
+        for (let fi = 0; fi < 6; fi++) {
+          const ang = (fi / 6) * Math.PI * 2 + 0.3;
+          const frond = new THREE.Mesh(
+            frondGeo,
+            fi % 2 === 0 ? effLeafMidMat : effLeafLightMat
+          );
+          frond.scale.set(0.85, 0.9, 0.9);
+          frond.position.set(Math.cos(ang) * 16, 54 + (fi % 2) * 5, Math.sin(ang) * 16);
+          frond.rotation.y = -ang;
+          frond.rotation.z = -0.38;
+          pGrp.add(frond);
+        }
+      }
 
       const buds: Array<[number, number, number, THREE.Material]> = [
         [-11, 61, 14, berryAMat],
@@ -186,6 +313,17 @@ export function buildArchPlantersAndDoor(
         pGrp.add(center);
       });
     }
+
+    // Batch static pot & 24 curved foliage blades into ~4 draw calls per planter
+    mergeStaticMeshesByMaterial(pGrp, trackGeo);
+    pGrp.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.userData.mergedBatch) {
+        const m = obj.material;
+        if (m === effLeafDarkMat || m === effLeafMidMat || m === effLeafLightMat) {
+          obj.userData.skipPbrShadowCast = true;
+        }
+      }
+    });
 
     group.add(pGrp);
   });

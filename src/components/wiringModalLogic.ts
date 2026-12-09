@@ -33,6 +33,7 @@ export function formatEnglishShort(raw: string): string {
   const cleaned = raw
     .replace(/\s*\([^)]*\)/g, '')
     .split('/')[0]
+    .replace(/^(to\s+){2,}/i, 'to ')
     .trim();
   return cleaned || raw;
 }
@@ -54,19 +55,23 @@ export function buildWirePuzzlePairs(
 ): { leftPairs: WirePair[]; rightItems: WirePair[] } {
   const pairCount = getWirePairCountForLevel(levelNumber);
   const discoveredSet = new Set(discoveredWordIds);
-  const preferred = catalog.filter(
+  const discoveredOnly = catalog.filter(
     (item) =>
-      (discoveredSet.has(item.id) || item.unlockShift < levelNumber) &&
+      discoveredSet.has(item.id) &&
+      item.unlockShift <= levelNumber &&
       item.headword.length <= 20
   );
   const secondary = catalog.filter(
     (item) => item.unlockShift <= levelNumber && item.headword.length <= 22
   );
+  const allUnlocked = catalog.filter((item) => item.unlockShift <= levelNumber);
   const pool =
-    preferred.length >= pairCount
-      ? preferred
+    discoveredOnly.length >= pairCount
+      ? discoveredOnly
       : secondary.length >= pairCount
       ? secondary
+      : allUnlocked.length >= pairCount
+      ? allUnlocked
       : catalog;
 
   const shuffled = shuffleWireItems<VocabItem>(pool, rng);

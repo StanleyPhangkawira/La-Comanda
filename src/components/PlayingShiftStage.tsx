@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   CustomPracticeSession,
   CustomerParty,
@@ -34,6 +34,7 @@ import { PanelScreenAnchor, PowerOutageOverlay } from './PowerOutageOverlay';
 import { ShiftHudConsole } from './ShiftHudConsole';
 import { FeedbackBannerState, OrderTicketDrawer } from './OrderTicketDrawer';
 import { ShiftOverlays } from './ShiftOverlays';
+import { FirstShiftTutorialCoach } from './FirstShiftTutorialCoach';
 import { PlaytestShiftToolbar } from './PlaytestShiftToolbar';
 
 export interface PlayingShiftStageProps {
@@ -203,6 +204,7 @@ export interface PlayingShiftStageProps {
 }
 
 export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
+  const [tutorialReplayNonce, setTutorialReplayNonce] = useState(0);
   const shiftCtx = useOptionalShiftContext();
   const {
     shiftStatus,
@@ -304,6 +306,20 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
       >
         <World1Hybrid3DFloor {...commonFloorProps} />
       </main>
+
+      <FirstShiftTutorialCoach
+        enabled={
+          shiftStatus === 'PLAYING' &&
+          !showServerIntro &&
+          !isTutorialOpen &&
+          !isWiringModalOpen &&
+          (tutorialReplayNonce > 0 ||
+            (!customSession && !playtestMode && currentLevel.levelNumber === 1))
+        }
+        floorState={floorState}
+        isMenuOpen={props.isMenuOpen}
+        replayNonce={tutorialReplayNonce}
+      />
 
       <ShiftHudConsole
         hasIncomingCustomers={
@@ -412,6 +428,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         onChangeMusicVolume={props.onChangeMusicVolume}
         onChangeSfxVolume={props.onChangeSfxVolume}
         onOpenShiftGuide={props.onOpenShiftGuide}
+        onReplayInteractiveTutorial={() => setTutorialReplayNonce((n) => n + 1)}
         onResumeService={props.onResumeService}
         onRestartShift={props.onRestartShift}
         onStartNextLevel={props.onStartNextLevel}

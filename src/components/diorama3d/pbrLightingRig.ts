@@ -1,10 +1,17 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getDevicePerfProfile } from '../../utils/devicePerfTier';
+import { createWarmBistroEnvTexture } from './stage/stagePostProcessing';
 import {
   LIGHTING_MOOD_SPECS,
   LightingMoodPreset,
   RoomLightingConfig,
 } from '../../utils/roomCustomizationTypes';
+import {
+  DEFAULT_ROOM_LOOK_CONFIG,
+  RoomLookConfig,
+  RoomToneMappingMode,
+} from '../../utils/roomLookConfig';
 
 export interface PbrLightingRigHandle {
   group: THREE.Group;
@@ -12,20 +19,49 @@ export interface PbrLightingRigHandle {
     config: RoomLightingConfig,
     options: {
       isExperimental: boolean;
+      stylizedPbrPrototype?: boolean;
       isSoftwareGl: boolean;
       isOutage: boolean;
       fallbackBackdropHex: string;
+      roomWidth?: number;
+      roomDepth?: number;
+      lookConfig?: RoomLookConfig;
     }
   ) => void;
+  applyLookOverrides: (
+    look: RoomLookConfig,
+    options: {
+      isOutage: boolean;
+      isSoftwareGl: boolean;
+      roomWidth?: number;
+      roomDepth?: number;
+    }
+  ) => void;
+  markShadowsDirty: () => void;
+  getActiveLightCount: () => number;
   update: (elapsedSec: number, isOutage: boolean) => void;
   dispose: () => void;
 }
 
+function mapToneMapping(mode: RoomToneMappingMode): THREE.ToneMapping {
+  switch (mode) {
+    case 'ACES':
+      return THREE.ACESFilmicToneMapping;
+    case 'REINHARD':
+      return THREE.ReinhardToneMapping;
+    case 'LINEAR':
+      return THREE.LinearToneMapping;
+    case 'NONE':
+      return THREE.NoToneMapping;
+    case 'NEUTRAL':
+    default:
+      return THREE.NeutralToneMapping;
+  }
+}
+
 /**
- * Full PBR lighting, IBL (RoomEnvironment), soft shadows (PCFSoftShadowMap),
- * and glowing accent PointLight rig used by:
- * - All 5 experimental 3D worlds (always enabled)
- * - Standard Worlds 1-12 whenever a non-DEFAULT Room Editor lighting mood is chosen
+ * Full PBR lighting, warm PMREM IBL, fast room-fitted shadow maps (with static-frame caching),
+ * and optional accent fill lights for Stylized PBR & experimental 3D worlds.
  */
 export function createPbrLightingRig(
   renderer: THREE.WebGLRenderer,
@@ -35,18 +71,36 @@ export function createPbrLightingRig(
   const group = new THREE.Group();
   group.name = 'pbr_lighting_rig';
 
+  const perfProfile = getDevicePerfProfile(isSoftwareGl);
   let envRT: THREE.WebGLRenderTarget | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
-  if (!isSoftwareGl) {
+  let warmBistroEnv: { texture: THREE.Texture; dispose: () => void } | null = null;
+  let warmEnvAttempted = false;
+
+  const ensureEnvTexture = (): THREE.Texture | null => {
+    if (isSoftwareGl) return null;
+    if (envRT) return envRT.texture;
     try {
       pmrem = new THREE.PMREMGenerator(renderer);
-      envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      const roomEnv = new RoomEnvironment();
+      envRT = pmrem.fromScene(roomEnv, 0.04);
+      roomEnv.dispose();
+      return envRT.texture;
     } catch {
       envRT = null;
+      return null;
     }
-  }
+  };
 
-  // Warm/cool 3-point lighting rig
+  const ensureWarmBistroEnvTexture = (): THREE.Texture | null => {
+    if (isSoftwareGl) return null;
+    if (warmBistroEnv) return warmBistroEnv.texture;
+    if (warmEnvAttempted) return ensureEnvTexture();
+    warmEnvAttempted = true;
+    warmBistroEnv = createWarmBistroEnvTexture(renderer);
+    return warmBistroEnv ? warmBistroEnv.texture : ensureEnvTexture();
+  };
+
   const hemiLight = new THREE.HemisphereLight('#DCEFFF', '#4A3628', 0.9);
   hemiLight.position.set(0, 1200, 0);
   group.add(hemiLight);
@@ -54,7 +108,8 @@ export function createPbrLightingRig(
   const keyLight = new THREE.DirectionalLight('#FFF4E0', 1.2);
   keyLight.position.set(-460, 1420, 580);
   keyLight.castShadow = !isSoftwareGl;
-  keyLight.shadow.mapSize.set(isSoftwareGl ? 512 : 2048, isSoftwareGl ? 512 : 2048);
+  const initShadowSize = Math.min(1024, perfProfile.shadowMapSize);
+  keyLight.shadow.mapSize.set(initShadowSize, initShadowSize);
   keyLight.shadow.camera.near = 150;
   keyLight.shadow.camera.far = 4800;
   keyLight.shadow.camera.left = -2400;
@@ -63,7 +118,7 @@ export function createPbrLightingRig(
   keyLight.shadow.camera.bottom = -1800;
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.normalBias = 2.0;
-  keyLight.shadow.radius = 3.2;
+  keyLight.shadow.radius = 2.6;
   group.add(keyLight);
   group.add(keyLight.target);
 
@@ -71,17 +126,18 @@ export function createPbrLightingRig(
   rimLight.position.set(-680, 740, -640);
   group.add(rimLight);
 
-  // Localized glowing fixture lights (capped at 4 for crisp 60fps performance)
+  // Optional localized accent PointLights (OFF by default in Stylized PBR for crisp 60fps!)
   const fixtureAnchors: Array<[number, number, number]> = [
-    [-460, 260, -180],
-    [0, 310, -210],
-    [460, 260, -180],
-    [0, 220, 240],
+    [-460, 260, -240],
+    [460, 260, -240],
+    [-460, 250, 140],
+    [460, 250, 140],
   ];
   const fixtureLights = fixtureAnchors.map(([x, y, z], idx) => {
-    const pt = new THREE.PointLight('#FFD68A', 0, 1100, 1.35);
+    const pt = new THREE.PointLight('#FFD68A', 0, 780, 1.35);
     pt.position.set(x, y, z);
     pt.name = `pbr_fixture_light_${idx}`;
+    pt.visible = false;
     group.add(pt);
     return pt;
   });
@@ -89,62 +145,176 @@ export function createPbrLightingRig(
   let activeBaseKeyIntensity = 1.0;
   let activeBaseHemiIntensity = 0.9;
   let activeBaseFixtureIntensity = 0;
+  let activeShadowMapSize = initShadowSize;
   let pbrActive = false;
+  let cozyRigActive = false;
+
+  const setShadowMapSize = (nextSize: number) => {
+    if (nextSize === activeShadowMapSize) return;
+    activeShadowMapSize = nextSize;
+    keyLight.shadow.mapSize.set(nextSize, nextSize);
+    if (keyLight.shadow.map) {
+      keyLight.shadow.map.dispose();
+      keyLight.shadow.map = null;
+    }
+    renderer.shadowMap.needsUpdate = true;
+  };
+
+  const markShadowsDirty = () => {
+    if (renderer.shadowMap.enabled) {
+      renderer.shadowMap.needsUpdate = true;
+    }
+  };
+
+  const applyLookOverrides: PbrLightingRigHandle['applyLookOverrides'] = (
+    look,
+    { isOutage, isSoftwareGl: swGl, roomWidth = 1416, roomDepth = 724 }
+  ) => {
+    if (!cozyRigActive) return;
+
+    renderer.toneMapping = mapToneMapping(look.toneMapping);
+    renderer.toneMappingExposure = isOutage ? look.exposure * 0.44 : look.exposure;
+
+    const allowShadows = !swGl && look.shadowQuality !== 'OFF';
+    renderer.shadowMap.enabled = allowShadows;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = !look.staticShadowCache;
+    keyLight.castShadow = allowShadows;
+    if (allowShadows) {
+      const targetSize =
+        look.shadowQuality === '2048' ? 2048 : look.shadowQuality === '512' ? 512 : 1024;
+      setShadowMapSize(Math.min(targetSize, perfProfile.shadowMapSize));
+      keyLight.shadow.radius = look.shadowSoftness;
+      keyLight.shadow.bias = look.shadowBias;
+      keyLight.shadow.normalBias = 1.6;
+      const halfSpanX = Math.max(820, roomWidth * 0.64);
+      const halfSpanY = Math.max(580, roomDepth * 0.86);
+      keyLight.shadow.camera.left = -halfSpanX;
+      keyLight.shadow.camera.right = halfSpanX;
+      keyLight.shadow.camera.top = halfSpanY;
+      keyLight.shadow.camera.bottom = -halfSpanY;
+      keyLight.shadow.camera.near = 220;
+      keyLight.shadow.camera.far = 3400;
+      keyLight.shadow.camera.updateProjectionMatrix();
+    }
+
+    const envTex = ensureWarmBistroEnvTexture();
+    scene.environment = envTex;
+    scene.environmentIntensity = envTex ? (isOutage ? look.envIntensity * 0.2 : look.envIntensity) : 1.0;
+    scene.background = new THREE.Color(look.backgroundHex);
+
+    // Position golden-hour sun key light from azimuth & elevation degrees
+    const rad = 1480;
+    const az = (look.keyAzimuthDeg * Math.PI) / 180;
+    const el = (Math.max(12, Math.min(85, look.keyElevationDeg)) * Math.PI) / 180;
+    keyLight.position.set(
+      Math.sin(az) * Math.cos(el) * rad,
+      Math.max(260, Math.sin(el) * rad),
+      -Math.cos(az) * Math.cos(el) * rad
+    );
+    keyLight.color.set(look.keyColor);
+    hemiLight.color.set(look.hemiSkyColor);
+    hemiLight.groundColor.set(look.hemiGroundColor);
+    rimLight.position.set(160, 420, 920);
+    rimLight.color.set(look.rimColor);
+
+    activeBaseKeyIntensity = look.keyIntensity;
+    activeBaseHemiIntensity = look.hemiIntensity;
+    keyLight.intensity = isOutage ? activeBaseKeyIntensity * 0.18 : activeBaseKeyIntensity;
+    hemiLight.intensity = isOutage ? activeBaseHemiIntensity * 0.32 : activeBaseHemiIntensity;
+    rimLight.intensity = isOutage ? look.rimIntensity * 0.25 : look.rimIntensity;
+
+    // Optional warm fill PointLights (0 by default -> massive GPU savings!)
+    const activeCount =
+      look.sconceLightMode === 'FOUR' ? 4 : look.sconceLightMode === 'TWO' ? 2 : 0;
+    activeBaseFixtureIntensity = activeCount > 0 ? 4.2 : 0;
+    fixtureLights.forEach((pt, idx) => {
+      const enabled = idx < activeCount;
+      pt.visible = enabled;
+      pt.color.set(look.sconceGlowColor);
+      pt.intensity = enabled ? (isOutage ? 0.3 : activeBaseFixtureIntensity) : 0;
+    });
+
+    markShadowsDirty();
+  };
 
   const applyConfig: PbrLightingRigHandle['applyConfig'] = (
     config,
-    { isExperimental, isSoftwareGl: swGl, isOutage, fallbackBackdropHex }
+    {
+      isExperimental,
+      stylizedPbrPrototype = false,
+      isSoftwareGl: swGl,
+      isOutage,
+      fallbackBackdropHex,
+      roomWidth = 1416,
+      roomDepth = 724,
+      lookConfig = DEFAULT_ROOM_LOOK_CONFIG,
+    }
   ) => {
     const useCustomMood = config.preset !== 'DEFAULT';
-    pbrActive = isExperimental || useCustomMood;
+    const useCozyPrototypeRig = stylizedPbrPrototype && !useCustomMood && !isExperimental;
+    cozyRigActive = useCozyPrototypeRig;
+    pbrActive = isExperimental || useCustomMood || useCozyPrototypeRig;
 
     const effectivePreset: LightingMoodPreset = config.preset;
     const spec = LIGHTING_MOOD_SPECS[effectivePreset] ?? LIGHTING_MOOD_SPECS.DEFAULT;
+
+    const colorFaithfulShadowsOn = !pbrActive && !swGl && config.enableShadows;
+    group.visible = pbrActive || colorFaithfulShadowsOn;
+    hemiLight.visible = pbrActive;
+    rimLight.visible = pbrActive;
+
+    if (useCozyPrototypeRig) {
+      applyLookOverrides(lookConfig, { isOutage, isSoftwareGl: swGl, roomWidth, roomDepth });
+      return;
+    }
+
+    renderer.shadowMap.autoUpdate = true;
+    fixtureLights.forEach((pt) => {
+      pt.visible = pbrActive;
+    });
 
     if (pbrActive) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = isOutage ? 0.65 : 1.06;
       const allowShadows = !swGl && config.enableShadows;
       renderer.shadowMap.enabled = allowShadows;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       keyLight.castShadow = allowShadows;
-      if (envRT) {
-        scene.environment = envRT.texture;
+      keyLight.shadow.camera.left = -2400;
+      keyLight.shadow.camera.right = 2400;
+      keyLight.shadow.camera.top = 1800;
+      keyLight.shadow.camera.bottom = -1800;
+      keyLight.shadow.camera.updateProjectionMatrix();
+      const envTex = ensureEnvTexture();
+      if (envTex) {
+        scene.environment = envTex;
+        scene.environmentIntensity = 1.0;
       }
-      if (useCustomMood && spec.backdropTint) {
-        scene.background = new THREE.Color(spec.backdropTint);
-      } else {
-        scene.background = new THREE.Color(fallbackBackdropHex);
-      }
+      scene.background = new THREE.Color(
+        useCustomMood && spec.backdropTint ? spec.backdropTint : fallbackBackdropHex
+      );
     } else {
-      // Color-faithful default mode: keep NoToneMapping & original MeshBasicMaterial colors 100% untouched,
-      // while enabling soft directional PCFSoftShadowMap strictly for the transparent warm-plum shadow catcher!
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
       const allowColorFaithfulShadows = !swGl && config.enableShadows;
       renderer.shadowMap.enabled = allowColorFaithfulShadows;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       keyLight.castShadow = allowColorFaithfulShadows;
+      keyLight.shadow.camera.left = -2400;
+      keyLight.shadow.camera.right = 2400;
+      keyLight.shadow.camera.top = 1800;
+      keyLight.shadow.camera.bottom = -1800;
+      keyLight.shadow.camera.updateProjectionMatrix();
       scene.environment = null;
       scene.background = new THREE.Color(fallbackBackdropHex);
-    }
-
-    const colorFaithfulShadowsOn = !pbrActive && !swGl && config.enableShadows;
-    group.visible = pbrActive || colorFaithfulShadowsOn;
-    hemiLight.visible = pbrActive;
-    rimLight.visible = pbrActive;
-    fixtureLights.forEach((pt) => {
-      pt.visible = pbrActive;
-    });
-
-    if (colorFaithfulShadowsOn) {
-      // Gentle front-top-left studio sun angle for crisp cozy shadows
-      keyLight.position.set(-460, 1420, 580);
-      keyLight.intensity = isOutage ? 0.35 : 1.0;
+      if (colorFaithfulShadowsOn) {
+        keyLight.position.set(-460, 1420, 580);
+        keyLight.intensity = isOutage ? 0.35 : 1.0;
+      }
       return;
     }
 
-    // Position sun key light from preset azimuth/elevation
     const radius = 1480;
     const elev = spec.sunElevation;
     const azim = spec.sunAzimuth;
@@ -165,25 +335,38 @@ export function createPbrLightingRig(
     keyLight.intensity = isOutage ? activeBaseKeyIntensity * 0.28 : activeBaseKeyIntensity;
     hemiLight.intensity = isOutage ? activeBaseHemiIntensity * 0.35 : activeBaseHemiIntensity;
     rimLight.intensity = isOutage ? 0.14 : config.ambientIntensity * 0.45;
-
     fixtureLights.forEach((pt) => {
       pt.color.set(spec.fixtureColor);
       pt.intensity = isOutage ? activeBaseFixtureIntensity * 0.15 : activeBaseFixtureIntensity;
     });
   };
 
+  const getActiveLightCount = (): number => {
+    if (!group.visible) return 0;
+    let count = 0;
+    if (keyLight.visible && keyLight.intensity > 0.001) count += 1;
+    if (hemiLight.visible && hemiLight.intensity > 0.001) count += 1;
+    if (rimLight.visible && rimLight.intensity > 0.001) count += 1;
+    for (const pt of fixtureLights) {
+      if (pt.visible && pt.intensity > 0.001) count += 1;
+    }
+    return count;
+  };
+
   const update = (elapsedSec: number, isOutage: boolean) => {
     if (!pbrActive) return;
     if (isOutage) {
       const flicker = Math.sin(elapsedSec * 27) > 0.72 ? 0.32 : 0.12;
-      keyLight.intensity = activeBaseKeyIntensity * 0.25;
+      keyLight.intensity = activeBaseKeyIntensity * 0.22;
       fixtureLights.forEach((pt, idx) => {
+        if (!pt.visible) return;
         pt.intensity = activeBaseFixtureIntensity * (idx % 2 === 0 ? flicker : 0.08);
       });
       return;
     }
-    // Gentle organic candle/fixture pulse
+    if (activeBaseFixtureIntensity <= 0) return;
     fixtureLights.forEach((pt, idx) => {
+      if (!pt.visible) return;
       const pulse = 1 + Math.sin(elapsedSec * 1.9 + idx * 1.4) * 0.06;
       pt.intensity = activeBaseFixtureIntensity * pulse;
     });
@@ -191,10 +374,20 @@ export function createPbrLightingRig(
 
   const dispose = () => {
     scene.environment = null;
+    warmBistroEnv?.dispose();
+    warmBistroEnv = null;
     envRT?.dispose();
     pmrem?.dispose();
     group.clear();
   };
 
-  return { group, applyConfig, update, dispose };
+  return {
+    group,
+    applyConfig,
+    applyLookOverrides,
+    markShadowsDirty,
+    getActiveLightCount,
+    update,
+    dispose,
+  };
 }

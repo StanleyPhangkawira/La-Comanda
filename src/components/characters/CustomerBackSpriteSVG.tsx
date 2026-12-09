@@ -1,4 +1,5 @@
 import React from 'react';
+import { ReadingMenuBookSVG } from './ReadingMenuBookSVG';
 import { BistroColor, CustomerArchetype, PartyPhase } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import {
@@ -477,13 +478,7 @@ export const CustomerBackSpriteSVG: React.FC<CustomerBackSpriteSVGProps> = ({
       >
         {/* Reading Menu Book peeking above shoulders in front of guest (when not externally layered) */}
         {isReadingMenu && !hideReadingMenu && (
-          <g transform="translate(0, -14)">
-            <g className="animate-reading-menu" style={{ animationDelay: animDelay }}>
-              <rect x="-11" y="-11" width="22" height="15" rx="2.6" fill="#7D3D1E" />
-              <rect x="-10" y="-12" width="20" height="14" rx="2.4" fill="#C97544" />
-              <line x1="0" y1="-12" x2="0" y2="2" stroke="#7D3D1E" strokeWidth="1.5" />
-            </g>
-          </g>
+          <ReadingMenuBookSVG variant="back" animDelay={animDelay} />
         )}
 
         {/* Back Heels / Shoes */}

@@ -58,14 +58,9 @@ export function useOrderTicketReveal({
   const handleRevealWrongAnswer = useCallback(() => {
     if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
     if (!feedbackBanner.isFreeReveal) {
-      if (scoreRef.current >= REVEAL_ANSWER_COST) {
-        scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-        setScore(scoreRef.current);
-      } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
-        onSpendTips(REVEAL_ANSWER_COST);
-      } else {
-        return;
-      }
+      if (scoreRef.current < REVEAL_ANSWER_COST) return;
+      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+      setScore(scoreRef.current);
     }
     soundFX.playRevealAnswer();
     setShowCluelessConfirm(false);
@@ -76,20 +71,16 @@ export function useOrderTicketReveal({
     setShowCluelessConfirm,
     scoreRef,
     setScore,
-    tipsBalance,
-    onSpendTips,
   ]);
 
   const handleCluelessReveal = useCallback(() => {
     if (!activeTicketQuestion || feedbackBanner?.revealed) return;
-    if (scoreRef.current >= REVEAL_ANSWER_COST) {
-      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-      setScore(scoreRef.current);
-    } else if (tipsBalance >= REVEAL_ANSWER_COST && onSpendTips) {
-      onSpendTips(REVEAL_ANSWER_COST);
-    } else {
+    if (scoreRef.current < REVEAL_ANSWER_COST) {
+      setShowCluelessConfirm(false);
       return;
     }
+    scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+    setScore(scoreRef.current);
 
     let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
     let ruleExplanation = activeTicketQuestion.explanation;

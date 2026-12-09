@@ -18,6 +18,13 @@ import {
   makeFloorDecalMaterial,
   rasterizeStandaloneSvgToTexture,
 } from './floorZoneTextureUtils';
+import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
+import {
+  createStylizedCarpetPbrMaps,
+  createStylizedKitchenTilePbrMaps,
+  StylizedPbrTextureSet,
+} from './world1StylizedPbrMaps';
+import { getEffectiveStageRoomLookConfig } from '../../state/roomLookStore';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
@@ -90,17 +97,33 @@ export function buildWorld1FloorZones3D(options: {
   // 1. 3D Kitchen Floor Slab + Curb Trim
   const kitchenGroup = new THREE.Group();
   kitchenGroup.name = 'kitchen_floor_3d';
-  const kitchenTex = createKitchenCheckerTexture(
-    worldTheme.kitchenTileA,
-    worldTheme.kitchenTileB,
-    maxAnisotropy
-  );
+  const stylizedArt = isStylizedPbrBevelsEnabled();
+  const initialLook = stylizedArt ? getEffectiveStageRoomLookConfig() : null;
+  const kitchenPbrSet: StylizedPbrTextureSet | null =
+    stylizedArt && usePbr
+      ? createStylizedKitchenTilePbrMaps(maxAnisotropy, {
+          light: initialLook?.kitchenTileLight,
+          dark: initialLook?.kitchenTileDark,
+          grout: initialLook?.kitchenGrout,
+        })
+      : null;
+  const kitchenTex = kitchenPbrSet
+    ? kitchenPbrSet.map
+    : createKitchenCheckerTexture(
+        worldTheme.kitchenTileA,
+        worldTheme.kitchenTileB,
+        maxAnisotropy
+      );
   const kitchenSlabMat = trackMat(
     usePbr
       ? new THREE.MeshStandardMaterial({
           map: kitchenTex,
-          roughness: 0.62,
-          metalness: 0.06,
+          normalMap: kitchenPbrSet?.normalMap ?? null,
+          normalScale: new THREE.Vector2(0.62, 0.62),
+          roughnessMap: kitchenPbrSet?.roughnessMap ?? null,
+          roughness: kitchenPbrSet ? 1.0 : 0.62,
+          metalness: stylizedArt ? 0.05 : 0.06,
+          envMapIntensity: stylizedArt ? 0.82 : 1.0,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
@@ -112,6 +135,7 @@ export function buildWorld1FloorZones3D(options: {
           polygonOffsetUnits: -1,
         })
   );
+  if (kitchenPbrSet) kitchenSlabMat.userData.lookRole = 'kitchenFloor';
   const kitchenSlabGeo = trackGeo(new THREE.BoxGeometry(1, 1.4, 1));
   const kitchenSlab = new THREE.Mesh(kitchenSlabGeo, kitchenSlabMat);
   kitchenSlab.position.y = 0.7;
@@ -121,9 +145,10 @@ export function buildWorld1FloorZones3D(options: {
   const curbMat = trackMat(
     usePbr
       ? new THREE.MeshStandardMaterial({
-          color: new THREE.Color(worldTheme.kitchenBorder),
-          roughness: 0.55,
-          metalness: 0.18,
+          color: new THREE.Color(stylizedArt ? '#EEDEC3' : worldTheme.kitchenBorder),
+          roughness: stylizedArt ? 0.34 : 0.55,
+          metalness: stylizedArt ? 0.1 : 0.18,
+          envMapIntensity: stylizedArt ? 0.52 : 1.0,
         })
       : new THREE.MeshBasicMaterial({
           color: new THREE.Color(worldTheme.kitchenBorder),
@@ -152,8 +177,16 @@ export function buildWorld1FloorZones3D(options: {
   rugMesh.visible = false;
   group.add(rugMesh);
 
-  // 3. 3D Waiting Line Carpet Runner Mesh
+  // 3. 3D Waiting Line Carpet Runner Mesh (plush velvet with weave normal & gold-stitch roughness)
   const waitingMat = trackMat(makeFloorDecalMaterial(usePbr));
+  if (stylizedArt && waitingMat instanceof THREE.MeshStandardMaterial) {
+    waitingMat.roughness = 1.0;
+    waitingMat.metalness = 0.02;
+    waitingMat.envMapIntensity = 0.18;
+    waitingMat.normalScale.set(0.5, 0.5);
+    waitingMat.userData.lookRole = 'waitingCarpet';
+  }
+  let waitingPbrSet: StylizedPbrTextureSet | null = null;
   const waitingGeo = trackGeo(new THREE.PlaneGeometry(WAITING_VIEW_W, WAITING_VIEW_H));
   waitingGeo.rotateX(-Math.PI / 2);
   const waitingMesh = new THREE.Mesh(waitingGeo, waitingMat);
@@ -245,6 +278,26 @@ export function buildWorld1FloorZones3D(options: {
     const sig = { cancelled: false };
     waitingSignal = sig;
 
+    if (stylizedArt && waitingTheme === theme) {
+      waitingPbrSet?.dispose();
+      const look = getEffectiveStageRoomLookConfig();
+      waitingPbrSet = createStylizedCarpetPbrMaps(maxAnisotropy, {
+        velvet: look.carpetColor,
+        stitch: look.carpetStitchColor,
+      });
+      const prev = waitingMat.map;
+      waitingMat.map = waitingPbrSet.map;
+      if (waitingMat instanceof THREE.MeshStandardMaterial) {
+        waitingMat.normalMap = waitingPbrSet.normalMap;
+        waitingMat.roughnessMap = waitingPbrSet.roughnessMap;
+      }
+      waitingMat.needsUpdate = true;
+      if (prev && prev !== waitingPbrSet.map) prev.dispose();
+      waitingMesh.visible = true;
+      onTextureApplied?.();
+      return;
+    }
+
     const canonicalSlots = DEFAULT_WAITING_SLOT_Y.slice(0, Math.max(1, slotCount));
     const waitingNode = renderProjectedWaitingCarpetByWorld(
       waitingTheme,
@@ -314,7 +367,12 @@ export function buildWorld1FloorZones3D(options: {
 
     kitchenGroup.position.set(kWx, 0, kWz);
     kitchenSlab.scale.set(kW, 1, kD);
-    kitchenTex.repeat.set(Math.max(1, kW / 96), Math.max(1, kD / 96));
+    const kTilePeriod = kitchenPbrSet ? 192 : 96;
+    const kRepX = Math.max(0.5, kW / kTilePeriod);
+    const kRepZ = Math.max(0.5, kD / kTilePeriod);
+    kitchenTex.repeat.set(kRepX, kRepZ);
+    kitchenPbrSet?.normalMap.repeat.set(kRepX, kRepZ);
+    kitchenPbrSet?.roughnessMap.repeat.set(kRepX, kRepZ);
 
     const curbThick = 7;
     const showFullPerimeter = Boolean(bounds.isCustomLayout || customLayout?.decorZones?.kitchenFloor);
@@ -363,9 +421,18 @@ export function buildWorld1FloorZones3D(options: {
       disposed = true;
       rugSignal.cancelled = true;
       waitingSignal.cancelled = true;
-      kitchenTex.dispose();
+      if (kitchenPbrSet) {
+        kitchenPbrSet.dispose();
+      } else {
+        kitchenTex.dispose();
+      }
       rugMat.map?.dispose();
-      waitingMat.map?.dispose();
+      if (waitingPbrSet) {
+        waitingPbrSet.dispose();
+        waitingPbrSet = null;
+      } else {
+        waitingMat.map?.dispose();
+      }
       materials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());
     },

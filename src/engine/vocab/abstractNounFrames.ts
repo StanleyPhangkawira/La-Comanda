@@ -22,7 +22,7 @@ export function buildAbstractNounFrames(
     {
       frameId: `na_talk_${noun.id}`,
       mode: 'CLOZE',
-      englishPrompt: `Today we talk about the ${cleanEnSg}. (${cleanEnSg})`,
+      englishPrompt: `Today we talk about the ${cleanEnSg}.`,
       spanishPrompt: `Hoy hablamos sobre ${artDef} ___.`,
       correctAnswer: noun.singular,
       acceptedAlternatives: [`${artDef} ${noun.singular}`],
@@ -40,7 +40,7 @@ export function buildAbstractNounFrames(
     {
       frameId: `na_think_${noun.id}`,
       mode: 'CLOZE',
-      englishPrompt: `Many people think about the ${cleanEnSg}. (${cleanEnSg})`,
+      englishPrompt: `Many people think about the ${cleanEnSg}.`,
       spanishPrompt: `Mucha gente piensa en ${artDef} ___.`,
       correctAnswer: noun.singular,
       acceptedAlternatives: [`${artDef} ${noun.singular}`],

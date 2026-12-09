@@ -43,13 +43,14 @@ export function buildTableBaseAndCloth3D(params: {
   const { worldTheme } = theme;
   const isAquatic = theme.id === 'underwater';
 
-  const tableSideMat = mats.getSolid(worldTheme.tableSide);
-  const tableTopMat = mats.getSolid(worldTheme.tableTop);
-  const clothShadowMat = mats.getSolid(worldTheme.clothShadow);
-  const clothTopMat = mats.getSolid(worldTheme.clothTop);
-  const clothInnerMat = mats.getSolid(worldTheme.clothInner);
-  const runnerMat = mats.getSolid(worldTheme.runnerColor);
-  const chairLegMat = mats.getSolid(worldTheme.chairLeg);
+  const isStylized = Boolean(mats.stylizedPbr);
+  const tableSideMat = mats.getSolid(isStylized ? '#8C532E' : worldTheme.tableSide);
+  const tableTopMat = mats.getSolid(isStylized ? '#B07244' : worldTheme.tableTop);
+  const clothShadowMat = mats.getSolid(isStylized ? '#E8DCC9' : worldTheme.clothShadow);
+  const clothTopMat = mats.getSolid(isStylized ? '#FFFDF9' : worldTheme.clothTop);
+  const clothInnerMat = mats.getSolid(isStylized ? '#FAF4EA' : worldTheme.clothInner);
+  const runnerMat = mats.getSolid(isStylized ? '#EFE2CC' : worldTheme.runnerColor);
+  const chairLegMat = mats.getSolid(isStylized ? '#754322' : worldTheme.chairLeg);
   const potDarkMat = mats.getSolid(worldTheme.potDark);
   const potRimMat = mats.getSolid(worldTheme.potRim);
   const berryAMat = mats.getSolid(worldTheme.berryA);
@@ -145,9 +146,9 @@ export function buildTableBaseAndCloth3D(params: {
   topSlab.position.y = 65.0;
   root.add(topSlab);
 
-  // Inset tablecloth
-  const clothW = isAquatic ? tw - 4 : tw - 16;
-  const clothH = isAquatic ? th - 4 : th - 14;
+  // Inset tablecloth (fuller draped cream cloth in Stylized PBR mode)
+  const clothW = isAquatic ? tw - 4 : isStylized ? tw - 8 : tw - 16;
+  const clothH = isAquatic ? th - 4 : isStylized ? th - 8 : th - 14;
   const clothShadow = new THREE.Mesh(
     makeTableBlock(clothW, 5.2, clothH, shapeSpec.clothRx),
     isAquatic ? mats.getSolid('#174296') : clothShadowMat
@@ -168,6 +169,16 @@ export function buildTableBaseAndCloth3D(params: {
   );
   clothInner.position.y = 78.4;
   root.add(clothInner);
+
+  if (isStylized && !isAquatic) {
+    // Soft draped tablecloth overhang framing the upper apron
+    const drapeMesh = new THREE.Mesh(
+      makeTableBlock(tw + 1.5, 16, th + 1.5, shapeSpec.tableRx),
+      clothShadowMat
+    );
+    drapeMesh.position.y = 57.5;
+    root.add(drapeMesh);
+  }
 
   if (isAquatic) {
     const aqGoldMat = mats.getSolid('#F7BA55');

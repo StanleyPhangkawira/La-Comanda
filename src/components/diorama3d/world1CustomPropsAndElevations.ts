@@ -232,6 +232,7 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
   ) => {
     const floorSlabs = syncOptions?.floorSlabs;
     const defaultFloorSwatchId = syncOptions?.defaultFloorSwatchId ?? null;
+    const staircases = syncOptions?.staircases;
     const matKey = `${activeMaterials?.floor ?? ''}|${activeMaterials?.wall ?? ''}|${
       activeMaterials?.trim ?? ''
     }|${defaultFloorSwatchId ?? ''}`;
@@ -243,7 +244,7 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
     if (revisionKey !== undefined) {
       const fastSig = `${revisionKey}|${zones.length}|${floorSlabs?.length ?? 0}|${
         props.length
-      }|${floorZones.length}|${zonePortals.length}|${wallPanels?.length ?? 0}|${matKey}|${boundsKey}|${
+      }|${floorZones.length}|${zonePortals.length}|${wallPanels?.length ?? 0}|${staircases?.length ?? 0}|${matKey}|${boundsKey}|${
         usePbr ? 1 : 0
       }`;
       if (fastSig === lastFastSig) return;
@@ -261,6 +262,7 @@ export function createWorld1CustomPropsAndElevations(): World1CustomPropsAndElev
         roomBounds,
         wallPanels,
         defaultFloorSwatchId,
+        staircases,
       });
       syncMultiFloor([], [], usePbr, activeMaterials, revisionKey);
     } else {

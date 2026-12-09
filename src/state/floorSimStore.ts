@@ -31,6 +31,9 @@ function slotChangedDiscrete(a: TableSlot, b: TableSlot): boolean {
     pa.phase !== pb.phase ||
     pa.orderStatus !== pb.orderStatus ||
     pa.hearts !== pb.hearts ||
+    pa.question.id !== pb.question.id ||
+    (pa.questionStepIndex ?? 0) !== (pb.questionStepIndex ?? 0) ||
+    (pa.questionQueue?.length ?? 0) !== (pb.questionQueue?.length ?? 0) ||
     Boolean(pa.dessertServed) !== Boolean(pb.dessertServed) ||
     Boolean(pa.tapasServed) !== Boolean(pb.tapasServed) ||
     Boolean(pa.hadWrongAnswer) !== Boolean(pb.hadWrongAnswer) ||

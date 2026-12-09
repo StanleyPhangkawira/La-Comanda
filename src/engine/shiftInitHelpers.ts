@@ -169,7 +169,20 @@ export function buildWaitingPartyEntity(
     );
   }
 
-  if (forceTypedWriter) {
+  let questionQueue: TicketQuestion[] | undefined;
+  let questionStepIndex: number | undefined;
+  let questionStepTotal: number | undefined;
+
+  if (question.sequentialSteps && question.sequentialSteps.length > 1) {
+    const normalizedSteps = question.sequentialSteps.map((step) => {
+      const cleanStep: TicketQuestion = { ...step, sequentialSteps: undefined };
+      return forceTypedWriter ? ensureTypedClozeQuestion(cleanStep) : cleanStep;
+    });
+    question = normalizedSteps[0];
+    questionQueue = normalizedSteps.slice(1);
+    questionStepIndex = 0;
+    questionStepTotal = normalizedSteps.length;
+  } else if (forceTypedWriter) {
     question = ensureTypedClozeQuestion(question);
   }
 
@@ -206,6 +219,9 @@ export function buildWaitingPartyEntity(
     colorId,
     weightTier: effectiveWeightTier,
     question,
+    questionQueue,
+    questionStepIndex,
+    questionStepTotal,
     orderStatus: 'IDLE',
     photoPending: false,
     photoCompleted: false,

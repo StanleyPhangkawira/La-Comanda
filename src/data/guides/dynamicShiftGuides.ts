@@ -160,52 +160,23 @@ export function buildDynamicGrammarStepGuide(
   };
 }
 
-/** Builds a dedicated visual SRS Review guide for x8, x15, x24, and x30 Review shifts across all 384 shifts. */
+/** Builds a concise visual Review guide for x8, x15, x24, and x30 Review shifts across all 384 shifts. */
 export function buildSrsReviewGuide(
   level: LevelConfig,
   vocabItems: VocabItem[],
   stepGuides: Record<number, ShiftVisualGuide>
 ): ShiftVisualGuide {
   const shiftInWorld = getLevelInWorld(level.levelNumber);
-  const world = WORLDS.find((w) => w.worldNumber === level.sector);
   const isGlobal = shiftInWorld >= 24;
   const isGauntlet = shiftInWorld >= 30;
 
   const badge = isGauntlet
-    ? 'SRS Gauntlet · 70/30'
+    ? 'Final Review'
     : isGlobal
-    ? 'Global Recall · 70/30'
-    : shiftInWorld >= 15
-    ? 'Act 1–2 SRS · 50/50'
-    : 'Act 1 SRS · 50/50';
+    ? 'World Review'
+    : 'Review Shift';
 
-  const mixBefore = isGlobal ? '70% Earlier Worlds' : '50% Current World';
-  const mixAfter = isGlobal ? '30% Current World' : '50% Recent Worlds';
-
-  const rules: VisualRuleBlock[] = [
-    {
-      headline: isGauntlet
-        ? 'Global SRS Gauntlet — Due Words First'
-        : isGlobal
-        ? 'Global Recall — Classic Worlds Return'
-        : 'Spaced-Repetition Memory Check',
-      detail: isGlobal
-        ? 'Overdue and previously missed words across all unlocked worlds are prioritized automatically before Rush & Boss.'
-        : `Refreshes overdue words from ${world?.title || `World ${level.sector}`} alongside recent worlds so nothing fades.`,
-      transformations: [
-        {
-          before: [t(mixBefore, 'connector')],
-          after: [t(mixAfter, 'article')],
-          english: 'Automatic SRS pool balance for this checkpoint',
-        },
-        {
-          before: [t('Missed / Overdue', 'stem')],
-          after: [t('Served First', 'ending')],
-          english: 'Clean answers stretch the interval; slips resurface next shift',
-        },
-      ],
-    },
-  ];
+  const rules: VisualRuleBlock[] = [];
 
   const matchedSteps = level.legacySteps
     .map((n) => CURRICULUM_STEPS.find((s) => s.stepNumber === n))
@@ -215,7 +186,7 @@ export function buildSrsReviewGuide(
   if (sampleStep) {
     const g = stepGuides[sampleStep.stepNumber];
     rules.push({
-      headline: `Active Skill Carrier: ${sampleStep.title}`,
+      headline: sampleStep.title,
       detail: g?.rules[0]?.detail || sampleStep.grammarRule || sampleStep.summary,
       transformations: g?.rules[0]?.transformations.slice(0, 1) || [
         {
@@ -223,6 +194,14 @@ export function buildSrsReviewGuide(
           english: sampleStep.examples[0]?.en || sampleStep.summary,
         },
       ],
+    });
+  } else {
+    rules.push({
+      headline: badge,
+      detail: isGlobal
+        ? 'A mix of words from earlier worlds and this one.'
+        : 'A quick refresher of words from recent shifts.',
+      transformations: [],
     });
   }
 
@@ -249,12 +228,12 @@ export function buildSrsReviewGuide(
     title: level.title.replace(/^Shift \d+\s*·\s*/i, ''),
     badge,
     serverGreeting: isGauntlet
-      ? 'Final SRS Gauntlet before Rush & Boss! Your trickiest words from across the campaign are stepping back to the counter.'
+      ? 'A mix of your trickiest words from earlier shifts before the rush!'
       : isGlobal
-      ? 'Global Recall service! Older worlds return alongside this world’s menu to lock vocabulary into long-term memory.'
-      : 'Quick SRS memory check! Today’s orders resurface overdue words and recent favorites at a steady pace.',
+      ? 'Words from earlier worlds are back on the menu today.'
+      : 'A quick refresher of words from recent shifts.',
     rules,
     menuExamples: menuExamples.slice(0, 4),
-    tip: 'No need to memorize everything at once — every slip automatically comes back sooner until it sticks!',
+    tip: 'Missed words will come back until they stick.',
   };
 }

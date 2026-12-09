@@ -69,7 +69,13 @@ export function useCampaignMetrics(
     setProgress((prevProg) => consumeInspectorPriorityWrongId(prevProg, questionId));
   }, [setProgress]);
 
-  const handleAddScore = useCallback((delta: number) => setScore((s) => s + delta), []);
+  const handleAddScore = useCallback((delta: number) => {
+    setScore((s) => {
+      const next = Math.max(0, s + delta);
+      scoreRef.current = next;
+      return next;
+    });
+  }, []);
   const handleAddTips = useCallback((delta: number) => setShiftTipsEarned((t) => t + delta), []);
   const handleAddServed = useCallback((delta: number) => setCustomersServed((c) => c + delta), []);
   const handleSubtractDailyParties = useCallback(

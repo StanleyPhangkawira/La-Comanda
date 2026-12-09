@@ -211,4 +211,8 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   onEditorDragGuidesChange?: (guides: EditorDragGuides | null) => void;
   onEditorAnchorScreenUpdate?: (screenX: number, screenY: number) => void;
   onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
+  /** Toggle Step 1 Stylized PBR prototype (PBR materials, bevels, cozy lighting, AO & bloom). */
+  stylizedPbrPrototype?: boolean;
+  /** Hide actors (chef, server, customers) without enabling Room Editor gizmos. */
+  hideActors?: boolean;
 }

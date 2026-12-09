@@ -285,6 +285,47 @@ export function buildWordTranslationForTarget(
   };
 }
 
+/**
+ * Scales vocab-translation word count by seated party size:
+ * - 1–2 guests -> 1 word
+ * - 3–4 guests -> 2 words
+ * - 5–6 guests -> 3 words
+ */
+export function getWordTranslationCountForPartySize(partySize?: number): 1 | 2 | 3 {
+  if (!partySize || partySize <= 2) return 1;
+  if (partySize <= 4) return 2;
+  return 3;
+}
+
+/**
+ * Builds 2 or 3 sequential, independent single-word vocab translation questions (1/2, 2/2, etc.)
+ * so every customer archetype (Regulars, Café Writers typing, etc.) works natively on each word.
+ */
+export function buildSequentialWordTranslationsForTargets(
+  targets: VocabItem[],
+  safePool: VocabItem[],
+  safeShift: number,
+  filterMode: PracticeFilterMode = 'MIXED',
+  titlePrefix: string = 'Quick Word'
+): ContextualVocabBuildResult {
+  const stepResults = targets.map((target) =>
+    buildWordTranslationForTarget(target, safePool, safeShift, filterMode, titlePrefix)
+  );
+  const steps = stepResults.map((r) => r.question);
+  const first = steps[0];
+
+  return {
+    frameId: `wt_seq_${targets.map((t) => t.id).join('_')}`,
+    targetWordId: targets[0].id,
+    question: {
+      ...first,
+      featuredWordIds: targets.map((t) => t.id),
+      conceptKey: `word_seq|${targets.map((t) => t.id).join('+')}`,
+      sequentialSteps: steps,
+    },
+  };
+}
+
 export function buildWordTranslationTicket(
   maxShift: number,
   focusShift: number | null,
@@ -292,34 +333,62 @@ export function buildWordTranslationTicket(
   discoveredWordIds: string[] = [],
   tracker?: ShiftSessionTracker,
   wrongQuestions: TicketQuestion[] = [],
-  wordSrsById?: Record<string, WordSrsRecord>
+  wordSrsById?: Record<string, WordSrsRecord>,
+  partySize?: number
 ): ContextualVocabBuildResult {
   const safeShift = Math.max(1, maxShift);
   const focusPack = focusShift ? getVocabItemsForShift(focusShift) : [];
   const unlockedPool = ALMANAC_CATALOG.filter((item) => item.unlockShift <= safeShift);
   const safePool = unlockedPool.length >= 6 ? unlockedPool : ALMANAC_CATALOG.slice(0, 12);
 
-  const unusedFocus = focusPack.filter((w) => !tracker?.usedConceptIds.has(w.id));
-  const anyUnusedNVA = safePool.filter(
-    (w) =>
-      (w.wordType === 'verb' || w.wordType === 'noun' || w.wordType === 'adjective') &&
-      !tracker?.usedConceptIds.has(w.id)
-  );
+  const desiredCount = getWordTranslationCountForPartySize(partySize);
+  const discoveredSet = new Set(discoveredWordIds);
+  const picked: VocabItem[] = [];
 
-  const spiralSource =
-    unusedFocus.length > 0 && Math.random() < 0.65
-      ? unusedFocus
-      : anyUnusedNVA.length > 0
-      ? anyUnusedNVA
-      : safePool;
+  const isAlreadyPicked = (cand: VocabItem) =>
+    picked.some((p) => p.id === cand.id || areVocabItemsEquivalent(p, cand));
 
-  const target = selectSpiralItem(spiralSource, {
-    currentShift: safeShift,
-    tracker,
-    discoveredWordIds,
-    wrongQuestions,
-    wordSrsById,
-  });
+  for (let i = 0; i < desiredCount; i += 1) {
+    // Strict Unseen-First priority: always drain undiscovered & unused focus words first!
+    const unseenUnusedFocus = focusPack.filter(
+      (w) => !discoveredSet.has(w.id) && !tracker?.usedConceptIds.has(w.id) && !isAlreadyPicked(w)
+    );
+    const unusedFocus = focusPack.filter(
+      (w) => !tracker?.usedConceptIds.has(w.id) && !isAlreadyPicked(w)
+    );
+    const anyUnusedNVA = safePool.filter(
+      (w) =>
+        (w.wordType === 'verb' || w.wordType === 'noun' || w.wordType === 'adjective') &&
+        !tracker?.usedConceptIds.has(w.id) &&
+        !isAlreadyPicked(w)
+    );
+    const fallbackPool = safePool.filter((w) => !isAlreadyPicked(w));
 
-  return buildWordTranslationForTarget(target, safePool, safeShift, filterMode);
+    const spiralSource =
+      unseenUnusedFocus.length > 0
+        ? unseenUnusedFocus
+        : unusedFocus.length > 0
+        ? unusedFocus
+        : anyUnusedNVA.length > 0
+        ? anyUnusedNVA
+        : fallbackPool;
+
+    if (spiralSource.length === 0) break;
+
+    const chosen = selectSpiralItem(spiralSource, {
+      currentShift: safeShift,
+      tracker,
+      discoveredWordIds,
+      wrongQuestions,
+      wordSrsById,
+    });
+    picked.push(chosen);
+  }
+
+  if (picked.length >= 2) {
+    return buildSequentialWordTranslationsForTargets(picked, safePool, safeShift, filterMode);
+  }
+
+  const singleTarget = picked[0] ?? safePool[0];
+  return buildWordTranslationForTarget(singleTarget, safePool, safeShift, filterMode);
 }

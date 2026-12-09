@@ -153,7 +153,20 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
           {/* LEFT / TOP RECEIPT SUMMARY */}
           <div className="mobile-landscape:col-span-7 flex flex-col justify-between gap-2 desktop:gap-3 min-w-0">
             {/* Stars + Check Title */}
-            <div className="text-center space-y-1">
+            <div className="relative text-center space-y-1">
+              {/* Animated Stamp Drop in Header Corner (never blocks itemized counts) */}
+              {isStamped && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 right-0 rotate-6 px-2 py-0.5 rounded-lg border-2 border-[#2E856E] text-[#2E856E] font-display font-extrabold text-[10px] desktop:text-xs tracking-widest uppercase bg-[#FFFDF7]/92 shadow-sm animate-customer-pop"
+                >
+                  {getActiveCourseId() === 'de'
+                    ? 'PAID · FERTIG!'
+                    : getActiveCourseId() === 'ja'
+                    ? 'PAID · 完了!'
+                    : 'PAID · ¡LISTO!'}
+                </div>
+              )}
               <div className="flex items-center justify-center gap-1.5 desktop:gap-2">
                 {[1, 2, 3].map((s) => (
                   <Star
@@ -236,19 +249,6 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                 </span>
               </div>
 
-              {/* Animated Stamp Drop */}
-              {isStamped && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 -rotate-12 px-2.5 py-0.5 rounded-lg border-2 border-[#2E856E] text-[#2E856E] font-display font-extrabold text-[11px] desktop:text-sm tracking-widest uppercase bg-[#FFFDF7]/85 shadow-sm animate-customer-pop"
-                >
-                  {getActiveCourseId() === 'de'
-                    ? 'PAID · FERTIG!'
-                    : getActiveCourseId() === 'ja'
-                    ? 'PAID · 完了!'
-                    : 'PAID · ¡LISTO!'}
-                </div>
-              )}
             </div>
 
             <div className="text-[10px] desktop:text-xs font-mono font-bold text-[#694656] text-center tabular-nums">
@@ -257,7 +257,7 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
           </div>
 
           {/* RIGHT / BOTTOM ACTIONS */}
-          <div className="mobile-landscape:col-span-5 flex flex-col justify-center gap-1.5 desktop:gap-2.5 min-w-0">
+          <div className="mobile-landscape:col-span-5 flex flex-col justify-center gap-2.5 desktop:gap-3.5 min-w-0">
             {!isCustomSession && nextLevelInfo && (
               nextLevelInfo.unlocked ? (
                 <button

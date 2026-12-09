@@ -11,6 +11,7 @@ import { createOpenAirPropHelpers, OpenAirBobNode, OpenAirCtx, OpenAirRippleNode
 import { buildOpenAirCourtyardOrStreetside } from './openAir/openAirCourtyardStreetside';
 import { buildCoastalWaterEffects, buildOpenAirCoastalProps } from './openAir/openAirCoastalBuilder';
 import { buildOpenAirBalustradeAndLights, buildOpenAirRooftopOrPlaza } from './openAir/openAirRooftopPlaza';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface World1OpenAirHandle {
   group: THREE.Group;
@@ -79,6 +80,21 @@ export function buildWorld1OpenAirPerimeter(
 
   const { festoonHaloMats, festoonBulbMats, isAmberPlaza } = buildOpenAirBalustradeAndLights(ctx);
   const { coastalRipples, coastalWaves, coastalSparkles } = buildCoastalWaterEffects(ctx, isCoastal);
+
+  // Mark animated exterior meshes so static geometry batching never merges them
+  for (const b of bobbingNodes) {
+    b.obj.traverse((o) => {
+      o.userData.noMerge = true;
+    });
+  }
+  for (const r of rippleMeshes) r.mesh.userData.noMerge = true;
+  for (const r of coastalRipples) r.mesh.userData.noMerge = true;
+  for (const w of coastalWaves) w.mesh.userData.noMerge = true;
+  for (const s of coastalSparkles) s.mesh.userData.noMerge = true;
+  panoCyl.userData.noMerge = true;
+  mergeStaticMeshesByMaterial(group, (g) => {
+    geos.push(g);
+  });
 
   const update = (elapsedSec: number, isOutage: boolean) => {
     const bulbHex = isOutage ? 0x6b5b4b : isAmberPlaza ? 0xfbbf24 : 0xfef9c3;

@@ -170,7 +170,11 @@ function buildCatalog(): VocabItem[] {
       )
     );
     const englishGloss =
-      v.infinitive === 'poder' ? 'can / to be able to' : `to ${v.englishInf}`;
+      v.infinitive === 'poder'
+        ? 'can / to be able to'
+        : /^to\s+/i.test(v.englishInf.trim())
+        ? v.englishInf.trim()
+        : `to ${v.englishInf.trim()}`;
     items.push({
       id: v.id,
       headword,

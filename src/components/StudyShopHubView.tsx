@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { useActiveCourse } from '../courses/activeCourse';
 import { getCourseCurriculumSteps, getCourseWorlds } from '../courses/courseRegistry';
 import { getWorldForLevel } from '../data/curriculum/worldScale';
@@ -15,7 +15,9 @@ import {
   TopicDefinition,
   VocabDomain,
 } from '../types/game';
-import { AlmanacView } from './AlmanacView';
+const AlmanacView = lazy(() =>
+  import('./AlmanacView').then((m) => ({ default: m.AlmanacView }))
+);
 import { BistroShopPanel } from './BistroShopModal';
 import {
   PendingPracticeTarget,
@@ -168,19 +170,21 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
 
         {activeTab === 'ALMANAC' && (
           <div className="flex-1 min-h-0 flex flex-col desktop:block">
-            <AlmanacView
-              discoveredWordIds={progress.discoveredWordIds}
-              unlockedWorlds={unlockedWorlds}
-              preferredDifficulty={progress.preferredDifficulty}
-              wrongQuestions={progress.wrongQuestions}
-              initialDomainFilter={almanacDomainFilter}
-              onJumpToTopicForDomain={(domain) => {
-                setTopicDomainFilter(domain);
-                setTopicWorldFilter('ALL');
-                setActiveTab('STEPS');
-              }}
-              onStartAlmanacDrill={onStartAlmanacDrill}
-            />
+            <Suspense fallback={<div className="p-8 text-center text-sm text-[#7A5542]">Loading Almanac...</div>}>
+              <AlmanacView
+                discoveredWordIds={progress.discoveredWordIds}
+                unlockedWorlds={unlockedWorlds}
+                preferredDifficulty={progress.preferredDifficulty}
+                wrongQuestions={progress.wrongQuestions}
+                initialDomainFilter={almanacDomainFilter}
+                onJumpToTopicForDomain={(domain) => {
+                  setTopicDomainFilter(domain);
+                  setTopicWorldFilter('ALL');
+                  setActiveTab('STEPS');
+                }}
+                onStartAlmanacDrill={onStartAlmanacDrill}
+              />
+            </Suspense>
           </div>
         )}
 

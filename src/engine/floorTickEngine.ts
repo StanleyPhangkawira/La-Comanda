@@ -81,6 +81,39 @@ export interface FloorTickOutput {
   openWiringModal: boolean;
 }
 
+let cachedStaticFloorGeomKey = '';
+let cachedStaticFloorGeom: {
+  customLayout: CustomRoomLayout | null;
+  roomCoords: ReturnType<typeof getFloorRoomLayoutCoords>;
+  extraObstacles: ObstacleRect[];
+} | null = null;
+
+function getCachedStaticFloorGeom(
+  roomSize: FloorRoomSize,
+  isMobileViewportNow: boolean,
+  customLayout: CustomRoomLayout | null,
+  hasPhoneOrders: boolean,
+  hasVinylPlayer: boolean,
+  hasIndoorPatio: boolean
+) {
+  const key = `${roomSize}|${isMobileViewportNow ? 1 : 0}|${hasPhoneOrders ? 1 : 0}|${hasVinylPlayer ? 1 : 0}|${hasIndoorPatio ? 1 : 0}`;
+  if (
+    cachedStaticFloorGeom &&
+    cachedStaticFloorGeomKey === key &&
+    cachedStaticFloorGeom.customLayout === customLayout
+  ) {
+    return cachedStaticFloorGeom;
+  }
+  const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow, customLayout);
+  const extraObstacles: ObstacleRect[] = [
+    ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
+    ...getWorldPatioDividerObstacles(hasIndoorPatio),
+  ];
+  cachedStaticFloorGeomKey = key;
+  cachedStaticFloorGeom = { customLayout, roomCoords, extraObstacles };
+  return cachedStaticFloorGeom;
+}
+
 export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   const {
     roomSize = 'STANDARD',
@@ -235,15 +268,14 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   const effectiveTopology =
     topologyOverride ??
     (customLayout ? buildFloorTopologyContext(roomSize, null, null, null, customLayout) : undefined);
-  const roomCoords = getFloorRoomLayoutCoords(
+  const { roomCoords, extraObstacles } = getCachedStaticFloorGeom(
     roomSize,
     isMobileViewportNow,
-    effectiveTopology?.customLayout ?? customLayout
+    effectiveTopology?.customLayout ?? customLayout,
+    hasPhoneOrders,
+    hasVinylPlayer,
+    Boolean(prev.hasIndoorPatio)
   );
-  const extraObstacles: ObstacleRect[] = [
-    ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
-    ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
-  ];
 
   // 1-2. Waiting Queue Patience & Next Party Spawn
   const waitingStep = tickWaitingQueueAndSpawn({

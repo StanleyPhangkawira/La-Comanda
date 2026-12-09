@@ -150,7 +150,8 @@ export function generateWordTranslationQuestion(
   discoveredWordIds: string[] = [],
   tracker?: ShiftSessionTracker,
   wrongQuestions: TicketQuestion[] = [],
-  wordSrsById?: Record<string, WordSrsRecord>
+  wordSrsById?: Record<string, WordSrsRecord>,
+  partySize?: number
 ): TicketQuestion {
   const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById);
@@ -202,15 +203,22 @@ export function generateWordTranslationQuestion(
         discoveredWordIds,
         tracker,
         wrongQuestions,
-        effectiveSrs
+        effectiveSrs,
+        partySize
       );
-      const targetItem = ALMANAC_CATALOG.find((w) => w.id === built.targetWordId);
+      const featuredIds =
+        built.question.featuredWordIds && built.question.featuredWordIds.length > 0
+          ? built.question.featuredWordIds
+          : [built.targetWordId];
+      const targetItems = featuredIds
+        .map((id) => ALMANAC_CATALOG.find((w) => w.id === id))
+        .filter((w): w is NonNullable<typeof w> => Boolean(w));
       const qWithKey: TicketQuestion = {
         ...built.question,
         conceptKey: built.question.conceptKey || `word|${built.targetWordId}`,
       };
       return {
-        question: attachWordMetadata(qWithKey, targetItem ? [targetItem] : []),
+        question: attachWordMetadata(qWithKey, targetItems),
         frameId: built.frameId,
         conceptId: built.targetWordId,
       };
@@ -496,7 +504,7 @@ export function generateQuestionForLevel(
     });
   }
 
-  // Explicit Weight-1 1-word translation ticket
+  // Explicit Weight-1 vocab translation ticket (1–2 guests: 1 word, 3–4: 2 words, 5–6: 3 words)
   if (requestedWeight === 1) {
     return generateWordTranslationQuestion(
       level.levelNumber,
@@ -505,7 +513,8 @@ export function generateQuestionForLevel(
       discoveredWordIds,
       tracker,
       wrongQuestions,
-      effectiveSrs
+      effectiveSrs,
+      tableCtx?.partySize
     );
   }
 
@@ -540,16 +549,35 @@ export function generateQuestionForLevel(
     );
   }
 
-  // Vocab shifts: mix contextual sentence blanks/scrambles with focus-word-seeded grammar drills
+  // Vocab shifts: drain unseen focus words via party-scaled multi-word translations when needed,
+  // then mix contextual sentence blanks/scrambles with focus-word-seeded grammar drills
   if (level.type === 'Vocab' && level.vocabFocusShift) {
     const shiftWords = getVocabItemsForShift(level.vocabFocusShift);
+    const unseenUnusedFocus = shiftWords.filter(
+      (w) => !discoveredWordIds.includes(w.id) && !tracker?.usedConceptIds.has(w.id)
+    );
+    // When a larger party (3–6 guests) arrives and multiple unseen shift words remain,
+    // use a multi-word vocab translation ticket (2–3 words) so 20+ word shifts fit comfortably
+    if ((tableCtx?.partySize ?? 1) >= 3 && unseenUnusedFocus.length >= 2) {
+      return generateWordTranslationQuestion(
+        level.levelNumber,
+        level.vocabFocusShift,
+        filterMode,
+        discoveredWordIds,
+        tracker,
+        wrongQuestions,
+        effectiveSrs,
+        tableCtx?.partySize
+      );
+    }
+
     const grammarFriendlyIds = shiftWords
       .filter((w) => w.wordType === 'noun' || w.wordType === 'adjective' || w.wordType === 'verb')
       .map((w) => w.id);
 
     const seededGrammarStep = resolveVocabSeededGrammarStep(level);
     const canRunSeededGrammar = seededGrammarStep !== null && grammarFriendlyIds.length > 0;
-    const grammarShare = level.primaryStep ? 0.42 : 0.32;
+    const grammarShare = unseenUnusedFocus.length > 0 ? 0.2 : level.primaryStep ? 0.42 : 0.32;
 
     if (canRunSeededGrammar && Math.random() < grammarShare) {
       const targetWordId =
@@ -580,10 +608,24 @@ export function generateQuestionForLevel(
     );
   }
 
-  if (level.vocabFocusShift && Math.random() < 0.25) {
+  if (level.vocabFocusShift) {
     const shiftWords = getVocabItemsForShift(level.vocabFocusShift);
-    const hasUnseen = shiftWords.some((w) => !discoveredWordIds.includes(w.id));
-    if (hasUnseen) {
+    const unseenUnusedFocus = shiftWords.filter(
+      (w) => !discoveredWordIds.includes(w.id) && !tracker?.usedConceptIds.has(w.id)
+    );
+    if (unseenUnusedFocus.length > 0) {
+      if ((tableCtx?.partySize ?? 1) >= 3 && unseenUnusedFocus.length >= 2) {
+        return generateWordTranslationQuestion(
+          level.levelNumber,
+          level.vocabFocusShift,
+          filterMode,
+          discoveredWordIds,
+          tracker,
+          wrongQuestions,
+          effectiveSrs,
+          tableCtx?.partySize
+        );
+      }
       return generateVocabQuestion(
         level.vocabFocusShift,
         filterMode,

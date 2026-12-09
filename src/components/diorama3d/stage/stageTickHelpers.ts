@@ -73,6 +73,17 @@ export function resolveDefaultFloorSwatchId(
   return `w${wNum}-floor${isFloorUpgraded ? '-upg' : ''}`;
 }
 
+const _panFwd = new THREE.Vector3();
+const _panRight = new THREE.Vector3();
+
+interface CachedWallPanelSolution {
+  key: string;
+  panels: ReturnType<typeof seedDefaultWallPanels>;
+  autoOpeningsByWallId: ReturnType<typeof solveAutoWallArchways>;
+}
+
+const wallPanelSolutionCache = new WeakMap<THREE.Group, CachedWallPanelSolution>();
+
 export function stepOrbitKeyboardPan(
   controls: OrbitControls,
   cam: THREE.PerspectiveCamera,
@@ -93,11 +104,10 @@ export function stepOrbitKeyboardPan(
     let targetVx = 0;
     let targetVz = 0;
     if (heldKeys && heldKeys.size > 0) {
-      const fwd = new THREE.Vector3();
-      cam.getWorldDirection(fwd);
-      fwd.y = 0;
-      if (fwd.lengthSq() > 1e-4) fwd.normalize();
-      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      cam.getWorldDirection(_panFwd);
+      _panFwd.y = 0;
+      if (_panFwd.lengthSq() > 1e-4) _panFwd.normalize();
+      _panRight.set(-_panFwd.z, 0, _panFwd.x);
       const dist = Math.max(400, cam.position.distanceTo(controls.target));
       const maxSpeed = dist * 0.78;
       let moveFwd = 0;
@@ -110,8 +120,8 @@ export function stepOrbitKeyboardPan(
       if (mag > 0) {
         moveFwd /= mag;
         moveRight /= mag;
-        targetVx = (fwd.x * moveFwd + right.x * moveRight) * maxSpeed;
-        targetVz = (fwd.z * moveFwd + right.z * moveRight) * maxSpeed;
+        targetVx = (_panFwd.x * moveFwd + _panRight.x * moveRight) * maxSpeed;
+        targetVz = (_panFwd.z * moveFwd + _panRight.z * moveRight) * maxSpeed;
       }
     }
     const prevVx = ctrlData.panVelX ?? 0;
@@ -153,6 +163,7 @@ export function syncStageWallPanelsAndCutaways(params: {
   topology: FloorTopologyContext;
   usePbr: boolean;
   maxAnisotropy: number;
+  layoutKey?: string;
 }): World1WallPanelsHandle | undefined {
   const {
     room,
@@ -167,6 +178,7 @@ export function syncStageWallPanelsAndCutaways(params: {
     topology,
     usePbr,
     maxAnisotropy,
+    layoutKey,
   } = params;
   const wallPanelsMgr = room?.group.userData.wallPanelsMgr as World1WallPanelsHandle | undefined;
   if (!wallPanelsMgr || !room) return undefined;
@@ -180,27 +192,34 @@ export function syncStageWallPanelsAndCutaways(params: {
   room.group.userData.wallTheme = theme;
   room.group.userData.activeWallMatId = activeExtra?.activeMaterials?.wall ?? null;
   room.group.userData.activeTrimMatId = activeExtra?.activeMaterials?.trim ?? null;
-  const panels = hasCustomWallPanels
-    ? activeExtra!.wallPanels!
-    : isIndoorShell
-    ? seedDefaultWallPanels({
-        leftX: dims.leftX,
-        rightX: dims.rightX,
-        topY: dims.topY,
-        botY: dims.botY,
-      })
-    : [];
-  const autoOpeningsByWallId = solveAutoWallArchways(
-    panels,
-    activeExtra?.elevationZones ?? [],
-    topology.tiers.flatMap((t) => t.stairPortals)
-  );
+
+  const cacheKey = `${layoutKey ?? ''}|${isIndoorShell ? 1 : 0}|${hasCustomWallPanels ? 1 : 0}|${Math.round(dims.leftX)}:${Math.round(dims.rightX)}:${Math.round(dims.topY)}:${Math.round(dims.botY)}|${activeExtra?.wallPanels?.length ?? 0}|${activeExtra?.elevationZones?.length ?? 0}|${topology.tiers.length}`;
+  let cached = wallPanelSolutionCache.get(room.group);
+  if (!cached || cached.key !== cacheKey) {
+    const panels = hasCustomWallPanels
+      ? activeExtra!.wallPanels!
+      : isIndoorShell
+      ? seedDefaultWallPanels({
+          leftX: dims.leftX,
+          rightX: dims.rightX,
+          topY: dims.topY,
+          botY: dims.botY,
+        })
+      : [];
+    const autoOpeningsByWallId = solveAutoWallArchways(
+      panels,
+      activeExtra?.elevationZones ?? [],
+      topology.tiers.flatMap((t) => t.stairPortals)
+    );
+    cached = { key: cacheKey, panels, autoOpeningsByWallId };
+    wallPanelSolutionCache.set(room.group, cached);
+  }
   wallPanelsMgr.sync({
-    panels,
+    panels: cached.panels,
     theme,
     activeWallMaterialId: activeExtra?.activeMaterials?.wall ?? null,
     activeTrimMaterialId: activeExtra?.activeMaterials?.trim ?? null,
-    autoOpeningsByWallId,
+    autoOpeningsByWallId: cached.autoOpeningsByWallId,
     usePbr,
     maxAnisotropy,
   });

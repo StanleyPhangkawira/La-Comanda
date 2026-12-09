@@ -161,7 +161,7 @@ export function buildAlmanacTranslationTicket(
           answerLanguage: 'es',
           tableLabel,
           dishName,
-          englishPrompt: `${target.exampleEn} (${target.english})`,
+          englishPrompt: target.exampleEn,
           spanishPrompt: blanked,
           correctAnswer: matchedSpan,
           acceptedAlternatives: Array.from(new Set([matchedSpan, ...spanSyns])),

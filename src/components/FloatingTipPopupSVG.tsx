@@ -6,34 +6,182 @@ interface FloatingTipPopupLayerProps {
   popups: FloatingTipPopup[];
 }
 
+function hashPopupSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 1000;
+}
+
+const SPARKLE_OFFSETS = [
+  { dx: -38, dy: -22, delay: 0.0, size: 1.05 },
+  { dx: 40, dy: -18, delay: 0.04, size: 0.95 },
+  { dx: -24, dy: 16, delay: 0.08, size: 0.78 },
+  { dx: 28, dy: 14, delay: 0.06, size: 0.82 },
+];
+
+const TIP_FONT_FAMILY = "'Fredoka', 'Plus Jakarta Sans', sans-serif";
+
+interface FloatingNumberTextProps {
+  label: string;
+  x?: number;
+  y?: number;
+  fontSize: number;
+  fill: string;
+  outlineColor: string;
+  shadowColor: string;
+  outerHaloColor?: string;
+  letterSpacing?: number;
+}
+
+const FloatingNumberText: React.FC<FloatingNumberTextProps> = ({
+  label,
+  x = 0,
+  y = 10,
+  fontSize,
+  fill,
+  outlineColor,
+  shadowColor,
+  outerHaloColor,
+  letterSpacing = -0.4,
+}) => (
+  <g>
+    {/* Soft 3D offset drop shadow */}
+    <text
+      x={x}
+      y={y + 4.5}
+      textAnchor="middle"
+      fill={shadowColor}
+      stroke={shadowColor}
+      strokeWidth={Math.round(fontSize * 0.34)}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      fontSize={fontSize}
+      fontWeight="700"
+      fontFamily={TIP_FONT_FAMILY}
+      letterSpacing={letterSpacing}
+      opacity="0.72"
+    >
+      {label}
+    </text>
+
+    {/* Optional outer crisp halo for high-contrast color themes */}
+    {outerHaloColor && (
+      <text
+        x={x}
+        y={y}
+        textAnchor="middle"
+        fill={outerHaloColor}
+        stroke={outerHaloColor}
+        strokeWidth={Math.round(fontSize * 0.34)}
+        strokeLinejoin="round"
+        paintOrder="stroke"
+        fontSize={fontSize}
+        fontWeight="700"
+        fontFamily={TIP_FONT_FAMILY}
+        letterSpacing={letterSpacing}
+      >
+        {label}
+      </text>
+    )}
+
+    {/* Main bold floating numeral with crisp outline */}
+    <text
+      x={x}
+      y={y}
+      textAnchor="middle"
+      fill={fill}
+      stroke={outlineColor}
+      strokeWidth={Math.round(fontSize * 0.22)}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+      fontSize={fontSize}
+      fontWeight="700"
+      fontFamily={TIP_FONT_FAMILY}
+      letterSpacing={letterSpacing}
+    >
+      {label}
+    </text>
+  </g>
+);
+
+interface SparkleBurstProps {
+  progress: number;
+  primaryColor: string;
+  secondaryColor: string;
+  count?: number;
+  spreadScale?: number;
+}
+
+const SparkleBurst: React.FC<SparkleBurstProps> = ({
+  progress,
+  primaryColor,
+  secondaryColor,
+  count = 4,
+  spreadScale = 1,
+}) => {
+  if (progress > 0.62) return null;
+  return (
+    <g>
+      {SPARKLE_OFFSETS.slice(0, count).map((sp, idx) => {
+        const localT = Math.max(0, Math.min(1, (progress - sp.delay) / 0.5));
+        if (localT <= 0 || localT >= 1) return null;
+        const easeOut = 1 - Math.pow(1 - localT, 3);
+        const starScale = sp.size * Math.sin(localT * Math.PI) * 1.15;
+        const sx = sp.dx * spreadScale * (0.45 + easeOut * 0.78);
+        const sy = sp.dy * spreadScale * (0.45 + easeOut * 0.72) - easeOut * 10;
+        const rot = (idx % 2 === 0 ? 1 : -1) * localT * 52;
+        return (
+          <g
+            key={idx}
+            transform={`translate(${sx.toFixed(1)}, ${sy.toFixed(1)}) rotate(${rot.toFixed(1)}) scale(${starScale.toFixed(2)})`}
+            opacity={Math.max(0, 1 - Math.pow(localT, 1.8))}
+          >
+            <path
+              d="M 0 -8.5 L 2.2 -2.2 L 8.5 0 L 2.2 2.2 L 0 8.5 L -2.2 2.2 L -8.5 0 L -2.2 -2.2 Z"
+              fill={idx % 2 === 0 ? primaryColor : secondaryColor}
+              stroke="#FFFFFF"
+              strokeWidth="0.9"
+            />
+          </g>
+        );
+      })}
+    </g>
+  );
+};
+
 export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = ({ popups }) => {
   if (popups.length === 0) return null;
 
   return (
     <g pointerEvents="none">
+      <defs>
+        <linearGradient id="tip-grad-checkout" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#D1FAE5" />
+          <stop offset="48%" stopColor="#34D399" />
+          <stop offset="100%" stopColor="#10B981" />
+        </linearGradient>
+        <linearGradient id="tip-grad-gold" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FEF9C3" />
+          <stop offset="50%" stopColor="#FACC15" />
+          <stop offset="100%" stopColor="#EA9A35" />
+        </linearGradient>
+        <linearGradient id="tip-grad-heart" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFE4E6" />
+          <stop offset="48%" stopColor="#FB7185" />
+          <stop offset="100%" stopColor="#E11D48" />
+        </linearGradient>
+        <linearGradient id="tip-grad-alert" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FECDD3" />
+          <stop offset="45%" stopColor="#F43F5E" />
+          <stop offset="100%" stopColor="#BE123C" />
+        </linearGradient>
+      </defs>
+
       {popups.map((popup) => {
         const progress = Math.min(1, Math.max(0, popup.elapsedSec / Math.max(0.1, popup.durationSec)));
-        const easeOutCubic = 1 - Math.pow(1 - progress, 3);
-        const riseY = -44 * easeOutCubic;
-
-        let scale = 1;
-        if (progress < 0.12) {
-          const p = progress / 0.12;
-          scale = 0.82 + p * 0.25;
-        } else if (progress < 0.28) {
-          const p = (progress - 0.12) / 0.16;
-          scale = 1.07 - p * 0.07;
-        }
-
-        let opacity = 1;
-        if (progress < 0.08) {
-          opacity = progress / 0.08;
-        } else if (progress > 0.62) {
-          opacity = Math.max(0, 1 - (progress - 0.62) / 0.38);
-        }
-
-        const x = popup.x;
-        const y = popup.y + riseY;
 
         if (popup.variant === 'CLEAN_SPARKLE') {
           const t = progress;
@@ -90,131 +238,217 @@ export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = ({
           );
         }
 
+        const seed = hashPopupSeed(popup.id);
+        const seedSign = seed % 2 === 0 ? 1 : -1;
+        const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+
+        // Smooth buoyant rise with gentle organic drift (or shake for alerts)
+        const riseY = -64 * easeOutQuart;
+        const driftX =
+          popup.variant === 'ALERT'
+            ? Math.sin(progress * Math.PI * 12) * Math.max(0, 1 - progress / 0.34) * 7
+            : Math.sin(progress * Math.PI * 1.8) * 6.5 * seedSign;
+
+        // Elastic arcade pop-in with squash-and-stretch settling into a gentle float
+        let scaleX = 1;
+        let scaleY = 1;
+        if (progress < 0.13) {
+          const p = progress / 0.13;
+          const ease = 1 - Math.pow(1 - p, 3);
+          scaleX = 0.42 + ease * 0.84;
+          scaleY = 0.56 + ease * 0.74;
+        } else if (progress < 0.28) {
+          const p = (progress - 0.13) / 0.15;
+          const rebound = Math.sin(p * Math.PI);
+          scaleX = 1.26 - p * 0.26 + rebound * 0.04;
+          scaleY = 1.3 - p * 0.3 - rebound * 0.06;
+        } else if (progress < 0.7) {
+          const p = (progress - 0.28) / 0.42;
+          const gentle = 1 + p * 0.04;
+          scaleX = gentle;
+          scaleY = gentle;
+        } else {
+          const p = (progress - 0.7) / 0.3;
+          const lift = 1.04 + p * 0.09;
+          scaleX = lift;
+          scaleY = lift;
+        }
+
+        // Playful pop tilt that settles upright
+        const rotDeg =
+          popup.variant === 'ALERT'
+            ? Math.sin(progress * Math.PI * 10) * Math.max(0, 1 - progress / 0.34) * 6
+            : seedSign *
+              (progress < 0.24
+                ? (1 - progress / 0.24) * 7.5
+                : Math.sin((progress - 0.24) * Math.PI * 1.35) * 2.2);
+
+        // Crisp hold then graceful fade out
+        let opacity = 1;
+        if (progress < 0.06) {
+          opacity = progress / 0.06;
+        } else if (progress > 0.68) {
+          opacity = Math.max(0, 1 - Math.pow((progress - 0.68) / 0.32, 1.55));
+        }
+
+        const x = popup.x + driftX;
+        const y = popup.y + riseY;
+        const groupTransform = `translate(${x.toFixed(1)}, ${y.toFixed(1)}) rotate(${rotDeg.toFixed(2)}) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+
         if (popup.variant === 'SEAT_MATCH') {
           const theme = popup.colorId ? BISTRO_COLOR_THEMES[popup.colorId] : BISTRO_COLOR_THEMES.GOLD;
-          const pillW = Math.max(96, popup.label.length * 12 + 22);
           return (
-            <g
-              key={popup.id}
-              transform={`translate(${x}, ${y}) scale(${scale})`}
-              opacity={opacity}
-            >
-              <rect x={-pillW / 2} y="-14" width={pillW} height="32" rx="16" fill={theme.darkHex} />
-              <rect x={-pillW / 2} y="-17" width={pillW} height="32" rx="16" fill="#FFFDF7" />
-              <text
-                x="0"
-                y="5.5"
-                textAnchor="middle"
+            <g key={popup.id} transform={groupTransform} opacity={opacity}>
+              <SparkleBurst
+                progress={progress}
+                primaryColor="#FEF08A"
+                secondaryColor={theme.clothHex}
+                count={3}
+                spreadScale={1.05}
+              />
+              <FloatingNumberText
+                label={popup.label}
+                y={10}
+                fontSize={32}
                 fill={theme.clothHex}
-                fontSize="19"
-                fontWeight="900"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {popup.label}
-              </text>
+                outlineColor="#FFFDF7"
+                outerHaloColor={theme.darkHex}
+                shadowColor={theme.darkHex}
+              />
             </g>
           );
         }
 
         if (popup.variant === 'CHECKOUT') {
-          const pillW = Math.max(84, popup.label.length * 13 + 22);
           return (
-            <g
-              key={popup.id}
-              transform={`translate(${x}, ${y}) scale(${scale})`}
-              opacity={opacity}
-            >
-              <rect x={-pillW / 2} y="-14" width={pillW} height="34" rx="17" fill="#166534" />
-              <rect x={-pillW / 2} y="-17" width={pillW} height="34" rx="17" fill="#34D399" />
-              <text
-                x="0"
-                y="6"
-                textAnchor="middle"
-                fill="#052E16"
-                fontSize="20"
-                fontWeight="900"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {popup.label}
-              </text>
+            <g key={popup.id} transform={groupTransform} opacity={opacity}>
+              <SparkleBurst
+                progress={progress}
+                primaryColor="#FEF08A"
+                secondaryColor="#6EE7B7"
+                count={4}
+                spreadScale={1.15}
+              />
+              <FloatingNumberText
+                label={popup.label}
+                y={11}
+                fontSize={36}
+                fill="url(#tip-grad-checkout)"
+                outlineColor="#064E3B"
+                shadowColor="#052E16"
+                letterSpacing={-0.6}
+              />
             </g>
           );
         }
 
         if (popup.variant === 'ALERT') {
-          const pillW = Math.max(54, popup.label.length * 14 + 28);
           return (
-            <g
-              key={popup.id}
-              transform={`translate(${x}, ${y}) scale(${scale})`}
-              opacity={opacity}
-            >
-              <rect x={-pillW / 2} y="-14" width={pillW} height="32" rx="16" fill="#881337" />
-              <rect x={-pillW / 2} y="-17" width={pillW} height="32" rx="16" fill="#F43F5E" />
-              <text
-                x="0"
-                y="5"
-                textAnchor="middle"
-                fill="#FFFDF7"
-                fontSize="18"
-                fontWeight="900"
-                fontFamily="JetBrains Mono, monospace"
-              >
-                {popup.label}
-              </text>
+            <g key={popup.id} transform={groupTransform} opacity={opacity}>
+              <FloatingNumberText
+                label={popup.label}
+                y={10}
+                fontSize={32}
+                fill="url(#tip-grad-alert)"
+                outlineColor="#881337"
+                shadowColor="#4C0519"
+              />
             </g>
           );
         }
 
-        // 'BADGE' variant (table question stars, heart restores, bus bonus, etc.)
+        // 'BADGE' variant (table question bonuses, heart restores, vinyl, bus bonus, etc.)
         const tone = popup.tone ?? 'green';
-        const shadowFill =
-          tone === 'heart' ? '#9F1239' : tone === 'gold' ? '#B45309' : '#166534';
-        const bodyFill =
-          tone === 'heart' ? '#F43F5E' : tone === 'gold' ? '#F7BA55' : '#34D399';
-        const textFill = tone === 'heart' ? '#FFFFFF' : '#2A1824';
+        const fillUrl =
+          tone === 'heart'
+            ? 'url(#tip-grad-heart)'
+            : tone === 'gold'
+            ? 'url(#tip-grad-gold)'
+            : 'url(#tip-grad-checkout)';
+        const outlineColor =
+          tone === 'heart' ? '#881337' : tone === 'gold' ? '#78350F' : '#064E3B';
+        const shadowColor =
+          tone === 'heart' ? '#4C0519' : tone === 'gold' ? '#451A03' : '#052E16';
         const hasIcon = popup.icon && popup.icon !== 'none';
-        const pillW = Math.max(hasIcon ? 104 : 84, popup.label.length * 13 + (hasIcon ? 50 : 28));
+        const fontSize = popup.icon === 'coin' ? 32 : 30;
+        const estTextW = Math.max(24, popup.label.length * (fontSize * 0.56));
+        const iconOffsetX = hasIcon ? -(estTextW / 2 + 15) : 0;
+        const textOffsetX = hasIcon ? 14 : 0;
 
         return (
-          <g
-            key={popup.id}
-            transform={`translate(${x}, ${y}) scale(${scale})`}
-            opacity={opacity}
-          >
-            <rect x={-pillW / 2} y="-15" width={pillW} height="36" rx="18" fill={shadowFill} />
-            <rect x={-pillW / 2} y="-19" width={pillW} height="36" rx="18" fill={bodyFill} />
-            {popup.icon === 'heart' && (
-              <path
-                transform={`translate(${-pillW / 2 + 26}, -1) scale(0.82)`}
-                d="M 0 8 C -1.5 6.5 -10 1 -10 -4.5 C -10 -8 -7 -10.5 -3.8 -10.5 C -1.7 -10.5 -0.4 -9.3 0 -8.2 C 0.4 -9.3 1.7 -10.5 3.8 -10.5 C 7 -10.5 10 -8 10 -4.5 C 10 1 1.5 6.5 0 8 Z"
-                fill="#FFFDF7"
+          <g key={popup.id} transform={groupTransform} opacity={opacity}>
+            {tone !== 'heart' && (
+              <SparkleBurst
+                progress={progress}
+                primaryColor={tone === 'gold' ? '#FEF08A' : '#A7F3D0'}
+                secondaryColor="#FFFDF7"
+                count={3}
+                spreadScale={0.95}
               />
             )}
-            {popup.icon === 'coin' && (
-              <g transform={`translate(${-pillW / 2 + 26}, 0)`}>
-                <circle cx="0" cy="0" r="8.5" fill="#D97706" />
-                <circle cx="0" cy="-1.5" r="8.5" fill="#FEF08A" />
+
+            {popup.icon === 'heart' && (
+              <g transform={`translate(${iconOffsetX.toFixed(1)}, 0) scale(1.22)`}>
+                <path
+                  transform="translate(0, 3)"
+                  d="M 0 8 C -1.5 6.5 -10 1 -10 -4.5 C -10 -8 -7 -10.5 -3.8 -10.5 C -1.7 -10.5 -0.4 -9.3 0 -8.2 C 0.4 -9.3 1.7 -10.5 3.8 -10.5 C 7 -10.5 10 -8 10 -4.5 C 10 1 1.5 6.5 0 8 Z"
+                  fill="#4C0519"
+                  stroke="#4C0519"
+                  strokeWidth="3.2"
+                  strokeLinejoin="round"
+                  opacity="0.7"
+                />
+                <path
+                  d="M 0 8 C -1.5 6.5 -10 1 -10 -4.5 C -10 -8 -7 -10.5 -3.8 -10.5 C -1.7 -10.5 -0.4 -9.3 0 -8.2 C 0.4 -9.3 1.7 -10.5 3.8 -10.5 C 7 -10.5 10 -8 10 -4.5 C 10 1 1.5 6.5 0 8 Z"
+                  fill="#FB7185"
+                  stroke="#881337"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
+                />
+                <ellipse cx="-3.6" cy="-5.2" rx="2.3" ry="1.4" transform="rotate(-25 -3.6 -5.2)" fill="#FFE4E6" opacity="0.85" />
               </g>
             )}
-            {popup.icon === 'star' && (
-              <path
-                transform={`translate(${-pillW / 2 + 26}, -2) scale(1.2)`}
-                d="M 0 -7 L 2 -2 L 7 -1.8 L 3 1.5 L 4.3 6.5 L 0 3.7 L -4.3 6.5 L -3 1.5 L -7 -1.8 L -2 -2 Z"
-                fill="#FFFDF7"
-              />
+
+            {popup.icon === 'coin' && (
+              <g transform={`translate(${iconOffsetX.toFixed(1)}, 0) scale(1.22)`}>
+                <circle cx="0" cy="3" r="10.2" fill="#451A03" opacity="0.7" />
+                <circle cx="0" cy="0.5" r="10" fill="#B45309" stroke="#78350F" strokeWidth="2.2" />
+                <circle cx="0" cy="-1.2" r="9.4" fill="#FDE047" stroke="#92400E" strokeWidth="1.8" />
+                <circle cx="0" cy="-1.2" r="6.2" fill="none" stroke="#D97706" strokeWidth="1.4" opacity="0.7" />
+                <ellipse cx="-2.8" cy="-4.4" rx="2.4" ry="1.3" transform="rotate(-28 -2.8 -4.4)" fill="#FFFBEB" opacity="0.9" />
+              </g>
             )}
-            <text
-              x={hasIcon ? 12 : 0}
-              y="5.5"
-              textAnchor="middle"
-              fill={textFill}
-              fontSize="18"
-              fontWeight="900"
-              fontFamily="JetBrains Mono, monospace"
-            >
-              {popup.label}
-            </text>
+
+            {popup.icon === 'star' && (
+              <g transform={`translate(${iconOffsetX.toFixed(1)}, -1) scale(1.42)`}>
+                <path
+                  transform="translate(0, 2.4)"
+                  d="M 0 -7.5 L 2.2 -2.2 L 7.8 -1.8 L 3.4 1.8 L 4.8 7.2 L 0 4.2 L -4.8 7.2 L -3.4 1.8 L -7.8 -1.8 L -2.2 -2.2 Z"
+                  fill="#451A03"
+                  stroke="#451A03"
+                  strokeWidth="2.6"
+                  strokeLinejoin="round"
+                  opacity="0.7"
+                />
+                <path
+                  d="M 0 -7.5 L 2.2 -2.2 L 7.8 -1.8 L 3.4 1.8 L 4.8 7.2 L 0 4.2 L -4.8 7.2 L -3.4 1.8 L -7.8 -1.8 L -2.2 -2.2 Z"
+                  fill="#FEF08A"
+                  stroke="#92400E"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+              </g>
+            )}
+
+            <FloatingNumberText
+              label={popup.label}
+              x={textOffsetX}
+              y={10}
+              fontSize={fontSize}
+              fill={fillUrl}
+              outlineColor={outlineColor}
+              shadowColor={shadowColor}
+            />
           </g>
         );
       })}

@@ -197,7 +197,7 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
         setShiftStatus('PLAYING');
         setScreen('PLAYING');
 
-        const pickedOst = soundFX.playRandomShiftOst();
+        const pickedOst = soundFX.playShiftOstForLevel(effConfig);
         setCurrentOst(pickedOst);
 
         if (showEntryIntro && !playtestMode) {
@@ -308,6 +308,7 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     }
 
     const anyOccupied = floorState.slots.some((s) => s.state === 'OCCUPIED');
+    const anyDirty = floorState.slots.some((s) => s.state === 'DIRTY');
     const allPassSlotsEmpty = floorState.passSlots.every((t) => t === null);
     const chefClear =
       !floorState.chef.activeOrder &&
@@ -323,6 +324,7 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
       floorState.pendingParties.length === 0 &&
       floorState.waitingQueue.length === 0 &&
       !anyOccupied &&
+      !anyDirty &&
       allPassSlotsEmpty &&
       chefClear &&
       phoneClear &&
@@ -376,6 +378,62 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     scoreRef,
     tipsEarnedRef,
   ]);
+
+  // Auto-pause active shifts when switching browser tabs or mobile apps
+  useEffect(() => {
+    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING') return;
+
+    const pauseIfActive = () => {
+      setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : prev));
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) pauseIfActive();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', pauseIfActive);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', pauseIfActive);
+    };
+  }, [screen, shiftStatus, setShiftStatus]);
+
+  // Global Esc / P pause shortcut during active shifts
+  useEffect(() => {
+    if (screen !== 'PLAYING') return;
+    if (shiftStatus !== 'PLAYING' && shiftStatus !== 'PAUSED') return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      const isEsc = e.key === 'Escape';
+      const isP = e.key === 'p' || e.key === 'P';
+      if (!isEsc && !isP) return;
+
+      // Let an open Order Ticket handle Escape first before toggling pause
+      if (shiftStatus === 'PLAYING' && (selectedSlotIndex !== null || isPhoneMenuOpen)) {
+        return;
+      }
+
+      e.preventDefault();
+      soundFX.playUiClick();
+      setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : prev === 'PAUSED' ? 'PLAYING' : prev));
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [screen, shiftStatus, selectedSlotIndex, isPhoneMenuOpen, setShiftStatus]);
 
   const handlePlaytestSpawnGuest = useCallback(() => {
     const prev = floorStateRef.current;

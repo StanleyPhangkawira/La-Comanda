@@ -17,6 +17,7 @@ import {
 } from './map/serviceMapCoords';
 import { ServiceMapActPills, ServiceMapWorldTabs } from './map/ServiceMapWorldTabs';
 import { ServiceMapRoad } from './map/ServiceMapRoad';
+import { getWorldMapSurfaceStyle } from './map/ServiceMapWorldBackdropSVG';
 import { ServiceMapDock } from './map/ServiceMapDock';
 
 interface ServiceMapViewProps {
@@ -140,6 +141,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   );
 
   const activeWorldMeta = courseWorlds.find((w) => w.worldNumber === selectedSector) || courseWorlds[0];
+  const worldSurfaceStyle = getWorldMapSurfaceStyle(activeWorldMeta.worldNumber);
   const activeWorldStats = starsByWorld[activeWorldMeta.worldNumber] || {
     earned: 0,
     max: Math.max(1, worldLevels.length) * 3,
@@ -179,7 +181,10 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   return (
     <div className="h-[100dvh] w-full overflow-hidden bg-[#2A1824] text-[#FFFDF7] relative select-none">
       {/* UNIFIED FULLSCREEN HORIZONTAL-SCROLL SERVICE MAP (Mobile + Desktop) */}
-      <div className="relative w-full h-[100dvh] overflow-hidden bg-[#FBF4E6]">
+      <div
+        className="relative w-full h-[100dvh] overflow-hidden transition-colors duration-500"
+        style={{ background: worldSurfaceStyle.viewportBg }}
+      >
         {activeAct && (
           <ServiceMapRoad
             variant="mobile"

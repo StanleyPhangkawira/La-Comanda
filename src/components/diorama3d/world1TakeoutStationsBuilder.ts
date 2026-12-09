@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import type { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { canonToWorld3D, STATION_TABLE_3D_TOP_Y } from './world1CameraMath';
 import { createFloorOutline, FloorOutlineHandle } from './world1FloorOutline';
-import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import {
+  createRoundedBlockGeo,
+  World1SolidMaterial,
+  World1UnlitMaterialPool,
+} from './world1LightingAndMats';
 
 export interface TakeoutStationsBuildParams {
   group: THREE.Group;
@@ -11,28 +15,28 @@ export interface TakeoutStationsBuildParams {
   trimMeshes: THREE.Mesh[];
   addShadow: (parent: THREE.Group, w: number, d: number) => void;
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
-  walnutLightMat: THREE.MeshBasicMaterial;
-  brassMat: THREE.MeshBasicMaterial;
-  creamMat: THREE.MeshBasicMaterial;
-  butcherTopMat: THREE.MeshBasicMaterial;
-  butcherSideMat: THREE.MeshBasicMaterial;
-  paperMat: THREE.MeshBasicMaterial;
-  inkLineMat: THREE.MeshBasicMaterial;
-  crimsonMat: THREE.MeshBasicMaterial;
-  tealMat: THREE.MeshBasicMaterial;
-  tealDarkMat: THREE.MeshBasicMaterial;
-  plumBakeliteMat: THREE.MeshBasicMaterial;
-  plumDarkMat: THREE.MeshBasicMaterial;
-  velvetBlotterMat: THREE.MeshBasicMaterial;
-  kraftMat: THREE.MeshBasicMaterial;
-  kraftLightMat: THREE.MeshBasicMaterial;
-  kraftDarkMat: THREE.MeshBasicMaterial;
-  twineMat: THREE.MeshBasicMaterial;
-  orangeKnobMat: THREE.MeshBasicMaterial;
-  tableSideMat: THREE.MeshBasicMaterial;
-  tableTopMat: THREE.MeshBasicMaterial;
-  chairLegMat: THREE.MeshBasicMaterial;
-  goldMat: THREE.MeshBasicMaterial;
+  walnutLightMat: World1SolidMaterial;
+  brassMat: World1SolidMaterial;
+  creamMat: World1SolidMaterial;
+  butcherTopMat: World1SolidMaterial;
+  butcherSideMat: World1SolidMaterial;
+  paperMat: World1SolidMaterial;
+  inkLineMat: World1SolidMaterial;
+  crimsonMat: World1SolidMaterial;
+  tealMat: World1SolidMaterial;
+  tealDarkMat: World1SolidMaterial;
+  plumBakeliteMat: World1SolidMaterial;
+  plumDarkMat: World1SolidMaterial;
+  velvetBlotterMat: World1SolidMaterial;
+  kraftMat: World1SolidMaterial;
+  kraftLightMat: World1SolidMaterial;
+  kraftDarkMat: World1SolidMaterial;
+  twineMat: World1SolidMaterial;
+  orangeKnobMat: World1SolidMaterial;
+  tableSideMat: World1SolidMaterial;
+  tableTopMat: World1SolidMaterial;
+  chairLegMat: World1SolidMaterial;
+  goldMat: World1SolidMaterial;
 }
 
 export interface TakeoutStationsHandles {

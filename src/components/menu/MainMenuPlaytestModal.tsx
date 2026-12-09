@@ -20,6 +20,7 @@ interface MainMenuPlaytestModalProps {
   onLaunchPlaytestShift: () => void;
   onToggleUnlockAll: () => void;
   onOpenPlaytestStudio: () => void;
+  onOpenRoomLookLab: () => void;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
   onLaunchPlaytestShift,
   onToggleUnlockAll,
   onOpenPlaytestStudio,
+  onOpenRoomLookLab,
   onClose,
 }) => (
   <div className="fixed inset-0 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 z-50">
@@ -159,6 +161,30 @@ export const MainMenuPlaytestModal: React.FC<MainMenuPlaytestModalProps> = ({
           >
             {unlockAllLevels ? 'ON' : 'OFF'}
           </span>
+        </button>
+
+        {/* Dedicated 3D Look Lab (Live Lighting, Material, Color & Perf Editor) */}
+        <button
+          type="button"
+          onClick={() => {
+            soundFX.playUiNode();
+            onClose();
+            onOpenRoomLookLab();
+          }}
+          className="w-full p-3.5 rounded-xl bg-gradient-to-b from-[#D9822B] to-[#A25216] hover:brightness-110 text-white shadow-[0_3px_0_#612D08] active:translate-y-[2px] transition-all flex items-center justify-between gap-2 cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5 text-left">
+            <Sparkles className="w-4 h-4 text-[#FEF08A] shrink-0" />
+            <div>
+              <div className="font-display font-bold text-sm leading-tight">
+                3D Look Lab
+              </div>
+              <div className="text-[11px] text-[#FFF3D6]/90">
+                Live sliders, colors, reflections, FPS &amp; ref compare
+              </div>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-white shrink-0" />
         </button>
 
         {/* Unified Playtest Studio (3D Diorama, 2D Diorama & Classic 2D) */}

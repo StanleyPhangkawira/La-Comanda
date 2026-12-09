@@ -1,22 +1,27 @@
 import * as THREE from 'three';
 import type { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { canonToWorld3D } from './world1CameraMath';
-import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import {
+  createRoundedBlockGeo,
+  World1SolidMaterial,
+  World1UnlitMaterialPool,
+} from './world1LightingAndMats';
 
 export interface StationsExtrasBuildParams {
   group: THREE.Group;
   mats: World1UnlitMaterialPool;
   coords: ReturnType<typeof getDioramaStationCoords>;
   isOpenAir: boolean;
-  passShadowMat: THREE.MeshBasicMaterial;
-  passOuterMat: THREE.MeshBasicMaterial;
-  passAccentMat: THREE.MeshBasicMaterial;
-  alcoveOuterMat: THREE.MeshBasicMaterial;
-  tableSideMat: THREE.MeshBasicMaterial;
-  tableTopMat: THREE.MeshBasicMaterial;
-  chairLegMat: THREE.MeshBasicMaterial;
-  creamMat: THREE.MeshBasicMaterial;
-  goldMat: THREE.MeshBasicMaterial;
+  passShadowMat: World1SolidMaterial;
+  passOuterMat: World1SolidMaterial;
+  passAccentMat: World1SolidMaterial;
+  alcoveOuterMat: World1SolidMaterial;
+  tableSideMat: World1SolidMaterial;
+  tableTopMat: World1SolidMaterial;
+  chairLegMat: World1SolidMaterial;
+  creamMat: World1SolidMaterial;
+  goldMat: World1SolidMaterial;
+  shadowMat: THREE.MeshBasicMaterial;
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
   trackMat: <T extends THREE.Material>(m: T) => T;
 }
@@ -53,14 +58,23 @@ export function buildWorld1StationsExtras({
   chairLegMat,
   creamMat,
   goldMat,
+  shadowMat,
   trackGeo,
   trackMat,
 }: StationsExtrasBuildParams): StationsExtrasHandles {
+  const addStationShadow = (parent: THREE.Group, w: number, d: number) => {
+    const sh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, d)), shadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.set(3, 0.8, 4);
+    parent.add(sh);
+  };
+
   // 3. DETAILED DRINK COOLER
   const [coolWx, , coolWz] = canonToWorld3D(coords.coolerX, coords.coolerY, 0);
   const coolerGrp = new THREE.Group();
   coolerGrp.name = 'cooler_3d';
   coolerGrp.position.set(coolWx, 0, coolWz);
+  addStationShadow(coolerGrp, 126, 120);
 
   coolerGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(96, 22, 92, 18)), passShadowMat));
   const coolTop = new THREE.Mesh(trackGeo(createRoundedBlockGeo(94, 5, 90, 18)), passOuterMat);
@@ -126,6 +140,7 @@ export function buildWorld1StationsExtras({
   const dessertGrp = new THREE.Group();
   dessertGrp.name = 'dessert_stand_3d';
   dessertGrp.position.set(desWx, 0, desWz);
+  addStationShadow(dessertGrp, 92, 74);
 
   dessertGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(64, 17, 46, 10)), tableSideMat));
   const desTop = new THREE.Mesh(trackGeo(createRoundedBlockGeo(64, 5, 46, 10)), tableTopMat);
@@ -180,6 +195,7 @@ export function buildWorld1StationsExtras({
   const tapasGrp = new THREE.Group();
   tapasGrp.name = 'tapas_stand_3d';
   tapasGrp.position.set(tapWx, 0, tapWz);
+  addStationShadow(tapasGrp, 94, 74);
 
   tapasGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(66, 17, 46, 10)), chairLegMat));
   const tileColors = ['#38BDF8', '#FACC15', '#FB7185', '#34D399'];

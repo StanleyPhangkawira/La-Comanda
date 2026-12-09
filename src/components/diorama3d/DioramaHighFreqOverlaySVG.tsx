@@ -1,7 +1,11 @@
 import React from 'react';
 import { QuizComboBurst } from '../../types/game';
-import { PODIUM_RECHARGE_SEC } from '../../engine/floorSimHelpers';
-import { getFloorElevationAt } from '../../engine/floorTopology';
+import { BUS_CLEAN_SECONDS, PODIUM_RECHARGE_SEC } from '../../engine/floorSimHelpers';
+import { getBusCleanDurationForSlot } from '../../engine/worldMechanics';
+import { getBarSpanCenterOffsetX, isCounterBarCompanion } from '../../engine/counterBarLogic';
+import { getFloorElevationAt, resolveTableSurfaceElevationY } from '../../engine/floorTopology';
+import { DIORAMA_3D_ELEVATIONS } from '../diorama2d/dioramaPerspective';
+import { DirtyTableClutterSVG } from '../floor/FloorSharedWidgetsSVGs';
 import {
   computeStationCooldownProgress,
   FloorSimStore,
@@ -45,7 +49,7 @@ export interface DioramaHighFreqOverlaySVGProps {
  * so server motion, cooldown gauges, stylist timers, popups, and particles never trigger
  * parent React re-renders.
  */
-export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = ({
+export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(({
   floorSimStore,
   roomSize,
   drinkCooldownSec,
@@ -109,6 +113,46 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
     const pp = proj.projectFloor(puff.x, puff.y, roomSize);
     return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
   });
+
+  // Live 60fps table cleaning progress bar & scrubbing animation
+  let activeCleaningOverlay: {
+    slotIndex: number;
+    x: number;
+    y: number;
+    scale: number;
+    isLarge: boolean;
+    progress: number;
+  } | null = null;
+  if (
+    !aiScreenshotMode &&
+    !tableEditorMode &&
+    !showingPrevLayout &&
+    live.server.activeTask?.type === 'BUS' &&
+    (live.server.taskWaitSec ?? 0) > 0
+  ) {
+    const cleanSlot = live.slots[live.server.activeTask.slotIndex];
+    if (cleanSlot && cleanSlot.state === 'DIRTY' && !isCounterBarCompanion(cleanSlot)) {
+      const busDurationSec = Math.max(0.1, getBusCleanDurationForSlot(cleanSlot, BUS_CLEAN_SECONDS));
+      const progress = Math.max(0, Math.min(1, 1 - live.server.taskWaitSec / busDurationSec));
+      const isCounterBar = cleanSlot.tableVariant === 'COUNTER_BAR';
+      const barOffsetX = isCounterBar ? getBarSpanCenterOffsetX(cleanSlot.barSpan ?? 1) : 0;
+      const floorElevY = resolveTableSurfaceElevationY(cleanSlot, proj.buildTopologyContext(roomSize));
+      const topPt = proj.projectFloorAtHeight(
+        cleanSlot.x + barOffsetX,
+        isCounterBar ? cleanSlot.y - 24 : cleanSlot.y,
+        floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+        roomSize
+      );
+      activeCleaningOverlay = {
+        slotIndex: cleanSlot.slotIndex,
+        x: topPt.x,
+        y: topPt.y,
+        scale: topPt.scale,
+        isLarge: cleanSlot.capacity >= 4,
+        progress,
+      };
+    }
+  }
 
   return (
     <>
@@ -174,6 +218,20 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
         showingPrevLayout={showingPrevLayout}
       />
 
+      {activeCleaningOverlay && (
+        <g
+          key={`live-clean-${activeCleaningOverlay.slotIndex}`}
+          transform={`translate(${activeCleaningOverlay.x.toFixed(1)}, ${activeCleaningOverlay.y.toFixed(1)}) scale(${activeCleaningOverlay.scale.toFixed(3)})`}
+          pointerEvents="none"
+        >
+          <DirtyTableClutterSVG
+            isLarge={activeCleaningOverlay.isLarge}
+            isCleaning={true}
+            cleanProgress={activeCleaningOverlay.progress}
+          />
+        </g>
+      )}
+
       {!aiScreenshotMode && !showingPrevLayout && projectedPuffs.length > 0 && (
         <SmokePuffLayerSVG puffs={projectedPuffs} />
       )}
@@ -182,4 +240,4 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
       )}
     </>
   );
-};
+});

@@ -8,6 +8,7 @@ import {
 } from '../../engine/floorTopology';
 import { canonToWorld3D } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import { enablePbrShadowsOnHierarchy } from './world1StylizedPbr';
 import { createChairDecalPool } from './world1ChairDecals';
 import { WorldChairSharedGeos } from './world1FurnitureStyles';
 import {
@@ -147,6 +148,14 @@ export function buildWorld1TablesManager(
 
   const getChairMaterials = (seatColor: BistroColor | null) => {
     const colorTheme = seatColor ? BISTRO_COLOR_THEMES[seatColor] : null;
+    if (!colorTheme && mats.stylizedPbr) {
+      return {
+        top: mats.getSolid('#F5E9D6'),
+        front: mats.getSolid('#DEC9AD'),
+        shadow: mats.getSolid('#C2A684'),
+        highlight: mats.getSolid('#FFFBF2'),
+      };
+    }
     return {
       top: mats.getSolid(colorTheme ? colorTheme.clothHex : worldTheme.emptyChairTop),
       front: mats.getSolid(colorTheme ? colorTheme.trimHex : worldTheme.emptyChairFront),
@@ -228,6 +237,9 @@ export function buildWorld1TablesManager(
           applyChairDecals,
           group,
         });
+        if (mats.stylizedPbr) {
+          enablePbrShadowsOnHierarchy(bundle.root);
+        }
         bundles.set(slot.slotIndex, bundle);
       }
 

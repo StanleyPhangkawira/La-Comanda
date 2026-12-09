@@ -9,6 +9,7 @@ import {
   computeWallTileRepeatX,
   resolveWallThemeForSwatch,
 } from './wallTileTextureCache';
+import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
 import {
   SolvedWallPanelMeta,
   solveWallGraph,
@@ -89,6 +90,16 @@ function applyWallPanelScaleInPlace(
   if (entry.bodyMat.map) {
     entry.bodyMat.map.repeat.x = repeatX;
     entry.bodyMat.map.offset.x = uvOffsetX;
+  }
+  if (entry.bodyMat instanceof THREE.MeshStandardMaterial) {
+    if (entry.bodyMat.normalMap) {
+      entry.bodyMat.normalMap.repeat.x = repeatX;
+      entry.bodyMat.normalMap.offset.x = uvOffsetX;
+    }
+    if (entry.bodyMat.roughnessMap) {
+      entry.bodyMat.roughnessMap.repeat.x = repeatX;
+      entry.bodyMat.roughnessMap.offset.x = uvOffsetX;
+    }
   }
 
   entry.leftCap.visible = !meta?.suppressLeftCap;
@@ -179,10 +190,17 @@ function buildWallPanelMeshEntry(
 
   const resolvedTheme = resolveWallThemeForSwatch(effectiveWallMatId, theme);
   const trimSw = getCrossWorldMaterialById(activeTrimMatId);
-  const trimHex = trimSw?.primaryHex ?? resolvedTheme.worldTheme.wallOuterRim;
+  const isStylizedWood = usePbr && isStylizedPbrBevelsEnabled() && !effectiveWallMatId;
+  const trimHex =
+    trimSw?.primaryHex ?? (isStylizedWood ? '#7B4624' : resolvedTheme.worldTheme.wallOuterRim);
 
   const bodyMat = usePbr
-    ? new THREE.MeshStandardMaterial({ color: resolvedTheme.worldTheme.wallBg, roughness: 0.78, metalness: 0.05 })
+    ? new THREE.MeshStandardMaterial({
+        color: resolvedTheme.worldTheme.wallBg,
+        roughness: 0.56,
+        metalness: 0.04,
+        envMapIntensity: 0.48,
+      })
     : new THREE.MeshBasicMaterial({ color: resolvedTheme.worldTheme.wallBg });
 
   const unbindTex = bindCachedWallTileToMaterial({
@@ -194,7 +212,12 @@ function buildWallPanelMeshEntry(
   });
 
   const trimMat = usePbr
-    ? new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.6, metalness: 0.14 })
+    ? new THREE.MeshStandardMaterial({
+        color: trimHex,
+        roughness: isStylizedWood ? 0.42 : 0.6,
+        metalness: isStylizedWood ? 0.05 : 0.14,
+        envMapIntensity: isStylizedWood ? 0.48 : 1.0,
+      })
     : new THREE.MeshBasicMaterial({ color: trimHex });
 
   const bodyNameMap: Record<string, string> = {
@@ -344,7 +367,9 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
     // Sync deduplicated architectural corner pilaster posts at L/T/+ joints
     const resolvedTheme = resolveWallThemeForSwatch(activeWallMaterialId, theme);
     const trimSw = getCrossWorldMaterialById(activeTrimMaterialId);
-    const postTrimHex = trimSw?.primaryHex ?? resolvedTheme.worldTheme.wallOuterRim;
+    const useStylizedTrim = usePbr && isStylizedPbrBevelsEnabled() && !activeWallMaterialId;
+    const postTrimHex =
+      trimSw?.primaryHex ?? (useStylizedTrim ? '#7B4624' : resolvedTheme.worldTheme.wallOuterRim);
     const postMatKey = `${postTrimHex}|${usePbr ? 1 : 0}`;
     const activePostIds = new Set<string>();
     for (const post of graph.cornerPosts) {

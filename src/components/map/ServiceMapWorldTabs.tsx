@@ -2,6 +2,7 @@ import React from 'react';
 import { Crown, Lock, RefreshCw, ShieldAlert, Star } from 'lucide-react';
 import { StarDifficulty, WorldConfig } from '../../types/game';
 import { soundFX } from '../../utils/sound';
+import { getWorldTheme } from '../../data/worldThemes';
 import { CourseSwitcherPill } from '../CourseSwitcherPill';
 import { WorldActChunk } from './serviceMapCoords';
 
@@ -27,6 +28,7 @@ export const ServiceMapWorldTabs: React.FC<ServiceMapWorldTabsProps> = ({
       const stats = starsByWorld[w.worldNumber] || { earned: 0, max: 96 };
       const unlocked = Boolean(unlockedByWorld[w.worldNumber]);
       const isActive = selectedSector === w.worldNumber;
+      const wTheme = getWorldTheme(w.worldNumber);
       return (
         <button
           key={w.worldNumber}
@@ -43,7 +45,15 @@ export const ServiceMapWorldTabs: React.FC<ServiceMapWorldTabsProps> = ({
               : 'bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E]/80 shadow-[0_3px_0_#1A0D14]'
           }`}
         >
-          {!unlocked && <Lock className="w-3.5 h-3.5 shrink-0" />}
+          {!unlocked ? (
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-black/20"
+              style={{ backgroundColor: wTheme.awningA }}
+              aria-hidden="true"
+            />
+          )}
           <span>W{w.worldNumber}</span>
           <span className="font-mono text-xs opacity-85 tabular-nums">
             {stats.earned}/{stats.max}★

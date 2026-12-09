@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/perf.css";
 
 @custom-variant mobile {
   @media (max-width: 767px), (max-height: 520px) and (max-width: 1023px) {
@@ -339,27 +340,94 @@
 
 @keyframes tableCleanScrub {
   0%, 100% {
-    transform: translate(-11px, 1px) rotate(-10deg);
+    transform: translate(-13px, 1px) rotate(-14deg) scale(1.04, 0.94);
   }
-  25% {
-    transform: translate(0px, -4px) rotate(4deg);
+  20% {
+    transform: translate(-3px, -6px) rotate(6deg) scale(0.96, 1.06);
   }
-  50% {
-    transform: translate(11px, 1px) rotate(10deg);
+  45% {
+    transform: translate(13px, -1px) rotate(14deg) scale(1.05, 0.94);
   }
-  75% {
-    transform: translate(0px, 4px) rotate(-4deg);
+  70% {
+    transform: translate(2px, 5px) rotate(-6deg) scale(0.96, 1.05);
   }
 }
 
 @keyframes cleanSudsPop {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(0.85) translateY(0px);
+    opacity: 0.55;
+    transform: scale(0.82) rotate(-8deg);
   }
   50% {
     opacity: 1;
-    transform: scale(1.12) translateY(-2.5px);
+    transform: scale(1.18) rotate(8deg);
+  }
+}
+
+@keyframes cleanBubbleRiseA {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 5px) scale(0.6);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translate(-2px, -2px) scale(1.05);
+  }
+  85% {
+    opacity: 0.8;
+    transform: translate(2px, -10px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(3px, -14px) scale(0.85);
+  }
+}
+
+@keyframes cleanBubbleRiseB {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 4px) scale(0.55);
+  }
+  35% {
+    opacity: 0.92;
+    transform: translate(2px, -3px) scale(1.08);
+  }
+  80% {
+    opacity: 0.75;
+    transform: translate(-2px, -11px) scale(1.14);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-3px, -15px) scale(0.8);
+  }
+}
+
+@keyframes passOutlineDash {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -36;
+  }
+}
+
+@keyframes passOutlineBreath {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes passOutlineSelected {
+  0%, 100% {
+    stroke-opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    stroke-opacity: 1;
+    transform: scale(1.03);
   }
 }
 
@@ -613,11 +681,39 @@
 }
 
 .animate-table-clean-scrub {
-  animation: tableCleanScrub 0.55s ease-in-out infinite;
+  animation: tableCleanScrub 0.48s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .animate-clean-suds {
-  animation: cleanSudsPop 0.65s ease-in-out infinite;
+  animation: cleanSudsPop 0.62s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-clean-bubble-a {
+  animation: cleanBubbleRiseA 0.85s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-clean-bubble-b {
+  animation: cleanBubbleRiseB 0.95s ease-out 0.35s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-pass-outline-dash {
+  animation: passOutlineDash 0.85s linear infinite;
+}
+
+.animate-pass-outline-breath {
+  animation: passOutlineBreath 1.3s ease-in-out infinite;
+}
+
+.animate-pass-outline-selected {
+  animation: passOutlineSelected 0.9s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -1015,6 +1111,11 @@
   .animate-server-clean-wipe,
   .animate-table-clean-scrub,
   .animate-clean-suds,
+  .animate-clean-bubble-a,
+  .animate-clean-bubble-b,
+  .animate-pass-outline-dash,
+  .animate-pass-outline-breath,
+  .animate-pass-outline-selected,
   .animate-hover-hand,
   .animate-seated-head-idle,
   .animate-server-walk-step,
@@ -1140,6 +1241,89 @@
 @media (prefers-reduced-motion: reduce) {
   .menu-mote-float,
   .menu-btn-sheen {
+    animation: none !important;
+  }
+}
+
+@keyframes goalBarFlow {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 20px 0;
+  }
+}
+
+@keyframes goalBarSurgeSheen {
+  0% {
+    transform: translateX(-120%) skewX(-24deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes goalBarFillPulse {
+  0% {
+    filter: brightness(1);
+  }
+  30% {
+    filter: brightness(1.24);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+.goal-bar-flow-stripes {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.36) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.36) 50%,
+    rgba(255, 255, 255, 0.36) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 20px 20px;
+  animation: goalBarFlow 0.9s linear infinite;
+}
+
+.goal-bar-surge-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.78) 50%,
+    transparent 100%
+  );
+  animation: goalBarSurgeSheen 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.goal-bar-expert-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: goalBarSurgeSheen 2.8s ease-in-out infinite;
+}
+
+.goal-bar-fill-pulse {
+  animation: goalBarFillPulse 0.65s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-bar-flow-stripes,
+  .goal-bar-surge-sheen,
+  .goal-bar-expert-sheen,
+  .goal-bar-fill-pulse {
     animation: none !important;
   }
 }

@@ -24,6 +24,7 @@ import {
   WriterSideTorsoDetails,
 } from './characters/SpecialArchetypeSVGs';
 import { CustomerBackSpriteSVG } from './characters/CustomerBackSpriteSVG';
+import { CustomerSideArmSVG } from './characters/CustomerSideArmSVG';
 
 export { ChefWorkerSVG, ServerWorkerSVG } from './characters/WorkerSpritesSVGs';
 export { BistroStylistSVG } from './characters/SpecialArchetypeSVGs';
@@ -626,7 +627,7 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
           {archetype === 'COUPLE' && <CoupleSideDetails gender={genderHint} />}
 
           {/* TWO-LAYER HEAD RIG: Outer static translate, inner CSS animation! */}
-          <g transform="translate(0, -18.5)">
+          <g transform={isReading ? 'translate(0, -18.5) rotate(6)' : 'translate(0, -18.5)'}>
             <g
               className={
                 isEating
@@ -847,84 +848,18 @@ export const VoxelCustomerSVG: React.FC<VoxelCustomerSVGProps> = ({
           </g>
 
           {/* TWO-LAYER FRONT ARM + LINELESS 2.5D MENU / FORK / HAPPY LIFT / WAVE */}
-          {showHappy ? (
-            <g transform="translate(2, 0.5)">
-              <g className="animate-happy-arm">
-                <rect x="-2" y="-3" width="13" height="7.5" rx="3.2" fill={shirtFront} />
-                <rect x="-2" y="-3.5" width="13" height="5.5" rx="2.8" fill={shirtTop} />
-                <rect x="9.5" y="-2.8" width="5.6" height="5.6" rx="2.4" fill={baseStyle.skinTop} />
-              </g>
-            </g>
-          ) : isReading ? (
-            <g transform="translate(2, 1.5)">
-              <g className="animate-reading-menu" style={{ animationDelay: animDelay }}>
-                {/* Blocky Arm + Hand */}
-                <rect x="-2" y="-3" width="10.5" height="6.8" rx="3" fill={shirtFront} />
-                <rect x="-2" y="-3.5" width="10.5" height="5" rx="2.6" fill={shirtTop} />
-                <rect x="7" y="-2.5" width="4.8" height="4.8" rx="2.1" fill={baseStyle.skinTop} />
-                {/* Lineless 2.5D Open Bistro Menu Book Held Clearly Above Rim */}
-                {!hideReadingMenu && (
-                  <g transform="translate(10.5, -6) rotate(-10)">
-                    <rect x="-2" y="-9.5" width="11.5" height="18" rx="2.6" fill="#7D3D1E" />
-                    <rect x="-2" y="-11" width="11.5" height="17" rx="2.6" fill="#C97544" />
-                    <rect x="-0.5" y="-9.5" width="8.5" height="14" rx="1.6" fill="#EFE6D5" />
-                    <rect x="-0.5" y="-9.5" width="8.5" height="12.5" rx="1.6" fill="#FFFDF7" />
-                    <rect x="1" y="-7" width="5.5" height="1.8" rx="0.9" fill="#C97544" />
-                    <rect x="1" y="-3.2" width="5" height="1.4" rx="0.7" fill="#D5C3A6" />
-                    <rect x="1" y="0.2" width="5.5" height="1.4" rx="0.7" fill="#D5C3A6" />
-                  </g>
-                )}
-              </g>
-            </g>
-          ) : isEating ? (
-            <g transform="translate(2, 3.5)">
-              <g className="animate-eating-arm" style={{ animationDelay: animDelay }}>
-                <rect x="-2" y="-2.5" width="10.5" height="6.5" rx="3" fill={shirtFront} />
-                <rect x="-2" y="-3" width="10.5" height="4.8" rx="2.5" fill={shirtTop} />
-                <rect x="7" y="-2" width="4.8" height="4.8" rx="2.1" fill={baseStyle.skinTop} />
-                {/* Compact Silver Fork Aimed Forward Toward Plate (never overlapping eyes/glasses) */}
-                <g transform="translate(10.5, 0.5) rotate(22)">
-                  <rect x="-1" y="-7.5" width="2" height="7.5" rx="0.9" fill="#CBD5E1" />
-                  <rect x="-2.2" y="-10.5" width="1.1" height="3.4" rx="0.5" fill="#94A3B8" />
-                  <rect x="-0.55" y="-10.5" width="1.1" height="3.4" rx="0.5" fill="#94A3B8" />
-                  <rect x="1.1" y="-10.5" width="1.1" height="3.4" rx="0.5" fill="#94A3B8" />
-                  <circle cx="0" cy="-10.2" r="2" fill="#E9973E" />
-                </g>
-              </g>
-            </g>
-          ) : (
-            <g transform="translate(2, 3.5)">
-              <g
-                className={isCurrentTarget && !served ? 'animate-voxel-wave' : ''}
-                style={{ transformOrigin: '-2px -2px' }}
-              >
-                <rect
-                  x="-3"
-                  y={isCurrentTarget && !served ? -8 : -2}
-                  width="12.5"
-                  height="7.5"
-                  rx="3.2"
-                  fill={shirtFront}
-                />
-                <rect
-                  x="-3"
-                  y={isCurrentTarget && !served ? -8.5 : -2.5}
-                  width="12.5"
-                  height="5.5"
-                  rx="2.8"
-                  fill={shirtTop}
-                />
-                <rect
-                  x="7.5"
-                  y={isCurrentTarget && !served ? -7.2 : -1.2}
-                  width="5.2"
-                  height="5.2"
-                  rx="2.2"
-                  fill={baseStyle.skinTop}
-                />
-              </g>
-            </g>
-          )}
+          <CustomerSideArmSVG
+            showHappy={showHappy}
+            isReading={isReading}
+            isEating={isEating}
+            isCurrentTarget={isCurrentTarget}
+            served={served}
+            hideReadingMenu={hideReadingMenu}
+            animDelay={animDelay}
+            shirtTop={shirtTop}
+            shirtFront={shirtFront}
+            skinTop={baseStyle.skinTop}
+          />
 
           {showAngry && (
             <g transform="translate(8, -36)">

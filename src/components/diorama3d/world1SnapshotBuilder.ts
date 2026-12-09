@@ -100,6 +100,7 @@ export interface SnapshotBuildInput {
   editorGhostOverride?: EditorGhostPreviewOptions | null;
   editorTactileFx?: EditorTactileFxEvent | null;
   editorDragGuides?: EditorDragGuides | null;
+  hideActors?: boolean;
 }
 
 /**
@@ -216,7 +217,7 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     isStartingPeriod,
     showingPrevLayout: upgradeFlags.showingPrevLayout,
     hoveredWaitingMember: input.hoveredWaitingMember,
-    hideActors: false,
+    hideActors: Boolean(input.hideActors),
     editorGhost: input.tableEditorMode
       ? input.editorGhostOverride ?? null
       : null,

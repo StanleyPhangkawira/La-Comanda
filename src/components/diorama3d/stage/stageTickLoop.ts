@@ -19,7 +19,10 @@ import { WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
 import { PbrLightingRigHandle } from '../pbrLightingRig';
 import type { FloorSimStore } from '../../../state/floorSimStore';
 import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
-import { applyStoryXRayFadeToScene } from './stageStoryXRayHelper';
+import {
+  syncStageEditorPostFrame,
+  syncStageEditorPreFrame,
+} from './stageEditorSyncHelper';
 import {
   resolveDefaultFloorSwatchId,
   scheduleGpuFenceFrame,
@@ -27,10 +30,13 @@ import {
   syncStageWallPanelsAndCutaways,
 } from './stageTickHelpers';
 import { ActiveStageHandles, IS_SOFTWARE_GL, World1LiveSceneSnapshot } from './stageTypes';
+import type { StagePostProcessingHandle } from './stagePostProcessing';
+import { createRoomLookLiveTracker } from '../roomLookLiveApplier';
 
 export interface StartStageTickLoopParams {
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
+  postProcessing?: StagePostProcessingHandle | null;
   lockedRenderCam: THREE.PerspectiveCamera;
   orbitCameraRef: React.RefObject<THREE.PerspectiveCamera>;
   controls: OrbitControls;
@@ -61,6 +67,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   const {
     scene,
     renderer,
+    postProcessing,
     lockedRenderCam,
     orbitCameraRef,
     controls,
@@ -88,9 +95,28 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   let timerId = 0;
   const startMs = performance.now();
   let prevElapsedSec = 0;
+  const cachedMaxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const lookTracker = createRoomLookLiveTracker();
+  let cachedFloorSlabsKey = '';
+  let cachedFloorSlabs: ReturnType<typeof resolveCanonicalFloorSlabs> | undefined;
+  let lastArchDecorKey = '';
+  let lastEditorActive = false;
+  const sharedCasterGroups: Array<THREE.Object3D | null | undefined> = [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ];
+  const sharedTopologyBounds = { leftX: 0, rightX: 0, topY: 0, botY: 0 };
 
   const tick = () => {
     if (disposed) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      timerId = 0;
+      return;
+    }
     const elapsedSec = (performance.now() - startMs) * 0.001;
     const dt = Math.min(0.05, Math.max(0.001, elapsedSec - prevElapsedSec));
     prevElapsedSec = elapsedSec;
@@ -102,6 +128,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       stepOrbitKeyboardPan(controls, cam, dt, onOrbitChangeRef.current);
     }
 
+    let frameOutage = false;
     if (snap) {
       const liveSim = floorSimStoreRef?.current?.getState();
       const liveSlots =
@@ -115,6 +142,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       const liveChef = liveSim ? liveSim.chef : snap.chef;
       const livePassSlots = liveSim ? liveSim.passSlots : snap.passSlots;
       const liveOutage = liveSim ? liveSim.electricityOutage : snap.electricityOutage;
+      frameOutage = liveOutage;
       const liveCoolerReady = liveSim ? liveSim.coolerReady : snap.coolerReady;
       const livePodiumActiveSec = liveSim ? liveSim.podiumActiveSec : snap.podiumActiveSec;
       const liveVinylActiveSec = liveSim ? liveSim.vinylActiveSec : snap.vinylActiveSec;
@@ -172,7 +200,8 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         isExperimental: isExperimentalRef.current,
         topology,
         usePbr: usePbrLightingRef.current,
-        maxAnisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+        maxAnisotropy: cachedMaxAnisotropy,
+        layoutKey: topoKey,
       });
 
       if (!isExperimentalRef.current) {
@@ -182,17 +211,21 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
           isOutage: liveOutage,
           elapsedSec,
         });
-        syncArchPropsDecorZones(
-          h.archProps?.group ?? null,
-          roomSizeRef.current,
-          theme,
-          customShapeRef.current ?? null,
-          snap.isDecorUpgraded,
-          isExperimentalRef.current,
-          activeCustomLayout,
-          snap.customizationExtra?.wallPanels,
-          wallPanelsMgr?.getWallCutawayScaleAt
-        );
+        const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}`;
+        if (allowOrbitRef.current || archDecorKey !== lastArchDecorKey) {
+          lastArchDecorKey = archDecorKey;
+          syncArchPropsDecorZones(
+            h.archProps?.group ?? null,
+            roomSizeRef.current,
+            theme,
+            customShapeRef.current ?? null,
+            snap.isDecorUpgraded,
+            isExperimentalRef.current,
+            activeCustomLayout,
+            snap.customizationExtra?.wallPanels,
+            wallPanelsMgr?.getWallCutawayScaleAt
+          );
+        }
       }
 
       h.tablesMgr?.sync({
@@ -206,15 +239,27 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         dropHighlight: snap.dropHighlight,
       });
 
-      const floorSlabs = snap.customizationExtra
-        ? resolveCanonicalFloorSlabs(snap.customizationExtra)
-        : undefined;
+      const floorSlabsKey = snap.customizationExtra
+        ? `${customizationRevRef.current}|${snap.customizationExtra.floorSlabs?.length ?? 0}|${snap.customizationExtra.elevationZones?.length ?? 0}`
+        : '';
+      if (floorSlabsKey !== cachedFloorSlabsKey) {
+        cachedFloorSlabsKey = floorSlabsKey;
+        cachedFloorSlabs = snap.customizationExtra
+          ? resolveCanonicalFloorSlabs(snap.customizationExtra)
+          : undefined;
+      }
+      const floorSlabs = cachedFloorSlabs;
       const defaultFloorSwatchId = resolveDefaultFloorSwatchId(
         theme,
         worldNumberRef.current,
         Boolean(isFloorUpgradedRef?.current)
       );
       const latestDims = h.room?.getLatestDims?.() ?? h.room?.dims ?? null;
+
+      sharedTopologyBounds.leftX = topology.leftX;
+      sharedTopologyBounds.rightX = topology.rightX;
+      sharedTopologyBounds.topY = topology.topY;
+      sharedTopologyBounds.botY = topology.botY;
 
       h.customExtrasMgr?.sync(
         snap.customizationExtra?.elevationZones ?? [],
@@ -224,66 +269,52 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         snap.customizationExtra?.floorZones ?? [],
         snap.customizationExtra?.zonePortals ?? [],
         snap.customizationExtra?.activeMaterials,
-        {
-          leftX: topology.leftX,
-          rightX: topology.rightX,
-          topY: topology.topY,
-          botY: topology.botY,
-        },
+        sharedTopologyBounds,
         snap.customizationExtra?.wallPanels,
-        { floorSlabs, defaultFloorSwatchId }
+        {
+          floorSlabs,
+          defaultFloorSwatchId,
+          staircases: snap.customizationExtra?.staircases,
+        }
       );
 
       h.stairsMgr?.sync(snap.customizationExtra?.staircases, usePbrLightingRef.current);
       h.fencesMgr?.sync(snap.customizationExtra?.fences, usePbrLightingRef.current, elapsedSec);
 
       const shadowEnabledByConfig = snap.customizationExtra?.lighting?.enableShadows !== false;
+      sharedCasterGroups[0] = h.tablesMgr?.group;
+      sharedCasterGroups[1] = h.stationsMgr?.group;
+      sharedCasterGroups[2] = h.customExtrasMgr?.group;
+      sharedCasterGroups[3] = h.stairsMgr?.group;
+      sharedCasterGroups[4] = h.fencesMgr?.group;
+      sharedCasterGroups[5] = wallPanelsMgr?.group;
       h.shadowCatcherMgr?.sync({
         active: !usePbrLightingRef.current && !isExperimentalRef.current && shadowEnabledByConfig,
         dims: latestDims,
         elevationZones: snap.customizationExtra?.elevationZones,
         floorSlabs,
-        casterGroups: [
-          h.tablesMgr?.group,
-          h.stationsMgr?.group,
-          h.customExtrasMgr?.group,
-          h.stairsMgr?.group,
-          h.fencesMgr?.group,
-          wallPanelsMgr?.group,
-        ],
+        casterGroups: sharedCasterGroups,
       });
 
-      if (h.room?.materials) {
+      if (h.room?.materials && h.room.materials.floorMat.color.getHex() !== 0xffffff) {
         // Cross-world floor swatches swap the baked texture in bakeWorld1RoomTextures,
         // so keep material color neutral white to preserve crisp pattern colors.
         h.room.materials.floorMat.color.setHex(0xffffff);
       }
 
-      const editorStore = editorInteractionStoreRef?.current ?? null;
-      const editorStoreState = editorStore?.getState() ?? null;
-      const liveEditorGhost = snap.tableEditorMode ? editorStoreState?.liveGhost ?? null : null;
-      const liveEditorTactileFx = editorStoreState?.tactileFx ?? snap.editorTactileFx ?? null;
-      const liveEditorDragGuides = editorStore
-        ? editorStore.getActiveDragGuides()
-        : snap.editorDragGuides ?? null;
-
-      if (h.ghostPreviewMgr) {
-        if (liveEditorGhost && liveEditorGhost.visible) {
-          h.ghostPreviewMgr.update(liveEditorGhost, elapsedSec);
-        } else {
-          h.ghostPreviewMgr.group.visible = false;
-        }
-      }
-
-      h.tactileFxMgr?.ingestEvent(liveEditorTactileFx, elapsedSec);
-      h.tactileFxMgr?.update(dt, elapsedSec, liveEditorDragGuides, latestDims);
-
-      applyStoryXRayFadeToScene({
-        active: Boolean(snap.tableEditorMode),
-        activeStoryElevY: editorStoreState?.activeStoryElevY ?? 0,
-        storyXRayFade: Boolean(editorStoreState?.storyXRayFade),
-        groups: [h.customExtrasMgr?.group, h.stairsMgr?.group, wallPanelsMgr?.group],
-      });
+      const editorSyncParams = {
+        snap,
+        handles: h,
+        editorStore: editorInteractionStoreRef?.current ?? null,
+        wallPanelsMgr,
+        latestDims,
+        cam,
+        domElement: renderer.domElement,
+        dt,
+        elapsedSec,
+        lastEditorActive,
+      };
+      syncStageEditorPreFrame(editorSyncParams);
 
       h.stationsMgr?.sync({
         roomSize: roomSizeRef.current,
@@ -310,6 +341,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         activePhoneCall: livePhoneCall,
         packagingSlot: livePackaging,
         electricityOutage: liveOutage,
+        dt,
         elapsedSec,
       });
 
@@ -323,51 +355,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         }
       }
 
-      h.tactileFxMgr?.applyTargetTransforms(
-        h.tablesMgr?.group,
-        h.customExtrasMgr?.group,
-        elapsedSec,
-        liveEditorDragGuides,
-        Boolean(snap.tableEditorMode),
-        {
-          stationsGroup: h.stationsMgr?.group,
-          archPropsGroup: h.archProps?.group,
-          floorZonesGroup: h.floorZones?.group,
-          wallPanelsGroup: wallPanelsMgr?.group,
-          stairsGroup: h.stairsMgr?.group,
-          fencesGroup: h.fencesMgr?.group,
-        }
-      );
-
-      h.shapeOutlineMgr?.sync({
-        active: Boolean(snap.tableEditorMode),
-        hoveredTargetKey: liveEditorDragGuides?.hoveredTargetKey ?? null,
-        selectedTargetKey: liveEditorDragGuides?.selectedTargetKey ?? null,
-        dt,
-        elapsedSec,
-        groups: {
-          tablesGroup: h.tablesMgr?.group,
-          extrasGroup: h.customExtrasMgr?.group,
-          stationsGroup: h.stationsMgr?.group,
-          archPropsGroup: h.archProps?.group,
-          floorZonesGroup: h.floorZones?.group,
-          wallPanelsGroup: wallPanelsMgr?.group,
-          stairsGroup: h.stairsMgr?.group,
-          fencesGroup: h.fencesMgr?.group,
-        },
-      });
-
-      const activeCursorSpec =
-        snap.tableEditorMode && !editorStoreState?.overHud
-          ? editorStoreState?.cursor3D ?? editorStoreState?.hoverArrow3D ?? null
-          : null;
-      h.hoverArrowsMgr?.sync(
-        activeCursorSpec,
-        elapsedSec,
-        cam,
-        renderer.domElement,
-        dt
-      );
+      lastEditorActive = syncStageEditorPostFrame(editorSyncParams);
 
       h.patioAwningMgr?.sync({
         hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),
@@ -377,10 +365,12 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         elapsedSec,
       });
 
-      // Hide all actors (waiters, chefs, customers, stylist) cleanly while editing the room
+      // Hide all actors (waiters, chefs, customers, stylist) cleanly while editing the room.
+      // In Stylized PBR mode, automatically showcase the redesigned 3D chibi characters!
       const actorsVisible = !snap.hideActors && !snap.tableEditorMode;
+      const use3DCharacters = snap.peopleMode === '3D' || Boolean(h.mats?.stylizedPbr);
       h.people2DMgr?.sync({
-        visible: snap.peopleMode === '2D' && actorsVisible,
+        visible: !use3DCharacters && actorsVisible,
         roomSize: roomSizeRef.current,
         topology,
         slots: liveSlots,
@@ -402,7 +392,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       });
 
       h.people3DMgr?.sync({
-        visible: snap.peopleMode === '3D' && actorsVisible,
+        visible: use3DCharacters && actorsVisible,
         roomSize: roomSizeRef.current,
         topology,
         slots: liveSlots,
@@ -416,7 +406,28 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       });
     }
 
-    renderer.render(scene, cam);
+    const enableStylizedBloom = Boolean(h.mats?.stylizedPbr && !isExperimentalRef.current);
+    const has3DMovers = Boolean(
+      snap && (snap.peopleMode === '3D' || h.mats?.stylizedPbr) && !snap.hideActors && !snap.tableEditorMode
+    );
+    lookTracker.syncFrame({
+      scene,
+      renderer,
+      postProcessing,
+      pbrRig,
+      handles: h,
+      isExperimental: isExperimentalRef.current,
+      isOutage: frameOutage,
+      dt,
+      elapsedSec,
+      layoutKey: lastArchDecorKey,
+      hasDynamicMovers: has3DMovers,
+    });
+    if (postProcessing) {
+      postProcessing.render(scene, cam, enableStylizedBloom, frameOutage);
+    } else {
+      renderer.render(scene, cam);
+    }
 
     if (IS_SOFTWARE_GL) {
       scheduleGpuFenceFrame(
@@ -432,10 +443,24 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     }
   };
 
+  const onVisibilityChange = () => {
+    if (disposed || typeof document === 'undefined') return;
+    if (!document.hidden && timerId === 0) {
+      prevElapsedSec = (performance.now() - startMs) * 0.001;
+      timerId = window.requestAnimationFrame(tick);
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+
   timerId = window.requestAnimationFrame(tick);
 
   return () => {
     disposed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
     window.cancelAnimationFrame(timerId);
     window.clearTimeout(timerId);
   };

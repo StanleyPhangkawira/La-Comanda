@@ -44,6 +44,10 @@ export interface CustomerParty {
   colorId: BistroColor;
   weightTier: CustomerWeightTier;
   question: TicketQuestion;
+  /** Remaining sequential questions for this party (e.g. 2/2, 3/3) so progress persists across table switches */
+  questionQueue?: TicketQuestion[];
+  questionStepIndex?: number;
+  questionStepTotal?: number;
   orderStatus: PartyOrderStatus;
   photoPending: boolean;
   photoCompleted: boolean;
