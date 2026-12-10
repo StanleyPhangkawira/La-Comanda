@@ -5,34 +5,42 @@ import { People3DGeometryPool } from './people3dGeometryPool';
 
 function noShadow(mesh: THREE.Mesh): THREE.Mesh {
   mesh.userData.skipPbrShadowCast = true;
+  mesh.userData.skipPbrShadowReceive = true;
   return mesh;
 }
 
-function addSpectacles(
+function addVoxelSpectacles(
   pool: People3DGeometryPool,
   headGrp: THREE.Group,
   frameMat: THREE.Material,
-  monocleOnly = false,
-  square = false
+  opts: {
+    monocleOnly?: boolean;
+    lensMat?: THREE.Material | null;
+  } = {}
 ): void {
-  const xs = monocleOnly ? ([5.4] as const) : ([-5.4, 5.4] as const);
+  const { monocleOnly = false, lensMat = null } = opts;
+  const xs = monocleOnly ? ([5.6] as const) : ([-5.6, 5.6] as const);
   xs.forEach((gx) => {
-    const ring = noShadow(new THREE.Mesh(pool.glassesRingGeo, frameMat));
-    ring.position.set(gx, 2.0, 14.8);
-    if (square) ring.scale.set(1.08, 0.92, 0.9);
-    headGrp.add(ring);
+    const frame = noShadow(new THREE.Mesh(pool.glassesFrameGeo, frameMat));
+    frame.position.set(gx, -0.4, 12.6);
+    headGrp.add(frame);
+
+    if (lensMat) {
+      const lens = noShadow(new THREE.Mesh(pool.glassesLensGeo, lensMat));
+      lens.position.set(gx, -0.4, 12.7);
+      headGrp.add(lens);
+    }
   });
   if (!monocleOnly) {
     const bridge = noShadow(new THREE.Mesh(pool.glassesBridgeGeo, frameMat));
-    bridge.rotation.z = Math.PI / 2;
-    bridge.position.set(0, 2.2, 14.9);
+    bridge.position.set(0, 0.2, 12.7);
     headGrp.add(bridge);
   }
 }
 
 /**
- * Attaches sculpted volumetric 3D hairstyles, hats, spectacles, and monocles
- * for all 9 Special Customer Archetypes and all Regular customer variants.
+ * Builds crisp 100% blocky voxel hairstyles, stepped bangs, ponytails, buns, straw hats,
+ * berets, beanies, caps, and spectacles sized flush for the 26x23x24 voxel head cube.
  */
 export function addCustomerHeadHairAndAccessories(params: {
   pool: People3DGeometryPool;
@@ -46,235 +54,238 @@ export function addCustomerHeadHairAndAccessories(params: {
 }): void {
   const { pool, headGrp, archetype, genderHint, hairStyle, hairMat, hairDarkMat, trimMat } = params;
 
-  const addBaseDome = (mat: THREE.Material, yOff = 1.6) => {
-    const dome = new THREE.Mesh(pool.hairDomeGeo, mat);
-    dome.scale.set(1.03, 1.0, 1.02);
-    dome.position.set(0, yOff, -1.2);
-    headGrp.add(dome);
-    const back = noShadow(new THREE.Mesh(pool.hairBackDropGeo, hairDarkMat));
-    back.scale.set(0.98, 0.9, 0.65);
-    back.position.set(0, -1.2, -5.8);
+  const addBaseVoxelHair = (mat: THREE.Material, withPartBangs = true) => {
+    const top = new THREE.Mesh(pool.hairTopGeo, mat);
+    top.position.set(0, 11.4, -0.4);
+    headGrp.add(top);
+
+    const back = noShadow(new THREE.Mesh(pool.hairBackGeo, hairDarkMat));
+    back.position.set(0, 1.5, -11.4);
     headGrp.add(back);
+
+    ([-13.6, 13.6] as const).forEach((sx) => {
+      const side = noShadow(new THREE.Mesh(pool.hairSideGeo, mat));
+      side.position.set(sx, 4.6, -2.4);
+      headGrp.add(side);
+    });
+
+    if (withPartBangs) {
+      const bangL = noShadow(new THREE.Mesh(pool.hairBangGeo, mat));
+      bangL.position.set(-7.0, 9.6, 12.0);
+      headGrp.add(bangL);
+
+      const bangR = noShadow(new THREE.Mesh(pool.hairBangGeo, mat));
+      bangR.scale.set(0.84, 0.85, 1.0);
+      bangR.position.set(8.2, 10.0, 12.0);
+      headGrp.add(bangR);
+    }
   };
 
   if (archetype === 'OLD_MAN') {
-    const silverHair = pool.getClay('#E2E8F0', 0.62);
-    ([-12.4, 12.4] as const).forEach((sx) => {
-      const puff = noShadow(new THREE.Mesh(pool.bunGeo, silverHair));
-      puff.scale.set(0.82, 1.15, 0.95);
-      puff.position.set(sx, 3.5, -1.5);
-      headGrp.add(puff);
+    const silverHair = pool.getClay('#EEF2F6');
+    ([-13.6, 13.6] as const).forEach((sx) => {
+      const side = noShadow(new THREE.Mesh(pool.hairSideGeo, silverHair));
+      side.scale.set(1.1, 0.82, 0.86);
+      side.position.set(sx, 2.2, -2.2);
+      headGrp.add(side);
     });
-    const backFluff = noShadow(new THREE.Mesh(pool.hairBackDropGeo, silverHair));
-    backFluff.scale.set(0.95, 0.68, 0.6);
-    backFluff.position.set(0, 1.2, -6.5);
+    const backFluff = noShadow(new THREE.Mesh(pool.hairBackGeo, silverHair));
+    backFluff.scale.set(1.0, 0.66, 1.0);
+    backFluff.position.set(0, 0.5, -11.4);
     headGrp.add(backFluff);
-    ([-3.2, 3.2] as const).forEach((mx) => {
+    ([-3.6, 3.6] as const).forEach((mx) => {
       const mw = noShadow(new THREE.Mesh(pool.mustacheWingGeo, silverHair));
-      mw.rotation.z = Math.PI / 2 + (mx < 0 ? 0.22 : -0.22);
-      mw.position.set(mx, -2.0, 14.0);
+      mw.position.set(mx, -4.6, 12.8);
       headGrp.add(mw);
     });
-    addSpectacles(pool, headGrp, pool.getMetal('#64748B', 0.3));
+    addVoxelSpectacles(pool, headGrp, pool.silverMat);
     return;
   }
 
   if (archetype === 'TOURIST') {
-    addBaseDome(hairMat, 0.6);
-    const brim = new THREE.Mesh(pool.strawBrimGeo, pool.getClay('#F5C451', 0.72));
-    brim.position.set(0, 10.6, -0.5);
+    // Classic stepped voxel straw hat with teal ribbon (matching reference tourist!)
+    addBaseVoxelHair(hairMat, false);
+    const brim = new THREE.Mesh(pool.strawBrimGeo, pool.getClay('#FFD452'));
+    brim.position.set(0, 13.8, -0.4);
     headGrp.add(brim);
-    const crown = new THREE.Mesh(pool.strawCrownGeo, pool.getClay('#EAB308', 0.72));
-    crown.position.set(0, 15.8, -0.5);
-    headGrp.add(crown);
-    const band = noShadow(new THREE.Mesh(pool.headbandGeo, pool.getClay('#0F766E', 0.55)));
-    band.rotation.x = Math.PI / 2;
-    band.scale.set(0.93, 0.93, 1.15);
-    band.position.set(0, 12.2, -0.5);
+    const band = noShadow(new THREE.Mesh(pool.strawBandGeo, pool.getClay('#22B8A6')));
+    band.position.set(0, 16.4, -0.4);
     headGrp.add(band);
-    const flower = noShadow(new THREE.Mesh(pool.buttonGeo, pool.getClay('#F43F5E', 0.45)));
-    flower.scale.setScalar(2.4);
-    flower.position.set(9.2, 13.0, 9.8);
-    headGrp.add(flower);
+    const crown = new THREE.Mesh(pool.strawCrownGeo, pool.getClay('#F7C43B'));
+    crown.position.set(0, 20.4, -0.4);
+    headGrp.add(crown);
+    addVoxelSpectacles(pool, headGrp, pool.getClay('#0F766E'), {
+      lensMat: pool.getGloss('#155E63'),
+    });
     return;
   }
 
   if (archetype === 'CRITIC') {
-    addBaseDome(pool.getClay('#2A1824', 0.56), 0.5);
-    const beretGrp = new THREE.Group();
-    beretGrp.position.set(-1.5, 13.2, -0.8);
-    beretGrp.rotation.z = 0.16;
-    const beret = new THREE.Mesh(pool.beretGeo, pool.getClay('#881337', 0.68));
-    beret.scale.set(1.18, 0.45, 1.12);
-    beretGrp.add(beret);
+    addBaseVoxelHair(pool.getClay('#33202E'), false);
+    const beret = new THREE.Mesh(pool.beretGeo, pool.getClay('#B8234C'));
+    beret.position.set(-1.6, 16.6, -0.6);
+    headGrp.add(beret);
     const stem = noShadow(new THREE.Mesh(pool.buttonGeo, pool.goldMat));
-    stem.scale.set(1.1, 1.9, 1.1);
-    stem.position.set(0, 7.2, 0);
-    beretGrp.add(stem);
-    headGrp.add(beretGrp);
-    addSpectacles(pool, headGrp, pool.goldMat, true);
+    stem.scale.set(1.4, 2.0, 1.4);
+    stem.position.set(-1.6, 20.8, -0.6);
+    headGrp.add(stem);
+    addVoxelSpectacles(pool, headGrp, pool.goldMat, {
+      monocleOnly: true,
+      lensMat: pool.getGloss('#FEF3C7'),
+    });
     return;
   }
 
   if (archetype === 'WRITER') {
-    ([-12.5, 12.5] as const).forEach((lx) => {
-      const curl = noShadow(new THREE.Mesh(pool.hairSideLockGeo, hairDarkMat));
-      curl.scale.set(0.85, 0.75, 0.85);
-      curl.position.set(lx, 2.0, -0.5);
-      headGrp.add(curl);
+    ([-13.6, 13.6] as const).forEach((lx) => {
+      const side = noShadow(new THREE.Mesh(pool.hairSideGeo, hairDarkMat));
+      side.scale.set(1.0, 0.85, 0.9);
+      side.position.set(lx, 1.2, -2.0);
+      headGrp.add(side);
     });
-    const beanie = new THREE.Mesh(pool.beanieGeo, pool.getClay('#D97706', 0.78));
-    beanie.scale.set(1.02, 1.12, 1.02);
-    beanie.position.set(0, 4.0, -0.6);
-    headGrp.add(beanie);
-    const cuff = noShadow(new THREE.Mesh(pool.beanieCuffGeo, pool.getClay('#F59E0B', 0.78)));
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.set(0, 6.2, -0.5);
+    const cuff = noShadow(new THREE.Mesh(pool.beanieCuffGeo, pool.getClay('#F59E0B')));
+    cuff.position.set(0, 10.8, -0.4);
     headGrp.add(cuff);
+    const beanie = new THREE.Mesh(pool.beanieGeo, pool.getClay('#D97706'));
+    beanie.position.set(0, 17.6, -0.4);
+    headGrp.add(beanie);
     const pom = noShadow(new THREE.Mesh(pool.bunGeo, pool.creamMat));
-    pom.scale.setScalar(0.75);
-    pom.position.set(0, 21.8, -1.2);
+    pom.scale.setScalar(0.68);
+    pom.position.set(0, 24.4, -0.4);
     headGrp.add(pom);
-    addSpectacles(pool, headGrp, pool.getClay('#451A03', 0.32));
+    addVoxelSpectacles(pool, headGrp, pool.getClay('#78350F'), {
+      lensMat: pool.getGloss('#FEF9C3'),
+    });
     return;
   }
 
   if (archetype === 'ARTIST') {
-    addBaseDome(hairMat, 0.6);
-    ([-13.2, 13.2] as const).forEach((lx) => {
+    addBaseVoxelHair(hairMat, true);
+    ([-13.8, 13.8] as const).forEach((lx) => {
       const lock = noShadow(new THREE.Mesh(pool.hairSideLockGeo, hairDarkMat));
-      lock.position.set(lx, -1.0, -0.5);
+      lock.position.set(lx, -3.5, -4.5);
       headGrp.add(lock);
     });
-    const beretGrp = new THREE.Group();
-    beretGrp.position.set(1.8, 13.5, -0.8);
-    beretGrp.rotation.z = -0.18;
-    const beret = new THREE.Mesh(pool.beretGeo, pool.getClay('#DC2626', 0.68));
-    beret.scale.set(1.22, 0.44, 1.14);
-    beretGrp.add(beret);
+    const beret = new THREE.Mesh(pool.beretGeo, pool.getClay('#EF4444'));
+    beret.position.set(1.8, 16.8, -0.6);
+    headGrp.add(beret);
     const stem = noShadow(new THREE.Mesh(pool.buttonGeo, pool.getClay('#991B1B')));
-    stem.scale.set(1.0, 1.8, 1.0);
-    stem.position.set(0, 6.8, 0);
-    beretGrp.add(stem);
-    headGrp.add(beretGrp);
+    stem.scale.set(1.3, 1.9, 1.3);
+    stem.position.set(1.8, 21.0, -0.6);
+    headGrp.add(stem);
     return;
   }
 
   if (archetype === 'NERD') {
-    addBaseDome(hairMat, 1.0);
-    const cowlick = noShadow(new THREE.Mesh(pool.hairTuftGeo, hairMat));
-    cowlick.rotation.z = -0.45;
-    cowlick.position.set(2.5, 17.8, 1.5);
-    headGrp.add(cowlick);
-    addSpectacles(pool, headGrp, pool.getClay('#1E293B', 0.28), false, true);
+    addBaseVoxelHair(hairMat, true);
+    const tuft1 = noShadow(new THREE.Mesh(pool.hairTuftGeo, hairMat));
+    tuft1.position.set(3.2, 17.6, 0.8);
+    headGrp.add(tuft1);
+    const tuft2 = noShadow(new THREE.Mesh(pool.hairTuftGeo, hairMat));
+    tuft2.scale.set(0.8, 0.78, 0.8);
+    tuft2.position.set(-2.6, 16.8, 0.4);
+    headGrp.add(tuft2);
+    addVoxelSpectacles(pool, headGrp, pool.getClay('#1E293B'), {
+      lensMat: pool.getGloss('#BAE6FD'),
+    });
     return;
   }
 
   if (archetype === 'BUSINESS_WOMAN') {
-    const darkHair = pool.getClay('#3B2738', 0.48);
-    addBaseDome(darkHair, 0.8);
+    const darkHair = pool.getClay('#463042');
+    addBaseVoxelHair(darkHair, true);
     const chignon = new THREE.Mesh(pool.bunGeo, darkHair);
-    chignon.scale.set(1.25, 1.1, 1.15);
-    chignon.position.set(0, 17.5, -3.2);
+    chignon.scale.set(1.15, 1.0, 1.05);
+    chignon.position.set(0, 18.8, -3.5);
     headGrp.add(chignon);
-    const ribbon = noShadow(new THREE.Mesh(pool.collarRingGeo, pool.getClay('#F9A8D4', 0.46)));
-    ribbon.rotation.x = Math.PI / 2;
-    ribbon.scale.set(1.05, 1.05, 0.8);
-    ribbon.position.set(0, 14.5, -3.2);
+    const ribbon = noShadow(new THREE.Mesh(pool.headbandGeo, pool.getClay('#F472B6')));
+    ribbon.scale.set(0.42, 0.85, 2.6);
+    ribbon.position.set(0, 15.6, -3.5);
     headGrp.add(ribbon);
     return;
   }
 
   if (archetype === 'BUSINESSMAN') {
-    const execHair = pool.getClay('#3D2B24', 0.48);
-    addBaseDome(execHair, 1.0);
-    const wave = noShadow(new THREE.Mesh(pool.bunGeo, execHair));
-    wave.scale.set(1.9, 0.72, 1.3);
-    wave.position.set(-2.5, 14.8, 4.5);
-    headGrp.add(wave);
+    const execHair = pool.getClay('#D4A74A');
+    addBaseVoxelHair(execHair, false);
+    const crest = noShadow(new THREE.Mesh(pool.hairBangGeo, execHair));
+    crest.scale.set(2.1, 1.05, 2.2);
+    crest.position.set(-1.4, 15.6, 4.0);
+    headGrp.add(crest);
     return;
   }
 
   if (archetype === 'COUPLE') {
-    addBaseDome(hairMat, 0.8);
+    addBaseVoxelHair(hairMat, true);
     if (genderHint === 'woman') {
-      ([-13.8, 13.8] as const).forEach((lx) => {
+      ([-14.0, 14.0] as const).forEach((lx) => {
         const lock = noShadow(new THREE.Mesh(pool.hairSideLockGeo, hairDarkMat));
-        lock.scale.set(1.05, 1.45, 1.05);
-        lock.position.set(lx, -4.5, -1.5);
+        lock.scale.set(1.0, 1.15, 1.0);
+        lock.position.set(lx, -5.0, -4.5);
         headGrp.add(lock);
-        const stud = noShadow(new THREE.Mesh(pool.buttonGeo, pool.goldMat));
-        stud.position.set(lx * 1.04, -2.5, 1.4);
-        headGrp.add(stud);
       });
+      const band = noShadow(new THREE.Mesh(pool.headbandGeo, pool.getClay('#F43F5E')));
+      band.position.set(0, 15.6, 2.6);
+      headGrp.add(band);
     } else {
-      const sweep = noShadow(new THREE.Mesh(pool.bunGeo, hairMat));
-      sweep.scale.set(1.85, 0.72, 1.25);
-      sweep.position.set(-1.5, 14.8, 4.2);
-      headGrp.add(sweep);
+      const crest = noShadow(new THREE.Mesh(pool.hairBangGeo, hairMat));
+      crest.scale.set(2.0, 1.0, 2.0);
+      crest.position.set(-1.2, 15.6, 3.8);
+      headGrp.add(crest);
     }
     return;
   }
 
-  // Regular Customer Hairstyles
-  addBaseDome(hairMat, 1.0);
+  // Regular Customer Voxel Hairstyles
+  addBaseVoxelHair(hairMat, hairStyle !== 'cap' && hairStyle !== 'afro');
   if (hairStyle === 'buns') {
     ([-12.5, 12.5] as const).forEach((bx) => {
       const bun = new THREE.Mesh(pool.bunGeo, hairMat);
-      bun.position.set(bx, 14.8, -1.8);
+      bun.scale.setScalar(0.92);
+      bun.position.set(bx, 17.6, -2.0);
       headGrp.add(bun);
-      const tie = noShadow(new THREE.Mesh(pool.collarRingGeo, trimMat));
-      tie.scale.set(0.75, 0.75, 0.6);
-      tie.rotation.y = bx < 0 ? 0.5 : -0.5;
-      tie.position.set(bx * 0.86, 12.5, -1.8);
-      headGrp.add(tie);
     });
   } else if (hairStyle === 'spiky') {
     [
-      [-7.5, 16.5, 2, 0.38],
-      [0, 18.2, 3.2, 0.05],
-      [7.5, 16.2, 1.8, -0.35],
-    ].forEach(([sx, sy, sz, rz]) => {
+      [-8.5, 17.2, 2.2],
+      [0, 18.6, 3.0],
+      [8.5, 17.2, 2.2],
+      [-4.2, 17.8, -4.5],
+      [4.2, 17.8, -4.5],
+    ].forEach(([sx, sy, sz]) => {
       const tuft = noShadow(new THREE.Mesh(pool.hairTuftGeo, hairMat));
-      tuft.rotation.z = rz;
-      tuft.rotation.x = 0.22;
       tuft.position.set(sx, sy, sz);
       headGrp.add(tuft);
     });
   } else if (hairStyle === 'afro') {
-    const offsets: Array<[number, number, number, number]> = [
-      [0, 14.5, -2.5, 2.25],
-      [-10.5, 10.5, -2.5, 1.5],
-      [10.5, 10.5, -2.5, 1.5],
-      [0, 9.5, -10.5, 1.7],
-    ];
-    offsets.forEach(([ax, ay, az, sc]) => {
-      const puff = new THREE.Mesh(pool.bunGeo, hairMat);
-      puff.scale.setScalar(sc);
-      puff.position.set(ax, ay, az);
-      headGrp.add(puff);
-    });
+    const afroMain = new THREE.Mesh(pool.beanieGeo, hairMat);
+    afroMain.scale.set(1.22, 1.35, 1.18);
+    afroMain.position.set(0, 14.5, -1.6);
+    headGrp.add(afroMain);
   } else if (hairStyle === 'bob') {
-    ([-13.5, 13.5] as const).forEach((lx) => {
+    ([-14.0, 14.0] as const).forEach((lx) => {
       const sideBob = noShadow(new THREE.Mesh(pool.hairSideLockGeo, hairDarkMat));
-      sideBob.scale.set(1.12, 1.22, 1.15);
-      sideBob.position.set(lx, -2.5, -1.5);
+      sideBob.position.set(lx, -3.8, -4.2);
       headGrp.add(sideBob);
     });
+    const band = noShadow(new THREE.Mesh(pool.headbandGeo, trimMat));
+    band.position.set(0, 15.6, 2.6);
+    headGrp.add(band);
   } else if (hairStyle === 'cap') {
     const capCrown = new THREE.Mesh(pool.beanieGeo, trimMat);
-    capCrown.scale.set(1.03, 1.0, 1.03);
-    capCrown.position.set(0, 3.2, -0.4);
+    capCrown.scale.set(1.02, 0.92, 1.02);
+    capCrown.position.set(0, 15.2, -0.4);
     headGrp.add(capCrown);
     const brim = noShadow(new THREE.Mesh(pool.capBrimGeo, trimMat));
-    brim.position.set(0, 8.2, 7.6);
+    brim.position.set(0, 11.4, 15.2);
     headGrp.add(brim);
   } else if (hairStyle === 'glasses') {
-    addSpectacles(pool, headGrp, pool.getClay('#1E293B', 0.3));
+    addVoxelSpectacles(pool, headGrp, pool.getClay('#1E293B'), {
+      lensMat: pool.getGloss('#E0F2FE'),
+    });
   } else if (hairStyle === 'beret' || hairStyle === 'beanie') {
     const hat = new THREE.Mesh(pool.beretGeo, trimMat);
-    hat.scale.set(1.12, 0.46, 1.08);
-    hat.position.set(0, 13.5, -1);
+    hat.position.set(0, 16.4, -0.4);
     headGrp.add(hat);
   }
 }

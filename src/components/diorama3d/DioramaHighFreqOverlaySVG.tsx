@@ -30,6 +30,7 @@ export interface DioramaHighFreqOverlaySVGProps {
   drinkCooldownSec: number;
   aiScreenshotMode: boolean;
   tableEditorMode: boolean;
+  use3DCharacters?: boolean;
   isBaseGameInteractive: boolean;
   showingPrevLayout: boolean;
   isStartingPeriod: boolean;
@@ -55,6 +56,7 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   drinkCooldownSec,
   aiScreenshotMode,
   tableEditorMode,
+  use3DCharacters = false,
   isBaseGameInteractive,
   showingPrevLayout,
   isStartingPeriod,
@@ -80,8 +82,11 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
     serverElevY !== 0
       ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY, roomSize)
       : proj.projectFloor(live.server.x, live.server.y, roomSize);
-  const serverHeadX = serverBasePt.x;
-  const serverHeadY = serverBasePt.y - 76 * serverBasePt.scale;
+  const serverHeadPt = use3DCharacters
+    ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY + 158, roomSize)
+    : null;
+  const serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
+  const serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
 
   const coolerCooldownProgress = computeStationCooldownProgress(
     hasDrinkCooler,

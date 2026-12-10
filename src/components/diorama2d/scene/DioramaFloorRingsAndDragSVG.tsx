@@ -114,9 +114,22 @@ export const DioramaDragGhostSVG: React.FC<{
   aiScreenshotMode: boolean;
   dragState: DragState | null;
   elevationY?: number;
-}> = ({ roomSize, aiScreenshotMode, dragState, elevationY = 0 }) => {
+  hide2DCharacterDragGhosts?: boolean;
+}> = ({
+  roomSize,
+  aiScreenshotMode,
+  dragState,
+  elevationY = 0,
+  hide2DCharacterDragGhosts = false,
+}) => {
   const proj = useRoomProjection();
   if (aiScreenshotMode || !dragState) return null;
+  if (
+    hide2DCharacterDragGhosts &&
+    (dragState.type === 'PARTY' || dragState.type === 'STYLIST')
+  ) {
+    return null;
+  }
   const ghostElevY = getDragStateElevationY(dragState) || elevationY;
   const dragGhostPt =
     ghostElevY !== 0

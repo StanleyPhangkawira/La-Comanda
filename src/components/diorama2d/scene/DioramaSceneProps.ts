@@ -30,6 +30,7 @@ export interface DioramaPerspectiveSceneSVGProps {
   server: DioramaServerActorState;
   showAllStations: boolean;
   hideHighFreqInScene?: boolean;
+  hide2DCharacterDragGhosts?: boolean;
   tablePerspective?: boolean;
   hasDrinkCooler?: boolean;
   hasPodium?: boolean;

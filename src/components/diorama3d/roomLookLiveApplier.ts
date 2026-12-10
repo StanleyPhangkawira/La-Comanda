@@ -46,6 +46,7 @@ export interface RoomLookLiveTracker {
     elapsedSec: number;
     layoutKey: string;
     hasDynamicMovers: boolean;
+    hasRealTimeMovers?: boolean;
   }) => void;
   invalidate: () => void;
 }
@@ -300,6 +301,7 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
     elapsedSec,
     layoutKey,
     hasDynamicMovers,
+    hasRealTimeMovers = false,
   }) => {
     const isStylizedPbr = Boolean(handles.mats?.stylizedPbr && !isExperimental);
     if (isStylizedPbr) {
@@ -326,15 +328,16 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
           rebuiltScene
         );
         lastShadowUpdateSec = elapsedSec;
-      } else if (
-        renderer.shadowMap.enabled &&
-        !renderer.shadowMap.autoUpdate &&
-        hasDynamicMovers &&
-        elapsedSec - lastShadowUpdateSec >= 0.14
-      ) {
-        // Throttled ~7Hz shadow-map refresh only while 3D movers animate; 0Hz when static!
-        renderer.shadowMap.needsUpdate = true;
-        lastShadowUpdateSec = elapsedSec;
+      } else if (renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
+        if (hasRealTimeMovers) {
+          // Real-time 60fps shadow tracking whenever the server walks, chef moves, or 3D characters are dragged
+          renderer.shadowMap.needsUpdate = true;
+          lastShadowUpdateSec = elapsedSec;
+        } else if (hasDynamicMovers && elapsedSec - lastShadowUpdateSec >= 0.14) {
+          // Lightweight ~7Hz shadow refresh for gentle idle breathing; 0Hz when static/Room Editor
+          renderer.shadowMap.needsUpdate = true;
+          lastShadowUpdateSec = elapsedSec;
+        }
       }
     }
 

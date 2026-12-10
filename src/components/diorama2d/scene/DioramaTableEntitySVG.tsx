@@ -33,6 +33,7 @@ export interface DioramaTableEntitySVGProps {
   effectiveCleanProgress: number;
   isHovered: boolean;
   activeDrag: DragState | null;
+  hide2DCharacterDragGhosts?: boolean;
   hasHeldTrayForThisTable: boolean;
   hasClickHandler: boolean;
   onClickTableEntity: (slot: TableSlot) => void;
@@ -51,6 +52,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   effectiveCleanProgress,
   isHovered,
   activeDrag,
+  hide2DCharacterDragGhosts = false,
   hasHeldTrayForThisTable,
   hasClickHandler,
   onClickTableEntity,
@@ -114,18 +116,20 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
         onClickTableEntity(slot);
       }}
     >
-      <DioramaTableSeatsAndMenusSVG
-        slot={slot}
-        roomSize={roomSize}
-        st={st}
-        p={p}
-        invScale={invScale}
-        seatElevY={seatElevY}
-        seatedCustomerOffsetY={-14}
-        customerScaleMult={customerScaleMult}
-        activeDrag={activeDrag}
-        projectLocal={projectLocal}
-      />
+      {!hide2DCharacterDragGhosts && (
+        <DioramaTableSeatsAndMenusSVG
+          slot={slot}
+          roomSize={roomSize}
+          st={st}
+          p={p}
+          invScale={invScale}
+          seatElevY={seatElevY}
+          seatedCustomerOffsetY={-14}
+          customerScaleMult={customerScaleMult}
+          activeDrag={activeDrag}
+          projectLocal={projectLocal}
+        />
+      )}
 
       {/* 3D Transparent Click Hitbox */}
       <rect

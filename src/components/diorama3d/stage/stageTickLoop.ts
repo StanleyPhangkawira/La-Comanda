@@ -101,7 +101,14 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   let cachedFloorSlabs: ReturnType<typeof resolveCanonicalFloorSlabs> | undefined;
   let lastArchDecorKey = '';
   let lastEditorActive = false;
+  let prevServerX = Number.NaN;
+  let prevServerY = Number.NaN;
+  let prevServerDir = '';
+  let prevChefX = Number.NaN;
+  let prevChefY = Number.NaN;
+  let prevDragSig = '';
   const sharedCasterGroups: Array<THREE.Object3D | null | undefined> = [
+    null,
     null,
     null,
     null,
@@ -129,6 +136,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     }
 
     let frameOutage = false;
+    let hasRealTime3DMovers = false;
     if (snap) {
       const liveSim = floorSimStoreRef?.current?.getState();
       const liveSlots =
@@ -288,6 +296,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       sharedCasterGroups[3] = h.stairsMgr?.group;
       sharedCasterGroups[4] = h.fencesMgr?.group;
       sharedCasterGroups[5] = wallPanelsMgr?.group;
+      sharedCasterGroups[6] = h.people3DMgr?.group;
       h.shadowCatcherMgr?.sync({
         active: !usePbrLightingRef.current && !isExperimentalRef.current && shadowEnabledByConfig,
         dims: latestDims,
@@ -402,8 +411,42 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         chef: liveChef,
         stylistAvailable: liveStylistAvail,
         showAllStations: snap.showAllStations,
+        activeDrag: snap.activeDrag,
         elapsedSec,
       });
+
+      if (use3DCharacters && actorsVisible) {
+        const svMoved =
+          Math.abs(liveServer.x - prevServerX) > 0.05 ||
+          Math.abs(liveServer.y - prevServerY) > 0.05 ||
+          liveServer.direction !== prevServerDir ||
+          (liveServer.activeTask !== null && liveServer.taskWaitSec <= 0 && liveServer.waypoints.length > 0);
+        const chX = liveChef?.x ?? 0;
+        const chY = liveChef?.y ?? 0;
+        const chMoved =
+          Math.abs(chX - prevChefX) > 0.05 ||
+          Math.abs(chY - prevChefY) > 0.05 ||
+          liveChef?.state === 'WALKING_TO_PASS' ||
+          liveChef?.state === 'WALKING_TO_STOVE';
+        const is3DDragActive =
+          snap.activeDrag?.type === 'PARTY' || snap.activeDrag?.type === 'STYLIST';
+        const dragSig = is3DDragActive
+          ? `${snap.activeDrag!.type}|${Math.round(snap.activeDrag!.svgX)}|${Math.round(snap.activeDrag!.svgY)}|${
+              snap.activeDrag!.type === 'PARTY' ? snap.activeDrag!.hoveredTableIdx ?? -1 : 0
+            }`
+          : '';
+        const dragChanged = is3DDragActive || dragSig !== prevDragSig;
+        const stylistDecorating = liveSlots.some(
+          (s) => (s.decorSetupTimerSec ?? 0) > 0 || (s.decorFinishTimerSec ?? 0) > 0
+        );
+        hasRealTime3DMovers = svMoved || chMoved || dragChanged || stylistDecorating;
+        prevServerX = liveServer.x;
+        prevServerY = liveServer.y;
+        prevServerDir = liveServer.direction;
+        prevChefX = chX;
+        prevChefY = chY;
+        prevDragSig = dragSig;
+      }
     }
 
     const enableStylizedBloom = Boolean(h.mats?.stylizedPbr && !isExperimentalRef.current);
@@ -422,6 +465,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       elapsedSec,
       layoutKey: lastArchDecorKey,
       hasDynamicMovers: has3DMovers,
+      hasRealTimeMovers: has3DMovers && hasRealTime3DMovers,
     });
     if (postProcessing) {
       postProcessing.render(scene, cam, enableStylizedBloom, frameOutage);

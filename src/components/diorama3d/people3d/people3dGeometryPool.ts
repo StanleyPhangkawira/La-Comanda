@@ -1,410 +1,213 @@
 import * as THREE from 'three';
 import { ServerDirection } from '../../../types/game';
-import { EYE_INK } from '../../characters/characterPalettes';
 import { World1UnlitMaterialPool } from '../world1LightingAndMats';
-import { mergeStaticMeshesByMaterial } from '../geometryBatchHelper';
+import {
+  buildSculptedCharacterFace,
+  CharacterFaceHandles,
+} from './people3dFaceBuilder';
+import {
+  createPeople3DMaterialFactory,
+  People3DMaterialFactory,
+} from './people3dMaterialFactory';
+
+export type { CharacterFaceHandles as ChibiFaceHandles };
+
+/**
+ * Option 1: 2.5D Oblique Character Tilt (Zelda / Brawl Stars / voxel diner style).
+ * Keeps our exact original camera untouched while leaning every 3D voxel character
+ * smoothly back around their feet/seat (y = 0) so faces & outfits read at a crisp ~32° angle!
+ */
+export const PEOPLE3D_STAND_TILT_X = -0.56; // ~32°
+export const PEOPLE3D_SEATED_TILT_X = -0.46; // ~26°
 
 export function directionToYaw(dir: ServerDirection | 'left' | 'right' | 'up' | 'down'): number {
   switch (dir) {
     case 'up':
-      return Math.PI;
+      return Math.PI * 0.88;
     case 'left':
-      return -Math.PI / 2;
+      return -Math.PI * 0.36;
     case 'right':
-      return Math.PI / 2;
+      return Math.PI * 0.36;
     default:
       return 0;
   }
 }
 
-export interface ChibiFaceHandles {
-  neutralGrp: THREE.Group;
-  happyGrp: THREE.Group;
-  angryGrp: THREE.Group;
-}
-
-export interface People3DGeometryPool {
+export interface People3DGeometryPool extends People3DMaterialFactory {
   shadowGeo: THREE.PlaneGeometry;
-  headGeo: THREE.SphereGeometry;
-  earGeo: THREE.SphereGeometry;
-  noseGeo: THREE.SphereGeometry;
-  eyeGeo: THREE.SphereGeometry;
-  eyeSpecGeo: THREE.SphereGeometry;
-  cheekGeo: THREE.SphereGeometry;
-  smileGeo: THREE.TorusGeometry;
-  browGeo: THREE.CapsuleGeometry;
-  torsoGeo: THREE.LatheGeometry;
-  skirtTorsoGeo: THREE.LatheGeometry;
-  collarRingGeo: THREE.TorusGeometry;
-  neckGeo: THREE.CylinderGeometry;
-  armSleeveGeo: THREE.CapsuleGeometry;
-  forearmGeo: THREE.CapsuleGeometry;
-  handGeo: THREE.SphereGeometry;
-  legGeo: THREE.CapsuleGeometry;
-  shoeGeo: THREE.CapsuleGeometry;
-  shoeSoleGeo: THREE.CylinderGeometry;
+  headGeo: THREE.BoxGeometry;
+  facePatchGeo: THREE.PlaneGeometry;
+  earGeo: THREE.BoxGeometry;
 
-  hairDomeGeo: THREE.SphereGeometry;
-  hairBackDropGeo: THREE.SphereGeometry;
-  hairSideLockGeo: THREE.CapsuleGeometry;
-  hairTuftGeo: THREE.ConeGeometry;
-  bunGeo: THREE.SphereGeometry;
-  capBrimGeo: THREE.CylinderGeometry;
-  beretGeo: THREE.SphereGeometry;
-  beanieGeo: THREE.SphereGeometry;
-  beanieCuffGeo: THREE.TorusGeometry;
-  strawBrimGeo: THREE.CylinderGeometry;
-  strawCrownGeo: THREE.CylinderGeometry;
-  headbandGeo: THREE.TorusGeometry;
-  toqueBandGeo: THREE.CylinderGeometry;
+  torsoGeo: THREE.BoxGeometry;
+  skirtLowerGeo: THREE.BoxGeometry;
+  seatedSkirtLowerGeo: THREE.BoxGeometry;
+  collarGeo: THREE.BoxGeometry;
+  neckGeo: THREE.BoxGeometry;
+  armSleeveGeo: THREE.BoxGeometry;
+  forearmGeo: THREE.BoxGeometry;
+  handGeo: THREE.BoxGeometry;
+  legGeo: THREE.BoxGeometry;
+  seatedThighGeo: THREE.BoxGeometry;
+  seatedCalfGeo: THREE.BoxGeometry;
+  shoeGeo: THREE.BoxGeometry;
+  shoeSoleGeo: THREE.BoxGeometry;
 
-  glassesRingGeo: THREE.TorusGeometry;
-  glassesBridgeGeo: THREE.CylinderGeometry;
-  tieGeo: THREE.ConeGeometry;
-  bowWingGeo: THREE.ConeGeometry;
-  scarfRingGeo: THREE.TorusGeometry;
+  hairTopGeo: THREE.BoxGeometry;
+  hairBackGeo: THREE.BoxGeometry;
+  hairSideGeo: THREE.BoxGeometry;
+  hairBangGeo: THREE.BoxGeometry;
+  hairSideLockGeo: THREE.BoxGeometry;
+  hairTuftGeo: THREE.BoxGeometry;
+  bunGeo: THREE.BoxGeometry;
+  capBrimGeo: THREE.BoxGeometry;
+  beretGeo: THREE.BoxGeometry;
+  beanieGeo: THREE.BoxGeometry;
+  beanieCuffGeo: THREE.BoxGeometry;
+  strawBrimGeo: THREE.BoxGeometry;
+  strawCrownGeo: THREE.BoxGeometry;
+  strawBandGeo: THREE.BoxGeometry;
+  headbandGeo: THREE.BoxGeometry;
+  toqueBandGeo: THREE.BoxGeometry;
+
+  glassesFrameGeo: THREE.BoxGeometry;
+  glassesLensGeo: THREE.BoxGeometry;
+  glassesBridgeGeo: THREE.BoxGeometry;
+  tieGeo: THREE.BoxGeometry;
+  bowWingGeo: THREE.BoxGeometry;
+  beltGeo: THREE.BoxGeometry;
   pocketGeo: THREE.BoxGeometry;
-  penGeo: THREE.CylinderGeometry;
+  penGeo: THREE.BoxGeometry;
   cameraBodyGeo: THREE.BoxGeometry;
-  cameraLensGeo: THREE.CylinderGeometry;
-  buttonGeo: THREE.SphereGeometry;
-  starPinGeo: THREE.OctahedronGeometry;
-  mustacheWingGeo: THREE.CapsuleGeometry;
-  apronFrontGeo: THREE.CylinderGeometry;
-  trayGeo: THREE.CylinderGeometry;
-  plateGeo: THREE.CylinderGeometry;
-  clocheGeo: THREE.SphereGeometry;
-  foodMoundGeo: THREE.SphereGeometry;
-  cupGeo: THREE.CylinderGeometry;
-  strawGeo: THREE.CylinderGeometry;
-  candleGeo: THREE.CylinderGeometry;
-  flameGeo: THREE.ConeGeometry;
+  cameraLensGeo: THREE.BoxGeometry;
+  buttonGeo: THREE.BoxGeometry;
+  starPinGeo: THREE.BoxGeometry;
+  mustacheWingGeo: THREE.BoxGeometry;
+  apronFrontGeo: THREE.BoxGeometry;
+  paletteGeo: THREE.BoxGeometry;
+  trayGeo: THREE.BoxGeometry;
+  plateGeo: THREE.BoxGeometry;
+  clocheGeo: THREE.BoxGeometry;
+  foodMoundGeo: THREE.BoxGeometry;
+  cupGeo: THREE.BoxGeometry;
+  strawGeo: THREE.BoxGeometry;
+  candleGeo: THREE.BoxGeometry;
+  flameGeo: THREE.BoxGeometry;
   bookHalfGeo: THREE.BoxGeometry;
   spongeGeo: THREE.BoxGeometry;
-
-  getClay: (hex: string, roughness?: number) => THREE.Material;
-  getGloss: (hex: string) => THREE.Material;
-  getMetal: (hex: string, roughness?: number) => THREE.Material;
-  eyeMat: THREE.Material;
-  whiteMat: THREE.Material;
-  creamMat: THREE.Material;
-  darkShoeMat: THREE.Material;
-  silverMat: THREE.Material;
-  goldMat: THREE.Material;
-  shadowMat: THREE.MeshBasicMaterial;
-  isStylizedPbr: boolean;
 
   addSculptedFace: (
     headGrp: THREE.Group,
     cheekHex: string,
     skinHex: string,
     browHex: string,
-    trackLocal?: (g: THREE.BufferGeometry) => void
-  ) => ChibiFaceHandles;
-}
-
-function createChibiTorsoLathe(flaredSkirt: boolean): THREE.LatheGeometry {
-  const pts = flaredSkirt
-    ? [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(11.8, 0.5),
-        new THREE.Vector2(11.5, 5.5),
-        new THREE.Vector2(9.4, 12.5),
-        new THREE.Vector2(9.6, 17.5),
-        new THREE.Vector2(7.6, 20.8),
-        new THREE.Vector2(4.2, 21.8),
-        new THREE.Vector2(0, 22),
-      ]
-    : [
-        new THREE.Vector2(0, 0),
-        new THREE.Vector2(9.4, 0.8),
-        new THREE.Vector2(10.8, 5.5),
-        new THREE.Vector2(10.5, 13.5),
-        new THREE.Vector2(9.2, 18.8),
-        new THREE.Vector2(6.8, 21.2),
-        new THREE.Vector2(4.2, 21.8),
-        new THREE.Vector2(0, 22),
-      ];
-  const geo = new THREE.LatheGeometry(pts, 11);
-  geo.computeVertexNormals();
-  return geo;
+    trackLocal?: (g: THREE.BufferGeometry) => void,
+    hasFreckles?: boolean,
+    isFeminine?: boolean
+  ) => CharacterFaceHandles;
 }
 
 /**
- * Shared low-poly, high-charm Pixar/toy-clay chibi geometry & material pool.
- * Segment counts are carefully tuned for smooth toy-vinyl shading at ~65% fewer triangles,
- * with larger camera-readable eyes/blushes/smiles and per-face draw-call batching.
+ * Shared 100% blocky voxel 3D character geometry & bright material pool matching the
+ * crisp, charming voxel diner aesthetic (standing ~100 world units, head width ~30).
  */
 export function createPeople3DGeometryPool(
   mats: World1UnlitMaterialPool,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(m: T) => T
 ): People3DGeometryPool {
-  const isStylizedPbr = Boolean(mats.stylizedPbr);
-  const matCache = new Map<string, THREE.Material>();
+  const matFactory = createPeople3DMaterialFactory(mats, trackMat);
 
-  const getClay = (hex: string, roughness = 0.56): THREE.Material => {
-    const key = `clay|${hex}|${roughness.toFixed(2)}`;
-    const cached = matCache.get(key);
-    if (cached) return cached;
-    const mat = isStylizedPbr
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(hex),
-            roughness,
-            metalness: 0.02,
-            envMapIntensity: 0.38,
-          })
-        )
-      : mats.getSolid(hex);
-    matCache.set(key, mat);
-    return mat;
-  };
+  // Pure blocky voxel anatomy (BoxGeometry primitives)
+  const shadowGeo = trackGeo(new THREE.PlaneGeometry(42, 32));
+  const headGeo = trackGeo(new THREE.BoxGeometry(26, 23, 24));
+  const facePatchGeo = trackGeo(new THREE.PlaneGeometry(25.2, 22.2));
+  const earGeo = trackGeo(new THREE.BoxGeometry(2.8, 5.4, 4.6));
 
-  const getGloss = (hex: string): THREE.Material => {
-    const key = `gloss|${hex}`;
-    const cached = matCache.get(key);
-    if (cached) return cached;
-    const mat = isStylizedPbr
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(hex),
-            roughness: 0.12,
-            metalness: 0.06,
-            envMapIntensity: 0.95,
-          })
-        )
-      : mats.getSolid(hex);
-    matCache.set(key, mat);
-    return mat;
-  };
+  const torsoGeo = trackGeo(new THREE.BoxGeometry(20.5, 27.0, 12.6));
+  const skirtLowerGeo = trackGeo(new THREE.BoxGeometry(23.5, 14.0, 15.0));
+  const seatedSkirtLowerGeo = trackGeo(new THREE.BoxGeometry(22.5, 9.0, 14.5));
+  const collarGeo = trackGeo(new THREE.BoxGeometry(11.0, 3.2, 13.2));
+  const neckGeo = trackGeo(new THREE.BoxGeometry(9.0, 4.5, 8.0));
 
-  const getMetal = (hex: string, roughness = 0.24): THREE.Material => {
-    const key = `metal|${hex}|${roughness.toFixed(2)}`;
-    const cached = matCache.get(key);
-    if (cached) return cached;
-    const mat = isStylizedPbr
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(hex),
-            roughness,
-            metalness: 0.68,
-            envMapIntensity: 1.05,
-          })
-        )
-      : mats.getSolid(hex);
-    matCache.set(key, mat);
-    return mat;
-  };
+  const armSleeveGeo = trackGeo(new THREE.BoxGeometry(6.2, 11.0, 6.8));
+  const forearmGeo = trackGeo(new THREE.BoxGeometry(5.6, 10.6, 6.0));
+  const handGeo = trackGeo(new THREE.BoxGeometry(5.6, 4.8, 5.8));
 
-  // Sculpted low-poly core anatomy (smooth silhouettes, ~65% lighter vertex budgets!)
-  const shadowGeo = trackGeo(new THREE.PlaneGeometry(46, 36));
-  const headGeo = trackGeo(new THREE.SphereGeometry(14.8, 13, 10));
-  const earGeo = trackGeo(new THREE.SphereGeometry(3.4, 6, 5));
-  const noseGeo = trackGeo(new THREE.SphereGeometry(2.0, 6, 5));
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(2.85, 8, 6));
-  const eyeSpecGeo = trackGeo(new THREE.SphereGeometry(1.1, 6, 5));
-  const cheekGeo = trackGeo(new THREE.SphereGeometry(3.0, 6, 5));
-  const smileGeo = trackGeo(new THREE.TorusGeometry(3.2, 0.72, 5, 8, Math.PI));
-  const browGeo = trackGeo(new THREE.CapsuleGeometry(0.85, 4.0, 2, 5));
-  const torsoGeo = trackGeo(createChibiTorsoLathe(false));
-  const skirtTorsoGeo = trackGeo(createChibiTorsoLathe(true));
-  const collarRingGeo = trackGeo(new THREE.TorusGeometry(6.3, 1.75, 5, 10));
-  const neckGeo = trackGeo(new THREE.CylinderGeometry(4.4, 5.2, 5, 8));
-  const armSleeveGeo = trackGeo(new THREE.CapsuleGeometry(3.4, 5.4, 2, 6));
-  const forearmGeo = trackGeo(new THREE.CapsuleGeometry(2.8, 5.0, 2, 6));
-  const handGeo = trackGeo(new THREE.SphereGeometry(3.3, 6, 5));
-  const legGeo = trackGeo(new THREE.CapsuleGeometry(3.5, 5.8, 2, 6));
-  const shoeGeo = trackGeo(new THREE.CapsuleGeometry(3.5, 4.4, 2, 6));
-  const shoeSoleGeo = trackGeo(new THREE.CylinderGeometry(4.1, 4.3, 1.8, 8));
+  const legGeo = trackGeo(new THREE.BoxGeometry(7.6, 20.0, 8.2));
+  const seatedThighGeo = trackGeo(new THREE.BoxGeometry(7.6, 7.2, 14.0));
+  const seatedCalfGeo = trackGeo(new THREE.BoxGeometry(7.2, 16.5, 7.6));
+  const shoeGeo = trackGeo(new THREE.BoxGeometry(8.0, 4.6, 11.2));
+  const shoeSoleGeo = trackGeo(new THREE.BoxGeometry(8.4, 1.4, 11.8));
 
-  // Hair & headwear
-  const hairDomeGeo = trackGeo(new THREE.SphereGeometry(15.5, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56));
-  const hairBackDropGeo = trackGeo(new THREE.SphereGeometry(14.8, 10, 8));
-  const hairSideLockGeo = trackGeo(new THREE.CapsuleGeometry(3.6, 8.5, 2, 6));
-  const hairTuftGeo = trackGeo(new THREE.ConeGeometry(4.4, 9.5, 6));
-  const bunGeo = trackGeo(new THREE.SphereGeometry(6.2, 8, 6));
-  const capBrimGeo = trackGeo(new THREE.CylinderGeometry(13.8, 14.8, 2.4, 10, 1, false, -Math.PI * 0.42, Math.PI * 0.84));
-  const beretGeo = trackGeo(new THREE.SphereGeometry(14.8, 11, 8));
-  const beanieGeo = trackGeo(new THREE.SphereGeometry(15.5, 11, 8, 0, Math.PI * 2, 0, Math.PI * 0.54));
-  const beanieCuffGeo = trackGeo(new THREE.TorusGeometry(14.2, 2.8, 5, 12));
-  const strawBrimGeo = trackGeo(new THREE.CylinderGeometry(21.5, 22.5, 2.2, 14));
-  const strawCrownGeo = trackGeo(new THREE.CylinderGeometry(12.6, 13.8, 10.5, 12));
-  const headbandGeo = trackGeo(new THREE.TorusGeometry(14.8, 1.85, 5, 12));
-  const toqueBandGeo = trackGeo(new THREE.CylinderGeometry(12.2, 13.4, 10.5, 12));
+  // Stepped blocky voxel hair & headwear
+  const hairTopGeo = trackGeo(new THREE.BoxGeometry(28.4, 7.2, 26.4));
+  const hairBackGeo = trackGeo(new THREE.BoxGeometry(28.4, 18.0, 6.2));
+  const hairSideGeo = trackGeo(new THREE.BoxGeometry(2.8, 10.4, 15.0));
+  const hairBangGeo = trackGeo(new THREE.BoxGeometry(11.0, 4.2, 3.4));
+  const hairSideLockGeo = trackGeo(new THREE.BoxGeometry(4.6, 16.0, 10.0));
+  const hairTuftGeo = trackGeo(new THREE.BoxGeometry(5.2, 7.4, 5.2));
+  const bunGeo = trackGeo(new THREE.BoxGeometry(9.2, 9.0, 9.0));
+  const capBrimGeo = trackGeo(new THREE.BoxGeometry(26.0, 2.8, 12.0));
+  const beretGeo = trackGeo(new THREE.BoxGeometry(29.0, 6.4, 27.0));
+  const beanieGeo = trackGeo(new THREE.BoxGeometry(28.2, 11.0, 26.2));
+  const beanieCuffGeo = trackGeo(new THREE.BoxGeometry(29.6, 4.4, 27.6));
+  const strawBrimGeo = trackGeo(new THREE.BoxGeometry(40.0, 3.0, 36.0));
+  const strawCrownGeo = trackGeo(new THREE.BoxGeometry(24.0, 7.2, 22.0));
+  const strawBandGeo = trackGeo(new THREE.BoxGeometry(25.2, 3.2, 23.2));
+  const headbandGeo = trackGeo(new THREE.BoxGeometry(29.4, 3.2, 4.2));
+  const toqueBandGeo = trackGeo(new THREE.BoxGeometry(25.0, 7.0, 23.0));
 
-  // Accessories & props
-  const glassesRingGeo = trackGeo(new THREE.TorusGeometry(4.5, 0.82, 5, 10));
-  const glassesBridgeGeo = trackGeo(new THREE.CylinderGeometry(0.7, 0.7, 3.2, 5));
-  const tieGeo = trackGeo(new THREE.ConeGeometry(2.7, 11.5, 5));
-  const bowWingGeo = trackGeo(new THREE.ConeGeometry(2.8, 4.8, 4));
-  const scarfRingGeo = trackGeo(new THREE.TorusGeometry(7.6, 2.3, 5, 10));
-  const pocketGeo = trackGeo(new THREE.BoxGeometry(5.2, 5.4, 1.4));
-  const penGeo = trackGeo(new THREE.CylinderGeometry(0.68, 0.68, 5.2, 5));
-  const cameraBodyGeo = trackGeo(new THREE.BoxGeometry(9.4, 6.4, 4.6));
-  const cameraLensGeo = trackGeo(new THREE.CylinderGeometry(2.4, 2.6, 3.4, 8));
-  const buttonGeo = trackGeo(new THREE.SphereGeometry(1.15, 5, 4));
-  const starPinGeo = trackGeo(new THREE.OctahedronGeometry(2.2, 0));
-  const mustacheWingGeo = trackGeo(new THREE.CapsuleGeometry(1.75, 4.4, 2, 5));
-  const apronFrontGeo = trackGeo(new THREE.CylinderGeometry(10.9, 12.0, 14, 10, 1, true, -Math.PI * 0.36, Math.PI * 0.72));
-  const trayGeo = trackGeo(new THREE.CylinderGeometry(14.5, 13.2, 2.2, 12));
-  const plateGeo = trackGeo(new THREE.CylinderGeometry(10.2, 8.6, 1.8, 10));
-  const clocheGeo = trackGeo(new THREE.SphereGeometry(9.5, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.52));
-  const foodMoundGeo = trackGeo(new THREE.SphereGeometry(5.6, 8, 6));
-  const cupGeo = trackGeo(new THREE.CylinderGeometry(4.2, 3.2, 8.8, 8));
-  const strawGeo = trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 7.5, 5));
-  const candleGeo = trackGeo(new THREE.CylinderGeometry(1.8, 2.0, 9.5, 7));
-  const flameGeo = trackGeo(new THREE.ConeGeometry(2.0, 4.8, 6));
-  const bookHalfGeo = trackGeo(new THREE.BoxGeometry(8.6, 11.5, 1.3));
-  const spongeGeo = trackGeo(new THREE.BoxGeometry(7.2, 4.0, 5.2));
+  // Blocky voxel accessories & props
+  const glassesFrameGeo = trackGeo(new THREE.BoxGeometry(8.4, 6.8, 1.6));
+  const glassesLensGeo = trackGeo(new THREE.BoxGeometry(6.6, 5.0, 1.8));
+  const glassesBridgeGeo = trackGeo(new THREE.BoxGeometry(4.0, 1.4, 1.6));
+  const tieGeo = trackGeo(new THREE.BoxGeometry(3.4, 15.0, 1.6));
+  const bowWingGeo = trackGeo(new THREE.BoxGeometry(4.2, 3.0, 1.6));
+  const beltGeo = trackGeo(new THREE.BoxGeometry(21.8, 3.2, 13.8));
+  const pocketGeo = trackGeo(new THREE.BoxGeometry(4.8, 4.8, 1.4));
+  const penGeo = trackGeo(new THREE.BoxGeometry(1.3, 5.4, 1.3));
+  const cameraBodyGeo = trackGeo(new THREE.BoxGeometry(10.0, 6.4, 4.6));
+  const cameraLensGeo = trackGeo(new THREE.BoxGeometry(4.2, 4.2, 3.2));
+  const buttonGeo = trackGeo(new THREE.BoxGeometry(2.0, 2.0, 1.4));
+  const starPinGeo = trackGeo(new THREE.BoxGeometry(3.4, 3.4, 1.6));
+  const mustacheWingGeo = trackGeo(new THREE.BoxGeometry(6.0, 2.8, 2.4));
+  const apronFrontGeo = trackGeo(new THREE.BoxGeometry(17.0, 19.5, 1.8));
+  const paletteGeo = trackGeo(new THREE.BoxGeometry(10.0, 8.2, 1.6));
+  const trayGeo = trackGeo(new THREE.BoxGeometry(24.0, 2.2, 20.0));
+  const plateGeo = trackGeo(new THREE.BoxGeometry(16.0, 1.8, 16.0));
+  const clocheGeo = trackGeo(new THREE.BoxGeometry(14.5, 7.5, 14.5));
+  const foodMoundGeo = trackGeo(new THREE.BoxGeometry(9.0, 4.4, 9.0));
+  const cupGeo = trackGeo(new THREE.BoxGeometry(6.4, 8.2, 6.4));
+  const strawGeo = trackGeo(new THREE.BoxGeometry(1.1, 7.0, 1.1));
+  const candleGeo = trackGeo(new THREE.BoxGeometry(3.4, 9.0, 3.4));
+  const flameGeo = trackGeo(new THREE.BoxGeometry(2.8, 4.4, 2.8));
+  const bookHalfGeo = trackGeo(new THREE.BoxGeometry(8.6, 11.2, 1.4));
+  const spongeGeo = trackGeo(new THREE.BoxGeometry(7.2, 3.8, 5.0));
 
-  const eyeMat = getGloss(EYE_INK);
-  const whiteMat = getClay('#FFFDF7', 0.5);
-  const creamMat = getClay('#FAF0DD', 0.6);
-  const darkShoeMat = getClay('#3B2328', 0.44);
-  const silverMat = getMetal('#DCE4EE', 0.2);
-  const goldMat = getMetal('#F5BE4F', 0.24);
-  const shadowMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      map: mats.softShadowTex,
-      transparent: true,
-      depthWrite: false,
-    })
-  );
-
-  const addSculptedFace = (
-    headGrp: THREE.Group,
-    cheekHex: string,
-    skinHex: string,
-    browHex: string,
-    trackLocal?: (g: THREE.BufferGeometry) => void
-  ): ChibiFaceHandles => {
-    const skinMat = getClay(skinHex, 0.54);
-    const cheekMat = getClay(cheekHex, 0.66);
-    const browMat = getClay(browHex, 0.6);
-    const specMat = getGloss('#FFFFFF');
-
-    // Rounded ears + cute nose bump (positioned slightly higher for crisp 45° diorama readability)
-    ([-14.3, 14.3] as const).forEach((ex) => {
-      const ear = new THREE.Mesh(earGeo, skinMat);
-      ear.scale.set(0.68, 1.0, 0.78);
-      ear.position.set(ex, 0.6, 0.5);
-      ear.userData.skipPbrShadowCast = true;
-      headGrp.add(ear);
-    });
-    const nose = new THREE.Mesh(noseGeo, skinMat);
-    nose.scale.set(1.0, 0.85, 0.9);
-    nose.position.set(0, -0.2, 14.5);
-    nose.userData.skipPbrShadowCast = true;
-    headGrp.add(nose);
-
-    ([-8.5, 8.5] as const).forEach((cx) => {
-      const cheek = new THREE.Mesh(cheekGeo, cheekMat);
-      cheek.scale.set(1.25, 0.68, 0.34);
-      cheek.position.set(cx, -1.8, 12.8);
-      cheek.userData.skipPbrShadowCast = true;
-      headGrp.add(cheek);
-    });
-
-    // 1. Neutral / Friendly Expression
-    const neutralGrp = new THREE.Group();
-    neutralGrp.name = 'face_neutral';
-    ([-5.5, 5.5] as const).forEach((ex) => {
-      const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.scale.set(0.96, 1.2, 0.72);
-      eye.position.set(ex, 2.0, 13.4);
-      eye.userData.skipPbrShadowCast = true;
-      neutralGrp.add(eye);
-
-      const spec = new THREE.Mesh(eyeSpecGeo, specMat);
-      spec.position.set(ex + 1.0, 3.1, 15.2);
-      spec.userData.skipPbrShadowCast = true;
-      neutralGrp.add(spec);
-
-      const brow = new THREE.Mesh(browGeo, browMat);
-      brow.rotation.z = Math.PI / 2 + (ex < 0 ? 0.1 : -0.1);
-      brow.position.set(ex, 6.2, 13.4);
-      brow.userData.skipPbrShadowCast = true;
-      neutralGrp.add(brow);
-    });
-    const smile = new THREE.Mesh(smileGeo, eyeMat);
-    smile.rotation.z = Math.PI;
-    smile.position.set(0, -2.0, 13.6);
-    smile.userData.skipPbrShadowCast = true;
-    neutralGrp.add(smile);
-    mergeStaticMeshesByMaterial(neutralGrp, trackLocal);
-    headGrp.add(neutralGrp);
-
-    // 2. Happy / Celebrating Expression
-    const happyGrp = new THREE.Group();
-    happyGrp.name = 'face_happy';
-    ([-5.5, 5.5] as const).forEach((ex) => {
-      const arc = new THREE.Mesh(smileGeo, eyeMat);
-      arc.scale.set(0.88, 0.86, 0.9);
-      arc.position.set(ex, 2.0, 13.8);
-      arc.userData.skipPbrShadowCast = true;
-      happyGrp.add(arc);
-    });
-    const bigSmile = new THREE.Mesh(smileGeo, eyeMat);
-    bigSmile.rotation.z = Math.PI;
-    bigSmile.scale.set(1.24, 1.26, 1.0);
-    bigSmile.position.set(0, -1.8, 13.7);
-    bigSmile.userData.skipPbrShadowCast = true;
-    happyGrp.add(bigSmile);
-    mergeStaticMeshesByMaterial(happyGrp, trackLocal);
-    happyGrp.visible = false;
-    headGrp.add(happyGrp);
-
-    // 3. Angry / Impatient Expression
-    const angryGrp = new THREE.Group();
-    angryGrp.name = 'face_angry';
-    ([-5.5, 5.5] as const).forEach((ex) => {
-      const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.scale.set(0.95, 1.02, 0.72);
-      eye.position.set(ex, 1.6, 13.4);
-      eye.userData.skipPbrShadowCast = true;
-      angryGrp.add(eye);
-
-      const brow = new THREE.Mesh(browGeo, eyeMat);
-      brow.rotation.z = Math.PI / 2 + (ex < 0 ? -0.44 : 0.44);
-      brow.position.set(ex, 5.6, 14.0);
-      brow.userData.skipPbrShadowCast = true;
-      angryGrp.add(brow);
-    });
-    const frown = new THREE.Mesh(smileGeo, eyeMat);
-    frown.scale.set(0.95, 0.85, 0.9);
-    frown.position.set(0, -4.4, 13.6);
-    frown.userData.skipPbrShadowCast = true;
-    angryGrp.add(frown);
-    mergeStaticMeshesByMaterial(angryGrp, trackLocal);
-    angryGrp.visible = false;
-    headGrp.add(angryGrp);
-
-    return { neutralGrp, happyGrp, angryGrp };
-  };
-
-  return {
+  const pool: People3DGeometryPool = {
+    ...matFactory,
     shadowGeo,
     headGeo,
+    facePatchGeo,
     earGeo,
-    noseGeo,
-    eyeGeo,
-    eyeSpecGeo,
-    cheekGeo,
-    smileGeo,
-    browGeo,
     torsoGeo,
-    skirtTorsoGeo,
-    collarRingGeo,
+    skirtLowerGeo,
+    seatedSkirtLowerGeo,
+    collarGeo,
     neckGeo,
     armSleeveGeo,
     forearmGeo,
     handGeo,
     legGeo,
+    seatedThighGeo,
+    seatedCalfGeo,
     shoeGeo,
     shoeSoleGeo,
-    hairDomeGeo,
-    hairBackDropGeo,
+    hairTopGeo,
+    hairBackGeo,
+    hairSideGeo,
+    hairBangGeo,
     hairSideLockGeo,
     hairTuftGeo,
     bunGeo,
@@ -414,13 +217,15 @@ export function createPeople3DGeometryPool(
     beanieCuffGeo,
     strawBrimGeo,
     strawCrownGeo,
+    strawBandGeo,
     headbandGeo,
     toqueBandGeo,
-    glassesRingGeo,
+    glassesFrameGeo,
+    glassesLensGeo,
     glassesBridgeGeo,
     tieGeo,
     bowWingGeo,
-    scarfRingGeo,
+    beltGeo,
     pocketGeo,
     penGeo,
     cameraBodyGeo,
@@ -429,6 +234,7 @@ export function createPeople3DGeometryPool(
     starPinGeo,
     mustacheWingGeo,
     apronFrontGeo,
+    paletteGeo,
     trayGeo,
     plateGeo,
     clocheGeo,
@@ -439,17 +245,25 @@ export function createPeople3DGeometryPool(
     flameGeo,
     bookHalfGeo,
     spongeGeo,
-    getClay,
-    getGloss,
-    getMetal,
-    eyeMat,
-    whiteMat,
-    creamMat,
-    darkShoeMat,
-    silverMat,
-    goldMat,
-    shadowMat,
-    addSculptedFace,
-    isStylizedPbr,
+    addSculptedFace: (
+      headGrp,
+      cheekHex,
+      skinHex,
+      browHex,
+      _trackLocal,
+      hasFreckles = false,
+      isFeminine = false
+    ) =>
+      buildSculptedCharacterFace({
+        pool,
+        headStaticGrp: headGrp,
+        cheekHex,
+        skinHex,
+        browHex,
+        hasFreckles,
+        isFeminine,
+      }),
   };
+
+  return pool;
 }

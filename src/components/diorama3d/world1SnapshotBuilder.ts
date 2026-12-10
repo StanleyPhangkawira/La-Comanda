@@ -207,6 +207,7 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     electricityOutage: input.electricityOutage,
     customizationExtra: input.customizationExtra,
     dropHighlight,
+    activeDrag,
     grabbedPartyId: activeDrag?.type === 'PARTY' ? activeDrag.party.id : null,
     hasIndoorPatio: input.hasIndoorPatio,
     patioWeather: input.patioWeather,

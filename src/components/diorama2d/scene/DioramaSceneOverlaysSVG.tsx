@@ -46,6 +46,7 @@ export interface DioramaSceneOverlaysSVGProps {
   roomSize: DioramaRoomSize;
   isOpenAir?: boolean;
   hideHighFreqInScene?: boolean;
+  hide2DCharacterDragGhosts?: boolean;
   showingPrevLayout: boolean;
   showPhone: boolean;
   activePhoneCall: ActivePhoneCall | null;
@@ -68,6 +69,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
   roomSize,
   isOpenAir = false,
   hideHighFreqInScene = false,
+  hide2DCharacterDragGhosts = false,
   showingPrevLayout,
   showPhone,
   activePhoneCall,
@@ -95,8 +97,11 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
     serverElevY !== 0
       ? proj.projectFloorAtHeight(server.x, server.y, serverElevY, roomSize)
       : proj.projectFloor(server.x, server.y, roomSize);
-  const serverHeadX = serverBasePt.x;
-  const serverHeadY = serverBasePt.y - 76 * serverBasePt.scale;
+  const serverHeadPt = hide2DCharacterDragGhosts
+    ? proj.projectFloorAtHeight(server.x, server.y, serverElevY + 158, roomSize)
+    : null;
+  const serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
+  const serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
 
   const projectedHoverSparkles = hoverSeatSparkles.map((sp) => {
     const pp = proj.projectFloorAtHeight(
@@ -233,7 +238,12 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
       <HoverSeatSparklesLayerSVG sparkles={projectedHoverSparkles} />
       <WrongTableHintsLayerSVG hints={projectedWrongHints} />
 
-      <DioramaDragGhostSVG roomSize={roomSize} aiScreenshotMode={false} dragState={dragState} />
+      <DioramaDragGhostSVG
+        roomSize={roomSize}
+        aiScreenshotMode={false}
+        dragState={dragState}
+        hide2DCharacterDragGhosts={hide2DCharacterDragGhosts}
+      />
 
       {!hideHighFreqInScene && (
         <DioramaStylistTimerBadgesSVG

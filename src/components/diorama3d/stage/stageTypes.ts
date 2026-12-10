@@ -37,6 +37,7 @@ import type {
   ThreeEditorWallHit,
 } from '../editor/threeEditorRaycaster';
 import type { EditorSurfaceSnapResult } from '../editor/surfaceRaycastSnap';
+import type { DragState } from '../../floor/floorCoords';
 import type {
   EditorDragGuides,
   EditorTactileFxEvent,
@@ -77,6 +78,7 @@ export interface World1LiveSceneSnapshot {
   electricityOutage: boolean;
   customizationExtra?: RoomCustomizationExtra | null;
   dropHighlight?: TableDropHighlightInfo;
+  activeDrag?: DragState | null;
   grabbedPartyId?: string | null;
   hasIndoorPatio?: boolean;
   patioWeather?: PatioWeatherState;

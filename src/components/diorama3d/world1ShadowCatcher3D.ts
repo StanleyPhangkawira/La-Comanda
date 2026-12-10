@@ -47,7 +47,7 @@ function makeWallAoGradientTex(): THREE.CanvasTexture | null {
 function isOpaqueShadowCaster(obj: THREE.Object3D): obj is THREE.Mesh {
   if (!(obj instanceof THREE.Mesh)) return false;
   if (!obj.visible) return false;
-  if (obj.userData?.noShadowCast) return false;
+  if (obj.userData?.noShadowCast || obj.userData?.skipPbrShadowCast) return false;
   const name = obj.name || '';
   if (
     name.includes('shadow') ||

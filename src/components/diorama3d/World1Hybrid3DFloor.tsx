@@ -394,6 +394,10 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     onEditorAnchorScreenUpdate: p.onEditorAnchorScreenUpdate,
   });
 
+  const use3DCharacters =
+    p.peopleMode === '3D' ||
+    (Boolean(p.stylizedPbrPrototype) && worldNumber === 1 && !bonusThemeId);
+
   return (
     <div
       ref={stageRef}
@@ -415,6 +419,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       <RoomProjectionProvider env={projectionEnv}>
         <World1HybridSvgOverlay
           {...p}
+          use3DCharacters={use3DCharacters}
           svgRef={svgRef}
           viewBox={viewBox}
           isStartingPeriod={isStartingPeriod}

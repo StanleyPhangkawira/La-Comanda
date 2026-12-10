@@ -107,6 +107,7 @@ export function enablePbrShadowsOnHierarchy(root: THREE.Object3D | null | undefi
     if (!mat) return;
     const firstMat = Array.isArray(mat) ? mat[0] : mat;
     if (!firstMat) return;
+    const allowReceive = !mesh.userData?.skipPbrShadowReceive;
     if (
       mesh.userData?.skipPbrShadowCast ||
       firstMat.blending === THREE.AdditiveBlending ||
@@ -115,12 +116,12 @@ export function enablePbrShadowsOnHierarchy(root: THREE.Object3D | null | undefi
     ) {
       if (mesh.userData?.skipPbrShadowCast) {
         mesh.castShadow = false;
-        mesh.receiveShadow = true;
+        mesh.receiveShadow = allowReceive;
       }
       return;
     }
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = allowReceive;
   });
 }
 
