@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Star } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Coins, Gem, Star } from 'lucide-react';
 import { useActiveCourse } from '../courses/activeCourse';
 import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
 import { CampaignTour, LEVELS_PER_WORLD } from '../data/curriculum/worldScale';
@@ -7,8 +7,10 @@ import {
   getRequiredStarsForWorldTour,
   getTotalStars,
   isWorldTourUnlocked,
+  setOpeningCapitalActive,
 } from '../utils/progressStorage';
-import { LevelConfig, StarDifficulty } from '../types/game';
+import { LevelConfig, PlayerProgressState, StarDifficulty } from '../types/game';
+import { QuestsModal } from './QuestsModal';
 import { soundFX } from '../utils/sound';
 import {
   buildWorldActChunks,
@@ -23,6 +25,8 @@ import { ServiceMapDock } from './map/ServiceMapDock';
 interface ServiceMapViewProps {
   starsByShift: Record<number, StarDifficulty>;
   tips: number;
+  progress: PlayerProgressState;
+  onUpdateProgress: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
   bestScoresByShift: Record<number, number>;
   expertShifts: number[];
   currentLevelNumber: number;
@@ -39,6 +43,8 @@ interface ServiceMapViewProps {
 export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   starsByShift,
   tips,
+  progress,
+  onUpdateProgress,
   bestScoresByShift,
   expertShifts,
   currentLevelNumber,
@@ -55,6 +61,13 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   const [selectedNodeShift, setSelectedNodeShift] = useState<number>(currentLevelNumber);
   const [selectedActIndex, setSelectedActIndex] = useState<number>(0);
   const [chosenDifficulty, setChosenDifficulty] = useState<StarDifficulty>(preferredDifficulty);
+  const [isQuestsOpen, setIsQuestsOpen] = useState(false);
+
+  const readyQuestCount =
+    progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
+    progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
+    (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
+  const openingCapOwned = progress.boosters.opening_capital || 0;
 
   const totalStars = getTotalStars(starsByShift);
   const maxStars = courseLevels.length * 3;
@@ -248,14 +261,51 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
               </button>
             </div>
 
-            <div className="pointer-events-auto px-2.5 desktop:px-3.5 py-1.5 desktop:py-2 rounded-xl bg-[#2A1824]/92 backdrop-blur-xs text-[#FDE68A] font-mono font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#1A0D14] flex items-center gap-1.5 shrink-0 tabular-nums">
-              <Star className="w-3 h-3 desktop:w-3.5 desktop:h-3.5 fill-[#F7BA55] text-[#F7BA55]" />
-              <span>
-                {totalStars}/{maxStars}
-              </span>
-              <span className="hidden desktop:inline text-[#E8D8C0]/80">
-                · {tips.toLocaleString()} Tips
-              </span>
+            <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+              {openingCapOwned > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.playUiClick();
+                    onUpdateProgress((p) => setOpeningCapitalActive(p, !p.activeOpeningCapital));
+                  }}
+                  className={`px-2 py-1.5 rounded-xl font-display font-bold text-[10px] desktop:text-xs shadow-[0_3px_0_#1A0D14] flex items-center gap-1 cursor-pointer transition-all ${
+                    progress.activeOpeningCapital
+                      ? 'bg-[#10B981] text-white'
+                      : 'bg-[#2A1824]/92 text-[#A7F3D0]'
+                  }`}
+                  title={`Opening Capital (+$250 start cash · ${openingCapOwned} owned)`}
+                >
+                  <Coins className="w-3 h-3" />
+                  <span>+$250</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiClick();
+                  setIsQuestsOpen(true);
+                }}
+                className="relative px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white font-mono font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#075985] flex items-center gap-1 cursor-pointer"
+                title="Quests & Diamonds"
+              >
+                <Gem className="w-3.5 h-3.5" />
+                <span>{progress.diamonds}</span>
+                {readyQuestCount > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-[#34D399] ring-1 ring-white" />
+                )}
+              </button>
+
+              <div className="px-2.5 desktop:px-3.5 py-1.5 desktop:py-2 rounded-xl bg-[#2A1824]/92 backdrop-blur-xs text-[#FDE68A] font-mono font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#1A0D14] flex items-center gap-1.5 shrink-0 tabular-nums">
+                <Star className="w-3 h-3 desktop:w-3.5 desktop:h-3.5 fill-[#F7BA55] text-[#F7BA55]" />
+                <span>
+                  {totalStars}/{maxStars}
+                </span>
+                <span className="hidden desktop:inline text-[#E8D8C0]/80">
+                  · {tips.toLocaleString()} Tips
+                </span>
+              </div>
             </div>
           </div>
 
@@ -301,6 +351,13 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
           onPlayLevel={onSelectLevel}
         />
       </div>
+
+      <QuestsModal
+        isOpen={isQuestsOpen}
+        progress={progress}
+        onUpdateProgress={onUpdateProgress}
+        onClose={() => setIsQuestsOpen(false)}
+      />
     </div>
   );
 };

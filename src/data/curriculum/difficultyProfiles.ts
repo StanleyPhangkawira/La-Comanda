@@ -67,7 +67,8 @@ export function getDifficultyProfile(
   const estimatedMaxGuests = Math.max(estimatedMinGuests + 2, Math.ceil(approxTables * 1.18));
 
   const goalScore = Math.floor(Math.round(approxTables * 260) / 6);
-  const expertScore = Math.floor(Math.round(approxTables * 430) / 6) * 3;
+  // Lowered significantly to leave room for strategic in-level upgrades & locked tables
+  const expertScore = Math.floor(Math.round(approxTables * 260) / 6) * 3;
 
   const spawnIntervalMs = getDifficultySpawnIntervalMs(level, difficulty);
 

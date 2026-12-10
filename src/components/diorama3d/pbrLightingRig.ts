@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getDevicePerfProfile } from '../../utils/devicePerfTier';
-import { createWarmBistroEnvTexture } from './stage/stagePostProcessing';
+import { createWorldEnvTexture } from './stage/stagePostProcessing';
+import { WORLD1_LIGHTING_ENV } from '../../worlds/world1BistroVisual';
+import type { WorldLightingEnvProfile } from '../../worlds/worldVisualTypes';
 import {
   LIGHTING_MOOD_SPECS,
   LightingMoodPreset,
@@ -26,6 +28,7 @@ export interface PbrLightingRigHandle {
       roomWidth?: number;
       roomDepth?: number;
       lookConfig?: RoomLookConfig;
+      worldEnvProfile?: WorldLightingEnvProfile;
     }
   ) => void;
   applyLookOverrides: (
@@ -74,8 +77,8 @@ export function createPbrLightingRig(
   const perfProfile = getDevicePerfProfile(isSoftwareGl);
   let envRT: THREE.WebGLRenderTarget | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
-  let warmBistroEnv: { texture: THREE.Texture; dispose: () => void } | null = null;
-  let warmEnvAttempted = false;
+  const worldEnvCache = new Map<string, { texture: THREE.Texture; dispose: () => void } | null>();
+  let activeWorldEnvProfile: WorldLightingEnvProfile = WORLD1_LIGHTING_ENV;
 
   const ensureEnvTexture = (): THREE.Texture | null => {
     if (isSoftwareGl) return null;
@@ -92,13 +95,15 @@ export function createPbrLightingRig(
     }
   };
 
-  const ensureWarmBistroEnvTexture = (): THREE.Texture | null => {
+  const ensureWorldEnvTexture = (profile: WorldLightingEnvProfile): THREE.Texture | null => {
     if (isSoftwareGl) return null;
-    if (warmBistroEnv) return warmBistroEnv.texture;
-    if (warmEnvAttempted) return ensureEnvTexture();
-    warmEnvAttempted = true;
-    warmBistroEnv = createWarmBistroEnvTexture(renderer);
-    return warmBistroEnv ? warmBistroEnv.texture : ensureEnvTexture();
+    if (worldEnvCache.has(profile.id)) {
+      const cached = worldEnvCache.get(profile.id);
+      return cached ? cached.texture : ensureEnvTexture();
+    }
+    const created = createWorldEnvTexture(renderer, profile);
+    worldEnvCache.set(profile.id, created);
+    return created ? created.texture : ensureEnvTexture();
   };
 
   const hemiLight = new THREE.HemisphereLight('#DCEFFF', '#4A3628', 0.9);
@@ -122,7 +127,7 @@ export function createPbrLightingRig(
   group.add(keyLight);
   group.add(keyLight.target);
 
-  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.42);
+  const rimLight = new THREE.DirectionalLight('#93C5FD', 1.4);
   rimLight.position.set(-680, 740, -640);
   group.add(rimLight);
 
@@ -198,10 +203,15 @@ export function createPbrLightingRig(
       keyLight.shadow.camera.updateProjectionMatrix();
     }
 
-    const envTex = ensureWarmBistroEnvTexture();
+    const envTex = ensureWorldEnvTexture(activeWorldEnvProfile);
     scene.environment = envTex;
     scene.environmentIntensity = envTex ? (isOutage ? look.envIntensity * 0.2 : look.envIntensity) : 1.0;
-    scene.background = new THREE.Color(look.backgroundHex);
+    const bgHex =
+      activeWorldEnvProfile.id !== 'world-1-warm-bistro' &&
+      look.backgroundHex === DEFAULT_ROOM_LOOK_CONFIG.backgroundHex
+        ? activeWorldEnvProfile.bgHex
+        : look.backgroundHex;
+    scene.background = new THREE.Color(bgHex);
 
     // Position golden-hour sun key light from azimuth & elevation degrees
     const rad = 1480;
@@ -249,8 +259,12 @@ export function createPbrLightingRig(
       roomWidth = 1416,
       roomDepth = 724,
       lookConfig = DEFAULT_ROOM_LOOK_CONFIG,
+      worldEnvProfile,
     }
   ) => {
+    if (worldEnvProfile) {
+      activeWorldEnvProfile = worldEnvProfile;
+    }
     const useCustomMood = config.preset !== 'DEFAULT';
     const useCozyPrototypeRig = stylizedPbrPrototype && !useCustomMood && !isExperimental;
     cozyRigActive = useCozyPrototypeRig;
@@ -374,8 +388,10 @@ export function createPbrLightingRig(
 
   const dispose = () => {
     scene.environment = null;
-    warmBistroEnv?.dispose();
-    warmBistroEnv = null;
+    for (const entry of worldEnvCache.values()) {
+      entry?.dispose();
+    }
+    worldEnvCache.clear();
     envRT?.dispose();
     pmrem?.dispose();
     group.clear();

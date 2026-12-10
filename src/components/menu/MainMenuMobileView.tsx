@@ -7,6 +7,7 @@ import {
   BookOpen,
   Coins,
   FileText,
+  Gem,
   Map as MapIcon,
   Music,
   Play,
@@ -39,6 +40,8 @@ interface MainMenuMobileViewProps {
   paceOptions: PaceOption[];
   isMusicMuted: boolean;
   isSfxMuted: boolean;
+  readyQuestCount: number;
+  onOpenQuests: () => void;
   onSelectDifficulty: (diff: StarDifficulty) => void;
   onStartPlayableShift: () => void;
   onOpenServiceMap: () => void;
@@ -62,6 +65,8 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
   paceOptions,
   isMusicMuted,
   isSfxMuted,
+  readyQuestCount,
+  onOpenQuests,
   onSelectDifficulty,
   onStartPlayableShift,
   onOpenServiceMap,
@@ -277,7 +282,22 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
         })}
       </div>
 
-      <div className="flex items-center justify-end gap-2.5 w-full">
+      <div className="flex items-center justify-end gap-2 w-full">
+        <button
+          type="button"
+          onClick={() => {
+            soundFX.playUiClick();
+            onOpenQuests();
+          }}
+          className="relative px-3.5 py-3 mobile-landscape:px-4 mobile-landscape:py-2.5 rounded-2xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:brightness-105 text-white font-display font-bold text-sm mobile-landscape:text-base shadow-[0_4px_0_#075985,inset_0_1.5px_0_rgba(255,255,255,0.45)] active:shadow-[0_1px_0_#075985] active:translate-y-[3px] transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+        >
+          {readyQuestCount > 0 && (
+            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#34D399] ring-2 ring-[#2A1824] animate-pulse" />
+          )}
+          <Gem className="w-4 h-4 shrink-0" />
+          <span>Quests</span>
+        </button>
+
         <button
           type="button"
           onClick={() => {

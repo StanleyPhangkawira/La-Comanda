@@ -9,7 +9,8 @@ import {
 } from '../../floorSimHelpers';
 import { createBadgeFloatingPopup } from '../../floatingPopups';
 import { WORLD11_AWNING_CRANK_COORDS, WORLD11_AWNING_DURATION_SEC } from '../../worldMechanics';
-import { FloorTickContext } from '../tickContext';
+import { getStationCooldownMultiplier } from '../../inLevelUpgrades';
+import { FloorTickContext, bumpQuestEvent } from '../tickContext';
 import { getServerTaskDestination, isServerTaskValid } from './serverTaskDispatch';
 
 function triggerVinylUse(ctx: FloorTickContext): void {
@@ -159,7 +160,9 @@ export function handleDirectStationTaskArrival(ctx: FloorTickContext, task: Serv
     if (!server.carryingDrink) {
       server.carryingDrink = true;
       ctx.coolerReady = false;
-      ctx.coolerCooldownSec = upgradeEffects.drinkCooldownSec;
+      ctx.coolerCooldownSec =
+        upgradeEffects.drinkCooldownSec *
+        getStationCooldownMultiplier(ctx.inLevelUpgrades?.coolerCdTier ?? 0);
       soundEvents.push(() => soundFX.playTrayPickup());
       if (isServerTaskValid(ctx, task)) {
         const dest = getServerTaskDestination(
@@ -205,6 +208,7 @@ export function handleDirectStationTaskArrival(ctx: FloorTickContext, task: Serv
           : p
       );
       server.carryingDrink = false;
+      bumpQuestEvent(ctx, 'drinksServed', 1);
       soundEvents.push(() => soundFX.playDrinkServe());
       server.activeTask = null;
     }

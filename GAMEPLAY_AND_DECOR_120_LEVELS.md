@@ -20,29 +20,29 @@
 | Shift | World | Unlock Category | What Is Introduced | Exact Runtime Rule / Parameters |
 |---:|:---:|---|---|---|
 | **1** | W1 L1 | Core Floor, Colors & Guest | **Color-Match Seating**, **Regulars (`REGULAR`)**, 3-table floor | `CORAL` (Red) & `TEAL` (Blue) outfits/chairs; `[2,2,2]` (`6` seats); balanced `1.0×` multipliers |
-| **2** | W1 L2 | Onboarding UX | **3-Second Floor Diff Preview** | Pulses `N-1 → N` table additions/upgrades, station unlocks & decor upgrades for `3.0s` (skipped on all World Openers `x1`; W9 L2 omits old-room table flicker) |
-| **4** | W1 L4 | Table Capacity | **First 4-Seat Table** | `[2,2,2,4]` (`10` seats); enables 3–4p parties |
-| **5** | W1 L5 | Hazard Station | **Breaker Box Power Outages (3 Wire Pairs)** | `STATION_UNLOCK_SHIFTS.electricityPanel = 5`; cuts power mid-shift, freezes cooking/eating/devices & drains hearts (`1.25×` floor / `0.55×` modal) |
+| **2** | W1 L2 | Onboarding & Upgrades | **3-Second Floor Diff Preview** + **In-Level Table Upgrades** | Pulses `N-1 → N` table diff (`3.0s`); unlocks in-shift Table Unlocks & Size Upgrades (`2★`: 1 locked, `3★`: 2 locked +1 extra or size fallback; least-chairs & kitchen-farthest locked first) |
+| **4** | W1 L4 | Table Capacity & Upgrades | **First 4-Seat Table** + **In-Level Chef Upgrades** | `[2,2,2,4]` (`10` seats); unlocks stove floating bubble for Chef Cooking Speed (`+25%` / `+75%`) |
 | **6** | W1 L6 | Guest & Decor | **Café Writers (`WRITER`)** + **Host Carpet Beat** | `1.45×` read/eat, `0.8×` drain, `1.05×` tips, **forced typed Spanish (`CLOZE`)** |
-| **9** | W1 L9 | Counter Station | **Rotary Phone Takeout & Packaging Table** | `STATION_UNLOCK_SHIFTS.phoneOrders = 9`; `+1–2` solo To-Go orders/shift (`35%` W5 / `65%` W3); `10.0s` ring drains seated guests `−1♥`; `1.6s` wrap |
 | **12** | W1 L12 | Shift Mode | **`Message` Mode** | 3-blank `MESSAGE_CLOZE` notes; calmer base heart timer (`23s / 21s / 19s` vs `20s / 18s / 16s`) |
 | **14** | W1 L14 | Guest | **Old Men (`OLD_MAN`)** | `1.45×` read/eat, `0.8×` drain |
 | **16** | W1 L16 | Shift Mode | **First Mid-World `Boss`** | Act 2 capstone (`x16`, `+4` base weight) |
 | **17** | W1 L17 | Floor & Decor | **Pre-Colored Chairs (`x17+`)** + **Walls/Windows/Planters** | `levelInWorld >= 17` spawns uniform/checkered/mixed/empty pre-colored chairs |
 | **31** | W1 L31 | Shift Mode | **First `Rush` Mode** | High-density wave pace (`x31`, `+5` base weight) |
 | **32** | W1 L32 | Shift Mode | **First World Finale `Boss`** | World capstone (`x32`, `+8` base weight, `0–2` W5 notes W2+) |
-| **33** | W2 L1 | Support Station | **Chilled Drink Cooler** | `STATION_UNLOCK_SHIFTS.drinkCooler = 33`; refreshes every `24s` base (`+1♥` waiting/seated + **`10.0s` patience freeze**; unlocks Lv.1+ if Shop Lv.4+) |
-| **35** | W2 L3 | Guest | **Nerds (`NERD`)** | `1.45×` read/eat, `0.8×` drain, **hates noise** (`−2♥` on unanswered Rotary Phone ring) |
+| **33** | W2 L1 | Support Station & Upgrades | **Chilled Drink Cooler** + **In-Level Pass Slot Unlocks** | `STATION_UNLOCK_SHIFTS.drinkCooler = 33` (`24s` base, `+1♥` & `10.0s` freeze); `2★` starts `3/4` pass slots & `3★` starts `2/4` pass slots (remaining unlockable with shift cash) |
+| **35** | W2 L3 | Guest | **Nerds (`NERD`)** | `1.45×` read/eat, `0.8×` drain, **hates noise** (`−2♥` on unanswered Rotary Phone ring once Phone unlocks) |
+| **37** | W2 L5 | Hazard Station | **Breaker Box Power Outages (3 Wire Pairs)** | `STATION_UNLOCK_SHIFTS.electricityPanel = 37`; cuts power mid-shift, freezes cooking/eating/devices & drains hearts (`1.25×` floor / `0.55×` modal) |
 | **38** | W2 L6 | VIP Guest | **Food Critic (`CRITIC`)** | `CRITIC_UNLOCK_SHIFT = 38`; `1p` VIP slot (`2.0×` Tips, wrong answer `−1♥`, `0.9×` read/eat, prioritizes **"I don't know"** reveals, clears logged mistake if clean) |
-| **65** | W3 L1 | Booth Color | **Yellow (`GOLD`)** | 3rd chair/outfit color unlocked across booths and outfits |
+| **41** | W2 L9 | Counter Station | **Rotary Phone Takeout & Packaging Table** | `STATION_UNLOCK_SHIFTS.phoneOrders = 41`; `+1–2` solo To-Go orders/shift (`35%` W5 / `65%` W3); `10.0s` ring drains seated guests `−1♥`; `1.6s` wrap |
+| **65** | W3 L1 | Booth Color & Upgrades | **Yellow (`GOLD`)** + **Drink Cooler CD Upgrade** | 3rd chair/outfit color unlocked; unlocks Drink Cooler in-level cooldown tiers (`-25%` / `-45%` CD) |
 | **70** | W3 L6 | Support Station | **Host Podium** | `STATION_UNLOCK_SHIFTS.podium = 70`; `7.0s` use, `28.0s` recharge; `+1♥` & **`10.0s` patience freeze** for waiting parties |
-| **97** | W4 L1 | Table, Guest & Hazard | **6-Seat Tables** + **Businessmen (`BUSINESSMAN`)** + **4-Wire Breakers** | `[2,2,4,6]` (`14` seats, 5–6p parties); Businessmen pay `+25%` Tips (wrong `−1♥`); Breaker Box scales `3 → 4` wire pairs (`W4–W7`) |
+| **97** | W4 L1 | Table, Guest, Hazard & Upgrades | **6-Seat Tables** + **Businessmen** + **4-Wire Breakers** + **Podium CD Upgrade** | `[2,2,4,6]` (`14` seats, 5–6p parties); Businessmen `+25%` Tips; 4 wire pairs (`W4–W7`); unlocks Host Podium in-level cooldown tiers (`-25%` / `-45%` CD) |
 | **103** | W4 L7 | Guest | **Business Women (`BUSINESS_WOMAN`)** | Fast read/eat (`0.58×`) with `1.1×` faster patience drain |
 | **105** | W4 L9 | Support Station | **Acoustic Vinyl Player** | `STATION_UNLOCK_SHIFTS.vinylPlayer = 105`; `2` uses/shift, `12.0s` active, `28.0s` cooldown; blocks phone noise & slows drain (`0.75×`) |
-| **129** | W5 L1 | Service Loop, Color & Guest | **Dessert Stand** + **Purple (`PLUM`)** + **Tourists (`TOURIST`)** | `STATION_UNLOCK_SHIFTS.dessertStand = 129` (`22%` post-meal dessert, `2.6s`); 4th booth color; Tourists `+10%` Tips & `1.0s` café photos |
+| **129** | W5 L1 | Service Loop, Color, Guest & Upgrades | **Dessert Stand** + **Purple (`PLUM`)** + **Tourists** + **Vinyl CD Upgrade** | `STATION_UNLOCK_SHIFTS.dessertStand = 129`; 4th color; Tourists (`+10%` Tips); unlocks Vinyl Player in-level cooldown tiers (`-25%` / `-45%` CD) |
 | **137** | W5 L9 | Guest | **Artists (`ARTIST`)** | `+5%` Tips; earns seat-match rewards on a **different locked chair color OR an empty chair** |
 | **145** | W5 L17 | Helper NPC | **Bistro Stylist NPC** | `STYLIST_UNLOCK_SHIFT = 145`; up to `tableCount` uses/shift (`12.0s` setup, `12.0s` respawn, spaced toward `shiftLength − 30s`); dresses empty plain tables in **W1–W12 cloth & centerpiece** (`0.75×` drain) |
-| **161** | W6 L1 | Guest | **Couples (`COUPLE`, 2p)** | `+10%` Tips; `1.25×` drain on plain tables vs **`0.75×` drain** on Stylist-decorated candle tables |
+| **161** | W6 L1 | Guest & Upgrades | **Couples (`COUPLE`, 2p)** + **Full In-Level Upgrade Suite** | `+10%` Tips (`1.25×` plain vs `0.75×` candle tables); all 6 in-level upgrade families active (`W6+`) |
 | **173** | W6 L13 | Service Loop | **Savory Tapas Stand** | `STATION_UNLOCK_SHIFTS.tapasStand = 173`; `24%` of seated guests crave pre-meal Tapas (`2.2s`; pauses drain, `+1♥` & bonus tips) |
 | **193** | W7 L1 | Booth Color | **Green (`GREEN`)** | 5th and final chair/outfit color unlocked |
 | **225** | W8 L1 | Hazard Escalation | **Breaker Box: 4 → 5 Wire Pairs** | `getWirePairCountForLevel` scales to maximum 5 wire pairs (`W8–W12`) |
@@ -64,7 +64,7 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 | World | Theme Name | Window SVG Style | Corner Plant SVG | Host Carpet Silhouette (+ `x6` Upgrade) | Dining Floor (`x1` Base → `x23` Upgraded + Center Rug) |
 |:---:|---|---|---|---|---|
 | **W1** | Terracotta Morning Café | `café` (shuttered rectangle) | `bush` | Pill kilim runner w/ corner tassels (+ gold diamond medallions) | Amber checkerboard → Diamond tiles + Jute/terracotta oval medallion rug |
-| **W2** | Patio Andaluz Courtyard | `arched` (Moorish arch) | `olive` | Scalloped Moorish arch-lobe (+ cobalt/amber star medallions) | Sandstone pavers → Azulejo blue tilework + Recessed courtyard mosaic carpet |
+| **W2** | Patio Andaluz Courtyard | `arched` (Moorish arch + whitewashed stucco & azulejo dado, terracotta barrel-tile eaves, `x17` azulejo fountain, bougainvillea, hanging blue pots & Seville orange trees, `2-18+` whitewashed iron-railed courtyard loft) | `olive` + `naranjos` (`x17`) | Scalloped Moorish arch-lobe (+ cobalt/gold azulejo trim & medallions at `x6`) | Terracotta courtyard pavers → Azulejo cabochon terracotta + Central cobalt-and-saffron azulejo mosaic frame (`x23`) |
 | **W3** | Madrid Clockwork Brasserie | `clockwork` (twin gears) | `topiary` | Stepped Art-Deco octagon w/ brass stair rods (+ compass medallions) | Horizontal oak planks → Chevron parquet + Crimson/gold octagonal carpet |
 | **W4** | Barcelona Market Velvet | `stained` (rose glass) | `citrus` | Linked petal-cloud velvet (+ cream trim & 4-petal flowers) | Pink hex tiles → Scalloped fan tiles + Orchid/gold circular velvet rug |
 | **W5** | Coastal Cantina Express | `porthole` (twin brass portholes) | `palm` | Coiled hemp-rope oval mat (+ coastal wave stripes) | Vertical driftwood planks → Diagonal deck planks + Striped dhurrie compass rug |
@@ -86,7 +86,8 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 - **Difficulty Multipliers (`difficultyProfiles.ts`, `1★` / `2★` / `3★`):**
   - Shift Weight Budget: `1.0× / 1.35× / 1.7×` of `getBaseShiftWeight(level)` (`18..54` across Shifts `1..384`).
   - Heart Loss Base Interval: `20s / 18s / 16s` (`23s / 21s / 19s` on `Message` shifts; `21s / 19s / 17s` on `Review` shifts), floored at `5s` after Cushion offsets.
-  - Spawn Cadence Scaling (`spawnPacing.ts`): `1★ = baseSpawnIntervalMs`, `2★ = max(4800, 0.90×)`, `3★ = max(4300, 0.82×)` blended with Lv.1 throughput floor (`estimatedPeakQueue <= 5` across all `1,152` shift configs).
+  - Spawn Cadence Scaling (`spawnPacing.ts`): `1★ = 1.18×`, `2★ = max(5400, 1.06×)`, `3★ = max(4900, 0.96×)` of `baseSpawnIntervalMs` blended with Lv.1 throughput floor (`estimatedPeakQueue <= 5` across all `1,152` shift configs).
+  - Score Thresholds (`difficultyProfiles.ts`): `goalScore = floor(round(approxTables * 260) / 6)`, `expertScore = floor(round(approxTables * 260) / 6) * 3` (balanced around tripled in-level upgrade costs & locked tables).
 
 ---
 
@@ -101,11 +102,11 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 | **2** (L2) | 1 | **Vocab** · Morning Bakery & Dairy | `[2,2,2]` (3 tbl, 6 seats) | 18 · 7600ms | **3s Floor Diff Preview** debuts (`Lv > 1`, skipped on World Openers `x1`) | — |
 | **3** (L3) | 1 | **Grammar** · "The" on the Menu | `[2,2,2]` (3 tbl, 6 seats) | 18 · 7400ms | — | — |
 | **4** (L4) | 1 | **Vocab** · Fresh Fruit Basket | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 7200ms | **First 4-Seat Table** (`[2,2,2,4]`, 10 seats; enables 3–4p parties) | — |
-| **5** (L5) | 1 | **Vocab** · Garden Vegetables & Pantry | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 7100ms | **Breaker Box Power Outages (3 wire pairs)** (`STATION_UNLOCK_SHIFTS.electricityPanel`) | — |
+| **5** (L5) | 1 | **Vocab** · Garden Vegetables & Pantry | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 7100ms | — | — |
 | **6** (L6) | 1 | **Grammar** · "A" & Plurals | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 6900ms | **Café Writers (`WRITER`)** (`1.45×` read/eat, `0.8×` drain, forced typed `CLOZE`) | **Host Carpet Upgrade (`x6`):** Gold dashed inner border & diamond medallions along queue slots |
 | **7** (L7) | 1 | **Vocab** · Tableware & Counter Service | `[2,2,2,4]` (4 tbl, 10 seats) | 18 · 6800ms | — | — |
 | **8** (L8) | 1 | **Review** · Act 1 Pantry Recall | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6800ms | **First SRS `Review` Shift** (`x8`: 50/50 Act 1 recall) | — |
-| **9** (L9) | 2 | **Vocab** · Bistro Mains & Seafood | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6700ms | **Rotary Phone Takeout & Packaging Table** (`+1–2` solo To-Go/shift; `10.0s` ring `−1♥`) | — |
+| **9** (L9) | 2 | **Vocab** · Bistro Mains & Seafood | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6700ms | — | — |
 | **10** (L10) | 2 | **Vocab** · Flavors & Textures | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6600ms | — | — |
 | **11** (L11) | 2 | **Grammar** · Matching Adjectives | `[2,2,2,4,2]` (5 tbl, 12 seats) | 19 · 6500ms | — | **Furniture Upgrade (`x11`):** Turned-stud bistro tables + spindle-arch chairs |
 | **12** (L12) | 2 | **Message** · Napkin Note: Breakfast Order | `[2,2,2,4,2]` (5 tbl, 12 seats) | 23 · 6700ms | **First `Message` Shift Mode** (3-blank notes, calmer `23/21/19s` heart timer) | — |
@@ -137,11 +138,11 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 | **34** (L2) | 1 | **Vocab** · Friends, Neighbors & Guests | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6300ms | — | — |
 | **35** (L3) | 1 | **Grammar** · Where & How (Estar) | `[2,2,2,4]` (4 tbl, 10 seats) | 20 · 6200ms | **Nerds (`NERD`)** (`1.45×` read/eat, `0.8×` drain, **`−2♥` unanswered phone noise**) | — |
 | **36** (L4) | 1 | **Vocab** · Rooms & Corners of Home | `[2,2,4,4]` (4 tbl, 12 seats) | 20 · 6200ms | — | — |
-| **37** (L5) | 1 | **Vocab** · Furniture & Cozy Spaces | `[2,2,4,4]` (4 tbl, 12 seats) | 20 · 6100ms | — | — |
+| **37** (L5) | 1 | **Vocab** · Furniture & Cozy Spaces | `[2,2,4,4]` (4 tbl, 12 seats) | 20 · 6100ms | **Breaker Box Power Outages (3 wire pairs)** (`STATION_UNLOCK_SHIFTS.electricityPanel`) | — |
 | **38** (L6) | 1 | **Grammar** · What Is Inside? (Hay) | `[2,2,4,4]` (4 tbl, 12 seats) | 21 · 6100ms | **Food Critic (`CRITIC`)** (1p VIP, `2.0×` Tips, wrong `−1♥`, prioritizes **"I don't know"** reveals) | **Host Carpet Upgrade (`x6`):** Cream arch-lobe border & cobalt/amber star medallions |
 | **39** (L7) | 1 | **Vocab** · Kitchen & Bath Appliances | `[2,2,4,4]` (4 tbl, 12 seats) | 21 · 6000ms | — | — |
 | **40** (L8) | 1 | **Review** · Home & Family Recall | `[2,2,4,4]` (4 tbl, 12 seats) | 23 · 6100ms | SRS Review (`50/50` current / prior 2 worlds) | — |
-| **41** (L9) | 2 | **Vocab** · Corner Shops & Town Square | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 6000ms | — | — |
+| **41** (L9) | 2 | **Vocab** · Corner Shops & Town Square | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 6000ms | **Rotary Phone Takeout & Packaging Table** (`+1–2` solo To-Go/shift; `10.0s` ring `−1♥`) | — |
 | **42** (L10) | 2 | **Vocab** · Streets, Buildings & Pets | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 6000ms | — | — |
 | **43** (L11) | 2 | **Grammar** · My, Your & Our | `[2,2,4,4,2]` (5 tbl, 14 seats) | 21 · 5900ms | — | **Furniture Upgrade (`x11`):** Chamfered Moorish tables w/ azulejo inlays + keyhole-arch iron chairs |
 | **44** (L12) | 2 | **Message** · Napkin Note: Welcome to Town | `[2,2,4,4,2]` (5 tbl, 14 seats) | 24 · 6100ms | `Message` mode (3-blank notes) | — |
@@ -525,4 +526,23 @@ Every 32-shift world repeats the exact same 5-beat visual progression (`levelInW
 | **382** (L30) | 4 | **Review** · Grand 4,000-Word SRS Gauntlet | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 46 · 5000ms | SRS Global Recall (`70/30` all prior / current) | — |
 | **383** (L31) | 4 | **Rush** · B2 Fluency Speed Gauntlet | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 49 · 4700ms | `Rush` mode (`+5` base weight) | — |
 | **384** (L32) | 4 | **Boss** · CEFR B2 Graduation Gala | `[6,6,6,6,6,6,6,6]` (3 Booths + 5 tbl, 48 seats) | 52 · 4600ms | **Grand Finale `Boss`** (campaign-peak `4600ms` spawn, 48-seat Imperial floor) | — |
+
+---
+
+## 3. In-Level Objectives, Diamonds, Global Quests & Cosmetics (`shiftObjectives.ts`, `questsEngine.ts`, `diamondShopCatalog.ts`)
+
+- **In-Level Shift Objectives (`shiftObjectives.ts`):**
+  - Assigned across all star difficulties (`1★–3★`) on selected quiet `Vocab` / `Grammar` campaign shifts (`levelInWorld` in `7, 10, 13, 19, 26`) starting in World 1.
+  - **Skill-Only Pool:** `COLOR_MATCH`, `HYDRATED` *(W2+ Drink Cooler)*, `SATISFIED` (5♥ checkouts), `FANCY` *(W7+ Bistro Stylist, excludes Counter Bar)*, `SMARTY` (consecutive right answers), `CHAIN_MASTER` (continuous `×3`–`×5` same-action streak; resets to `0` if broken before completion), `FLAWLESS_HOST` (`0` angry departures), and `BIG_SPENDER` (`4`–`5` in-level upgrades bought, `W3+ 2★/3★`).
+  - **Runtime & UI Rules:** Plays the SRS / Review OST (`relaxing_jazz`), displays an icon-first `ShiftObjectiveHud` stamp during the 3s shift intro that glides to top-left HUD, awards instant bonus shift cash + tips on mid-shift completion, and fails the shift (`OBJECTIVE_FAILED`) if incomplete when the floor clears. Tables enforce strict single-bubble priority (`DioramaTableBubblesSVG`) so one request finishes before the next bubble appears.
+- **Diamonds & Global Quests (`questsEngine.ts`, `questBuilder.ts`, `QuestsModal.tsx`):**
+  - Diamonds (`💎`) are earned exclusively via Quests (accessible inline next to `Service Map` on Main Menu, Pause Menu, Service Map, and Study Hub).
+  - **3 Cycling Slots (`4` with QoL):** Multi-shift cumulative targets (4–5× paced across cycling/daily/weekly tiers) plus campaign-targeted quests (*Complete N shifts in unlocked World W*, *Clear unlocked Shift X on 3★*, *Clear unlocked Shift X with 0 mistakes*); claiming immediately cycles in a fresh quest. Includes a **20-minute free refresh cooldown** (`10m` with QoL; no instant diamond reroll).
+  - **Daily Quests + Daily Streak 🔥:** 3 daily quests reset per calendar day; clearing all 3 awards `+10 💎` bonus and advances the Streak 🔥 (with milestone chests at Days 3 `+10 💎`, 7 `+25 💎`, 14 `+40 💎`).
+  - **Weekly Quest:** Giant cumulative objective resetting Mondays (`35–50 💎`).
+- **Diamond Shop (`diamondShopCatalog.ts`, `DiamondShopSection.tsx`):**
+  - **Reveal Tokens (`2 💎` single / `8 💎` 5-pack):** Alternative payment choice alongside shift cash inside `OrderTicketDrawer`.
+  - **One-Shift Boosters:** **Calm Bell (`3 💎`)** restores `+1♥` once per shift to all waiting & seated guests; **Opening Capital (`4 💎`)** toggles `+$250` starting shift cash from Service Map; **Streak Shield (`5 💎`)** automatically saves Daily Streak on a single missed day.
+  - **Permanent QoL (`100 💎` each):** **4th Cycling Quest Slot** (`extra_quest_slot`) & **Fast Refresh `20m → 10m`** (`fast_quest_refresh`).
+  - **Cosmetic Skins:** Equippable **Tip Jar Skins** (`Classic Glass`, `Crystal Prism 18💎`, `Rosy Ceramic 22💎`, `Golden Amphora 30💎`) and **3D Server/Chef Outfits** (`Classic Bistro`, `Matcha Café 20💎`, `Royal Gold 25💎`, `Midnight Tux 30💎`).
 

@@ -55,8 +55,8 @@ export const WORLD11_PATIO_DIVIDER_OBSTACLES: readonly ObstacleRect[] = [
 ];
 
 export const STATION_UNLOCK_SHIFTS = {
-  electricityPanel: getShiftNumber(1, 5), // Shift 5 (W1 L5)
-  phoneOrders: getShiftNumber(1, 9), // Shift 9 (W1 L9)
+  electricityPanel: getShiftNumber(2, 5), // Shift 37 (W2 L5)
+  phoneOrders: getShiftNumber(2, 9), // Shift 41 (W2 L9)
   drinkCooler: getShiftNumber(2, 1), // Shift 33 (W2 L1)
   podium: getShiftNumber(3, 6), // Shift 70 (W3 L6)
   vinylPlayer: getShiftNumber(4, 9), // Shift 105 (W4 L9)

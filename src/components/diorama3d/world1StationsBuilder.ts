@@ -1,17 +1,16 @@
 import * as THREE from 'three';
 import { ActivePhoneCall, CookingTicket, PackagingOrderState } from '../../types/game';
-import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { Diorama2DThemeSpec, getDioramaThemeForWorld } from '../diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { getDioramaStationCoords } from '../diorama2d/scene/dioramaStationCoords';
 import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTopology';
-import { canonToWorld3D, PASS_3D_DECK_Y } from './world1CameraMath';
+import { canonToWorld3D } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
-import { createFloorOutline, FloorOutlineHandle } from './world1FloorOutline';
 import { buildWorld1FrontStations } from './world1FrontStationsBuilder';
+import { buildWorld1PassCounter } from './world1PassCounterBuilder';
 import { buildWorld1StationsExtras } from './world1StationsExtrasBuilder';
 import { createWorld1StoveCookingFx } from './world1StoveCookingFx';
-import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 
 export interface World1StationsSyncState {
   roomSize?: DioramaRoomSize;
@@ -28,6 +27,7 @@ export interface World1StationsSyncState {
   hasElectricityPanel: boolean;
   isChefCooking: boolean;
   passSlots: Array<CookingTicket | null>;
+  unlockedPassSlots?: number;
   selectedTrayId: string | null;
   podiumActiveSec: number;
   coolerReady: boolean;
@@ -78,19 +78,22 @@ export function buildWorld1Stations(
     return m;
   };
 
-  // Exact theme station palette (or bright brushed stainless-steel kitchen line in Stylized 3D mode)
+  // Classic world-theme station palette (consistent across PBR & non-PBR, with optional PBR palette overrides)
   const isStylized = Boolean(mats.stylizedPbr);
-  const passShadowMat = mats.getSolid(isStylized ? '#94A3B8' : worldTheme.passShadow);
-  const passOuterMat = mats.getSolid(isStylized ? '#E2E8F0' : worldTheme.passOuter);
-  const passInnerMat = mats.getSolid(isStylized ? '#CBD5E1' : worldTheme.passInner);
-  const passAccentMat = mats.getSolid(isStylized ? '#F8FAFC' : worldTheme.passAccent);
-  const alcoveOuterMat = mats.getSolid(isStylized ? '#94A3B8' : worldTheme.alcoveOuter);
-  const alcoveInnerMat = mats.getSolid(isStylized ? '#CBD5E1' : worldTheme.alcoveInner);
+  const pbrPal = isStylized
+    ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette
+    : undefined;
+  const passShadowMat = mats.getSolid(worldTheme.passShadow);
+  const passOuterMat = mats.getSolid(worldTheme.passOuter);
+  const passInnerMat = mats.getSolid(worldTheme.passInner);
+  const passAccentMat = mats.getSolid(worldTheme.passAccent);
+  const alcoveOuterMat = mats.getSolid(worldTheme.alcoveOuter);
+  const alcoveInnerMat = mats.getSolid(worldTheme.alcoveInner);
   const awningAMat = mats.getSolid(worldTheme.awningA);
   const awningBMat = mats.getSolid(worldTheme.awningB);
-  const tableSideMat = mats.getSolid(isStylized ? '#8C532E' : worldTheme.tableSide);
-  const tableTopMat = mats.getSolid(isStylized ? '#B07244' : worldTheme.tableTop);
-  const chairLegMat = mats.getSolid(isStylized ? '#754322' : worldTheme.chairLeg);
+  const tableSideMat = mats.getSolid(pbrPal?.tableSide ?? worldTheme.tableSide);
+  const tableTopMat = mats.getSolid(pbrPal?.tableTop ?? worldTheme.tableTop);
+  const chairLegMat = mats.getSolid(pbrPal?.chairLeg ?? worldTheme.chairLeg);
   const creamMat = mats.getSolid('#FFFDF7');
   const goldMat = mats.getSolid('#F7BA55');
   const darkIronMat = mats.getSolid('#1E141C');
@@ -103,162 +106,20 @@ export function buildWorld1Stations(
   );
 
   // =========================================================================
-  // 1. 4-BAY PASS COUNTER + BRASS BELL + LIVE 3D CLOCHE TRAYS (GROUNDED AT CANONICAL XZ)
+  // 1. PASS COUNTER + BRASS BELL + LIVE 3D CLOCHE TRAYS (DYNAMIC BOUNDS)
   // =========================================================================
-  const passW = coords.passRightX - coords.passLeftX;
-  const passD = coords.passBotY - coords.passTopY;
-  const passCenterX = (coords.passLeftX + coords.passRightX) * 0.5;
-  const passCenterY = (coords.passTopY + coords.passBotY) * 0.5;
-  const [passWx, , passWz] = canonToWorld3D(passCenterX, passCenterY, 0);
-
-  const passGrp = new THREE.Group();
-  passGrp.name = 'pass_counter_3d';
-  passGrp.position.set(passWx, 0, passWz);
-
-  const passFloorShadow = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(passW + 34, passD + 34)),
-    shadowMat
-  );
-  passFloorShadow.rotation.x = -Math.PI / 2;
-  passFloorShadow.position.set(6, 0.8, 6);
-  passGrp.add(passFloorShadow);
-
-  passGrp.add(new THREE.Mesh(trackGeo(createRoundedBlockGeo(passW, 20.5, passD, 14)), passShadowMat));
-  const passTop = new THREE.Mesh(
-    trackGeo(createRoundedBlockGeo(passW - 2, 5.5, passD - 2, 14)),
-    passOuterMat
-  );
-  passTop.position.y = 20.5;
-  passGrp.add(passTop);
-
-  const passInner = new THREE.Mesh(
-    trackGeo(createRoundedBlockGeo(passW - 14, 1.8, passD - 18, 10)),
-    passInnerMat
-  );
-  passInner.position.y = PASS_3D_DECK_Y - 0.8;
-  passGrp.add(passInner);
-
-  const passAccent = new THREE.Mesh(
-    trackGeo(createRoundedBlockGeo(passW - 28, 2.2, 10, 4)),
-    passAccentMat
-  );
-  passAccent.position.set(0, PASS_3D_DECK_Y + 0.5, -passD * 0.5 + 18);
-  passGrp.add(passAccent);
-
-  // Stylized stainless-steel prep edge: colorful ingredient bins + wooden cutting board
-  if (isStylized) {
-    const binFrameGeo = trackGeo(createRoundedBlockGeo(16, 4.5, 22, 2.5));
-    const binFillGeo = trackGeo(createRoundedBlockGeo(12.5, 2.2, 18, 2));
-    const binColors = ['#22C55E', '#EF4444', '#F97316', '#FACC15', '#84CC16'];
-    const binSteelMat = mats.getSolid('#475569');
-    binColors.forEach((hex, idx) => {
-      const bz = -passD * 0.36 + idx * 30;
-      const frame = new THREE.Mesh(binFrameGeo, binSteelMat);
-      frame.position.set(passW * 0.5 - 11, PASS_3D_DECK_Y + 0.4, bz);
-      passGrp.add(frame);
-      const fill = new THREE.Mesh(binFillGeo, mats.getSolid(hex));
-      fill.position.set(passW * 0.5 - 11, PASS_3D_DECK_Y + 3.1, bz);
-      passGrp.add(fill);
-    });
-    const board = new THREE.Mesh(
-      trackGeo(createRoundedBlockGeo(18, 2.6, 32, 3)),
-      mats.getSolid('#B46936')
-    );
-    board.position.set(passW * 0.5 - 12, PASS_3D_DECK_Y + 0.6, passD * 0.3);
-    passGrp.add(board);
-  }
-  mergeStaticMeshesByMaterial(passGrp, trackGeo);
-  group.add(passGrp);
-
-  // Golden Brass Order Bell aligned with pass top
-  const [bellWx, , bellWz] = canonToWorld3D(coords.bellX, coords.bellY, 0);
-  const bellGrp = new THREE.Group();
-  bellGrp.position.set(bellWx, PASS_3D_DECK_Y + 2, bellWz);
-  bellGrp.add(
-    new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(14, 15, 4, 16)), mats.getSolid('#8D4B28'))
-  );
-  const bellDome = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(11.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)),
-    goldMat
-  );
-  bellDome.position.y = 1.6;
-  bellGrp.add(bellDome);
-  const bellBtn = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(2.6, 8, 6)), creamMat);
-  bellBtn.position.y = 13;
-  bellGrp.add(bellBtn);
-  group.add(bellGrp);
-
-  // 4 Recessed Tray Wells & Synced 3D Silver Cloche Trays (dead-center in SVG rings!)
-  const wellOuterGeo = trackGeo(createRoundedBlockGeo(82, 4.5, 54, 10));
-  const wellInnerGeo = trackGeo(createRoundedBlockGeo(68, 2, 40, 7));
-  const trayBaseGeo = trackGeo(new THREE.CylinderGeometry(23, 21, 3.6, 18));
-  const clocheGeo = trackGeo(
-    new THREE.SphereGeometry(16.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52)
-  );
-  const clocheKnobGeo = trackGeo(new THREE.SphereGeometry(3.2, 8, 6));
-  const trayGlowGeo = trackGeo(new THREE.PlaneGeometry(76, 56));
-  const silverBaseMat = mats.getSolid('#F8FAFC');
-  const clocheMat = mats.getSolid('#CBD5E1');
-  const trayGlowMat = mats.getAdditive('#FDE047', 0.34, mats.warmGlowTex);
-
-  const passTrayNodes: Array<{
-    wellGroup: THREE.Group;
-    trayGroup: THREE.Group;
-    rimMesh: THREE.Mesh;
-    glowMesh: THREE.Mesh;
-    slotOutline: FloorOutlineHandle;
-  }> = [];
-
-  coords.passSlotYs.forEach((slotY, idx) => {
-    const [sx, , sz] = canonToWorld3D(coords.passSlotCenterX, slotY, 0);
-    const wellGrp = new THREE.Group();
-    wellGrp.position.set(sx, PASS_3D_DECK_Y, sz);
-
-    wellGrp.add(new THREE.Mesh(wellOuterGeo, passOuterMat));
-    const wInner = new THREE.Mesh(wellInnerGeo, passShadowMat);
-    wInner.position.y = 3.5;
-    wellGrp.add(wInner);
-
-    const trayGroup = new THREE.Group();
-    trayGroup.position.y = 6;
-    const glowMesh = new THREE.Mesh(trayGlowGeo, trayGlowMat);
-    glowMesh.rotation.x = -Math.PI / 2;
-    glowMesh.position.y = 0.5;
-    trayGroup.add(glowMesh);
-
-    const rimMesh = new THREE.Mesh(trayBaseGeo, mats.getSolid('#2E856E'));
-    rimMesh.scale.set(1.06, 0.75, 1.06);
-    trayGroup.add(rimMesh);
-
-    const platter = new THREE.Mesh(trayBaseGeo, silverBaseMat);
-    platter.position.y = 2.2;
-    trayGroup.add(platter);
-
-    const dome = new THREE.Mesh(clocheGeo, clocheMat);
-    dome.position.y = 4;
-    trayGroup.add(dome);
-
-    const knob = new THREE.Mesh(clocheKnobGeo, goldMat);
-    knob.position.y = 20.5;
-    trayGroup.add(knob);
-
-    const slotOutline = createFloorOutline({
-      width: 78,
-      height: 64,
-      radius: 14,
-      fillHex: '#FDE047',
-      strokeHex: '#FFFBEB',
-      y: 5.8,
-      animDurationSec: 0.16,
-    });
-    slotOutline.mesh.name = `pass_slot_outline_3d_${idx}`;
-    wellGrp.add(slotOutline.mesh);
-
-    trayGroup.visible = false;
-    wellGrp.add(trayGroup);
-    group.add(wellGrp);
-    passTrayNodes.push({ wellGroup: wellGrp, trayGroup, rimMesh, glowMesh, slotOutline });
-    wellGrp.name = `pass_slot_3d_${idx}`;
+  const passCounter = buildWorld1PassCounter({
+    group,
+    mats,
+    coords,
+    passShadowMat,
+    passOuterMat,
+    passInnerMat,
+    passAccentMat,
+    creamMat,
+    goldMat,
+    shadowMat,
+    trackGeo,
   });
 
   // =========================================================================
@@ -355,6 +216,7 @@ export function buildWorld1Stations(
       hasElectricityPanel,
       isChefCooking,
       passSlots,
+      unlockedPassSlots = 4,
       selectedTrayId,
       podiumActiveSec,
       coolerReady,
@@ -368,20 +230,20 @@ export function buildWorld1Stations(
 
     {
       const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
+      passCounter.sync({
+        liveCoords,
+        topology,
+        passSlots,
+        unlockedPassSlots,
+        selectedTrayId,
+        dt,
+        elapsedSec,
+      });
       const setPos = (grp: THREE.Group, cx: number, cy: number, yOffset = 0, xOffset = 0) => {
         const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
         const [wx, , wz] = canonToWorld3D(cx, cy, 0);
         grp.position.set(wx + xOffset, elev + yOffset, wz);
       };
-      const pCx = (liveCoords.passLeftX + liveCoords.passRightX) * 0.5;
-      const pCy = (liveCoords.passTopY + liveCoords.passBotY) * 0.5;
-      setPos(passGrp, pCx, pCy);
-      passGrp.userData.editorKey = 'station:pass';
-      setPos(bellGrp, liveCoords.bellX, liveCoords.bellY, PASS_3D_DECK_Y + 2);
-      passTrayNodes.forEach((node, idx) => {
-        const sy = liveCoords.passSlotYs[idx] ?? liveCoords.passTopY + 52 + idx * 80;
-        setPos(node.wellGroup, liveCoords.passSlotCenterX, sy, PASS_3D_DECK_Y);
-      });
       setPos(alcoveGrp, liveCoords.alcoveX, liveCoords.alcoveY);
       setPos(stoveGrp, liveCoords.stoveX, liveCoords.stoveY);
       stoveGrp.userData.editorKey = 'station:stove';
@@ -396,38 +258,6 @@ export function buildWorld1Stations(
     }
 
     stoveCookingFx.update(isChefCooking, elapsedSec);
-
-    passTrayNodes.forEach((node, idx) => {
-      const ticket = passSlots[idx] ?? null;
-      node.trayGroup.visible = ticket !== null;
-      if (ticket) {
-        const isTakeout = ticket.targetType === 'PACKAGING' || ticket.tableNumber === 0;
-        const isSelected = selectedTrayId === ticket.id;
-        const rimHex = isTakeout
-          ? '#0F766E'
-          : BISTRO_COLOR_THEMES[ticket.colorId]?.clothHex ?? '#2E856E';
-        node.rimMesh.material = mats.getSolid(rimHex);
-        node.trayGroup.position.y = isSelected
-          ? 9.5 + Math.sin(elapsedSec * 7 + idx) * 2.0
-          : 6 + Math.sin(elapsedSec * 4 + idx) * 1.4;
-        node.slotOutline.update({
-          active: true,
-          dt,
-          elapsedSec,
-          solid: isSelected,
-          fillHex: isSelected ? '#FDE047' : rimHex,
-          strokeHex: isSelected ? '#FFFBEB' : '#FDE047',
-          fillOpacity: isSelected ? 0.28 : 0.16,
-          strokeWidth: isSelected ? 5.8 : 4.6,
-        });
-      } else {
-        node.slotOutline.update({
-          active: false,
-          dt,
-          elapsedSec,
-        });
-      }
-    });
 
     frontStations.sync({
       roomSize,
@@ -482,10 +312,7 @@ export function buildWorld1Stations(
 
   const dispose = () => {
     frontStations.dispose();
-    passTrayNodes.forEach((node) => {
-      node.slotOutline.geo.dispose();
-      node.slotOutline.mat.dispose();
-    });
+    passCounter.dispose();
     geos.forEach((g) => g.dispose());
     ownedMats.forEach((m) => m.dispose());
   };

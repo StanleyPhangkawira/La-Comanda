@@ -311,6 +311,8 @@ export function buildWorld1FrontStations(
     phoneGrp,
     phoneBody,
     handsetGrp,
+    phoneBeacon,
+    phoneRingWaves,
     phoneOutline,
     PHONE_BASE_Y,
   } = buildWorld1TakeoutStations({
@@ -414,28 +416,53 @@ export function buildWorld1FrontStations(
       active: showPhone && isRinging,
       dt,
       elapsedSec,
-      solid: false,
+      solid: true,
       fillHex: '#FACC15',
-      strokeHex: '#FDE047',
-      fillOpacity: 0.22,
-      strokeWidth: 3.2,
+      strokeHex: '#FEF08A',
+      fillOpacity: 0.36,
+      strokeWidth: 6.5,
     });
     if (isRinging) {
-      phoneBody.rotation.z = Math.sin(elapsedSec * 38) * 0.14;
-      phoneBody.position.y = PHONE_BASE_Y + Math.abs(Math.sin(elapsedSec * 19)) * 4;
-      handsetGrp.position.y = 16.5;
+      phoneBody.rotation.z = Math.sin(elapsedSec * 38) * 0.22;
+      phoneBody.position.y = PHONE_BASE_Y + Math.abs(Math.sin(elapsedSec * 20)) * 7;
+      handsetGrp.position.y = 17 + Math.abs(Math.sin(elapsedSec * 28)) * 7;
+      handsetGrp.rotation.z = Math.sin(elapsedSec * 36) * 0.28;
+      phoneBeacon.visible = true;
+      const pulse = 1 + Math.sin(elapsedSec * 14) * 0.22;
+      phoneBeacon.scale.setScalar(pulse);
+      (phoneBeacon.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(elapsedSec * 14) * 0.25;
     } else if (activePhoneCall?.stage === 'ANSWERED') {
       phoneBody.rotation.z = 0;
       phoneBody.position.y = PHONE_BASE_Y;
       handsetGrp.position.y = 22;
+      handsetGrp.rotation.z = 0;
+      phoneBeacon.visible = false;
     } else {
       phoneBody.rotation.z = 0;
       phoneBody.position.y = PHONE_BASE_Y;
       handsetGrp.position.y = 15.2;
+      handsetGrp.rotation.z = 0;
+      phoneBeacon.visible = false;
     }
+
+    phoneRingWaves.forEach((wave, wIdx) => {
+      const mat = wave.material as THREE.MeshBasicMaterial;
+      if (!showPhone || !isRinging) {
+        wave.visible = false;
+        return;
+      }
+      wave.visible = true;
+      const phase = ((elapsedSec * 1.55 + wIdx * 0.25) % 1 + 1) % 1;
+      const sc = 0.85 + phase * 2.35;
+      wave.scale.setScalar(sc);
+      wave.position.y = 18 + phase * 34;
+      mat.opacity = Math.max(0, (1 - phase) * 0.95);
+    });
   };
 
   const dispose = () => {
+    (phoneBeacon.material as THREE.Material).dispose();
+    phoneRingWaves.forEach((w) => (w.material as THREE.Material).dispose());
     phoneOutline.mat.dispose();
     geos.forEach((g) => g.dispose());
     ownedMats.forEach((m) => m.dispose());

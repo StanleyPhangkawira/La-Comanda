@@ -38,106 +38,115 @@ export interface DioramaServerActorState {
   taskWaitSec?: number;
 }
 
+const EXPANDED_STATION_COORDS = {
+  waitingX: -24,
+  waitingSlotY: [146, 248, 350, 452, 554, 656] as readonly number[],
+  doorX: -24,
+  doorY: 822,
+  podiumX: -24,
+  podiumY: 66,
+  alcoveX: 1420,
+  alcoveY: 96,
+  stoveX: 1496,
+  stoveY: 134,
+  chefX: 1446,
+  chefY: 178,
+  bellX: 1346,
+  bellY: 180,
+  passLeftX: 1294,
+  passRightX: 1398,
+  passTopY: 196,
+  passBotY: 556,
+  passSlotCenterX: 1346,
+  passSlotYs: [256, 336, 416, 496] as readonly number[],
+  coolerX: 1344,
+  coolerY: 668,
+  dessertX: 1328,
+  dessertY: 796,
+  tapasX: 1444,
+  tapasY: 796,
+  panelX: 1540,
+  panelY: 720,
+  vinylX: 390,
+  vinylY: 768,
+  packagingX: 620,
+  packagingY: 768,
+  phoneX: 850,
+  phoneY: 768,
+  stylistX: 210,
+  stylistY: 812,
+  planters: [
+    { pid: 'tl', x: 96, y: 54 },
+    { pid: 'bl', x: 96, y: 806 },
+    { pid: 'tr', x: 1218, y: 66 },
+    { pid: 'br', x: 1222, y: 806 },
+  ],
+};
+
+const STANDARD_STATION_COORDS = {
+  waitingX: 114,
+  waitingSlotY: [184, 280, 376, 472, 568, 664] as readonly number[],
+  doorX: 106,
+  doorY: 774,
+  podiumX: 114,
+  podiumY: 112,
+  alcoveX: 1274,
+  alcoveY: 128,
+  stoveX: 1352,
+  stoveY: 162,
+  chefX: 1280,
+  chefY: 196,
+  bellX: 1204,
+  bellY: 212,
+  passLeftX: 1154,
+  passRightX: 1254,
+  passTopY: 228,
+  passBotY: 554,
+  passSlotCenterX: 1204,
+  passSlotYs: [290, 358, 426, 494] as readonly number[],
+  coolerX: 1204,
+  coolerY: 612,
+  dessertX: 1188,
+  dessertY: 742,
+  tapasX: 1292,
+  tapasY: 742,
+  panelX: 1394,
+  panelY: 682,
+  vinylX: 438,
+  vinylY: 674,
+  packagingX: 605,
+  packagingY: 674,
+  phoneX: 775,
+  phoneY: 674,
+  stylistX: 302,
+  stylistY: 756,
+  planters: [
+    { pid: 'tl', x: 232, y: 108 },
+    { pid: 'bl', x: 232, y: 756 },
+    { pid: 'tr', x: 1082, y: 120 },
+    { pid: 'br', x: 1090, y: 756 },
+  ],
+};
+
+const customStationCoordsCache = new WeakMap<
+  CustomRoomLayout,
+  ReturnType<typeof buildDioramaStationCoordsFromCustomLayout>
+>();
+
 export function getDioramaStationCoords(
   roomSize: DioramaRoomSize,
   customLayoutOverride?: CustomRoomLayout | null
 ) {
-  const custom =
-    customLayoutOverride ?? null;
+  const custom = customLayoutOverride ?? null;
   if (custom) {
-    return buildDioramaStationCoordsFromCustomLayout(custom);
+    let cached = customStationCoordsCache.get(custom);
+    if (!cached) {
+      cached = buildDioramaStationCoordsFromCustomLayout(custom);
+      customStationCoordsCache.set(custom, cached);
+    }
+    return cached;
   }
-  if (roomSize === 'EXPANDED') {
-    return {
-      waitingX: -24,
-      waitingSlotY: [146, 248, 350, 452, 554, 656] as readonly number[],
-      doorX: -24,
-      doorY: 822,
-      podiumX: -24,
-      podiumY: 66,
-      alcoveX: 1420,
-      alcoveY: 96,
-      stoveX: 1496,
-      stoveY: 134,
-      chefX: 1446,
-      chefY: 178,
-      bellX: 1346,
-      bellY: 186,
-      passLeftX: 1294,
-      passRightX: 1398,
-      passTopY: 204,
-      passBotY: 616,
-      passSlotCenterX: 1346,
-      passSlotYs: [256, 336, 416, 496] as readonly number[],
-      coolerX: 1344,
-      coolerY: 668,
-      dessertX: 1328,
-      dessertY: 796,
-      tapasX: 1444,
-      tapasY: 796,
-      panelX: 1540,
-      panelY: 720,
-      vinylX: 390,
-      vinylY: 768,
-      packagingX: 620,
-      packagingY: 768,
-      phoneX: 850,
-      phoneY: 768,
-      stylistX: 210,
-      stylistY: 812,
-      planters: [
-        { pid: 'tl', x: 96, y: 54 },
-        { pid: 'bl', x: 96, y: 806 },
-        { pid: 'tr', x: 1218, y: 66 },
-        { pid: 'br', x: 1222, y: 806 },
-      ],
-    };
-  }
-
-  return {
-    waitingX: 114,
-    waitingSlotY: [184, 280, 376, 472, 568, 664] as readonly number[],
-    doorX: 106,
-    doorY: 774,
-    podiumX: 114,
-    podiumY: 112,
-    alcoveX: 1274,
-    alcoveY: 128,
-    stoveX: 1352,
-    stoveY: 162,
-    chefX: 1280,
-    chefY: 196,
-    bellX: 1204,
-    bellY: 212,
-    passLeftX: 1154,
-    passRightX: 1254,
-    passTopY: 228,
-    passBotY: 554,
-    passSlotCenterX: 1204,
-    passSlotYs: [290, 358, 426, 494] as readonly number[],
-    coolerX: 1204,
-    coolerY: 612,
-    dessertX: 1188,
-    dessertY: 742,
-    tapasX: 1292,
-    tapasY: 742,
-    panelX: 1394,
-    panelY: 682,
-    vinylX: 438,
-    vinylY: 674,
-    packagingX: 605,
-    packagingY: 674,
-    phoneX: 775,
-    phoneY: 674,
-    stylistX: 302,
-    stylistY: 756,
-    planters: [
-      { pid: 'tl', x: 232, y: 108 },
-      { pid: 'bl', x: 232, y: 756 },
-      { pid: 'tr', x: 1082, y: 120 },
-      { pid: 'br', x: 1090, y: 756 },
-    ],
-  };
+  return roomSize === 'EXPANDED' ? EXPANDED_STATION_COORDS : STANDARD_STATION_COORDS;
 }
 
 export function buildDioramaStaticGeo(

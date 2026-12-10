@@ -19,24 +19,20 @@ import {
 } from '../../../engine/floorTopology';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from '../world1CameraMath';
 import { enablePbrShadowsOnHierarchy } from '../world1StylizedPbr';
-import { CharacterFaceMode } from './people3dFaceBuilder';
 import {
-  ChibiFaceHandles,
   directionToYaw,
+  PEOPLE3D_HEAD_TILT_X,
   People3DGeometryPool,
 } from './people3dGeometryPool';
 import { buildChibiCustomerRig3D, PersonRig } from './people3dCustomerBuilder';
 import { StylistWorker3DRig } from './people3dChefStylistBuilder';
+import {
+  applyCharacterFaceMode,
+  isCharacterBlinking,
+  SeatMotionTracker,
+} from './people3dAnimations';
 
-export function applyCharacterFaceMode(
-  face: ChibiFaceHandles,
-  mode: CharacterFaceMode
-): void {
-  face.neutralGrp.visible = mode === 'neutral';
-  face.happyGrp.visible = mode === 'happy';
-  face.angryGrp.visible = mode === 'angry';
-  face.draggedGrp.visible = mode === 'dragged';
-}
+export { applyCharacterFaceMode };
 
 /**
  * Computes square, natural chair-aligned seated orientation so diners sit straight in
@@ -51,10 +47,10 @@ export function computeCameraFriendlySeatPose(
     return { bodyYaw: Math.PI, headYaw: 0 };
   }
   if (seatFacing === 'right') {
-    return { bodyYaw: Math.PI / 2, headYaw: 0 };
+    return { bodyYaw: Math.PI / 2, headYaw: -0.14 };
   }
   if (seatFacing === 'left') {
-    return { bodyYaw: -Math.PI / 2, headYaw: 0 };
+    return { bodyYaw: -Math.PI / 2, headYaw: 0.14 };
   }
   return { bodyYaw: Math.PI, headYaw: 0 };
 }
@@ -104,8 +100,8 @@ export function syncStylist3D(params: SyncStylist3DParams): void {
     const [dx, , dz] = canonToWorld3D(activeDrag.svgX, activeDrag.svgY, 0);
     stylistRig.root.position.set(dx, dragElev, dz);
     stylistRig.bodyGrp.position.set(0, 14, 0);
-    stylistRig.bodyGrp.rotation.set(0, 0.08, 0);
-    stylistRig.headGrp.rotation.set(-0.04, 0, 0);
+    stylistRig.bodyGrp.rotation.set(0, 0, 0);
+    stylistRig.headGrp.rotation.set(PEOPLE3D_HEAD_TILT_X, 0, 0);
     stylistRig.leftLeg.rotation.x = 0;
     stylistRig.rightLeg.rotation.x = 0;
     stylistRig.leftArm.rotation.set(0, 0, 0.16);
@@ -160,13 +156,14 @@ export function syncStylist3D(params: SyncStylist3DParams): void {
     stylistRig.shadowMesh.scale.set(1, 1, 1);
     stylistRig.bodyGrp.rotation.set(0, bodyYaw, 0);
 
+    const stHeadPitch = bodyYaw === Math.PI ? -0.06 : PEOPLE3D_HEAD_TILT_X;
     if (isSettingUp) {
       stylistRig.bodyGrp.position.set(0, 0, 0);
       stylistRig.leftLeg.rotation.x = 0;
       stylistRig.rightLeg.rotation.x = 0;
       stylistRig.leftArm.rotation.set(-1.1 + Math.sin(elapsedSec * 10) * 0.22, 0, 0.18);
       stylistRig.rightArm.rotation.set(-0.9, 0, -0.08);
-      stylistRig.headGrp.rotation.set(-0.04, 0, Math.sin(elapsedSec * 5) * 0.02);
+      stylistRig.headGrp.rotation.set(stHeadPitch, 0, Math.sin(elapsedSec * 5) * 0.02);
       applyCharacterFaceMode(stylistRig.face, 'neutral');
     } else {
       stylistRig.bodyGrp.position.set(0, Math.abs(Math.sin(elapsedSec * 7.0)) * 3.2, 0);
@@ -174,7 +171,7 @@ export function syncStylist3D(params: SyncStylist3DParams): void {
       stylistRig.rightLeg.rotation.x = 0;
       stylistRig.leftArm.rotation.set(-2.1, 0, 0.22);
       stylistRig.rightArm.rotation.set(-1.2, 0, -0.14);
-      stylistRig.headGrp.rotation.set(-0.04, 0, Math.sin(elapsedSec * 7.0) * 0.04);
+      stylistRig.headGrp.rotation.set(stHeadPitch, 0, Math.sin(elapsedSec * 7.0) * 0.04);
       applyCharacterFaceMode(stylistRig.face, 'happy');
     }
     return;
@@ -188,14 +185,18 @@ export function syncStylist3D(params: SyncStylist3DParams): void {
   const [stWx, , stWz] = canonToWorld3D(stylistX, stylistY, 0);
   stylistRig.root.position.set(stWx, styElev, stWz);
   stylistRig.bodyGrp.position.set(0, 0, 0);
-  stylistRig.bodyGrp.rotation.set(0, 0.18, 0);
-  stylistRig.headGrp.rotation.set(-0.04, -0.08, Math.sin(elapsedSec * 1.4) * 0.018);
+  stylistRig.bodyGrp.rotation.set(0, Math.sin(elapsedSec * 0.9) * 0.05, Math.sin(elapsedSec * 1.1) * 0.024);
+  stylistRig.headGrp.rotation.set(
+    PEOPLE3D_HEAD_TILT_X + Math.sin(elapsedSec * 1.6) * 0.025,
+    Math.sin(elapsedSec * 0.85) * 0.14,
+    Math.sin(elapsedSec * 1.4) * 0.03
+  );
   stylistRig.leftLeg.rotation.x = 0;
   stylistRig.rightLeg.rotation.x = 0;
   stylistRig.leftArm.rotation.set(-0.2, 0, 2.35 + Math.sin(elapsedSec * 4.5) * 0.24);
   stylistRig.rightArm.rotation.set(-0.8, 0, -0.06);
   stylistRig.shadowMesh.scale.set(1, 1, 1);
-  applyCharacterFaceMode(stylistRig.face, 'neutral');
+  applyCharacterFaceMode(stylistRig.face, isCharacterBlinking(elapsedSec, 41) ? 'blink' : 'neutral');
 }
 
 export interface SyncDraggedParty3DParams {
@@ -207,6 +208,8 @@ export interface SyncDraggedParty3DParams {
   customerPool: Map<string, PersonRig>;
   activeIds: Set<string>;
   removeRig: (id: string) => void;
+  seatMotion: SeatMotionTracker;
+  dt: number;
   elapsedSec: number;
 }
 
@@ -225,6 +228,8 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
     customerPool,
     activeIds,
     removeRig,
+    seatMotion,
+    dt,
   } = params;
 
   if (activeDrag?.type !== 'PARTY') return;
@@ -279,22 +284,30 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
       activeDrag.previewSlots.forEach((cust, sIdx) => {
         const seat = previewSeats[sIdx];
         if (!cust || !seat) return;
-        const rig = acquireRig(`drag_seat_${cust.id}`, cust, true);
+        const rigId = `drag_seat_${cust.id}`;
+        const rig = acquireRig(rigId, cust, true);
         const [wx, , wz] = canonToWorld3D(
           hoveredSlot.x + seat.x + (isCounterBar ? 0 : seat.side === 'left' ? 1.5 : -1.5),
           hoveredSlot.y + seat.y,
           0
         );
         const pose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
-        rig.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElev + 1, wz);
-        rig.bodyGrp.rotation.set(0, pose.bodyYaw, 0);
+        const targetY = CHAIR_3D_SEAT_Y + tableElev + 1;
+        const smooth = seatMotion.update(rigId, wx, targetY, wz, pose.bodyYaw, dt);
+        rig.root.position.set(smooth.x, smooth.y, smooth.z);
+        rig.bodyGrp.rotation.set(0, smooth.yaw, smooth.hopFactor * 0.09);
         rig.bodyGrp.position.set(0, 0, 0);
-        rig.headGrp.rotation.set(-0.04, pose.headYaw, 0);
-        rig.leftArm.rotation.set(-1.12, 0, 0.14);
-        rig.rightArm.rotation.set(-1.12, 0, -0.14);
-        rig.leftLeg.rotation.x = 0;
-        rig.rightLeg.rotation.x = 0;
+        rig.headGrp.rotation.set(
+          pose.bodyYaw === Math.PI ? -0.06 : PEOPLE3D_HEAD_TILT_X,
+          pose.headYaw,
+          0
+        );
+        rig.leftArm.rotation.set(-1.12, 0, 0.16);
+        rig.rightArm.rotation.set(-1.12, 0, -0.16);
+        rig.leftLeg.rotation.x = smooth.hopFactor * 0.24;
+        rig.rightLeg.rotation.x = -smooth.hopFactor * 0.24;
         rig.menuBookGrp.visible = false;
+        rig.forkProp.visible = false;
         applyCharacterFaceMode(rig.face, 'neutral');
       });
       return;
@@ -315,13 +328,14 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
     rig.root.position.set(wx, dragElev, wz);
     rig.bodyGrp.position.set(0, 14, 0);
     rig.bodyGrp.rotation.set(0, 0, 0);
-    rig.headGrp.rotation.set(-0.04, 0, 0);
+    rig.headGrp.rotation.set(PEOPLE3D_HEAD_TILT_X, 0, 0);
     rig.leftLeg.rotation.x = 0;
     rig.rightLeg.rotation.x = 0;
-    rig.leftArm.rotation.set(0, 0, 0.14);
-    rig.rightArm.rotation.set(0, 0, -0.14);
+    rig.leftArm.rotation.set(0, 0, 0.2);
+    rig.rightArm.rotation.set(0, 0, -0.2);
     rig.menuBookGrp.visible = false;
+    rig.forkProp.visible = false;
     if (rig.shadowMesh) rig.shadowMesh.scale.set(0.82, 0.82, 1);
-    applyCharacterFaceMode(rig.face, 'neutral');
+    applyCharacterFaceMode(rig.face, 'dragged');
   });
 }

@@ -1,13 +1,25 @@
 import {
   BistroUpgradeId,
+  BoosterId,
+  CosmeticsProgressState,
   PlayerProgressState,
+  QolUnlockId,
+  QuestInstance,
+  QuestsProgressState,
   StarDifficulty,
   TicketQuestion,
+  TipJarSkinId,
+  WorkerOutfitId,
 } from '../types/game';
 import {
   TOTAL_CAMPAIGN_LEVELS,
   getShiftNumber,
 } from '../data/curriculum/worldScale';
+import {
+  createInitialQuestsState,
+  syncQuestsCalendarAndSlots,
+} from '../engine/questsEngine';
+import { TIP_JAR_SKINS, WORKER_OUTFIT_SKINS } from './diamondShopCatalog';
 import { sanitizeWordSrsById } from './srsStorageHelpers';
 
 export const STORAGE_KEY = 'la_comanda_progress_v2';
@@ -28,6 +40,26 @@ export const DEFAULT_UPGRADES: Record<BistroUpgradeId, number> = {
   tip_jar: 1,
 };
 
+export const DEFAULT_BOOSTERS: Record<BoosterId, number> = {
+  calm_bell: 0,
+  opening_capital: 0,
+  streak_shield: 0,
+};
+
+export const DEFAULT_QOL_UNLOCKS: Record<QolUnlockId, boolean> = {
+  extra_quest_slot: false,
+  fast_quest_refresh: false,
+};
+
+export function createDefaultCosmeticsState(): CosmeticsProgressState {
+  return {
+    ownedTipJarSkins: ['classic_glass'],
+    equippedTipJarSkin: 'classic_glass',
+    ownedWorkerOutfits: ['classic'],
+    equippedWorkerOutfit: 'classic',
+  };
+}
+
 export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
   version: CURRENT_PROGRESS_VERSION,
   starsByShift: {},
@@ -42,6 +74,13 @@ export const DEFAULT_PROGRESS_STATE: PlayerProgressState = {
   wrongQuestions: [],
   inspectorPriorityWrongIds: [],
   wordSrsById: {},
+  diamonds: 0,
+  revealTokens: 0,
+  boosters: { ...DEFAULT_BOOSTERS },
+  activeOpeningCapital: false,
+  qolUnlocks: { ...DEFAULT_QOL_UNLOCKS },
+  cosmetics: createDefaultCosmeticsState(),
+  quests: createInitialQuestsState({}),
 };
 
 /**
@@ -94,6 +133,98 @@ export function createFreshProgressState(): PlayerProgressState {
     wrongQuestions: [],
     inspectorPriorityWrongIds: [],
     wordSrsById: {},
+    diamonds: 0,
+    revealTokens: 0,
+    boosters: { ...DEFAULT_BOOSTERS },
+    activeOpeningCapital: false,
+    qolUnlocks: { ...DEFAULT_QOL_UNLOCKS },
+    cosmetics: createDefaultCosmeticsState(),
+    quests: createInitialQuestsState({}),
+  };
+}
+
+function sanitizeQuestList(raw: unknown): QuestInstance[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (q): q is QuestInstance =>
+      Boolean(q) &&
+      typeof q === 'object' &&
+      typeof q.id === 'string' &&
+      typeof q.metric === 'string' &&
+      typeof q.target === 'number' &&
+      q.target > 0 &&
+      typeof q.progress === 'number' &&
+      typeof q.diamondReward === 'number'
+  );
+}
+
+function sanitizeCosmetics(raw: unknown): CosmeticsProgressState {
+  const validJarIds = new Set<string>(TIP_JAR_SKINS.map((s) => s.id));
+  const validOutfitIds = new Set<string>(WORKER_OUTFIT_SKINS.map((o) => o.id));
+  const fallback = createDefaultCosmeticsState();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const r = raw as Partial<CosmeticsProgressState>;
+
+  const jars = Array.isArray(r.ownedTipJarSkins)
+    ? Array.from(new Set(['classic_glass', ...r.ownedTipJarSkins.filter((id): id is TipJarSkinId => typeof id === 'string' && validJarIds.has(id))])) as TipJarSkinId[]
+    : fallback.ownedTipJarSkins;
+  const equippedJar =
+    typeof r.equippedTipJarSkin === 'string' && jars.includes(r.equippedTipJarSkin as TipJarSkinId)
+      ? (r.equippedTipJarSkin as TipJarSkinId)
+      : 'classic_glass';
+
+  const outfits = Array.isArray(r.ownedWorkerOutfits)
+    ? Array.from(new Set(['classic', ...r.ownedWorkerOutfits.filter((id): id is WorkerOutfitId => typeof id === 'string' && validOutfitIds.has(id))])) as WorkerOutfitId[]
+    : fallback.ownedWorkerOutfits;
+  const equippedOutfit =
+    typeof r.equippedWorkerOutfit === 'string' && outfits.includes(r.equippedWorkerOutfit as WorkerOutfitId)
+      ? (r.equippedWorkerOutfit as WorkerOutfitId)
+      : 'classic';
+
+  return {
+    ownedTipJarSkins: jars,
+    equippedTipJarSkin: equippedJar,
+    ownedWorkerOutfits: outfits,
+    equippedWorkerOutfit: equippedOutfit,
+  };
+}
+
+function sanitizeQuestsState(
+  raw: unknown,
+  cleanStars: Record<number, StarDifficulty>
+): QuestsProgressState {
+  const base = createInitialQuestsState(cleanStars);
+  if (!raw || typeof raw !== 'object') return base;
+  const r = raw as Partial<QuestsProgressState>;
+  const cycling = sanitizeQuestList(r.cycling);
+  const daily = sanitizeQuestList(r.daily);
+  const weekly =
+    r.weekly && typeof r.weekly === 'object' && typeof r.weekly.id === 'string' && r.weekly.target > 0
+      ? r.weekly
+      : base.weekly;
+  const streak =
+    r.streak && typeof r.streak === 'object'
+      ? {
+          currentStreak: Math.max(0, Math.floor(r.streak.currentStreak || 0)),
+          bestStreak: Math.max(0, Math.floor(r.streak.bestStreak || 0)),
+          lastCompletedDay: typeof r.streak.lastCompletedDay === 'string' ? r.streak.lastCompletedDay : null,
+          claimedMilestones: Array.isArray(r.streak.claimedMilestones)
+            ? r.streak.claimedMilestones.filter((n): n is number => typeof n === 'number')
+            : [],
+          shieldUsedOnDay: typeof r.streak.shieldUsedOnDay === 'string' ? r.streak.shieldUsedOnDay : null,
+        }
+      : base.streak;
+
+  return {
+    cycling: cycling.length >= 3 ? cycling : base.cycling,
+    daily: daily.length === 3 ? daily : base.daily,
+    dailyDate: typeof r.dailyDate === 'string' ? r.dailyDate : base.dailyDate,
+    dailyBonusClaimed: Boolean(r.dailyBonusClaimed),
+    weekly,
+    weeklyWeekKey: typeof r.weeklyWeekKey === 'string' ? r.weeklyWeekKey : base.weeklyWeekKey,
+    streak,
+    lastFreeRefreshAt: typeof r.lastFreeRefreshAt === 'number' && Number.isFinite(r.lastFreeRefreshAt) ? Math.max(0, r.lastFreeRefreshAt) : 0,
+    seedCounter: typeof r.seedCounter === 'number' && Number.isFinite(r.seedCounter) ? Math.max(101, Math.floor(r.seedCounter)) : base.seedCounter,
   };
 }
 
@@ -215,6 +346,36 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
       ? parsed.tips
       : 0;
 
+  const cleanDiamonds =
+    typeof parsed.diamonds === 'number' && Number.isFinite(parsed.diamonds) && parsed.diamonds >= 0
+      ? Math.floor(parsed.diamonds)
+      : 0;
+  const cleanRevealTokens =
+    typeof parsed.revealTokens === 'number' && Number.isFinite(parsed.revealTokens) && parsed.revealTokens >= 0
+      ? Math.floor(parsed.revealTokens)
+      : 0;
+
+  const cleanBoosters: Record<BoosterId, number> = { ...DEFAULT_BOOSTERS };
+  if (parsed.boosters && typeof parsed.boosters === 'object') {
+    for (const key of Object.keys(DEFAULT_BOOSTERS) as BoosterId[]) {
+      const val = parsed.boosters[key];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        cleanBoosters[key] = Math.floor(val);
+      }
+    }
+  }
+
+  const cleanQol: Record<QolUnlockId, boolean> = { ...DEFAULT_QOL_UNLOCKS };
+  if (parsed.qolUnlocks && typeof parsed.qolUnlocks === 'object') {
+    for (const key of Object.keys(DEFAULT_QOL_UNLOCKS) as QolUnlockId[]) {
+      cleanQol[key] = Boolean(parsed.qolUnlocks[key]);
+    }
+  }
+
+  const cleanCosmetics = sanitizeCosmetics(parsed.cosmetics);
+  const rawQuests = sanitizeQuestsState(parsed.quests, cleanStars);
+  const synced = syncQuestsCalendarAndSlots(rawQuests, cleanStars, cleanQol, cleanBoosters);
+
   return {
     version: CURRENT_PROGRESS_VERSION,
     starsByShift: cleanStars,
@@ -229,5 +390,12 @@ export function sanitizeProgressState(rawInput: unknown): PlayerProgressState {
     wrongQuestions: cleanWrongQuestions,
     inspectorPriorityWrongIds: cleanInspectorPriorityIds,
     wordSrsById: sanitizeWordSrsById(parsed.wordSrsById),
+    diamonds: cleanDiamonds,
+    revealTokens: cleanRevealTokens,
+    boosters: synced.boosters,
+    activeOpeningCapital: Boolean(parsed.activeOpeningCapital),
+    qolUnlocks: cleanQol,
+    cosmetics: cleanCosmetics,
+    quests: synced.quests,
   };
 }

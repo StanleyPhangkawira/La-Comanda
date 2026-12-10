@@ -7,7 +7,10 @@ import {
   DropHitTarget,
   getWaitingClusterOffsets,
 } from '../../floor/floorCoords';
-import { PatienceHeartsBarSVG } from '../../floor/FloorSharedWidgetsSVGs';
+import {
+  AngryParticlesGroup,
+  PatienceHeartsBarSVG,
+} from '../../floor/FloorSharedWidgetsSVGs';
 import { CriticRosetteSVG } from '../../WorldDecorSVGs';
 import { DioramaStaticGeo } from './dioramaStationCoords';
 
@@ -70,6 +73,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
           hoveredHit?.kind === 'WAITING' &&
           hoveredHit.party.id === party.id;
         const isSelected = selectedWaitingPartyId === party.id;
+        const isAngry = party.hearts <= 1 || (party.annoyedTimerSec ?? 0) > 0;
         const offsets = getWaitingClusterOffsets(party.customers.length);
 
         return (
@@ -113,6 +117,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
             )}
 
             {party.isCritic && <CriticRosetteSVG x={0} y={-56} scale={0.92} />}
+            {isAngry && <AngryParticlesGroup x={0} y={-52} />}
 
             <PatienceHeartsBarSVG
               x={-8}

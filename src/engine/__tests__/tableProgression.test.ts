@@ -192,4 +192,23 @@ describe('tableProgression', () => {
     expect(ms).toBeGreaterThan(1500);
     expect(ms).toBeLessThan(20000);
   });
+
+  it('bag-shuffles party-size batches proportionally without back-to-back singleton clumps', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const queue = buildDailyPartySizeQueue(18, [4, 2, 2, 2, 2, 2], createSeededRng(seed * 31));
+      expect(queue).toHaveLength(18);
+      for (let b = 0; b < 3; b++) {
+        const batch = queue.slice(b * 6, (b + 1) * 6);
+        const mediumCount = batch.filter((sz) => sz >= 3 && sz <= 4).length;
+        const smallCount = batch.filter((sz) => sz >= 1 && sz <= 2).length;
+        expect(mediumCount).toBe(1);
+        expect(smallCount).toBe(5);
+      }
+      for (let i = 1; i < queue.length; i++) {
+        const prevMed = queue[i - 1] >= 3 && queue[i - 1] <= 4;
+        const curMed = queue[i] >= 3 && queue[i] <= 4;
+        expect(prevMed && curMed).toBe(false);
+      }
+    }
+  });
 });

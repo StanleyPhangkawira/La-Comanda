@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, HelpCircle, Keyboard, RotateCcw, Settings2, Sparkles, XCircle } from 'lucide-react';
-import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
+import { BookOpen, Box, Gem, HelpCircle, Keyboard, RotateCcw, Settings2, Sparkles, XCircle } from 'lucide-react';
+import { getCourseCampaignLevels } from '../courses/courseRegistry';
+import type { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import {
   CustomPracticeSession,
   LevelConfig,
   PlayerProgressState,
   ShiftMistakeRecord,
+  ShiftObjectiveState,
   StarDifficulty,
   StudyHubTab,
 } from '../types/game';
@@ -14,6 +16,7 @@ import { OstTrackInfo, soundFX } from '../utils/sound';
 import { AudioVolumeControl } from './AudioVolumeControl';
 import { VictoryBillModal } from './VictoryBillModal';
 import { MistakeReviewModal } from './MistakeReviewModal';
+import { QuestsModal } from './QuestsModal';
 
 interface ShiftOverlaysProps {
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
@@ -50,6 +53,13 @@ interface ShiftOverlaysProps {
   onNavigateToServiceMap: () => void;
   onNavigateToStudyHub: (tab: StudyHubTab, label: string) => void;
   onNavigateToMainMenu: () => void;
+  onUpdateProgress?: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
+  shiftObjective?: ShiftObjectiveState | null;
+  gameOverReason?: 'ANGRY_GUESTS' | 'OBJECTIVE_FAILED';
+  visualStyle?: ShiftVisualStyle;
+  worldNumber?: number;
+  experimentalWorldMode?: boolean;
+  onCycleVisualMode?: () => void;
 }
 
 export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
@@ -87,13 +97,30 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
   onNavigateToServiceMap,
   onNavigateToStudyHub,
   onNavigateToMainMenu,
+  onUpdateProgress,
+  shiftObjective = null,
+  gameOverReason = 'ANGRY_GUESTS',
+  visualStyle = 'THREE_D_PBR',
+  worldNumber = 1,
+  experimentalWorldMode = true,
+  onCycleVisualMode,
 }) => {
+  const isExpVisual =
+    worldNumber >= 2 && visualStyle === 'THREE_D_PBR' && experimentalWorldMode;
+  const visualModeLabel = isExpVisual ? 'EXP' : visualStyle === 'THREE_D_PBR' ? '3D PBR' : '3D';
   const [showMistakesModal, setShowMistakesModal] = useState(false);
+  const [showQuestsModal, setShowQuestsModal] = useState(false);
   const [pauseTab, setPauseTab] = useState<'SETTINGS' | 'CONTROLS'>('SETTINGS');
+
+  const readyQuestCount =
+    progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
+    progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
+    (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
 
   useEffect(() => {
     if (shiftStatus === 'PLAYING') {
       setShowMistakesModal(false);
+      setShowQuestsModal(false);
       setPauseTab('SETTINGS');
     }
   }, [shiftStatus]);
@@ -175,6 +202,31 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                           onChangeVolume={onChangeSfxVolume}
                         />
                       </div>
+                      {onCycleVisualMode && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <span className="text-[10px] desktop:text-xs font-display font-bold text-[#5E3E4D]">
+                            Render Style
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onCycleVisualMode}
+                            className={`px-2.5 py-1 rounded-lg font-display font-extrabold text-[10px] desktop:text-xs inline-flex items-center gap-1 cursor-pointer transition-all active:translate-y-[1.5px] ${
+                              isExpVisual
+                                ? 'bg-gradient-to-b from-[#6EE7B7] to-[#059669] text-[#042F2E] shadow-[0_2px_0_#065F46]'
+                                : visualStyle === 'THREE_D_PBR'
+                                ? 'bg-gradient-to-b from-[#FDE68A] to-[#D97706] text-[#2A1824] shadow-[0_2px_0_#92400E]'
+                                : 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_2px_0_#075985]'
+                            }`}
+                          >
+                            {isExpVisual || visualStyle === 'THREE_D_PBR' ? (
+                              <Sparkles className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <Box className="w-3 h-3 shrink-0" />
+                            )}
+                            <span>{visualModeLabel}</span>
+                          </button>
+                        </div>
+                      )}
                       {currentOst && (
                         <div className="text-[9px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
                           Track: {currentOst.title}
@@ -244,6 +296,24 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>Shift Guide &amp; Vocab</span>
                   </button>
+                  {onUpdateProgress && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundFX.playUiClick();
+                        setShowQuestsModal(true);
+                      }}
+                      className="w-full py-1.5 desktop:py-2 rounded-xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:brightness-105 text-white font-display font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#075985,inset_0_1.5px_0_rgba(255,255,255,0.4)] active:translate-y-[1px] flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      <Gem className="w-3.5 h-3.5 text-[#E0F2FE]" />
+                      <span>Quests</span>
+                      {readyQuestCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#10B981] text-white text-[10px] font-mono">
+                          {readyQuestCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
                   <div className="grid grid-cols-2 gap-1.5 desktop:gap-3">
                     <button
                       onClick={onRestartShift}
@@ -336,13 +406,19 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                 </div>
                 <div>
                   <span className="text-[10px] desktop:text-xs font-display font-bold uppercase tracking-wider text-rose-700">
-                    3 Angry Departures
+                    {gameOverReason === 'OBJECTIVE_FAILED'
+                      ? 'Objective Incomplete'
+                      : '3 Angry Departures'}
                   </span>
                   <h3 className="text-lg desktop:text-3xl font-display font-bold text-[#2A1824] mt-0.5 desktop:mt-1 leading-tight">
-                    3 Customer Sets Left!
+                    {gameOverReason === 'OBJECTIVE_FAILED'
+                      ? 'Shift Goal Missed!'
+                      : '3 Customer Sets Left!'}
                   </h3>
                   <p className="text-[11px] desktop:text-sm font-semibold text-[#5E3E4D] mt-0.5 desktop:mt-1 leading-snug">
-                    Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!
+                    {gameOverReason === 'OBJECTIVE_FAILED' && shiftObjective
+                      ? `Objective ended at ${shiftObjective.progress}/${shiftObjective.def.target}. Complete it before closing!`
+                      : 'Seat waiting groups at color-matched tables, or upgrade your bistro with earned Tips!'}
                   </p>
                 </div>
               </div>
@@ -394,6 +470,15 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
         <MistakeReviewModal
           mistakes={shiftMistakes}
           onClose={() => setShowMistakesModal(false)}
+        />
+      )}
+
+      {onUpdateProgress && (
+        <QuestsModal
+          isOpen={showQuestsModal}
+          progress={progress}
+          onUpdateProgress={onUpdateProgress}
+          onClose={() => setShowQuestsModal(false)}
         />
       )}
     </>

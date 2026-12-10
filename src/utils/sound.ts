@@ -459,6 +459,13 @@ class SoundEngine {
     this.playSfx('seatMatchBling', 1.0, 1.0);
   }
 
+  public playTipCoinClink(stepIndex: number = 0) {
+    if (!this.canPlaySfx()) return;
+    const key: SfxKey = stepIndex % 2 === 0 ? 'coinClink4' : 'coinClink7';
+    const rate = 1.0 + Math.min(5, Math.max(0, stepIndex)) * 0.075;
+    this.playSfx(key, this.jitterRate(rate, 0.02), 0.72);
+  }
+
   public playTableWipe() {
     this.playFilteredNoise(0.15, 1180, 0.065, 0);
     this.playFilteredNoise(0.14, 1460, 0.055, 0.17);

@@ -58,6 +58,7 @@ export function computePartyDragSnapshotHelper(
 
   const hoveredSlot =
     hit?.kind === 'TABLE' &&
+    !hit.slot.isLocked &&
     hit.slot.state === 'EMPTY' &&
     !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0) &&
     hit.slot.capacity >= party.size
@@ -178,7 +179,12 @@ export function executeFloorDropAction(params: {
       const barRun = findCounterBarSeatRun(slots, active.party.size, coords.x, coords.y, getBarGroupId(targetSlot));
       if (barRun) onSeatPartyImmediate(active.party.id, barRun.leadSlotIndex, [...active.party.customers]);
       else pushWrongTableHint(targetSlot, active.party, slots);
-    } else if (targetSlot.state === 'EMPTY' && !(targetSlot.decorSetupTimerSec && targetSlot.decorSetupTimerSec > 0) && targetSlot.capacity >= active.party.size) {
+    } else if (
+      !targetSlot.isLocked &&
+      targetSlot.state === 'EMPTY' &&
+      !(targetSlot.decorSetupTimerSec && targetSlot.decorSetupTimerSec > 0) &&
+      targetSlot.capacity >= active.party.size
+    ) {
       const snapped = active.hoveredTableIdx === targetSlot.slotIndex && active.previewSlots
         ? active.previewSlots
         : snapPartyToClosestChair(active.party.customers, targetSlot.capacity, getSeatOffsetsForTableSlot(targetSlot), coords.x - targetSlot.x, coords.y - targetSlot.y);
@@ -201,7 +207,7 @@ export function executeFloorDropAction(params: {
     const tp = slots[leadIdx]?.party;
     if (slots[leadIdx]?.state === 'OCCUPIED' && tp?.wantsTapas && !tp.tapasServed && (tp.phase === 'READING_MENU' || tp.phase === 'READY_TO_ORDER') && tp.orderStatus !== 'SERVED') onGiveTapas?.(leadIdx);
   } else if (active.type === 'STYLIST' && hit?.kind === 'TABLE') {
-    if (!isCounterBarSlot(hit.slot) && hit.slot.state === 'EMPTY' && !hit.slot.isDecorated && !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0)) onAssignStylist?.(hit.slot.slotIndex);
+    if (!hit.slot.isLocked && !isCounterBarSlot(hit.slot) && hit.slot.state === 'EMPTY' && !hit.slot.isDecorated && !(hit.slot.decorSetupTimerSec && hit.slot.decorSetupTimerSec > 0)) onAssignStylist?.(hit.slot.slotIndex);
   } else if (active.type === 'TRAY' && hit?.kind === 'TABLE' && active.ticket.targetType !== 'PACKAGING') {
     onDragServeTray(active.ticket.id, resolveBarLeadSlotIndex(slots, hit.slot.slotIndex));
   } else if (active.type === 'TRAY' && hit?.kind === 'PACKAGING' && active.ticket.targetType === 'PACKAGING') {

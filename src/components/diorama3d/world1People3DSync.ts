@@ -4,6 +4,7 @@ import {
   CustomerParty,
   ServerWorkerState,
   TableSlot,
+  WorkerOutfitId,
 } from '../../types/game';
 import { DragState, getWaitingClusterOffsets } from '../floor/floorCoords';
 import { getSeatOffsetsForTableSlot } from '../../engine/worldMechanics';
@@ -29,11 +30,18 @@ import {
   PersonRig,
 } from './world1People3DRigs';
 import {
-  applyCharacterFaceMode,
   computeCameraFriendlySeatPose,
   syncDraggedParty3D,
   syncStylist3D,
 } from './people3d/people3dDragAndStylistSync';
+import {
+  animateChefWorker3D,
+  animateSeatedCustomer3D,
+  animateServerWorker3D,
+  animateWaitingCustomer3D,
+  hashStringSeed,
+  SeatMotionTracker,
+} from './people3d/people3dAnimations';
 import { PEOPLE3D_STAND_TILT_X } from './people3d/people3dGeometryPool';
 
 export interface World1PeopleSyncState {
@@ -48,6 +56,7 @@ export interface World1PeopleSyncState {
   stylistAvailable: boolean;
   showAllStations: boolean;
   activeDrag?: DragState | null;
+  hoveredWaitingMember?: { partyId: string; memberIdx: number } | null;
   elapsedSec: number;
 }
 
@@ -63,7 +72,10 @@ export interface World1People3DHandle {
  * lean under the original camera, square-seated diners with forward tabletop arms, static
  * 3D dragged parties & seat previews, and grounded Server / Chef / Bistro Stylist rigs.
  */
-export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People3DHandle {
+export function buildWorld1People3D(
+  mats: World1UnlitMaterialPool,
+  workerOutfitId: WorkerOutfitId = 'classic'
+): World1People3DHandle {
   const coords = getDioramaStationCoords('STANDARD');
   const group = new THREE.Group();
   group.name = 'world_people_3d';
@@ -81,8 +93,8 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
   };
 
   const pool = createPeople3DGeometryPool(mats, trackGeo, trackMat);
-  const serverRig = buildServerWorker3D(pool, trackMat, trackGeo);
-  const chefRig = buildChefWorker3D(pool, trackMat, trackGeo);
+  const serverRig = buildServerWorker3D(pool, trackMat, trackGeo, workerOutfitId);
+  const chefRig = buildChefWorker3D(pool, trackMat, trackGeo, workerOutfitId);
   const stylistRig = buildStylistWorker3D(pool, trackGeo);
 
   const [initStX, , initStZ] = canonToWorld3D(coords.stylistX, coords.stylistY, 0);
@@ -91,6 +103,9 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
   group.add(serverRig.root, chefRig.root, stylistRig.root);
 
   const customerPool = new Map<string, PersonRig>();
+  const activeIds = new Set<string>();
+  const seatMotion = new SeatMotionTracker();
+  let prevElapsedSec = 0;
 
   const removeRig = (id: string) => {
     const r = customerPool.get(id);
@@ -115,8 +130,12 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
       stylistAvailable,
       showAllStations,
       activeDrag,
+      hoveredWaitingMember,
       elapsedSec,
     } = state;
+    const dt =
+      prevElapsedSec > 0 ? Math.min(0.05, Math.max(0.001, elapsedSec - prevElapsedSec)) : 1 / 60;
+    prevElapsedSec = elapsedSec;
     const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
 
     // 1. SERVER WORKER — feet grounded at y = 0 when idle/cleaning; crisp walking stride
@@ -158,47 +177,15 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
       isTakingPhoto
     );
 
-    const stride = svMoving ? Math.sin(elapsedSec * 13.5) : 0;
-    serverRig.leftLeg.rotation.x = stride * 0.5;
-    serverRig.rightLeg.rotation.x = -stride * 0.5;
-    serverRig.bodyGrp.position.y = svMoving ? Math.abs(stride) * 1.8 : 0;
-
-    // Gentle chin-up and light counter-turn while walking (pairs with 2.5D upright lean)
-    const svHeadYaw =
-      server.direction === 'left'
-        ? 0.14
-        : server.direction === 'right'
-        ? -0.14
-        : server.direction === 'up'
-        ? -0.16
-        : 0;
-    serverRig.headGrp.rotation.set(
-      -0.04,
-      svHeadYaw,
-      svMoving ? stride * 0.03 : Math.sin(elapsedSec * 1.4) * 0.018
-    );
-
-    if (isTakingPhoto) {
-      serverRig.leftArm.rotation.x = -1.32;
-      serverRig.rightArm.rotation.x = -1.32;
-      serverRig.leftArm.rotation.z = -0.3;
-      serverRig.rightArm.rotation.z = 0.3;
-    } else if (isCleaning) {
-      serverRig.leftArm.rotation.x = -1.02 + Math.sin(elapsedSec * 14) * 0.34;
-      serverRig.leftArm.rotation.z = 0.12 + Math.cos(elapsedSec * 14) * 0.2;
-      serverRig.rightArm.rotation.x = -0.34;
-      serverRig.rightArm.rotation.z = -0.16;
-    } else if (carryingAnything) {
-      serverRig.leftArm.rotation.x = -stride * 0.32;
-      serverRig.leftArm.rotation.z = 0.14;
-      serverRig.rightArm.rotation.x = -1.04;
-      serverRig.rightArm.rotation.z = -0.06;
-    } else {
-      serverRig.leftArm.rotation.x = -stride * 0.42;
-      serverRig.leftArm.rotation.z = 0.14;
-      serverRig.rightArm.rotation.x = stride * 0.42;
-      serverRig.rightArm.rotation.z = -0.14;
-    }
+    animateServerWorker3D({
+      rig: serverRig,
+      direction: server.direction,
+      svMoving,
+      carryingAnything,
+      isCleaning,
+      isTakingPhoto,
+      elapsedSec,
+    });
 
     // 2. CHEF WORKER — feet grounded at y = 0 when idle/cooking
     const cx = chef ? chef.x : liveCoords.chefX;
@@ -208,35 +195,32 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     chefRig.root.position.set(chX, chElev, chZ);
     const chWalking = chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
     const chCooking = chef?.state === 'COOKING';
-    const chYaw = chWalking ? directionToYaw(chef?.direction ?? 'left') : -0.24;
+    const chYaw = chCooking
+      ? directionToYaw('up')
+      : chWalking
+      ? directionToYaw(chef?.direction ?? 'left')
+      : -0.24;
     chefRig.bodyGrp.rotation.set(0, chYaw, 0);
     chefRig.trayGrp.rotation.set(
       -PEOPLE3D_STAND_TILT_X * Math.cos(chYaw),
       0,
       PEOPLE3D_STAND_TILT_X * Math.sin(chYaw)
     );
-    chefRig.headGrp.rotation.set(-0.04, chWalking ? 0 : 0.12, 0);
-    const chStride = chWalking ? Math.sin(elapsedSec * 13) : 0;
-    chefRig.leftLeg.rotation.x = chStride * 0.46;
-    chefRig.rightLeg.rotation.x = -chStride * 0.46;
-    chefRig.bodyGrp.position.y = chWalking ? Math.abs(chStride) * 1.6 : 0;
     chefRig.skilletGrp.visible = chCooking && !chef?.carryingOrder;
     chefRig.trayGrp.visible = Boolean(chef?.carryingOrder);
     if (chef?.carryingOrder && chefRig.trayRimMat) {
       const hex = BISTRO_COLOR_THEMES[chef.carryingOrder.colorId]?.clothHex ?? '#F59E0B';
+      chefRig.trayRimMat.color.set(hex);
       chefRig.trayRimMat.emissive.set(hex);
-      chefRig.trayRimMat.color.set(hex).multiplyScalar(0.24);
     }
-    if (chef?.carryingOrder) {
-      chefRig.leftArm.rotation.x = -0.96;
-      chefRig.rightArm.rotation.x = -0.96;
-    } else if (chCooking) {
-      chefRig.leftArm.rotation.x = -0.62;
-      chefRig.rightArm.rotation.x = -1.0 + Math.sin(elapsedSec * 12) * 0.32;
-    } else {
-      chefRig.leftArm.rotation.x = -chStride * 0.38;
-      chefRig.rightArm.rotation.x = chStride * 0.38;
-    }
+    animateChefWorker3D({
+      rig: chefRig,
+      chWalking,
+      chCooking,
+      carryingOrder: Boolean(chef?.carryingOrder),
+      direction: chef?.direction ?? 'left',
+      elapsedSec,
+    });
 
     // 3. BISTRO STYLIST
     syncStylist3D({
@@ -252,7 +236,7 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
     });
 
     // 4. WAITING QUEUE, SEATED CUSTOMERS & LIVE DRAGGED PARTIES
-    const activeIds = new Set<string>();
+    activeIds.clear();
     const grabbedPartyId = activeDrag?.type === 'PARTY' ? activeDrag.party.id : null;
 
     waitingQueue.forEach((party, wIdx) => {
@@ -292,34 +276,19 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
         const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology, false) : 0;
         const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
         rig.root.position.set(wx, wElev, wz);
-        rig.bodyGrp.rotation.set(0, 0, 0);
-        rig.leftLeg.rotation.x = 0;
-        rig.rightLeg.rotation.x = 0;
-        rig.leftArm.rotation.z = 0.14;
-        rig.rightArm.rotation.z = -0.14;
-        rig.menuBookGrp.visible = false;
         if (rig.shadowMesh) rig.shadowMesh.scale.set(1, 1, 1);
 
-        if (isHappy) {
-          applyCharacterFaceMode(rig.face, 'happy');
-          rig.bodyGrp.position.set(0, Math.abs(Math.sin(elapsedSec * 7.2 + cIdx)) * 3.2, 0);
-          rig.headGrp.rotation.set(-0.04, 0, Math.sin(elapsedSec * 7.2 + cIdx) * 0.045);
-          rig.leftArm.rotation.x = -2.15;
-          rig.rightArm.rotation.x = -2.15;
-        } else if (isAngry) {
-          applyCharacterFaceMode(rig.face, 'angry');
-          rig.bodyGrp.position.set(Math.sin(elapsedSec * 24 + cIdx) * 0.8, 0, 0);
-          rig.headGrp.rotation.set(-0.04, 0, 0);
-          rig.leftArm.rotation.x = -0.35;
-          rig.rightArm.rotation.x = -0.35;
-        } else {
-          // Firmly grounded at y = 0 (zero floor clipping); subtle head sway only
-          applyCharacterFaceMode(rig.face, 'neutral');
-          rig.bodyGrp.position.set(0, 0, 0);
-          rig.headGrp.rotation.set(-0.04, 0, Math.sin(elapsedSec * 1.3 + cIdx * 1.2) * 0.018);
-          rig.leftArm.rotation.x = 0;
-          rig.rightArm.rotation.x = 0;
-        }
+        const isHovered =
+          hoveredWaitingMember?.partyId === party.id &&
+          hoveredWaitingMember?.memberIdx === cIdx;
+        animateWaitingCustomer3D({
+          rig,
+          seed: hashStringSeed(cust.id) + cIdx,
+          elapsedSec,
+          isHappy,
+          isAngry,
+          isHovered,
+        });
       });
     });
 
@@ -372,51 +341,26 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
           0
         );
         const pose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
-        rig.root.position.set(wx, CHAIR_3D_SEAT_Y + tableElev + 1, wz);
-        rig.bodyGrp.rotation.set(0, pose.bodyYaw, 0);
-        rig.leftArm.rotation.z = 0.14;
-        rig.rightArm.rotation.z = -0.14;
-        rig.menuBookGrp.visible = isReading;
-        rig.bodyGrp.position.x = 0;
+        const targetY = CHAIR_3D_SEAT_Y + tableElev + 1;
+        const smooth = seatMotion.update(id, wx, targetY, wz, pose.bodyYaw, dt);
+        rig.root.position.set(smooth.x, smooth.y, smooth.z);
 
-        if (isHappy) {
-          applyCharacterFaceMode(rig.face, 'happy');
-          rig.bodyGrp.position.y = Math.abs(Math.sin(elapsedSec * 7.2 + sIdx)) * 3.0;
-          rig.leftArm.rotation.x = -2.1;
-          rig.rightArm.rotation.x = -2.1;
-          rig.headGrp.rotation.set(-0.04, pose.headYaw, Math.sin(elapsedSec * 7.2 + sIdx) * 0.05);
-        } else if (isAngry) {
-          applyCharacterFaceMode(rig.face, 'angry');
-          rig.bodyGrp.position.x = Math.sin(elapsedSec * 24 + sIdx) * 0.7;
-          rig.bodyGrp.position.y = 0;
-          rig.leftArm.rotation.x = -0.78;
-          rig.rightArm.rotation.x = -0.78;
-          rig.headGrp.rotation.set(-0.04, pose.headYaw, 0);
-        } else if (isReading) {
-          applyCharacterFaceMode(rig.face, 'neutral');
-          rig.bodyGrp.position.y = 0;
-          rig.leftArm.rotation.x = -1.14;
-          rig.rightArm.rotation.x = -1.14;
-          rig.headGrp.rotation.set(-0.02, pose.headYaw, 0);
-        } else if (isEating) {
-          applyCharacterFaceMode(rig.face, 'neutral');
-          const chew = Math.sin(elapsedSec * 5.8 + sIdx * 1.4);
-          rig.bodyGrp.position.y = 0;
-          rig.leftArm.rotation.x = -1.12;
-          rig.rightArm.rotation.x = -1.16 + chew * 0.24;
-          rig.headGrp.rotation.set(-0.04 + chew * 0.03, pose.headYaw, 0);
-        } else {
-          // Firmly seated on chair cushion at y = 0 with voxel arms resting forward over tabletop
-          applyCharacterFaceMode(rig.face, 'neutral');
-          rig.bodyGrp.position.y = 0;
-          rig.leftArm.rotation.x = -1.12;
-          rig.rightArm.rotation.x = -1.12;
-          rig.headGrp.rotation.set(-0.04, pose.headYaw, Math.sin(elapsedSec * 1.4 + sIdx) * 0.018);
-        }
+        animateSeatedCustomer3D({
+          rig,
+          seed: hashStringSeed(cust.id) + sIdx,
+          elapsedSec,
+          bodyYaw: smooth.yaw,
+          headYaw: pose.headYaw,
+          hopFactor: smooth.hopFactor,
+          isHappy,
+          isAngry,
+          isReading,
+          isEating,
+        });
       });
     });
 
-    // Live static 3D dragged customer party
+    // Live 3D dragged customer party (with smooth chair-rotation hop on preview tables)
     syncDraggedParty3D({
       activeDrag,
       slots,
@@ -426,15 +370,19 @@ export function buildWorld1People3D(mats: World1UnlitMaterialPool): World1People
       customerPool,
       activeIds,
       removeRig,
+      seatMotion,
+      dt,
       elapsedSec,
     });
 
-    Array.from(customerPool.keys()).forEach((id) => {
+    seatMotion.prune(activeIds);
+    for (const id of customerPool.keys()) {
       if (!activeIds.has(id)) removeRig(id);
-    });
+    }
   };
 
   const dispose = () => {
+    seatMotion.clear();
     Array.from(customerPool.keys()).forEach(removeRig);
     sharedGeos.forEach((g) => g.dispose());
     ownedMats.forEach((m) => {

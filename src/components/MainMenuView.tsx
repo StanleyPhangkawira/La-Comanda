@@ -11,11 +11,13 @@ import { MainMenuMobileView } from './menu/MainMenuMobileView';
 import { MainMenuDesktopView, MainMenuPaceOption } from './menu/MainMenuDesktopView';
 import { MainMenuSettingsModal } from './menu/MainMenuSettingsModal';
 import { MainMenuPlaytestModal } from './menu/MainMenuPlaytestModal';
+import { QuestsModal } from './QuestsModal';
 
 interface MainMenuViewProps {
   activeCourse: CourseId;
   onSelectCourse: (courseId: CourseId) => void;
   progress: PlayerProgressState;
+  onUpdateProgress: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
   playableLevel: LevelConfig;
   selectedDifficulty: StarDifficulty;
   onSelectDifficulty: (diff: StarDifficulty) => void;
@@ -51,6 +53,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   activeCourse,
   onSelectCourse,
   progress,
+  onUpdateProgress,
   playableLevel,
   selectedDifficulty,
   onSelectDifficulty,
@@ -79,7 +82,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   const [backupFeedback, setBackupFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isPlaytestOpen, setIsPlaytestOpen] = useState(false);
+  const [isQuestsOpen, setIsQuestsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const readyQuestCount =
+    progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
+    progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
+    (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
 
   const handleExportBackup = () => {
     const json = exportProgressJson(progress);
@@ -149,6 +158,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         paceOptions={PACE_OPTIONS}
         isMusicMuted={isMusicMuted}
         isSfxMuted={isSfxMuted}
+        readyQuestCount={readyQuestCount}
+        onOpenQuests={() => setIsQuestsOpen(true)}
         onSelectDifficulty={onSelectDifficulty}
         onStartPlayableShift={onStartPlayableShift}
         onOpenServiceMap={onOpenServiceMap}
@@ -176,6 +187,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         playtestMode={playtestMode}
         unlockAllLevels={unlockAllLevels}
         backupFeedback={backupFeedback}
+        readyQuestCount={readyQuestCount}
+        onOpenQuests={() => setIsQuestsOpen(true)}
         onSelectDifficulty={onSelectDifficulty}
         onStartPlayableShift={onStartPlayableShift}
         onOpenServiceMap={onOpenServiceMap}
@@ -231,6 +244,13 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           onClose={() => setIsPlaytestOpen(false)}
         />
       )}
+
+      <QuestsModal
+        isOpen={isQuestsOpen}
+        progress={progress}
+        onUpdateProgress={onUpdateProgress}
+        onClose={() => setIsQuestsOpen(false)}
+      />
     </div>
   );
 };

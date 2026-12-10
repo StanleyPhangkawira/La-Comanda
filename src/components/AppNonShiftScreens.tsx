@@ -106,6 +106,7 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
         activeCourse={activeCourse}
         onSelectCourse={onSelectCourse}
         progress={progress}
+        onUpdateProgress={setProgress}
         playableLevel={playableLevel}
         selectedDifficulty={selectedDifficulty}
         onSelectDifficulty={setSelectedDifficulty}
@@ -204,6 +205,8 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
         <ServiceMapView
           starsByShift={progress.starsByShift}
           tips={progress.tips}
+          progress={progress}
+          onUpdateProgress={setProgress}
           bestScoresByShift={progress.bestScoresByShift}
           expertShifts={progress.expertShifts}
           currentLevelNumber={currentLevel.levelNumber}
@@ -230,6 +233,7 @@ export const AppNonShiftScreens: React.FC<AppNonShiftScreensProps> = ({
     <Suspense fallback={LazyScreenFallback}>
       <StudyShopHubView
       progress={progress}
+      onUpdateProgress={setProgress}
       currentLevelNumber={currentLevel.levelNumber}
       activeTab={studyHubTab}
       setActiveTab={setStudyHubTab}

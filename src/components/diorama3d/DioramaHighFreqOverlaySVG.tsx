@@ -1,6 +1,10 @@
-import React from 'react';
-import { QuizComboBurst } from '../../types/game';
+import React, { useEffect, useRef } from 'react';
+import { InLevelUpgradeAction, QuizComboBurst, TableSlot } from '../../types/game';
 import { BUS_CLEAN_SECONDS, PODIUM_RECHARGE_SEC } from '../../engine/floorSimHelpers';
+import {
+  createInitialInLevelUpgrades,
+  getStationCooldownMultiplier,
+} from '../../engine/inLevelUpgrades';
 import { getBusCleanDurationForSlot } from '../../engine/worldMechanics';
 import { getBarSpanCenterOffsetX, isCounterBarCompanion } from '../../engine/counterBarLogic';
 import { getFloorElevationAt, resolveTableSurfaceElevationY } from '../../engine/floorTopology';
@@ -19,15 +23,22 @@ import {
 } from '../diorama2d/scene/DioramaFloorRingsAndDragSVG';
 import { Diorama3DStationStatusSVG } from '../diorama2d/scene/Diorama3DStationStatusSVG';
 import { DioramaPatioWeatherOverlaySVG } from '../diorama2d/scene/DioramaPatioWeatherOverlaySVG';
+import { DioramaUpgradeOverlaysSVG } from '../diorama2d/scene/DioramaUpgradeOverlaysSVG';
 import { DragState } from '../floor/floorCoords';
 import { ServerHeadComboSVG } from '../FloorVisualEffectsSVG';
 import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../FloatingTipPopupSVG';
 import { buildDioramaServerActor } from './world1SnapshotBuilder';
+import type { TipCoinSpawnEventDetail } from '../TipCoinFlightOverlay';
 
 export interface DioramaHighFreqOverlaySVGProps {
   floorSimStore: FloorSimStore;
   roomSize: DioramaRoomSize;
   drinkCooldownSec: number;
+  levelNumber?: number;
+  isCustomSession?: boolean;
+  forceAllUpgrades?: boolean;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
+  onSelectTable?: (slot: TableSlot) => void;
   aiScreenshotMode: boolean;
   tableEditorMode: boolean;
   use3DCharacters?: boolean;
@@ -54,6 +65,11 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   floorSimStore,
   roomSize,
   drinkCooldownSec,
+  levelNumber = 1,
+  isCustomSession = false,
+  forceAllUpgrades = false,
+  onPurchaseInLevelUpgrade,
+  onSelectTable,
   aiScreenshotMode,
   tableEditorMode,
   use3DCharacters = false,
@@ -72,7 +88,47 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
 }) => {
   const live = useFloorSimFrame(floorSimStore);
   const proj = useRoomProjection();
+  const anchorGroupRef = useRef<SVGGElement | null>(null);
+  const seenTipPopupsRef = useRef<Set<string>>(new Set());
+  const lastActionChainKeyRef = useRef<string>('');
   const serverActor = buildDioramaServerActor(live.server);
+  const upgrades = live.inLevelUpgrades ?? createInitialInLevelUpgrades(1, false);
+
+  useEffect(() => {
+    if (aiScreenshotMode || tableEditorMode || live.floatingPopups.length === 0) return;
+    const unseen = live.floatingPopups.filter(
+      (p) =>
+        (p.variant === 'CHECKOUT' || p.variant === 'SEAT_MATCH') &&
+        !seenTipPopupsRef.current.has(p.id)
+    );
+    if (unseen.length === 0) return;
+    const svg = anchorGroupRef.current?.ownerSVGElement;
+    if (!svg) return;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+
+    for (let batchIdx = 0; batchIdx < unseen.length; batchIdx++) {
+      const pop = unseen[batchIdx];
+      seenTipPopupsRef.current.add(pop.id);
+      if (seenTipPopupsRef.current.size > 160) {
+        seenTipPopupsRef.current.clear();
+        seenTipPopupsRef.current.add(pop.id);
+      }
+      const pp = proj.projectFloor(pop.x, pop.y, roomSize);
+      const pt = svg.createSVGPoint();
+      pt.x = pp.x;
+      pt.y = pp.y;
+      const screenPt = pt.matrixTransform(ctm);
+      const detail: TipCoinSpawnEventDetail = {
+        id: pop.id,
+        x: screenPt.x,
+        y: screenPt.y,
+        coins: unseen.length > 1 ? 3 : pop.variant === 'CHECKOUT' ? 5 : 3,
+        initialDelaySec: batchIdx * 0.16,
+      };
+      window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
+    }
+  }, [live.floatingPopups, aiScreenshotMode, tableEditorMode, proj, roomSize]);
 
   const serverElevY =
     typeof live.server.elevationY === 'number' && Number.isFinite(live.server.elevationY)
@@ -88,17 +144,55 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   const serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
   const serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
 
+  useEffect(() => {
+    if (aiScreenshotMode || tableEditorMode) return;
+    const { type, count, visibleSec } = live.actionChain;
+    if (!type || count < 2 || visibleSec <= 0) {
+      lastActionChainKeyRef.current = '';
+      return;
+    }
+    const chainKey = `${type}_${count}`;
+    if (lastActionChainKeyRef.current === chainKey) return;
+    const svg = anchorGroupRef.current?.ownerSVGElement;
+    const ctm = svg?.getScreenCTM();
+    if (!svg || !ctm) return;
+    lastActionChainKeyRef.current = chainKey;
+    const pt = svg.createSVGPoint();
+    pt.x = serverHeadX;
+    pt.y = serverHeadY;
+    const screenPt = pt.matrixTransform(ctm);
+    const detail: TipCoinSpawnEventDetail = {
+      id: `chain_${chainKey}_${Date.now()}`,
+      x: screenPt.x,
+      y: screenPt.y,
+      coins: Math.min(4, Math.max(2, count)),
+    };
+    window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
+  }, [
+    live.actionChain.type,
+    live.actionChain.count,
+    live.actionChain.visibleSec,
+    serverHeadX,
+    serverHeadY,
+    aiScreenshotMode,
+    tableEditorMode,
+  ]);
+
+  const effCoolerMax =
+    drinkCooldownSec * getStationCooldownMultiplier(upgrades.coolerCdTier);
+  const effPodiumMax =
+    PODIUM_RECHARGE_SEC * getStationCooldownMultiplier(upgrades.podiumCdTier);
   const coolerCooldownProgress = computeStationCooldownProgress(
     hasDrinkCooler,
     live.coolerReady,
     live.coolerCooldownSec,
-    drinkCooldownSec
+    effCoolerMax
   );
   const podiumCooldownProgress = computeStationCooldownProgress(
     hasPodium,
     live.podiumReady,
     live.podiumCooldownSec,
-    PODIUM_RECHARGE_SEC
+    effPodiumMax
   );
 
   const hasTakeoutTray = live.server.heldTrays.some((t) => t.targetType === 'PACKAGING');
@@ -160,7 +254,7 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   }
 
   return (
-    <>
+    <g ref={anchorGroupRef}>
       <DioramaFloorRingsSVG
         roomSize={roomSize}
         aiScreenshotMode={aiScreenshotMode}
@@ -243,6 +337,23 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
       {!aiScreenshotMode && !showingPrevLayout && projectedPopups.length > 0 && (
         <FloatingTipPopupLayerSVG popups={projectedPopups} />
       )}
-    </>
+      {!aiScreenshotMode && !tableEditorMode && !showingPrevLayout && (
+        <DioramaUpgradeOverlaysSVG
+          roomSize={roomSize}
+          levelNumber={levelNumber}
+          isCustomSession={isCustomSession}
+          forceAllUpgrades={forceAllUpgrades}
+          shiftCash={live.shiftCash ?? 0}
+          slots={live.slots}
+          upgrades={upgrades}
+          hasDrinkCooler={hasDrinkCooler}
+          hasPodium={hasPodium}
+          hasVinylPlayer={hasVinylPlayer}
+          isStartingPeriod={isStartingPeriod}
+          onPurchaseUpgrade={onPurchaseInLevelUpgrade}
+          onSelectTable={onSelectTable}
+        />
+      )}
+    </g>
   );
 });

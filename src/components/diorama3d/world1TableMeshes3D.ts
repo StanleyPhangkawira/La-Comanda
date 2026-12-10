@@ -8,6 +8,8 @@ import {
   World1UnlitMaterialPool,
 } from './world1LightingAndMats';
 import { WorldTableShapeSpec } from './world1FurnitureStyles';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 export {
   computeTableDropHighlightVisual,
   type FloorOutlineLayoutOverride,
@@ -27,6 +29,12 @@ export interface TableBodySharedGeos {
   coffeeRingGeo: THREE.TorusGeometry;
 }
 
+export function dimHexColor(hex: string, factor = 0.45): string {
+  const c = new THREE.Color(hex);
+  c.multiplyScalar(factor);
+  return `#${c.getHexString()}`;
+}
+
 export function buildTableBaseAndCloth3D(params: {
   root: THREE.Group;
   tw: number;
@@ -34,29 +42,44 @@ export function buildTableBaseAndCloth3D(params: {
   theme: Diorama2DThemeSpec;
   shapeSpec: WorldTableShapeSpec;
   isFurnitureUpgraded: boolean;
+  isLocked?: boolean;
   mats: World1UnlitMaterialPool;
   sharedGeos: TableBodySharedGeos;
   trackLocal: <T extends THREE.BufferGeometry>(g: T) => T;
 }): { centerpieceGroup: THREE.Group } {
-  const { root, tw, th, theme, shapeSpec, isFurnitureUpgraded, mats, sharedGeos, trackLocal } =
-    params;
+  const {
+    root,
+    tw,
+    th,
+    theme,
+    shapeSpec,
+    isFurnitureUpgraded,
+    isLocked = false,
+    mats,
+    sharedGeos,
+    trackLocal,
+  } = params;
   const { worldTheme } = theme;
   const isAquatic = theme.id === 'underwater';
 
   const isStylized = Boolean(mats.stylizedPbr);
-  const tableSideMat = mats.getSolid(isStylized ? '#8C532E' : worldTheme.tableSide);
-  const tableTopMat = mats.getSolid(isStylized ? '#B07244' : worldTheme.tableTop);
-  const clothShadowMat = mats.getSolid(isStylized ? '#E8DCC9' : worldTheme.clothShadow);
-  const clothTopMat = mats.getSolid(isStylized ? '#FFFDF9' : worldTheme.clothTop);
-  const clothInnerMat = mats.getSolid(isStylized ? '#FAF4EA' : worldTheme.clothInner);
-  const runnerMat = mats.getSolid(isStylized ? '#EFE2CC' : worldTheme.runnerColor);
-  const chairLegMat = mats.getSolid(isStylized ? '#754322' : worldTheme.chairLeg);
-  const potDarkMat = mats.getSolid(worldTheme.potDark);
-  const potRimMat = mats.getSolid(worldTheme.potRim);
-  const berryAMat = mats.getSolid(worldTheme.berryA);
-  const berryBMat = mats.getSolid(worldTheme.berryB);
-  const creamMat = mats.getSolid('#FFFDF7');
-  const goldMat = mats.getSolid('#F7BA55');
+  const pbrPal = isStylized
+    ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette
+    : undefined;
+  const tint = (hex: string) => (isLocked ? dimHexColor(hex, 0.46) : hex);
+  const tableSideMat = mats.getSolid(tint(pbrPal?.tableSide ?? worldTheme.tableSide));
+  const tableTopMat = mats.getSolid(tint(pbrPal?.tableTop ?? worldTheme.tableTop));
+  const clothShadowMat = mats.getSolid(tint(pbrPal?.clothShadow ?? worldTheme.clothShadow));
+  const clothTopMat = mats.getSolid(tint(pbrPal?.clothTop ?? worldTheme.clothTop));
+  const clothInnerMat = mats.getSolid(tint(pbrPal?.clothInner ?? worldTheme.clothInner));
+  const runnerMat = mats.getSolid(tint(pbrPal?.runnerColor ?? worldTheme.runnerColor));
+  const chairLegMat = mats.getSolid(tint(pbrPal?.chairLeg ?? worldTheme.chairLeg));
+  const potDarkMat = mats.getSolid(tint(worldTheme.potDark));
+  const potRimMat = mats.getSolid(tint(worldTheme.potRim));
+  const berryAMat = mats.getSolid(tint(worldTheme.berryA));
+  const berryBMat = mats.getSolid(tint(worldTheme.berryB));
+  const creamMat = mats.getSolid(tint('#FFFDF7'));
+  const goldMat = mats.getSolid(tint('#F7BA55'));
 
   const makeTableBlock = (width: number, height: number, depth: number, radius: number) =>
     trackLocal(
@@ -64,6 +87,9 @@ export function buildTableBaseAndCloth3D(params: {
         ? createOctagonBlockGeo(width, height, depth, radius)
         : createRoundedBlockGeo(width, height, depth, radius)
     );
+
+  const staticBaseGrp = new THREE.Group();
+  root.add(staticBaseGrp);
 
   // Legs
   const legOffX = tw * 0.5 - (shapeSpec.isOctagon ? 24 : 20);
@@ -84,11 +110,11 @@ export function buildTableBaseAndCloth3D(params: {
       const bar = new THREE.Mesh(sledBarGeo, steelLightMat);
       bar.rotation.x = Math.PI / 2;
       bar.position.set(lx, 3.6, 0);
-      root.add(bar);
+      staticBaseGrp.add(bar);
       ([-legOffZ, legOffZ] as const).forEach((lz) => {
         const post = new THREE.Mesh(postGeo, steelMat);
         post.position.set(lx, 17, lz);
-        root.add(post);
+        staticBaseGrp.add(post);
       });
     });
   } else if (shapeSpec.legStyle === 'SPLAYED_BRASS') {
@@ -100,12 +126,12 @@ export function buildTableBaseAndCloth3D(params: {
       leg.position.set(lx, 16, lz);
       leg.rotation.z = lx < 0 ? -0.14 : 0.14;
       leg.rotation.x = lz < 0 ? 0.14 : -0.14;
-      root.add(leg);
+      staticBaseGrp.add(leg);
       const cuff = new THREE.Mesh(cuffGeo, brassMat);
       cuff.position.set(lx * 1.04, 4.5, lz * 1.08);
       cuff.rotation.z = leg.rotation.z;
       cuff.rotation.x = leg.rotation.x;
-      root.add(cuff);
+      staticBaseGrp.add(cuff);
     });
   } else {
     const hasCuff = shapeSpec.legStyle === 'GOLD_CUFF' || shapeSpec.legStyle === 'BRASS_TURNED';
@@ -115,11 +141,11 @@ export function buildTableBaseAndCloth3D(params: {
     legCoords.forEach(([lx, lz]) => {
       const leg = new THREE.Mesh(sharedGeos.tableLegGeo, chairLegMat);
       leg.position.set(lx, 16, lz);
-      root.add(leg);
+      staticBaseGrp.add(leg);
       if (cuffGeo) {
         const cuff = new THREE.Mesh(cuffGeo, cuffMat);
         cuff.position.set(lx, 4.5, lz);
-        root.add(cuff);
+        staticBaseGrp.add(cuff);
       }
     });
   }
@@ -130,21 +156,21 @@ export function buildTableBaseAndCloth3D(params: {
     chairLegMat
   );
   skirtLip.position.y = TABLE_3D_SKIRT_BOTTOM_Y;
-  root.add(skirtLip);
+  staticBaseGrp.add(skirtLip);
 
   const skirt = new THREE.Mesh(
     makeTableBlock(tw, 43.0, th, shapeSpec.tableRx),
     isAquatic ? mats.getSolid('#133C8A') : tableSideMat
   );
   skirt.position.y = 24.0;
-  root.add(skirt);
+  staticBaseGrp.add(skirt);
 
   const topSlab = new THREE.Mesh(
     makeTableBlock(tw, 10.4, th, shapeSpec.tableRx),
     isAquatic ? mats.getSolid('#1D54B5') : tableTopMat
   );
   topSlab.position.y = 65.0;
-  root.add(topSlab);
+  staticBaseGrp.add(topSlab);
 
   // Inset tablecloth (fuller draped cream cloth in Stylized PBR mode)
   const clothW = isAquatic ? tw - 4 : isStylized ? tw - 8 : tw - 16;
@@ -154,30 +180,30 @@ export function buildTableBaseAndCloth3D(params: {
     isAquatic ? mats.getSolid('#174296') : clothShadowMat
   );
   clothShadow.position.y = 72.4;
-  root.add(clothShadow);
+  staticBaseGrp.add(clothShadow);
 
   const clothTop = new THREE.Mesh(
     makeTableBlock(clothW - 4, 4.0, clothH - 4, Math.max(5, shapeSpec.clothRx - 1)),
     isAquatic ? mats.getSolid('#215AC2') : clothTopMat
   );
   clothTop.position.y = 75.6;
-  root.add(clothTop);
+  staticBaseGrp.add(clothTop);
 
   const clothInner = new THREE.Mesh(
     makeTableBlock(clothW - 14, 2.0, clothH - 14, Math.max(4, shapeSpec.clothRx - 4)),
     isAquatic ? mats.getSolid('#2B68D6') : clothInnerMat
   );
   clothInner.position.y = 78.4;
-  root.add(clothInner);
+  staticBaseGrp.add(clothInner);
 
-  if (isStylized && !isAquatic) {
-    // Soft draped tablecloth overhang framing the upper apron
+  if (isStylized && !isAquatic && isFurnitureUpgraded) {
+    // Soft draped tablecloth overhang framing the upper apron (unlocked at x11 furniture beat)
     const drapeMesh = new THREE.Mesh(
       makeTableBlock(tw + 1.5, 16, th + 1.5, shapeSpec.tableRx),
       clothShadowMat
     );
     drapeMesh.position.y = 57.5;
-    root.add(drapeMesh);
+    staticBaseGrp.add(drapeMesh);
   }
 
   if (isAquatic) {
@@ -185,22 +211,22 @@ export function buildTableBaseAndCloth3D(params: {
     const aqWhiteMat = mats.getSolid('#F8FAFC');
     const aqRunner = new THREE.Mesh(trackLocal(createRoundedBlockGeo(28, 1.5, th + 2, 3)), aqWhiteMat);
     aqRunner.position.y = 79.4;
-    root.add(aqRunner);
+    staticBaseGrp.add(aqRunner);
     const aqRunnerFront = new THREE.Mesh(trackLocal(new THREE.BoxGeometry(28, 42, 2.5)), aqWhiteMat);
     aqRunnerFront.position.set(0, 56, th * 0.5 + 0.8);
-    root.add(aqRunnerFront);
+    staticBaseGrp.add(aqRunnerFront);
     const aqBeadGeo = trackLocal(new THREE.SphereGeometry(3.4, 8, 6));
     const beadCount = Math.max(5, Math.round(tw / 22));
     for (let i = 0; i < beadCount; i++) {
       const bx = -(tw - 22) * 0.5 + (i / (beadCount - 1)) * (tw - 22);
       const bead = new THREE.Mesh(aqBeadGeo, aqGoldMat);
       bead.position.set(bx, 24.5, th * 0.5 + 1.2);
-      root.add(bead);
+      staticBaseGrp.add(bead);
     }
   }
 
   if (isFurnitureUpgraded) {
-    const borderMat = mats.getSolid(shapeSpec.borderHex);
+    const borderMat = mats.getSolid(tint(shapeSpec.borderHex));
     const trimRim = new THREE.Mesh(
       trackLocal(
         createBorderRimGeo(clothW + 2, 2.4, clothH + 2, shapeSpec.clothRx + 1, 3.6, shapeSpec.isOctagon)
@@ -208,8 +234,11 @@ export function buildTableBaseAndCloth3D(params: {
       borderMat
     );
     trimRim.position.y = 78.4;
-    root.add(trimRim);
+    staticBaseGrp.add(trimRim);
   }
+
+  // Collapse static legs, skirt, tabletop, cloth layers, and trim into minimal draw calls
+  mergeStaticMeshesByMaterial(staticBaseGrp, trackLocal);
 
   // Empty table runner & bud vase centerpiece
   const centerpieceGroup = new THREE.Group();

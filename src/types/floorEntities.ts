@@ -103,6 +103,14 @@ export interface TableSlot {
   barSpan?: number;
   /** On a Counter Bar companion stool: slotIndex of the lead stool that owns this group */
   barLeadSlotIndex?: number | null;
+  /** In-level upgrade lock: table is draped/locked until paid for in shift cash */
+  isLocked?: boolean;
+  /** In-shift cash cost to unlock this locked table */
+  lockPrice?: number;
+  /** Optional in-level table capacity upgrade target (2->4 or 4->6) */
+  sizeUpgradeTarget?: 4 | 6;
+  /** In-shift cash cost to expand this table's chair capacity */
+  sizeUpgradePrice?: number;
   isDecorated?: boolean;
   decorSetupTimerSec?: number;
   decorFinishTimerSec?: number;
@@ -253,3 +261,29 @@ export interface ChefWorkerState {
   targetPassSlot: number | null;
   orderQueue: CookingTicket[];
 }
+
+export interface InLevelUpgradesState {
+  unlockedPassSlots: number;
+  chefSpeedTier: 0 | 1 | 2;
+  coolerCdTier: 0 | 1 | 2;
+  podiumCdTier: 0 | 1 | 2;
+  vinylCdTier: 0 | 1 | 2;
+}
+
+export interface InLevelUpgradeUnlocks {
+  tables: boolean;
+  chef: boolean;
+  passSlots: boolean;
+  drinkCooler: boolean;
+  podium: boolean;
+  vinylPlayer: boolean;
+}
+
+export type InLevelUpgradeAction =
+  | { type: 'UNLOCK_TABLE'; slotIndex: number }
+  | { type: 'UPGRADE_TABLE_SIZE'; slotIndex: number }
+  | { type: 'UNLOCK_PASS_SLOT'; passSlotIndex?: number }
+  | { type: 'CHEF_SPEED' }
+  | { type: 'UPGRADE_COOLER_CD' }
+  | { type: 'UPGRADE_PODIUM_CD' }
+  | { type: 'UPGRADE_VINYL_CD' };

@@ -27,6 +27,7 @@ import {
   CustomerParty,
   CustomerWeightTier,
   FloorTapRing,
+  InLevelUpgradesState,
   PackagingOrderState,
   PatioWeatherState,
   ServerDirection,
@@ -36,6 +37,7 @@ import {
   StationWalkKind,
   TableSlot,
 } from '../types/game';
+import { createInitialInLevelUpgrades } from './inLevelUpgrades';
 import { WORLD11_AWNING_CRANK_COORDS } from './worldMechanics';
 
 export interface PendingPartySpec {
@@ -88,6 +90,8 @@ export interface FloorSimState {
   patioWeatherTimerSec: number;
   awningExtendedSec: number;
   awningCooldownSec: number;
+  inLevelUpgrades?: InLevelUpgradesState;
+  shiftCash?: number;
 }
 
 export const READ_MENU_SECONDS = 5.7;
@@ -143,6 +147,8 @@ export function createInitialChef(
     orderQueue: [],
   };
 }
+
+export { createInitialInLevelUpgrades };
 
 export function createInitialServer(
   roomSize: FloorRoomSize = 'STANDARD',

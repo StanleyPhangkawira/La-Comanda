@@ -106,56 +106,64 @@ export const ServerHeadComboSVG: React.FC<{
         </g>
       )}
 
-      {/* Action Chain Combo Pop (ORDER / SERVE / BUS ×N +$Bonus) */}
+      {/* Action Chain Combo Pop — compact floating gold money text matching all currency popups */}
       {showChain && (
         <g
           key={`achain-${actionChain.type}-${actionChain.count}`}
           className="animate-combo-head-pop"
           style={{ opacity: Math.min(1, actionChain.visibleSec / 0.4) }}
         >
-          <rect x="-66" y="-15" width="132" height="34" rx="17" fill="#180D14" />
-          <rect x="-66" y="-19" width="132" height="34" rx="17" fill="#4B303D" />
-          <rect
-            x="-63"
-            y="-16"
-            width="126"
-            height="28"
-            rx="14"
-            fill="none"
-            stroke="#FDE68A"
-            strokeWidth="1.8"
-            strokeOpacity="0.6"
-          />
           {actionChain.type === 'ORDER' && (
-            <g transform="translate(-45, -2)">
+            <g transform="translate(-38, -2) scale(0.84)">
+              <rect x="-7.5" y="-9.5" width="15" height="19" rx="3" fill="#2A1824" />
               <rect x="-6" y="-8" width="12" height="16" rx="2.2" fill="#FFFDF7" />
               <rect x="-3.5" y="-3.5" width="7" height="1.8" rx="0.9" fill="#8D4B28" />
               <rect x="-3.5" y="1" width="7" height="1.8" rx="0.9" fill="#8D4B28" />
             </g>
           )}
           {actionChain.type === 'SERVE' && (
-            <g transform="translate(-45, 0)">
-              <path d="M -8 2 A 8 6.5 0 0 1 8 2 Z" fill="#34D399" />
-              <circle cx="0" cy="-6" r="1.8" fill="#34D399" />
-              <rect x="-10" y="3" width="20" height="2.2" rx="1.1" fill="#34D399" />
+            <g transform="translate(-38, 0) scale(0.84)">
+              <path d="M -8 2 A 8 6.5 0 0 1 8 2 Z" fill="#34D399" stroke="#14532D" strokeWidth="2.4" paintOrder="stroke" />
+              <circle cx="0" cy="-6" r="1.8" fill="#34D399" stroke="#14532D" strokeWidth="2" paintOrder="stroke" />
+              <rect x="-10" y="3" width="20" height="2.4" rx="1.2" fill="#34D399" stroke="#14532D" strokeWidth="2.2" paintOrder="stroke" />
             </g>
           )}
           {actionChain.type === 'BUS' && (
-            <g transform="translate(-45, -2)">
-              <rect x="-7" y="-4.5" width="14" height="9" rx="2.5" fill="#FACC15" />
+            <g transform="translate(-38, -2) scale(0.84)">
+              <rect x="-7" y="-4.5" width="14" height="9" rx="2.5" fill="#FACC15" stroke="#4A2511" strokeWidth="2.2" paintOrder="stroke" />
               <rect x="-7" y="1" width="14" height="3.5" rx="1.4" fill="#16A34A" />
             </g>
           )}
           <text
-            x="11"
-            y="4"
+            x="9"
+            y="6"
             textAnchor="middle"
-            fill="#FDE68A"
-            fontSize="16.5"
-            fontWeight="900"
-            fontFamily="JetBrains Mono, monospace"
+            fill="#1A0D0A"
+            stroke="#1A0D0A"
+            strokeWidth="5.5"
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            fontSize="16"
+            fontWeight="700"
+            fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+            opacity="0.72"
           >
-            ×{actionChain.count} +${30 * actionChain.count}
+            ×{actionChain.count} +${Math.floor((30 * actionChain.count) / 6)}
+          </text>
+          <text
+            x="9"
+            y="3"
+            textAnchor="middle"
+            fill="#FFE885"
+            stroke="#4A2511"
+            strokeWidth="4"
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            fontSize="16"
+            fontWeight="700"
+            fontFamily="'Fredoka', 'Plus Jakarta Sans', sans-serif"
+          >
+            ×{actionChain.count} +${Math.floor((30 * actionChain.count) / 6)}
           </text>
         </g>
       )}

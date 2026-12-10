@@ -22,6 +22,8 @@ export interface UseOrderTicketRevealParams {
   setScore: React.Dispatch<React.SetStateAction<number>>;
   tipsBalance: number;
   onSpendTips?: (amount: number) => void;
+  revealTokens?: number;
+  onSpendRevealToken?: () => boolean;
   setCombo: React.Dispatch<React.SetStateAction<number>>;
   setWrongAnswersCount: React.Dispatch<React.SetStateAction<number>>;
   onRecordShiftMistake?: (mistake: ShiftMistakeRecord) => void;
@@ -47,6 +49,8 @@ export function useOrderTicketReveal({
   setScore,
   tipsBalance,
   onSpendTips,
+  revealTokens = 0,
+  onSpendRevealToken,
   setCombo,
   setWrongAnswersCount,
   onRecordShiftMistake,
@@ -55,12 +59,16 @@ export function useOrderTicketReveal({
   floorStateRef,
   commitFloorState,
 }: UseOrderTicketRevealParams) {
-  const handleRevealWrongAnswer = useCallback(() => {
+  const handleRevealWrongAnswer = useCallback((mode: 'CASH' | 'TOKEN' = 'CASH') => {
     if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
     if (!feedbackBanner.isFreeReveal) {
-      if (scoreRef.current < REVEAL_ANSWER_COST) return;
-      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-      setScore(scoreRef.current);
+      if (mode === 'TOKEN') {
+        if (revealTokens <= 0 || !onSpendRevealToken?.()) return;
+      } else {
+        if (scoreRef.current < REVEAL_ANSWER_COST) return;
+        scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+        setScore(scoreRef.current);
+      }
     }
     soundFX.playRevealAnswer();
     setShowCluelessConfirm(false);
@@ -71,16 +79,25 @@ export function useOrderTicketReveal({
     setShowCluelessConfirm,
     scoreRef,
     setScore,
+    revealTokens,
+    onSpendRevealToken,
   ]);
 
-  const handleCluelessReveal = useCallback(() => {
+  const handleCluelessReveal = useCallback((mode: 'CASH' | 'TOKEN' = 'CASH') => {
     if (!activeTicketQuestion || feedbackBanner?.revealed) return;
-    if (scoreRef.current < REVEAL_ANSWER_COST) {
-      setShowCluelessConfirm(false);
-      return;
+    if (mode === 'TOKEN') {
+      if (revealTokens <= 0 || !onSpendRevealToken?.()) {
+        setShowCluelessConfirm(false);
+        return;
+      }
+    } else {
+      if (scoreRef.current < REVEAL_ANSWER_COST) {
+        setShowCluelessConfirm(false);
+        return;
+      }
+      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+      setScore(scoreRef.current);
     }
-    scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-    setScore(scoreRef.current);
 
     let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
     let ruleExplanation = activeTicketQuestion.explanation;
@@ -146,6 +163,8 @@ export function useOrderTicketReveal({
     setScore,
     tipsBalance,
     onSpendTips,
+    revealTokens,
+    onSpendRevealToken,
     activeBlankIdx,
     setCombo,
     setWrongAnswersCount,

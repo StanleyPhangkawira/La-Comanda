@@ -100,11 +100,11 @@ describe('worldMechanics', () => {
   });
 
   it('unlocks stations, Critic, and Stylist on their 32-level world milestones', () => {
-    expect(getStationUnlocksForLevel(4).hasElectricityPanel).toBe(false);
-    expect(getStationUnlocksForLevel(getShiftNumber(1, 5)).hasElectricityPanel).toBe(true);
+    expect(getStationUnlocksForLevel(getShiftNumber(2, 4)).hasElectricityPanel).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(2, 5)).hasElectricityPanel).toBe(true);
 
-    expect(getStationUnlocksForLevel(8).hasPhoneOrders).toBe(false);
-    expect(getStationUnlocksForLevel(getShiftNumber(1, 9)).hasPhoneOrders).toBe(true);
+    expect(getStationUnlocksForLevel(getShiftNumber(2, 8)).hasPhoneOrders).toBe(false);
+    expect(getStationUnlocksForLevel(getShiftNumber(2, 9)).hasPhoneOrders).toBe(true);
 
     expect(getStationUnlocksForLevel(getShiftNumber(1, 16)).hasDrinkCooler).toBe(false);
     expect(getStationUnlocksForLevel(getShiftNumber(1, 1), false, true).hasDrinkCooler).toBe(true);

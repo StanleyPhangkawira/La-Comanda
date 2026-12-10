@@ -1,6 +1,11 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback } from 'react';
+import { createBadgeFloatingPopup } from '../engine/floatingPopups';
 import { FloorSimState, PendingPartySpec } from '../engine/floorSimHelpers';
 import { PartyFactoryContext, buildShiftSetup } from '../engine/shiftInitialization';
+import {
+  createInitialShiftObjectiveState,
+  getShiftObjectiveForLevel,
+} from '../engine/shiftObjectives';
 import { ShiftSessionTracker } from '../engine/shiftSession';
 import { buildEffectiveLevelConfig } from '../engine/shiftTicketHelpers';
 import {
@@ -11,15 +16,16 @@ import {
   PlayerProgressState,
   QuizComboBurst,
   ShiftMistakeRecord,
+  ShiftObjectiveState,
   StarDifficulty,
   VocabItem,
 } from '../types/game';
 import {
-  addBonusTips,
+  consumeOpeningCapital,
   getUpgradeEffects,
-  recordShiftClear,
 } from '../utils/progressStorage';
 import { OstTrackInfo, soundFX } from '../utils/sound';
+import { useShiftOutcomeMonitor } from './useShiftOutcomeMonitor';
 
 interface UseShiftLifecycleParams {
   screen: GameScreen;
@@ -80,6 +86,11 @@ interface UseShiftLifecycleParams {
   setShiftMistakes: React.Dispatch<React.SetStateAction<ShiftMistakeRecord[]>>;
   setQuizComboBurst: React.Dispatch<React.SetStateAction<QuizComboBurst | null>>;
   setCurrentOst: React.Dispatch<React.SetStateAction<OstTrackInfo | null>>;
+  wrongAnswersCount: number;
+  shiftObjective: ShiftObjectiveState | null;
+  setShiftObjective: React.Dispatch<React.SetStateAction<ShiftObjectiveState | null>>;
+  setGameOverReason: React.Dispatch<React.SetStateAction<'ANGRY_GUESTS' | 'OBJECTIVE_FAILED'>>;
+  setCalmBellUsedThisShift: React.Dispatch<React.SetStateAction<boolean>>;
   runBlackTransition: (label: string, onMidpoint: () => void, showLoader?: boolean) => void;
 }
 
@@ -135,6 +146,11 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     setShiftMistakes,
     setQuizComboBurst,
     setCurrentOst,
+    wrongAnswersCount,
+    shiftObjective,
+    setShiftObjective,
+    setGameOverReason,
+    setCalmBellUsedThisShift,
     runBlackTransition,
   } = params;
 
@@ -172,19 +188,49 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
           },
         });
 
+        const objDef = playtestMode
+          ? null
+          : getShiftObjectiveForLevel(effConfig, difficulty, sessionToRun);
+        const useOpeningCapital =
+          !playtestMode &&
+          progress.activeOpeningCapital &&
+          (progress.boosters.opening_capital || 0) > 0;
+        const startingCash = useOpeningCapital ? 250 : 0;
+
+        if (useOpeningCapital) {
+          setProgress((prev) => consumeOpeningCapital(prev));
+        }
+
+        const initialFloor = useOpeningCapital
+          ? {
+              ...setup.initialFloorState,
+              shiftCash: startingCash,
+              floatingPopups: [
+                ...setup.initialFloorState.floatingPopups,
+                createBadgeFloatingPopup(
+                  setup.initialFloorState.server.x,
+                  setup.initialFloorState.server.y - 46,
+                  'none',
+                  '+$250',
+                  'gold'
+                ),
+              ],
+            }
+          : setup.initialFloorState;
+
         rngRef.current = setup.rng;
         setSelectedDifficulty(difficulty);
         setActiveHeartIntervalSec(setup.heartInterval);
-        commitFloorState(setup.initialFloorState);
+        commitFloorState(initialFloor);
 
         resetFloorSelectionForNewShift();
         setCapturedAlmanacItems([]);
         setSessionNewWordsCount(0);
         setCustomersServed(0);
         setDailyTotalParties(setup.totalDailyParties);
-        setScore(0);
+        setScore(startingCash);
         setShiftTipsEarned(0);
-        scoreRef.current = 0;
+        scoreRef.current = startingCash;
         tipsEarnedRef.current = 0;
         setCombo(1);
         setMaxCombo(1);
@@ -193,11 +239,16 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
         setShiftMistakes([]);
         setHasViewedShiftGuide(false);
         setQuizComboBurst(null);
+        setShiftObjective(createInitialShiftObjectiveState(objDef));
+        setGameOverReason('ANGRY_GUESTS');
+        setCalmBellUsedThisShift(false);
         resetTicketInputState();
         setShiftStatus('PLAYING');
         setScreen('PLAYING');
 
-        const pickedOst = soundFX.playShiftOstForLevel(effConfig);
+        const pickedOst = soundFX.playShiftOstForLevel(
+          objDef ? { ...effConfig, type: 'Review' } : effConfig
+        );
         setCurrentOst(pickedOst);
 
         if (showEntryIntro && !playtestMode) {
@@ -238,6 +289,9 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
       customSession,
       selectedDifficulty,
       progress.activeUpgrades,
+      progress.activeOpeningCapital,
+      progress.boosters.opening_capital,
+      setProgress,
       partyFactoryCtx,
       commitFloorState,
       resetFloorSelectionForNewShift,
@@ -265,6 +319,9 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
       setHasViewedShiftGuide,
       setShiftMistakes,
       setQuizComboBurst,
+      setShiftObjective,
+      setGameOverReason,
+      setCalmBellUsedThisShift,
       partyCounterRef,
       prevAngryCountRef,
       victoryRecordedRef,
@@ -275,165 +332,30 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     ]
   );
 
-  // Monitor angry departures, game over (3 angry sets), victory, and stale Menu Book
-  useEffect(() => {
-    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING') return;
-
-    if (floorState.angryDepartures > prevAngryCountRef.current) {
-      prevAngryCountRef.current = floorState.angryDepartures;
-      soundFX.playCustomerPoof();
-      soundFX.playBacklogStrike();
-      setCombo(1);
-    }
-
-    if (floorState.angryDepartures >= 3) {
-      soundFX.playShiftDefeat();
-      setSelectedSlotIndex(null);
-      setIsPhoneMenuOpen(false);
-      setShiftStatus('GAME_OVER');
-      return;
-    }
-
-    if (selectedSlotIndex !== null) {
-      const slot = floorState.slots[selectedSlotIndex];
-      const stillValid =
-        slot?.state === 'OCCUPIED' &&
-        slot.party?.phase === 'READY_TO_ORDER' &&
-        slot.party.orderStatus === 'WAITING_ORDER';
-      if (!stillValid) setSelectedSlotIndex(null);
-    }
-
-    if (isPhoneMenuOpen && floorState.activePhoneCall?.stage !== 'ANSWERED') {
-      setIsPhoneMenuOpen(false);
-    }
-
-    const anyOccupied = floorState.slots.some((s) => s.state === 'OCCUPIED');
-    const anyDirty = floorState.slots.some((s) => s.state === 'DIRTY');
-    const allPassSlotsEmpty = floorState.passSlots.every((t) => t === null);
-    const chefClear =
-      !floorState.chef.activeOrder &&
-      !floorState.chef.carryingOrder &&
-      floorState.chef.orderQueue.length === 0;
-    const phoneClear =
-      floorState.pendingPhoneCalls === 0 &&
-      !floorState.activePhoneCall &&
-      !floorState.packagingSlot;
-
-    if (
-      !floorState.electricityOutage &&
-      floorState.pendingParties.length === 0 &&
-      floorState.waitingQueue.length === 0 &&
-      !anyOccupied &&
-      !anyDirty &&
-      allPassSlotsEmpty &&
-      chefClear &&
-      phoneClear &&
-      floorState.server.heldTrays.length === 0 &&
-      floorState.angryDepartures < 3 &&
-      !victoryRecordedRef.current
-    ) {
-      victoryRecordedRef.current = true;
-      soundFX.playShiftVictory();
-      setSelectedSlotIndex(null);
-      setIsPhoneMenuOpen(false);
-      setShiftStatus('VICTORY');
-
-      const finalScore = scoreRef.current;
-      const finalTips = tipsEarnedRef.current;
-      const achievedExpert = finalScore >= expertScore;
-
-      if (!customSession) {
-        setProgress((prev) =>
-          recordShiftClear(
-            prev,
-            currentLevel.levelNumber,
-            selectedDifficulty,
-            [],
-            finalScore,
-            finalTips,
-            achievedExpert
-          )
-        );
-      } else if (finalTips > 0) {
-        setProgress((prev) => addBonusTips(prev, finalTips));
-      }
-    }
-  }, [
+  useShiftOutcomeMonitor({
     screen,
     shiftStatus,
+    setShiftStatus,
     floorState,
     selectedSlotIndex,
+    setSelectedSlotIndex,
     isPhoneMenuOpen,
+    setIsPhoneMenuOpen,
     customSession,
-    currentLevel.levelNumber,
+    currentLevel,
     selectedDifficulty,
     expertScore,
-    setSelectedSlotIndex,
-    setIsPhoneMenuOpen,
-    setCombo,
-    setShiftStatus,
-    setProgress,
+    wrongAnswersCount,
+    shiftObjective,
+    setShiftObjective,
+    setGameOverReason,
     prevAngryCountRef,
     victoryRecordedRef,
     scoreRef,
     tipsEarnedRef,
-  ]);
-
-  // Auto-pause active shifts when switching browser tabs or mobile apps
-  useEffect(() => {
-    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING') return;
-
-    const pauseIfActive = () => {
-      setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : prev));
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) pauseIfActive();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', pauseIfActive);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', pauseIfActive);
-    };
-  }, [screen, shiftStatus, setShiftStatus]);
-
-  // Global Esc / P pause shortcut during active shifts
-  useEffect(() => {
-    if (screen !== 'PLAYING') return;
-    if (shiftStatus !== 'PLAYING' && shiftStatus !== 'PAUSED') return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      const isEsc = e.key === 'Escape';
-      const isP = e.key === 'p' || e.key === 'P';
-      if (!isEsc && !isP) return;
-
-      // Let an open Order Ticket handle Escape first before toggling pause
-      if (shiftStatus === 'PLAYING' && (selectedSlotIndex !== null || isPhoneMenuOpen)) {
-        return;
-      }
-
-      e.preventDefault();
-      soundFX.playUiClick();
-      setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : prev === 'PAUSED' ? 'PLAYING' : prev));
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [screen, shiftStatus, selectedSlotIndex, isPhoneMenuOpen, setShiftStatus]);
+    setCombo,
+    setProgress,
+  });
 
   const handlePlaytestSpawnGuest = useCallback(() => {
     const prev = floorStateRef.current;

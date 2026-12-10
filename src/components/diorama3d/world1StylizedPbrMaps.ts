@@ -305,9 +305,9 @@ export function createStylizedDiningTilePbrMaps(
   colors?: { light?: string; dark?: string; grout?: string }
 ): StylizedPbrTextureSet {
   return createCheckeredCeramicPbrSet({
-    cacheKey: 'dining_ceramic_256',
+    cacheKey: 'dining_ceramic_128',
     albedoSize: 512,
-    dataSize: 256,
+    dataSize: 128,
     lightHex: colors?.light ?? '#FCCC4E',
     darkHex: colors?.dark ?? '#E5881E',
     groutHex: colors?.grout ?? '#B56114',
@@ -325,9 +325,9 @@ export function createStylizedKitchenTilePbrMaps(
   colors?: { light?: string; dark?: string; grout?: string }
 ): StylizedPbrTextureSet {
   return createCheckeredCeramicPbrSet({
-    cacheKey: 'kitchen_ceramic_256',
+    cacheKey: 'kitchen_ceramic_128',
     albedoSize: 256,
-    dataSize: 256,
+    dataSize: 128,
     lightHex: colors?.light ?? '#8FE3D6',
     darkHex: colors?.dark ?? '#48BAAB',
     groutHex: colors?.grout ?? '#36877C',

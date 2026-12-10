@@ -1,13 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BistroUpgradeId, PlayerProgressState } from '../types/game';
 import { BISTRO_UPGRADES } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
-import { Coins, Sparkles, X, Check, SlidersHorizontal } from 'lucide-react';
+import { Coins, Gem, Sparkles, Check, SlidersHorizontal } from 'lucide-react';
+import { DiamondShopSection } from './DiamondShopSection';
 
 interface BistroShopPanelProps {
   progress: PlayerProgressState;
   onPurchaseUpgrade: (upgradeId: BistroUpgradeId) => void;
   onSetActiveUpgradeLevel: (upgradeId: BistroUpgradeId, level: number) => void;
+  onUpdateProgress?: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
   embedded?: boolean;
 }
 
@@ -15,16 +17,58 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
   progress,
   onPurchaseUpgrade,
   onSetActiveUpgradeLevel,
+  onUpdateProgress,
   embedded = false,
 }) => {
+  const [shopSection, setShopSection] = useState<'TIPS' | 'DIAMONDS'>('TIPS');
+
   return (
-    <div
-      className={
-        embedded
-          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 desktop:gap-4'
-          : 'flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory gap-2.5 pb-1.5 bistro-scroll-transient desktop:grid desktop:grid-cols-2 desktop:gap-3.5 desktop:overflow-visible desktop:pb-0'
-      }
-    >
+    <div className="space-y-3">
+      {onUpdateProgress && (
+        <div className="inline-flex items-center gap-1 bg-[#24131D]/70 p-1 rounded-xl border border-[#724D61]">
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playUiClick();
+              setShopSection('TIPS');
+            }}
+            className={`px-3 py-1 rounded-lg font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+              shopSection === 'TIPS'
+                ? 'bg-[#FDE68A] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
+                : 'text-[#E8D8C0] hover:text-white'
+            }`}
+          >
+            <Coins className="w-3.5 h-3.5" />
+            <span>Tips Upgrades</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.playUiClick();
+              setShopSection('DIAMONDS');
+            }}
+            className={`px-3 py-1 rounded-lg font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+              shopSection === 'DIAMONDS'
+                ? 'bg-[#38BDF8] text-[#082F49] shadow-[0_2px_0_#075985]'
+                : 'text-[#BAE6FD] hover:text-white'
+            }`}
+          >
+            <Gem className="w-3.5 h-3.5" />
+            <span>Diamond Shop ({progress.diamonds || 0})</span>
+          </button>
+        </div>
+      )}
+
+      {shopSection === 'DIAMONDS' && onUpdateProgress ? (
+        <DiamondShopSection progress={progress} onUpdateProgress={onUpdateProgress} />
+      ) : (
+        <div
+          className={
+            embedded
+              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 desktop:gap-4'
+              : 'flex overflow-x-auto overflow-y-hidden snap-x snap-mandatory gap-2.5 pb-1.5 bistro-scroll-transient desktop:grid desktop:grid-cols-2 desktop:gap-3.5 desktop:overflow-visible desktop:pb-0'
+          }
+        >
       {BISTRO_UPGRADES.map((spec) => {
         const ownedLevel = Math.max(1, Math.min(spec.maxLevel, progress.upgrades[spec.id] || 1));
         const activeLevel = Math.max(
@@ -155,6 +199,8 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
           </div>
         );
       })}
+        </div>
+      )}
     </div>
   );
 };

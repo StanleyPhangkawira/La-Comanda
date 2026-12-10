@@ -251,4 +251,15 @@ describe('SRS storage helpers', () => {
     expect(reloaded.wordSrsById?.n_sopa?.seenCount).toBe(1);
     expect(reloaded.wordSrsById?.n_sopa?.nextDueShift).toBe(17);
   });
+
+  it('migrates saves cleanly with default diamonds, revealTokens, boosters, qolUnlocks, cosmetics, and quests', () => {
+    const migrated = sanitizeProgressState({ version: 4, tips: 250 });
+    expect(migrated.diamonds).toBe(0);
+    expect(migrated.revealTokens).toBe(0);
+    expect(migrated.boosters).toEqual({ calm_bell: 0, opening_capital: 0, streak_shield: 0 });
+    expect(migrated.qolUnlocks).toEqual({ extra_quest_slot: false, fast_quest_refresh: false });
+    expect(migrated.cosmetics.equippedTipJarSkin).toBe('classic_glass');
+    expect(migrated.cosmetics.equippedWorkerOutfit).toBe('classic');
+    expect(migrated.quests.cycling.length).toBeGreaterThanOrEqual(3);
+  });
 });

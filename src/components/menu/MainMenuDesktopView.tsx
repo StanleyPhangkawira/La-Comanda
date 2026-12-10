@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Coins,
   FileText,
+  Gem,
   Map as MapIcon,
   Music,
   Play,
@@ -48,6 +49,8 @@ interface MainMenuDesktopViewProps {
   playtestMode: boolean;
   unlockAllLevels: boolean;
   backupFeedback: { ok: boolean; text: string } | null;
+  readyQuestCount: number;
+  onOpenQuests: () => void;
   onSelectDifficulty: (diff: StarDifficulty) => void;
   onStartPlayableShift: () => void;
   onOpenServiceMap: () => void;
@@ -75,6 +78,8 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
   playtestMode,
   unlockAllLevels,
   backupFeedback,
+  readyQuestCount,
+  onOpenQuests,
   onSelectDifficulty,
   onStartPlayableShift,
   onOpenServiceMap,
@@ -295,52 +300,74 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
               <ChevronRight className="relative w-5 h-5 text-[#D6F5EC] shrink-0 group-hover:translate-x-1 transition-transform" />
             </button>
 
-            {/* SECONDARY CTA: Campaign Service Map + 12-World Pip Strip */}
-            <button
-              type="button"
-              onClick={() => {
-                soundFX.playUiNode();
-                onOpenServiceMap();
-              }}
-              className="group w-full px-4 py-3 rounded-[20px] bg-gradient-to-b from-[#FFF9EC] to-[#F3E3C2] hover:brightness-[1.02] hover:-translate-y-0.5 active:translate-y-[3px] text-[#2A1824] shadow-[0_5px_0_#C29A58,0_12px_24px_rgba(16,7,13,0.42),inset_0_2px_0_rgba(255,255,255,0.9)] active:shadow-[0_2px_0_#C29A58] transition-all flex flex-col gap-2 cursor-pointer"
-            >
-              <div className="w-full flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F5B041] shadow-[0_2px_0_#B77019] flex items-center justify-center text-[#2A1824] shrink-0">
-                    <MapIcon className="w-4 h-4" />
-                  </span>
-                  <span className="font-display font-bold text-base leading-none">
-                    Service Map
-                  </span>
+            {/* SECONDARY CTA ROW: Service Map (~75%) + Quests (~25%) */}
+            <div className="grid grid-cols-12 gap-2 items-stretch">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiNode();
+                  onOpenServiceMap();
+                }}
+                className="col-span-9 group px-3.5 py-3 rounded-[20px] bg-gradient-to-b from-[#FFF9EC] to-[#F3E3C2] hover:brightness-[1.02] hover:-translate-y-0.5 active:translate-y-[3px] text-[#2A1824] shadow-[0_5px_0_#C29A58,0_12px_24px_rgba(16,7,13,0.42),inset_0_2px_0_rgba(255,255,255,0.9)] active:shadow-[0_2px_0_#C29A58] transition-all flex flex-col justify-between gap-2 cursor-pointer min-w-0"
+              >
+                <div className="w-full flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F5B041] shadow-[0_2px_0_#B77019] flex items-center justify-center text-[#2A1824] shrink-0">
+                      <MapIcon className="w-4 h-4" />
+                    </span>
+                    <span className="font-display font-bold text-[15px] leading-none truncate">
+                      Service Map
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-[#2A1824]/10 font-mono font-bold text-[10px] text-[#694656]">
+                      12W
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#8C5B38] group-hover:translate-x-0.5 transition-transform" />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded-full bg-[#2A1824]/10 font-mono font-bold text-[11px] text-[#694656]">
-                    12 Worlds
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-[#8C5B38] group-hover:translate-x-0.5 transition-transform" />
-                </div>
-              </div>
 
-              {/* Minimal visual 12-world progress pips */}
-              <div className="w-full grid grid-cols-12 gap-1 pt-0.5">
-                {getCourseWorlds(activeCourse).map((w) => {
-                  const unlocked = unlockAllLevels || isWorldUnlocked(w.worldNumber, progress.starsByShift);
-                  const isCurrent = w.worldNumber === activeWorldNumber;
-                  return (
-                    <span
-                      key={w.worldNumber}
-                      className={`h-1.5 rounded-full transition-colors ${
-                        isCurrent
-                          ? 'bg-[#2E856E] shadow-[0_0_6px_rgba(46,133,110,0.65)]'
-                          : unlocked
-                          ? 'bg-[#E59835]'
-                          : 'bg-[#2A1824]/16'
-                      }`}
-                    />
-                  );
-                })}
-              </div>
-            </button>
+                {/* Minimal visual 12-world progress pips */}
+                <div className="w-full grid grid-cols-12 gap-1 pt-0.5">
+                  {getCourseWorlds(activeCourse).map((w) => {
+                    const unlocked = unlockAllLevels || isWorldUnlocked(w.worldNumber, progress.starsByShift);
+                    const isCurrent = w.worldNumber === activeWorldNumber;
+                    return (
+                      <span
+                        key={w.worldNumber}
+                        className={`h-1.5 rounded-full transition-colors ${
+                          isCurrent
+                            ? 'bg-[#2E856E] shadow-[0_0_6px_rgba(46,133,110,0.65)]'
+                            : unlocked
+                            ? 'bg-[#E59835]'
+                            : 'bg-[#2A1824]/16'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.playUiClick();
+                  onOpenQuests();
+                }}
+                title="Bistro Quests & Diamonds"
+                className="col-span-3 group relative px-2 py-2.5 rounded-[20px] bg-gradient-to-b from-[#38BDF8] via-[#0EA5E9] to-[#0284C7] hover:brightness-105 hover:-translate-y-0.5 active:translate-y-[3px] text-white shadow-[0_5px_0_#075985,0_12px_24px_rgba(16,7,13,0.42),inset_0_2px_0_rgba(255,255,255,0.45)] active:shadow-[0_2px_0_#075985] transition-all flex flex-col items-center justify-center gap-1 cursor-pointer"
+              >
+                {readyQuestCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1 w-4 h-4 rounded-full bg-[#34D399] ring-2 ring-[#2A1824] shadow-[0_0_8px_#34D399] animate-pulse" />
+                )}
+                <span className="w-8 h-8 rounded-xl bg-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <Gem className="w-4 h-4 text-[#E0F2FE]" />
+                </span>
+                <span className="font-display font-bold text-xs leading-none">
+                  Quests
+                </span>
+              </button>
+            </div>
 
             {/* COMPACT 2x2 HUB TILES: Visual Icon-Forward Actions */}
             <div className="grid grid-cols-2 gap-2.5 pt-0.5">

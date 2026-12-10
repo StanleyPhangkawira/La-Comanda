@@ -20,10 +20,14 @@ import {
   GameScreen,
   LevelConfig,
   PlayerProgressState,
+  ShiftQuestEventDelta,
   StarDifficulty,
   StudyHubTab,
 } from '../types/game';
-import { purchaseUpgrade, setUpgradeActiveLevel } from '../utils/progressStorage';
+import {
+  purchaseUpgrade,
+  setUpgradeActiveLevel,
+} from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
 import { buildShiftContextValueFromController } from '../state/shift/ShiftProvider';
 import {
@@ -38,6 +42,7 @@ import { useShiftAudioLoops } from './useShiftAudioLoops';
 import { useShiftCurriculumMeta, useShiftLiveMeta } from './useShiftCurriculumMeta';
 import { useShiftFloorController } from './useShiftFloorController';
 import { useShiftLifecycle } from './useShiftLifecycle';
+import { useShiftMetaController } from './useShiftMetaController';
 
 export interface UseCampaignShiftControllerArgs {
   progress: PlayerProgressState;
@@ -173,6 +178,11 @@ export function useCampaignShiftController({
   );
   campaignCustomizationExtraRef.current = campaignCustomizationExtra;
 
+  const emitQuestEventsRef = useRef<(delta: ShiftQuestEventDelta) => void>(() => {});
+  const stableOnEmitQuestEvents = useCallback((delta: ShiftQuestEventDelta) => {
+    emitQuestEventsRef.current(delta);
+  }, []);
+
   const floorCtrl = useShiftFloorController({
     roomSize: campaignRoomSize,
     customizationExtraRef: campaignCustomizationExtraRef,
@@ -207,10 +217,36 @@ export function useCampaignShiftController({
     onAutoFillOrderSlot: handleAutoFillOrderSlot,
     onAutoFillPhoneOrder: handleAutoFillPhoneOrder,
     onAutoResolveOutage: handleAutoResolveOutage,
+    onEmitQuestEvents: stableOnEmitQuestEvents,
     compactTableFront: playtest.visualStyle === 'THREE_D',
   });
 
   const { floorState, floorStateRef, commitFloorState } = floorCtrl;
+
+  const {
+    shiftObjective,
+    setShiftObjective,
+    gameOverReason,
+    setGameOverReason,
+    calmBellUsedThisShift,
+    setCalmBellUsedThisShift,
+    handleEmitQuestEvents,
+    handleObjectiveAnswerOutcome,
+    handleSpendRevealToken,
+    handleUseCalmBell,
+  } = useShiftMetaController({
+    progress,
+    setProgress,
+    shiftStatus,
+    showServerIntro,
+    isTutorialOpen,
+    floorState,
+    floorStateRef,
+    commitFloorState,
+    onAddScore: metrics.handleAddScore,
+    onAddTips: metrics.handleAddTips,
+  });
+  emitQuestEventsRef.current = handleEmitQuestEvents;
 
   const liveMeta = useShiftLiveMeta({
     customSession,
@@ -269,6 +305,8 @@ export function useCampaignShiftController({
     discoveredIdsRef: metrics.discoveredIdsRef,
     tipsBalance: progress.tips,
     onSpendTips: metrics.handleSpendTips,
+    revealTokens: progress.revealTokens,
+    onSpendRevealToken: handleSpendRevealToken,
     onAddDiscoveredWords: metrics.handleWordsCaptured,
     onRecordWrongQuestion: metrics.handleRecordWrong,
     onRecordInspectorPriorityQuestion: metrics.handleRecordInspectorPriorityWrong,
@@ -277,6 +315,8 @@ export function useCampaignShiftController({
     onTriggerComboBurst: metrics.handleTriggerComboBurst,
     currentShiftNumber: shiftMeta.effectiveLevelConfig.levelNumber,
     onRecordWordSrs: metrics.handleRecordWordSrs,
+    onEmitQuestEvents: handleEmitQuestEvents,
+    onObjectiveAnswerOutcome: handleObjectiveAnswerOutcome,
   });
 
   const autoFillHandlers = wireCampaignAutoFillCallbacks({
@@ -345,6 +385,11 @@ export function useCampaignShiftController({
     setShiftMistakes: metrics.setShiftMistakes,
     setQuizComboBurst: metrics.setQuizComboBurst,
     setCurrentOst: audio.setCurrentOst,
+    wrongAnswersCount: metrics.wrongAnswersCount,
+    shiftObjective,
+    setShiftObjective,
+    setGameOverReason,
+    setCalmBellUsedThisShift,
     runBlackTransition,
   });
 
@@ -410,6 +455,12 @@ export function useCampaignShiftController({
     sessionNewWordsCount: metrics.sessionNewWordsCount,
     correctAnswersCount: metrics.correctAnswersCount,
     wrongAnswersCount: metrics.wrongAnswersCount,
+    setProgress,
+    shiftObjective,
+    gameOverReason,
+    calmBellCount: progress.boosters.calm_bell || 0,
+    calmBellUsedThisShift,
+    onUseCalmBell: handleUseCalmBell,
     navigateWithTransition,
   });
 

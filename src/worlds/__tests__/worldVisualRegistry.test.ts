@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { getWorldVisualDefinition } from '../worldVisualRegistry';
+
+describe('worldVisualRegistry', () => {
+  it('resolves distinct visual definitions and lighting profiles for world-1 and experimental world-2', () => {
+    const w1 = getWorldVisualDefinition('world-1', true);
+    const w2Exp = getWorldVisualDefinition('world-2', true);
+    const w2Cls = getWorldVisualDefinition('world-2', false);
+
+    expect(w1.id).toBe('world-1');
+    expect(w2Exp.id).toBe('world-2');
+    expect(w1.lightingEnv.id).not.toBe(w2Exp.lightingEnv.id);
+
+    expect(w1.useRoomLookPaletteOverrides).toBe(true);
+    expect(w1.pbrPalette?.tableSide).toBeDefined();
+    expect(w1.pbrPalette?.wallTrimHex).toBe('#7B4624');
+    expect(w1.perimeterWallHeight).toBeUndefined();
+
+    expect(w2Exp.useRoomLookPaletteOverrides).toBeUndefined();
+    expect(w2Exp.perimeterWallHeight).toBe(264);
+    expect(w2Exp.forceIndoorCourtyardWalls).toBe(true);
+    expect(w2Exp.hideGenericCenterRug).toBe(true);
+    expect(w2Exp.pbrPalette?.wallTrimHex).toBe('#E6DCC8');
+    expect(w2Exp.getDefaultBackWallOpenings?.({ width: 1416, leftX: -708, rightX: 708 }).length).toBe(3);
+
+    expect(w2Cls.id).toBe('default');
+    expect(w2Cls.forceIndoorCourtyardWalls).toBeUndefined();
+  });
+
+  it('resolves worlds 3-12 cleanly to the default fallback without Room Look overrides', () => {
+    for (let w = 3; w <= 12; w++) {
+      const def = getWorldVisualDefinition(`world-${w}`, true);
+      expect(def.id).toBe('default');
+      expect(def.useRoomLookPaletteOverrides).toBe(false);
+      expect(def.lightingEnv.id).toBeTruthy();
+      expect(def.pbrPalette).toBeUndefined();
+    }
+  });
+});

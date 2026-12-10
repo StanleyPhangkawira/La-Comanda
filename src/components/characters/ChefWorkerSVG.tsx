@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { CookingTicket, ServerDirection } from '../../types/game';
+import type { WorkerOutfitSpec } from '../../utils/diamondShopCatalog';
 import { EYE_INK, SHADOW_INK } from './characterPalettes';
 
 /**
@@ -13,7 +14,13 @@ export const ChefWorkerSVG: React.FC<{
   isCooking: boolean;
   isWalking: boolean;
   carryingOrder: CookingTicket | null;
-}> = ({ x, y, direction, isCooking, isWalking, carryingOrder }) => {
+  outfit?: WorkerOutfitSpec;
+}> = ({ x, y, direction, isCooking, isWalking, carryingOrder, outfit }) => {
+  const coatTop = outfit?.chefCoat ?? '#FFFFFF';
+  const coatMid = outfit && outfit.id !== 'classic' ? outfit.chefCoat : '#EFF6FF';
+  const hatTop = outfit?.chefHat ?? '#FFFFFF';
+  const hatBand = outfit && outfit.id !== 'classic' ? outfit.chefHat : '#F1F5F9';
+  const accentColor = outfit?.chefAccent ?? '#D94E5D';
   const walking = isWalking;
   const bodyAnimClass = walking
     ? 'animate-server-walk-bounce'
@@ -77,10 +84,10 @@ export const ChefWorkerSVG: React.FC<{
   const renderChefToque = (profile: boolean = false) => (
     <g>
       <rect x={profile ? -12.5 : -13.5} y="-17.5" width={profile ? 25 : 27} height="8.5" rx="2.8" fill="#CBD5E1" />
-      <rect x={profile ? -12.5 : -13.5} y="-18" width={profile ? 25 : 27} height="6.8" rx="2.8" fill="#F1F5F9" />
-      <circle cx="-6.5" cy="-21.5" r="7" fill="#FFFFFF" />
-      <circle cx="6.5" cy="-21.5" r="7" fill="#FFFFFF" />
-      <circle cx="0" cy="-24.8" r="8.2" fill="#FFFFFF" />
+      <rect x={profile ? -12.5 : -13.5} y="-18" width={profile ? 25 : 27} height="6.8" rx="2.8" fill={hatBand} />
+      <circle cx="-6.5" cy="-21.5" r="7" fill={hatTop} />
+      <circle cx="6.5" cy="-21.5" r="7" fill={hatTop} />
+      <circle cx="0" cy="-24.8" r="8.2" fill={hatTop} />
       <rect x="-5.5" y="-16" width="1.6" height="4.8" rx="0.8" fill="#CBD5E1" />
       <rect x="-0.8" y="-16" width="1.6" height="4.8" rx="0.8" fill="#CBD5E1" />
       <rect x="3.9" y="-16" width="1.6" height="4.8" rx="0.8" fill="#CBD5E1" />
@@ -113,16 +120,16 @@ export const ChefWorkerSVG: React.FC<{
           <g transform="translate(-15, -1)">
             <g className={walking ? 'animate-arm-swing' : ''}>
               <rect x="-3" y="0" width="6.5" height="12.5" rx="2.8" fill="#CBD5E1" />
-              <rect x="-3" y="0" width="6.5" height="9" rx="2.8" fill="#FFFFFF" />
+              <rect x="-3" y="0" width="6.5" height="9" rx="2.8" fill={coatTop} />
               <circle cx="0.2" cy="12" r="3.1" fill="#FFE2CC" />
             </g>
           </g>
 
           <rect x="-14" y="-4" width="28" height="20.5" rx="6" fill="#CBD5E1" />
-          <rect x="-14" y="-4.5" width="28" height="17" rx="6" fill="#EFF6FF" />
-          <rect x="-14" y="-5" width="28" height="11" rx="5.5" fill="#FFFFFF" />
-          <path d="M -7 -4 L 0 3.5 L 7 -4 Z" fill="#D94E5D" />
-          <circle cx="0" cy="2" r="1.8" fill="#B91C1C" />
+          <rect x="-14" y="-4.5" width="28" height="17" rx="6" fill={coatMid} />
+          <rect x="-14" y="-5" width="28" height="11" rx="5.5" fill={coatTop} />
+          <path d="M -7 -4 L 0 3.5 L 7 -4 Z" fill={accentColor} />
+          <circle cx="0" cy="2" r="1.8" fill={accentColor} />
           <circle cx="-3.5" cy="7" r="1.3" fill="#64748B" />
           <circle cx="3.5" cy="7" r="1.3" fill="#64748B" />
           <circle cx="-3.5" cy="11.5" r="1.3" fill="#64748B" />
@@ -147,7 +154,7 @@ export const ChefWorkerSVG: React.FC<{
           <g transform="translate(14.5, -1)">
             <g className={isCooking ? 'animate-chef-stir' : walking && !carryingOrder ? 'animate-arm-swing' : ''}>
               <rect x="-3" y="0" width="6.5" height="12" rx="2.8" fill="#CBD5E1" />
-              <rect x="-3" y="0" width="6.5" height="9" rx="2.8" fill="#FFFFFF" />
+              <rect x="-3" y="0" width="6.5" height="9" rx="2.8" fill={coatTop} />
               <circle cx="0.2" cy="11.8" r="3.1" fill="#FFE2CC" />
               {isCooking && !carryingOrder && (
                 <g transform="translate(2, 10)">

@@ -57,6 +57,7 @@ export function buildCampaignFloorProps(
     levelNumber: effectiveLevelConfig.levelNumber,
     hasMoreCustomers:
       floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0,
+    workerOutfitId: props.progress?.cosmetics?.equippedWorkerOutfit ?? 'classic',
     slots: floorState.slots,
     waitingQueue: floorState.waitingQueue,
     selectedSlotIndex: props.selectedSlotIndex ?? sel?.selectedSlotIndex ?? null,
@@ -121,6 +122,9 @@ export function buildCampaignFloorProps(
     awningExtendedSec: floorState.awningExtendedSec,
     awningCooldownSec: floorState.awningCooldownSec,
     onUseAwning: props.onUseAwning ?? act?.onUseAwning,
+    onPurchaseInLevelUpgrade: props.onPurchaseInLevelUpgrade ?? act?.onPurchaseInLevelUpgrade,
+    isCustomSession: Boolean(props.customSession),
+    forceAllInLevelUpgrades: props.forceAllInLevelUpgrades ?? false,
     startingPeriodSec: floorState.startingPeriodSec,
     floorDiff: currentFloorDiff,
     onSkipStartingPeriod: props.onSkipStartingPeriod ?? act?.onSkipStartingPeriod,
@@ -139,6 +143,7 @@ export function buildCampaignFloorProps(
       ? { customizationRev: props.customizationRev }
       : {}),
     stylizedPbrPrototype: props.visualStyle === 'THREE_D_PBR',
+    experimentalWorldMode: props.experimentalWorldMode ?? true,
   };
 }
 

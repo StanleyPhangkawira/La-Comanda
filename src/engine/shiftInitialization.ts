@@ -13,9 +13,16 @@ import {
   STARTING_PERIOD_SECONDS,
   VINYL_MAX_USES_PER_SHIFT,
   createInitialChef,
+  createInitialInLevelUpgrades,
   createInitialPassSlots,
   createInitialServer,
 } from './floorSimHelpers';
+import {
+  applyInitialTableUpgradeLocks,
+  getInLevelUpgradeUnlocks,
+  supportsCanonicalExtraTable,
+} from './inLevelUpgrades';
+import { getFloorRoomLayoutCoords } from '../components/floor/floorCoords';
 import {
   buildDailyPartySizeQueue,
   buildInitialTableSlots,
@@ -106,7 +113,16 @@ export function buildShiftSetup(params: {
   const layout = sessionToRun
     ? getTableLayoutForCustomSession(difficulty)
     : getTableLayoutForLevel(levelToRun, null);
-  const initialSlots = buildInitialTableSlots(layout, {
+  const upgradeUnlocks = getInLevelUpgradeUnlocks(effConfig.levelNumber, isCustomSession);
+  const addCanonicalExtra = supportsCanonicalExtraTable(
+    effConfig.levelNumber,
+    layout.length,
+    difficulty,
+    isCustomSession,
+    upgradeUnlocks.tables
+  );
+  const effectiveLayout = addCanonicalExtra ? [...layout, 2 as const] : layout;
+  const rawInitialSlots = buildInitialTableSlots(effectiveLayout, {
     levelNumber: sessionToRun ? 1 : effConfig.levelNumber,
     rng,
     roomSize: campaignRoomSize,
@@ -129,6 +145,24 @@ export function buildShiftSetup(params: {
     size,
     weightTier: weightDeck[idx] ?? 3,
   }));
+
+  const roomCoords = getFloorRoomLayoutCoords(campaignRoomSize, false);
+  const canSpawnSixSeatParties =
+    allPending.some((p) => p.size >= 5) || layout.some((cap) => cap >= 6);
+  const initialSlots = applyInitialTableUpgradeLocks(rawInitialSlots, {
+    levelNumber: effConfig.levelNumber,
+    difficulty,
+    isCustomSession,
+    tablesUpgradeUnlocked: upgradeUnlocks.tables,
+    canSpawnSixSeatParties,
+    kitchenPassX: roomCoords.passWalkX + 80,
+    kitchenPassY: roomCoords.passDropY[1] ?? 390,
+    extraTableSlotIndex: addCanonicalExtra ? layout.length : undefined,
+  });
+  const inLevelUpgrades = createInitialInLevelUpgrades(
+    difficulty,
+    upgradeUnlocks.passSlots
+  );
 
   const hasInspectorPriorityWord =
     (partyFactoryCtx.getInspectorPriorityWrongIds?.().length ?? 0) > 0;
@@ -266,6 +300,8 @@ export function buildShiftSetup(params: {
       stylistRespawnSec: 0,
       stylistTargetFinishSec,
       elapsedShiftSec: 0,
+      inLevelUpgrades,
+      shiftCash: 0,
     },
   };
 }

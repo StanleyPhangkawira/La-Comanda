@@ -2,8 +2,9 @@ import { TableCapacity } from '../../types/game';
 import { computeBalancedSpawnIntervalMs, SpawnPacingContext } from '../spawnPacing';
 
 /**
- * Builds a shuffled quota deck whose party-size buckets (1-2p, 3-4p, 5-6p) match
- * the floor's 2p/4p/6p table proportions within ±10% variance.
+ * Builds a randomly shuffled party-size queue using bag-shuffled batches matching the floor's
+ * active table capacities (e.g., [4, 2, 2, 2, 2, 2] yields random permutations of one 3-4p
+ * party and five 1-2p parties per 6-party batch) with cross-batch singleton anti-clump guards.
  */
 export function buildDailyPartySizeQueue(
   totalParties: number,
@@ -11,81 +12,54 @@ export function buildDailyPartySizeQueue(
   rng: () => number
 ): number[] {
   const safeTotal = Math.max(1, totalParties);
-  const tableTotal = Math.max(1, capacities.length);
-  const c2 = capacities.filter((c) => c === 2).length;
-  const c4 = capacities.filter((c) => c === 4).length;
-  const c6 = capacities.filter((c) => c === 6).length;
-
-  const activeTiers: Array<{ tier: 2 | 4 | 6; ratio: number }> = [];
-  if (c2 > 0) activeTiers.push({ tier: 2, ratio: c2 / tableTotal });
-  if (c4 > 0) activeTiers.push({ tier: 4, ratio: c4 / tableTotal });
-  if (c6 > 0) activeTiers.push({ tier: 6, ratio: c6 / tableTotal });
-
-  if (activeTiers.length === 0) {
-    activeTiers.push({ tier: 2, ratio: 1 });
-  }
-
-  // Largest-remainder exact quota allocation
-  const rawCounts = activeTiers.map((t) => ({
-    tier: t.tier,
-    exact: t.ratio * safeTotal,
-    count: Math.floor(t.ratio * safeTotal),
-  }));
-  let assigned = rawCounts.reduce((sum, r) => sum + r.count, 0);
-  const byRemainder = [...rawCounts].sort(
-    (a, b) => b.exact - b.count - (a.exact - a.count)
-  );
-  let rIdx = 0;
-  while (assigned < safeTotal) {
-    byRemainder[rIdx % byRemainder.length].count += 1;
-    assigned += 1;
-    rIdx += 1;
-  }
-
-  // Allow up to ±10% variance across active table tiers without exceeding ±10%
-  if (rawCounts.length >= 2) {
-    const maxDelta = Math.max(1, Math.floor(safeTotal * 0.1));
-    const shiftBudget = Math.min(
-      maxDelta,
-      Math.floor(rng() * (maxDelta + 1))
-    );
-    for (let step = 0; step < shiftBudget; step++) {
-      const donor = rawCounts[Math.floor(rng() * rawCounts.length)];
-      const receiver = rawCounts[Math.floor(rng() * rawCounts.length)];
-      if (donor !== receiver && donor.count > 1) {
-        const donorNextRatio = (donor.count - 1) / safeTotal;
-        const donorBaseRatio = donor.exact / safeTotal;
-        const receiverNextRatio = (receiver.count + 1) / safeTotal;
-        const receiverBaseRatio = receiver.exact / safeTotal;
-        if (
-          Math.abs(donorNextRatio - donorBaseRatio) <= 0.105 &&
-          Math.abs(receiverNextRatio - receiverBaseRatio) <= 0.105
-        ) {
-          donor.count -= 1;
-          receiver.count += 1;
-        }
-      }
-    }
+  const baseCaps: TableCapacity[] = capacities.length > 0 ? [...capacities] : [2];
+  const hasVariety = baseCaps.some((c) => c !== baseCaps[0]);
+  const countByTier = new Map<TableCapacity, number>();
+  for (const c of baseCaps) {
+    countByTier.set(c, (countByTier.get(c) ?? 0) + 1);
   }
 
   const queue: number[] = [];
-  for (const bucket of rawCounts) {
-    for (let i = 0; i < bucket.count; i++) {
-      if (bucket.tier === 6) {
+  let prevTier: TableCapacity | null = null;
+
+  while (queue.length < safeTotal) {
+    const batch = [...baseCaps];
+    // Fisher-Yates shuffle each batch independently
+    for (let i = batch.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [batch[i], batch[j]] = [batch[j], batch[i]];
+    }
+
+    // Prevent singleton tiers (e.g., a single 4p or 6p table) from appearing back-to-back across batch seams
+    if (
+      hasVariety &&
+      prevTier !== null &&
+      batch[0] === prevTier &&
+      (countByTier.get(prevTier) ?? 0) === 1
+    ) {
+      const candidates: number[] = [];
+      for (let k = 1; k < batch.length; k++) {
+        if (batch[k] !== prevTier) candidates.push(k);
+      }
+      if (candidates.length > 0) {
+        const swapIdx = candidates[Math.floor(rng() * candidates.length)];
+        [batch[0], batch[swapIdx]] = [batch[swapIdx], batch[0]];
+      }
+    }
+
+    for (let i = 0; i < batch.length && queue.length < safeTotal; i++) {
+      const cap = batch[i];
+      if (cap === 6) {
         queue.push(rng() < 0.65 ? 6 : 5);
-      } else if (bucket.tier === 4) {
+      } else if (cap === 4) {
         queue.push(rng() < 0.65 ? 4 : 3);
       } else {
         queue.push(rng() < 0.72 ? 2 : 1);
       }
+      prevTier = cap;
     }
   }
 
-  // Fisher-Yates shuffle
-  for (let i = queue.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [queue[i], queue[j]] = [queue[j], queue[i]];
-  }
   return queue;
 }
 

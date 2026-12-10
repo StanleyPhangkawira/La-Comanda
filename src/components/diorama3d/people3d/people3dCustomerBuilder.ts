@@ -4,6 +4,7 @@ import { CHARACTER_STYLES } from '../../characters/characterPalettes';
 import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import {
   ChibiFaceHandles,
+  PEOPLE3D_HEAD_TILT_X,
   PEOPLE3D_SEATED_TILT_X,
   PEOPLE3D_STAND_TILT_X,
   People3DGeometryPool,
@@ -23,6 +24,7 @@ export interface PersonRig {
   rightArm: THREE.Group;
   face: ChibiFaceHandles;
   menuBookGrp: THREE.Group;
+  forkProp: THREE.Group;
   shadowMesh: THREE.Mesh | null;
   seated: boolean;
   disposables: THREE.BufferGeometry[];
@@ -34,12 +36,16 @@ function noShadow(mesh: THREE.Mesh): THREE.Mesh {
   return mesh;
 }
 
-/** Prevents scene shadows from darkening bright self-lit voxel characters while keeping floor cast shadows. */
+/**
+ * Skips shadow-map receiving & casting on 3D character sub-meshes so characters stay bright
+ * and never bloat directional shadow passes (every actor uses its own 0-cost floor contact shadow).
+ */
 export function markVoxelHierarchyNoReceive(root: THREE.Object3D): void {
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh) {
       mesh.userData.skipPbrShadowReceive = true;
+      mesh.userData.skipPbrShadowCast = true;
     }
   });
 }
@@ -79,7 +85,7 @@ export function buildChibiArmPivot(
   return pivot;
 }
 
-/** Builds a hip-pivoted blocky voxel leg + shoe whose sole rests cleanly at y = -26.0 (zero floor clip). */
+/** Builds a hip-pivoted voxel leg + shoe whose sole rests cleanly at y = -27.0 (zero floor clip). */
 export function buildChibiLegPivot(
   pool: People3DGeometryPool,
   pantsMat: THREE.Material,
@@ -89,15 +95,15 @@ export function buildChibiLegPivot(
 ): THREE.Group {
   const pivot = new THREE.Group();
   const leg = new THREE.Mesh(pool.legGeo, pantsMat);
-  leg.position.set(0, -10.0, 0);
+  leg.position.set(0, -10.5, 0);
   pivot.add(leg);
 
   const shoe = noShadow(new THREE.Mesh(pool.shoeGeo, shoeMat));
-  shoe.position.set(0, -22.3, 1.4);
+  shoe.position.set(0, -23.0, 1.4);
   pivot.add(shoe);
 
   const sole = noShadow(new THREE.Mesh(pool.shoeSoleGeo, soleMat));
-  sole.position.set(0, -25.3, 1.4);
+  sole.position.set(0, -26.1, 1.4);
   pivot.add(sole);
   mergeStaticMeshesByMaterial(pivot, trackLocal);
   return pivot;
@@ -169,7 +175,7 @@ export function buildChibiCustomerRig3D(params: {
   }
 
   const root = new THREE.Group();
-  root.scale.setScalar(seated ? 1.04 : 1.16);
+  root.scale.setScalar(seated ? 1.12 : 1.24);
   const tiltGrp = new THREE.Group();
   tiltGrp.rotation.x = seated ? PEOPLE3D_SEATED_TILT_X : PEOPLE3D_STAND_TILT_X;
   root.add(tiltGrp);
@@ -210,20 +216,20 @@ export function buildChibiCustomerRig3D(params: {
     (archetype === 'REGULAR' && (style.hairStyle === 'buns' || style.hairStyle === 'bob'));
   const legMat = isFeminine ? skinMat : pantsMat;
 
-  const legY = seated ? 4.0 : 26.0;
+  const legY = seated ? 4.2 : 27.0;
   const buildLeg = seated ? buildSeatedLegPivot : buildChibiLegPivot;
   const leftLeg = buildLeg(pool, legMat, isFeminine ? trimMat : pool.darkShoeMat, pool.creamMat, trackLocal);
-  leftLeg.position.set(-4.6, legY, 0);
+  leftLeg.position.set(-5.2, legY, 0);
   bodyGrp.add(leftLeg);
 
   const rightLeg = buildLeg(pool, legMat, isFeminine ? trimMat : pool.darkShoeMat, pool.creamMat, trackLocal);
-  rightLeg.position.set(4.6, legY, 0);
+  rightLeg.position.set(5.2, legY, 0);
   bodyGrp.add(rightLeg);
 
-  const torsoY = seated ? 2.0 : 26.0;
+  const torsoY = seated ? 2.2 : 27.0;
   const torsoStaticGrp = new THREE.Group();
   const torso = new THREE.Mesh(pool.torsoGeo, shirtMat);
-  torso.position.y = torsoY + 13.5;
+  torso.position.y = torsoY + 14.5;
   torsoStaticGrp.add(torso);
 
   if (isFeminine) {
@@ -231,12 +237,12 @@ export function buildChibiCustomerRig3D(params: {
       seated ? pool.seatedSkirtLowerGeo : pool.skirtLowerGeo,
       shirtMat
     );
-    skirt.position.y = seated ? torsoY + 4.5 : torsoY + 2.5;
+    skirt.position.y = seated ? torsoY + 4.8 : torsoY + 2.8;
     torsoStaticGrp.add(skirt);
   }
 
   const neck = noShadow(new THREE.Mesh(pool.neckGeo, skinMat));
-  neck.position.set(0, torsoY + 28.8, 0);
+  neck.position.set(0, torsoY + 30.8, 0);
   torsoStaticGrp.add(neck);
 
   addCustomerTorsoOutfitDetails({
@@ -253,18 +259,30 @@ export function buildChibiCustomerRig3D(params: {
 
   const shortSleeve = archetype === 'TOURIST' || isFeminine;
   const leftArm = buildChibiArmPivot(pool, shirtMat, skinMat, accentMat, shortSleeve, trackLocal);
-  leftArm.position.set(-13.4, torsoY + 25.0, 0);
-  leftArm.rotation.z = 0.08;
+  leftArm.position.set(-15.6, torsoY + 26.6, 0);
+  leftArm.rotation.z = 0.16;
   bodyGrp.add(leftArm);
 
   const rightArm = buildChibiArmPivot(pool, shirtMat, skinMat, accentMat, shortSleeve, trackLocal);
-  rightArm.position.set(13.4, torsoY + 25.0, 0);
-  rightArm.rotation.z = -0.08;
+  rightArm.position.set(15.6, torsoY + 26.6, 0);
+  rightArm.rotation.z = -0.16;
   bodyGrp.add(rightArm);
+
+  // Crisp silver voxel fork held in right hand while EATING / EATING_DESSERT
+  const forkProp = new THREE.Group();
+  const forkHandle = noShadow(new THREE.Mesh(pool.forkHandleGeo, pool.silverMat));
+  forkHandle.position.set(0, 0, 4.2);
+  const forkHead = noShadow(new THREE.Mesh(pool.forkHeadGeo, pool.silverMat));
+  forkHead.position.set(0, 0, 9.8);
+  forkProp.add(forkHandle, forkHead);
+  mergeStaticMeshesByMaterial(forkProp, trackLocal);
+  forkProp.position.set(-0.6, -21.6, 1.4);
+  forkProp.visible = false;
+  rightArm.add(forkProp);
 
   // Open voxel menu book held at chest level while READING_MENU
   const menuBookGrp = new THREE.Group();
-  menuBookGrp.position.set(0, torsoY + 18.0, 14.2);
+  menuBookGrp.position.set(0, torsoY + 19.5, 16.0);
   const coverMat = pool.getClay('#8C344D');
   ([-1, 1] as const).forEach((s) => {
     const page = noShadow(new THREE.Mesh(pool.bookHalfGeo, pool.creamMat));
@@ -282,14 +300,13 @@ export function buildChibiCustomerRig3D(params: {
   bodyGrp.add(menuBookGrp);
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, torsoY + (seated ? 40.5 : 41.5), 0);
-  headGrp.rotation.x = -0.04;
-
-  const headCube = new THREE.Mesh(pool.headGeo, skinMat);
-  headCube.userData.skipPbrShadowReceive = true;
-  headGrp.add(headCube);
+  headGrp.position.set(0, torsoY + (seated ? 42.5 : 43.5), 0);
+  headGrp.rotation.x = PEOPLE3D_HEAD_TILT_X;
 
   const headStaticGrp = new THREE.Group();
+  const headCube = new THREE.Mesh(pool.headGeo, skinMat);
+  headCube.userData.skipPbrShadowReceive = true;
+  headStaticGrp.add(headCube);
   const face = pool.addSculptedFace(
     headStaticGrp,
     style.cheek,
@@ -299,7 +316,14 @@ export function buildChibiCustomerRig3D(params: {
     Boolean(style.hasFreckles),
     isFeminine
   );
-  headGrp.add(face.neutralGrp, face.happyGrp, face.angryGrp, face.draggedGrp);
+  headGrp.add(
+    face.neutralGrp,
+    face.happyGrp,
+    face.angryGrp,
+    face.draggedGrp,
+    face.blinkGrp,
+    face.eatingGrp
+  );
   addCustomerHeadHairAndAccessories({
     pool,
     headGrp: headStaticGrp,
@@ -327,6 +351,7 @@ export function buildChibiCustomerRig3D(params: {
     rightArm,
     face,
     menuBookGrp,
+    forkProp,
     shadowMesh,
     seated,
     disposables,

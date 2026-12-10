@@ -11,8 +11,7 @@ import {
   resolveDioramaThemeForSwatch,
 } from './svgTextureRasterizer';
 import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
-import { createStylizedWoodWallPbrMaps } from './world1StylizedPbrMaps';
-import { getEffectiveStageRoomLookConfig } from '../../state/roomLookStore';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 
 interface CachedWallTileEntry {
   canvas: HTMLCanvasElement | null;
@@ -67,8 +66,16 @@ export function bindCachedWallTileToMaterial(params: {
   swatchId?: string | null;
   wallLength: number;
   maxAnisotropy?: number;
+  experimentalWorldMode?: boolean;
 }): () => void {
-  const { mat, theme, swatchId = null, wallLength, maxAnisotropy = 4 } = params;
+  const {
+    mat,
+    theme,
+    swatchId = null,
+    wallLength,
+    maxAnisotropy = 4,
+    experimentalWorldMode = true,
+  } = params;
   const resolvedTheme = resolveWallThemeForSwatch(swatchId, theme);
   mat.color.set(resolvedTheme.worldTheme.wallBg);
 
@@ -80,43 +87,47 @@ export function bindCachedWallTileToMaterial(params: {
     return () => {};
   }
 
-  if (isStylizedPbrBevelsEnabled() && !swatchId) {
-    const liveRepeatX =
-      typeof mat.userData.wallRepeatX === 'number' && mat.userData.wallRepeatX > 0
-        ? (mat.userData.wallRepeatX as number)
-        : computeWallTileRepeatX(wallLength);
-    const liveOffsetX =
-      typeof mat.userData.wallUvOffsetX === 'number'
-        ? (mat.userData.wallUvOffsetX as number)
-        : 0;
-    const look = getEffectiveStageRoomLookConfig();
-    const woodSet = createStylizedWoodWallPbrMaps(maxAnisotropy, {
-      plank: look.wallPlankColor,
-      panel: look.wallPanelColor,
-      trim: look.wallTrimColor,
-      cap: look.wallCapColor,
+  if (isStylizedPbrBevelsEnabled()) {
+    const worldVisual = getWorldVisualDefinition(resolvedTheme.id, experimentalWorldMode);
+    const customWall = worldVisual.createWallPbrMaps?.({
+      theme: resolvedTheme,
+      maxAnisotropy,
+      swatchId,
     });
-    woodSet.map.repeat.set(liveRepeatX, 1);
-    woodSet.map.offset.x = liveOffsetX;
-    woodSet.normalMap.repeat.set(liveRepeatX, 1);
-    woodSet.normalMap.offset.x = liveOffsetX;
-    woodSet.roughnessMap.repeat.set(liveRepeatX, 1);
-    woodSet.roughnessMap.offset.x = liveOffsetX;
-    mat.map = woodSet.map;
-    if (mat instanceof THREE.MeshStandardMaterial) {
-      mat.normalMap = woodSet.normalMap;
-      mat.normalScale.set(look.wallNormalScale, look.wallNormalScale);
-      mat.roughnessMap = woodSet.roughnessMap;
-      mat.roughness = look.wallRoughness;
-      mat.metalness = look.wallMetalness;
-      mat.envMapIntensity = look.wallEnvIntensity;
-      mat.userData.lookRole = 'woodWall';
+    if (customWall) {
+      const liveRepeatX =
+        typeof mat.userData.wallRepeatX === 'number' && mat.userData.wallRepeatX > 0
+          ? (mat.userData.wallRepeatX as number)
+          : computeWallTileRepeatX(wallLength);
+      const liveOffsetX =
+        typeof mat.userData.wallUvOffsetX === 'number'
+          ? (mat.userData.wallUvOffsetX as number)
+          : 0;
+      const { set, normalScale, roughness, metalness, envMapIntensity, lookRole } = customWall;
+      set.map.repeat.set(liveRepeatX, 1);
+      set.map.offset.x = liveOffsetX;
+      set.normalMap.repeat.set(liveRepeatX, 1);
+      set.normalMap.offset.x = liveOffsetX;
+      set.roughnessMap.repeat.set(liveRepeatX, 1);
+      set.roughnessMap.offset.x = liveOffsetX;
+      mat.map = set.map;
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        mat.normalMap = set.normalMap;
+        mat.normalScale.set(normalScale, normalScale);
+        mat.roughnessMap = set.roughnessMap;
+        mat.roughness = roughness;
+        mat.metalness = metalness;
+        mat.envMapIntensity = envMapIntensity;
+        if (lookRole) {
+          mat.userData.lookRole = lookRole;
+        }
+      }
+      mat.color.setHex(0xffffff);
+      mat.needsUpdate = true;
+      return () => {
+        set.dispose();
+      };
     }
-    mat.color.setHex(0xffffff);
-    mat.needsUpdate = true;
-    return () => {
-      woodSet.dispose();
-    };
   }
 
   const cacheKey = swatchId ? `swatch:${swatchId}` : `theme:${resolvedTheme.id}`;

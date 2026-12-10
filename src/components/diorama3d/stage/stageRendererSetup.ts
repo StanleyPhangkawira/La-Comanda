@@ -130,7 +130,7 @@ export function mountStageRendererAndControls(params: {
     antialias: perfProfile.antialias,
     powerPreference: 'high-performance',
     alpha: false,
-    stencil: true,
+    stencil: false,
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;

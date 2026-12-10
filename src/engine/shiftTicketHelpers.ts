@@ -10,6 +10,7 @@ import {
 import {
   FloorSimState,
   createInitialChef,
+  createInitialInLevelUpgrades,
   createInitialPassSlots,
   createInitialServer,
 } from './floorSimHelpers';
@@ -189,5 +190,7 @@ export function createInitialEmptyFloorState(): FloorSimState {
     patioWeatherTimerSec: 0,
     awningExtendedSec: 0,
     awningCooldownSec: 0,
+    inLevelUpgrades: createInitialInLevelUpgrades(1, false),
+    shiftCash: 0,
   };
 }

@@ -6,6 +6,7 @@ import type {
   CookingTicket,
   CustomerParty,
   FloorTapRing,
+  InLevelUpgradeAction,
   PackagingOrderState,
   PatioWeatherState,
   QuizComboBurst,
@@ -31,6 +32,11 @@ import type {
 export interface World1HybridSvgOverlayProps {
   floorSimStore?: FloorSimStore;
   drinkCooldownSec?: number;
+  worldNumber?: number;
+  levelNumber?: number;
+  isCustomSession?: boolean;
+  forceAllInLevelUpgrades?: boolean;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
   svgRef: React.RefObject<SVGSVGElement | null>;
   viewBox: string;
   allowOrbitInspect: boolean;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WorkerOutfitId } from '../../../types/game';
 import { getDioramaThemeById, getDioramaThemeForWorld } from '../../diorama2d/diorama2dThemes';
 import { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
@@ -28,6 +29,7 @@ import { getCrossWorldMaterialById } from '../../../utils/editor/crossWorldMater
 import { resolveDioramaThemeForSwatch } from '../svgTextureRasterizer';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 import { getEffectiveStageRoomLookConfig } from '../../../state/roomLookStore';
+import { getWorldVisualDefinition } from '../../../worlds/worldVisualRegistry';
 
 export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
   return resolveDioramaThemeForSwatch(swatchId, null);
@@ -54,6 +56,8 @@ export function rebuildStageWorldManagers(params: {
   bonusThemeId: Diorama2DThemeId | null;
   tableMaterialId?: string | null;
   stylizedPbrPrototype?: boolean;
+  experimentalWorldMode?: boolean;
+  workerOutfitId?: WorkerOutfitId;
 }): () => void {
   const {
     scene,
@@ -63,6 +67,8 @@ export function rebuildStageWorldManagers(params: {
     bonusThemeId,
     tableMaterialId = null,
     stylizedPbrPrototype = false,
+    experimentalWorldMode = true,
+    workerOutfitId = 'classic',
   } = params;
   const theme = bonusThemeId
     ? getDioramaThemeById(bonusThemeId)
@@ -94,15 +100,21 @@ export function rebuildStageWorldManagers(params: {
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   setStylizedPbrBevelsEnabled(stylizedPbrPrototype);
-  const mats = createWorld1MaterialPool(theme, { stylizedPbr: stylizedPbrPrototype });
+  const mats = createWorld1MaterialPool(theme, {
+    stylizedPbr: stylizedPbrPrototype,
+    experimentalWorldMode,
+  });
   const tableMats =
     tableTheme === theme
       ? mats
-      : createWorld1MaterialPool(tableTheme, { stylizedPbr: stylizedPbrPrototype });
+      : createWorld1MaterialPool(tableTheme, {
+          stylizedPbr: stylizedPbrPrototype,
+          experimentalWorldMode,
+        });
   const tablesMgr = buildWorld1TablesManager(tableMats, tableTheme, maxAniso);
   const stationsMgr = buildWorld1Stations(mats, theme);
   const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
-  const people3DMgr = buildWorld1People3D(mats);
+  const people3DMgr = buildWorld1People3D(mats, workerOutfitId);
   const people2DMgr = buildWorld1People2DBillboards(mats, maxAniso);
 
   if (stylizedPbrPrototype) {
@@ -177,6 +189,7 @@ export function rebuildStageRoomAndArchProps(params: {
   customLayout?: CustomRoomLayout | null;
   usePbrLighting: boolean;
   isExperimental: boolean;
+  experimentalWorldMode?: boolean;
 }): () => void {
   const {
     scene,
@@ -191,6 +204,7 @@ export function rebuildStageRoomAndArchProps(params: {
     customLayout = null,
     usePbrLighting,
     isExperimental,
+    experimentalWorldMode = true,
   } = params;
 
   const mats = h.mats;
@@ -221,6 +235,7 @@ export function rebuildStageRoomAndArchProps(params: {
     groundHoles,
     customLayout,
     usePbrLighting,
+    experimentalWorldMode,
   });
   if (!room.group.userData.wallPanelsMgr) {
     const extraPanelsMgr = createWorld1WallPanelsManager();
@@ -236,6 +251,7 @@ export function rebuildStageRoomAndArchProps(params: {
     theme,
     usePbr: isExperimental || usePbrLighting,
     maxAnisotropy,
+    experimentalWorldMode,
   });
   scene.add(floorZones.group);
   h.floorZones = floorZones;
@@ -244,6 +260,7 @@ export function rebuildStageRoomAndArchProps(params: {
     roomSize,
     customShape,
     customLayout,
+    experimentalWorldMode,
   });
   if (mats.stylizedPbr) {
     archProps.group.children.forEach((child) => {
@@ -282,6 +299,7 @@ export function applyStagePbrLighting(params: {
   bonusThemeId: Diorama2DThemeId | null;
   isExperimental: boolean;
   stylizedPbrPrototype?: boolean;
+  experimentalWorldMode?: boolean;
   customizationExtra: RoomCustomizationExtra | null;
   isOutage: boolean;
   roomWidth?: number;
@@ -293,6 +311,7 @@ export function applyStagePbrLighting(params: {
     bonusThemeId,
     isExperimental,
     stylizedPbrPrototype = false,
+    experimentalWorldMode = true,
     customizationExtra,
     isOutage,
     roomWidth,
@@ -310,6 +329,7 @@ export function applyStagePbrLighting(params: {
         }
       : baseLighting;
 
+  const worldVisual = getWorldVisualDefinition(theme.id, experimentalWorldMode);
   rig.applyConfig(resolvedConfig, {
     isExperimental,
     stylizedPbrPrototype,
@@ -319,6 +339,7 @@ export function applyStagePbrLighting(params: {
     roomWidth,
     roomDepth,
     lookConfig: getEffectiveStageRoomLookConfig(),
+    worldEnvProfile: worldVisual.lightingEnv,
   });
 }
 
@@ -335,6 +356,7 @@ export function triggerStageTextureBake(params: {
   isCarpetUpgraded: boolean;
   isDecorUpgraded: boolean;
   waitingSlotY?: readonly number[];
+  experimentalWorldMode?: boolean;
 }): (() => void) | undefined {
   const {
     handles,
@@ -349,6 +371,7 @@ export function triggerStageTextureBake(params: {
     isCarpetUpgraded,
     isDecorUpgraded,
     waitingSlotY,
+    experimentalWorldMode = true,
   } = params;
   const room = handles.room;
   if (!room) return undefined;
@@ -370,6 +393,7 @@ export function triggerStageTextureBake(params: {
     isDecorUpgraded,
     waitingSlotY,
     maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+    experimentalWorldMode,
     onTextureApplied: () => {},
   });
 }

@@ -13,6 +13,7 @@ import {
   CustomPracticeSession,
   CustomerParty,
   LevelConfig,
+  ShiftQuestEventDelta,
   StarDifficulty,
 } from '../types/game';
 import { ResolvedUpgradeEffects } from '../utils/progressStorage';
@@ -23,7 +24,7 @@ import { ObstacleRect, getBalancedPartyIntervalMs } from './tableProgression';
 import { tickChefAndPhoneOrders } from './floor/chefAndPhoneTick';
 import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
-import { FloorTickContext } from './floor/tickContext';
+import { FloorTickContext, bumpQuestEvent } from './floor/tickContext';
 import { tickStylistAndUpgrades, tickWaitingQueueAndSpawn } from './floor/stylistAndUpgradesTick';
 import { getStationUnlocksForLevel, getWorldPatioDividerObstacles } from './worldMechanics';
 
@@ -75,6 +76,7 @@ export interface FloorTickOutput {
   servedDelta: number;
   skippedPhoneCalls: number;
   soundEvents: Array<() => void>;
+  questEvents: ShiftQuestEventDelta;
   outageJustStarted: boolean;
   openMenuSlot: number | null;
   openPhoneMenu: boolean;
@@ -195,6 +197,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       servedDelta: 0,
       skippedPhoneCalls: 0,
       soundEvents,
+      questEvents: {},
       outageJustStarted: false,
       openMenuSlot: null,
       openPhoneMenu: false,
@@ -348,6 +351,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       carryingOrder: prev.chef.carryingOrder ? { ...prev.chef.carryingOrder } : null,
       orderQueue: prev.chef.orderQueue.map((t) => ({ ...t })),
     },
+    inLevelUpgrades: prev.inLevelUpgrades,
     server: {
       ...prev.server,
       heldTrays: [...prev.server.heldTrays],
@@ -387,6 +391,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     tipsDelta: 0,
     servedDelta: 0,
     soundEvents,
+    questEvents: {},
     openMenuSlot: null,
     openPhoneMenu: false,
     openWiringModal: false,
@@ -398,6 +403,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       if (nextCount >= 2) {
         ctx.scoreDelta += Math.floor((30 * nextCount) / 6);
         ctx.tipsDelta += Math.floor((5 * nextCount * upgradeEffects.tipMultiplier) / 6);
+        bumpQuestEvent(ctx, 'chainsTriggered', 1);
         soundEvents.push(() => soundFX.playActionChain(nextCount));
       }
     },
@@ -457,12 +463,15 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       patioWeatherTimerSec: ctx.patioWeatherTimerSec,
       awningExtendedSec: ctx.awningExtendedSec,
       awningCooldownSec: ctx.awningCooldownSec,
+      inLevelUpgrades: ctx.inLevelUpgrades ?? prev.inLevelUpgrades,
+      shiftCash: (prev.shiftCash ?? 0) + ctx.scoreDelta,
     },
     scoreDelta: ctx.scoreDelta,
     tipsDelta: ctx.tipsDelta,
     servedDelta: ctx.servedDelta,
     skippedPhoneCalls: ctx.skippedPhoneCalls,
     soundEvents: ctx.soundEvents,
+    questEvents: ctx.questEvents,
     outageJustStarted,
     openMenuSlot: ctx.openMenuSlot,
     openPhoneMenu: ctx.openPhoneMenu,

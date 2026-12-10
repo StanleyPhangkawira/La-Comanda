@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { CookingTicket, ServerDirection } from '../../types/game';
+import type { WorkerOutfitSpec } from '../../utils/diamondShopCatalog';
 import { EYE_INK, SHADOW_INK } from './characterPalettes';
 
 /**
@@ -17,6 +18,7 @@ export const ServerWorkerSVG: React.FC<{
   carryingDessert?: boolean;
   carryingTapas?: boolean;
   isCleaning?: boolean;
+  outfit?: WorkerOutfitSpec;
 }> = ({
   x,
   y,
@@ -28,7 +30,15 @@ export const ServerWorkerSVG: React.FC<{
   carryingDessert = false,
   carryingTapas = false,
   isCleaning = false,
+  outfit,
 }) => {
+  const dressMain = outfit?.serverDress ?? '#D94E5D';
+  const dressHi = outfit && outfit.id !== 'classic' ? outfit.serverDress : '#F06271';
+  const dressDark = outfit && outfit.id !== 'classic' ? outfit.serverDress : '#A83240';
+  const trimMain = outfit?.serverTrim ?? '#78C8BE';
+  const trimDark = outfit && outfit.id !== 'classic' ? outfit.serverTrim : '#4FA89E';
+  const apronMain = outfit?.serverApron ?? '#FFFDF7';
+  const apronShade = outfit && outfit.id !== 'classic' ? outfit.serverApron : '#EAE0CE';
   const walking = isMoving && !isTakingPhoto && !isCleaning;
   const hasCarriedItems = heldTrays.length > 0 || carryingDrink || carryingDessert || carryingTapas;
   const bodyAnimClass = isCleaning
@@ -145,19 +155,19 @@ export const ServerWorkerSVG: React.FC<{
         /* WALKING DOWN / FRONT VIEW */
         <g className={bodyAnimClass}>
           <g className={walking ? 'animate-vert-stride-a' : ''}>
-            <rect x="-10.5" y="16" width="8.5" height="6.8" rx="2.6" fill="#D94E5D" />
-            <rect x="-10.5" y="14.5" width="8.5" height="5.5" rx="2.6" fill="#FFFDF7" />
+            <rect x="-10.5" y="16" width="8.5" height="6.8" rx="2.6" fill={dressMain} />
+            <rect x="-10.5" y="14.5" width="8.5" height="5.5" rx="2.6" fill={apronMain} />
           </g>
           <g className={walking ? 'animate-vert-stride-b' : ''}>
-            <rect x="2" y="16" width="8.5" height="6.8" rx="2.6" fill="#D94E5D" />
-            <rect x="2" y="14.5" width="8.5" height="5.5" rx="2.6" fill="#FFFDF7" />
+            <rect x="2" y="16" width="8.5" height="6.8" rx="2.6" fill={dressMain} />
+            <rect x="2" y="14.5" width="8.5" height="5.5" rx="2.6" fill={apronMain} />
           </g>
 
           <g transform="translate(-14.5, -1)">
             <g className={isCleaning ? 'animate-server-clean-wipe' : walking ? 'animate-arm-swing' : ''}>
               <rect x="-3.5" y="0" width="6.5" height="13.5" rx="2.8" fill="#F3C19D" />
               <rect x="-3.5" y="0" width="6.5" height="9.5" rx="2.8" fill="#FFE2CC" />
-              <rect x="-3.5" y="-0.5" width="6.5" height="5" rx="2.2" fill="#F06271" />
+              <rect x="-3.5" y="-0.5" width="6.5" height="5" rx="2.2" fill={dressHi} />
               {isCleaning && (
                 <g transform="translate(1, 13.5)">
                   <rect x="-5.5" y="-2" width="11" height="6.5" rx="2.2" fill="#FACC15" />
@@ -170,12 +180,12 @@ export const ServerWorkerSVG: React.FC<{
           </g>
 
           {/* Blocky Front Dress & Apron Slab */}
-          <rect x="-13" y="-4" width="26" height="21" rx="6" fill="#A83240" />
-          <rect x="-13" y="-4.5" width="26" height="17.5" rx="6" fill="#D94E5D" />
-          <rect x="-13" y="-5" width="26" height="10.5" rx="5.5" fill="#F06271" />
-          <rect x="-9" y="1.5" width="18" height="14.5" rx="3" fill="#EAE0CE" />
-          <rect x="-9" y="1.5" width="18" height="12" rx="3" fill="#FFFDF7" />
-          <rect x="-12.5" y="1" width="25" height="3" rx="1.4" fill="#FFFDF7" />
+          <rect x="-13" y="-4" width="26" height="21" rx="6" fill={dressDark} />
+          <rect x="-13" y="-4.5" width="26" height="17.5" rx="6" fill={dressMain} />
+          <rect x="-13" y="-5" width="26" height="10.5" rx="5.5" fill={dressHi} />
+          <rect x="-9" y="1.5" width="18" height="14.5" rx="3" fill={apronShade} />
+          <rect x="-9" y="1.5" width="18" height="12" rx="3" fill={apronMain} />
+          <rect x="-12.5" y="1" width="25" height="3" rx="1.4" fill={apronMain} />
           <rect x="-5.5" y="6.5" width="6" height="5.5" rx="1.4" fill="#DCE4F2" />
           <line x1="2.5" y1="5.8" x2="2.5" y2="10.8" stroke="#2E856E" strokeWidth="1.6" strokeLinecap="round" />
 
@@ -188,8 +198,8 @@ export const ServerWorkerSVG: React.FC<{
             <rect x="-12.5" y="-13" width="25" height="16" rx="6" fill="#FFE2CC" />
             <path d="M -13 -3.5 C -13 -13.5 13 -13.5 13 -3.5 C 7.5 -8.5 -7.5 -8.5 -13 -3.5 Z" fill="#5D3632" />
             <rect x="-8" y="-11.5" width="14" height="2" rx="1" fill="#85524C" />
-            <rect x="-12.8" y="-13.5" width="25.6" height="4.2" rx="2" fill="#4FA89E" />
-            <rect x="-12.8" y="-14" width="25.6" height="3" rx="1.6" fill="#78C8BE" />
+            <rect x="-12.8" y="-13.5" width="25.6" height="4.2" rx="2" fill={trimDark} />
+            <rect x="-12.8" y="-14" width="25.6" height="3" rx="1.6" fill={trimMain} />
             <ellipse cx="-7.5" cy="3.2" rx="2.3" ry="1.4" fill="#F28482" opacity="0.72" />
             <ellipse cx="7.5" cy="3.2" rx="2.3" ry="1.4" fill="#F28482" opacity="0.72" />
             <rect x="-6.8" y="-3" width="3.6" height="4.6" rx="1.5" fill={EYE_INK} />
@@ -217,7 +227,7 @@ export const ServerWorkerSVG: React.FC<{
               <g className={walking ? 'animate-arm-swing-alt' : ''}>
                 <rect x="-3" y="0" width="6.5" height="13.5" rx="2.8" fill="#F3C19D" />
                 <rect x="-3" y="0" width="6.5" height="9.5" rx="2.8" fill="#FFE2CC" />
-                <rect x="-3" y="-0.5" width="6.5" height="5" rx="2.2" fill="#F06271" />
+                <rect x="-3" y="-0.5" width="6.5" height="5" rx="2.2" fill={dressHi} />
               </g>
             </g>
           )}

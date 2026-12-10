@@ -7,7 +7,6 @@ import {
   createFloorSimStore,
   useFloorSimDiscrete,
 } from '../state/floorSimStore';
-import { stepFloorTick } from '../engine/floorTickEngine';
 import { createInitialEmptyFloorState } from '../engine/shiftTicketHelpers';
 import {
   ActivePhoneCall,
@@ -15,14 +14,16 @@ import {
   CustomerParty,
   GameScreen,
   LevelConfig,
+  ShiftQuestEventDelta,
   StarDifficulty,
 } from '../types/game';
 import { ResolvedUpgradeEffects } from '../utils/progressStorage';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
-import { buildFloorTopologyContext, FloorTopologyContext } from '../engine/floorTopology';
 import { useFloorStationHandlers } from './useFloorStationHandlers';
 import { useFloorTableAndNavHandlers } from './useFloorTableAndNavHandlers';
+import { useFloorSimLoop } from './useFloorSimLoop';
+import { useInLevelUpgradeHandler } from './useInLevelUpgradeHandler';
 
 interface UseShiftFloorControllerParams {
   roomSize?: FloorRoomSize;
@@ -70,6 +71,7 @@ interface UseShiftFloorControllerParams {
   onAutoFillOrderSlot?: (slotIndex: number) => void;
   onAutoFillPhoneOrder?: () => void;
   onAutoResolveOutage?: () => void;
+  onEmitQuestEvents?: (delta: ShiftQuestEventDelta) => void;
 }
 
 export function useShiftFloorController(params: UseShiftFloorControllerParams) {
@@ -109,6 +111,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAutoFillOrderSlot,
     onAutoFillPhoneOrder,
     onAutoResolveOutage,
+    onEmitQuestEvents,
   } = params;
 
   const floorSimStoreRef = useRef<FloorSimStore | null>(null);
@@ -231,6 +234,18 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     setIsStylistArmed,
     onAddScore,
     onAddTips,
+    onEmitQuestEvents,
+  });
+
+  const handlePurchaseInLevelUpgrade = useInLevelUpgradeHandler({
+    floorStateRef,
+    commitFloorState,
+    shiftStatus,
+    isTutorialOpen,
+    showServerIntro,
+    levelNumber: effectiveLevelConfig.levelNumber,
+    roomSize,
+    onEmitQuestEvents,
   });
 
   const {
@@ -266,6 +281,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     handleGiveDrink,
     handleGiveDessert,
     handleGiveTapas,
+    onPurchaseInLevelUpgrade: handlePurchaseInLevelUpgrade,
   });
 
   // Store callbacks in a ref so inline handler identities from callers (e.g. Sandbox)
@@ -280,6 +296,7 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAutoFillOrderSlot,
     onAutoFillPhoneOrder,
     onAutoResolveOutage,
+    onEmitQuestEvents,
   });
   simCallbacksRef.current = {
     createWaitingParty,
@@ -291,169 +308,25 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     onAutoFillOrderSlot,
     onAutoFillPhoneOrder,
     onAutoResolveOutage,
+    onEmitQuestEvents,
   };
 
-  // 60FPS Simulation Loop
-  useEffect(() => {
-    if (screen !== 'PLAYING' || shiftStatus !== 'PLAYING' || isTutorialOpen || showServerIntro) return;
-
-    let cancelled = false;
-    let rafId = 0;
-    let lastTimestamp = performance.now();
-    let cachedTopo: {
-      roomSize: FloorRoomSize;
-      customLayout: CustomRoomLayout | null;
-      customizationExtra: RoomCustomizationExtra | null;
-      ctx: FloorTopologyContext | undefined;
-    } | null = null;
-
-    const stepSimulation = (now: number) => {
-      if (cancelled) return;
-      const rawDt = (now - lastTimestamp) / 1000;
-      lastTimestamp = now;
-      // Preserve real-time server speed even during brief frame dips by sub-stepping up to 100ms in <=33ms slices
-      const clampedRealDt = Math.min(0.1, Math.max(0.001, rawDt));
-      const speedMult = Math.max(1, Math.min(3, simSpeedMultiplier));
-      const sliceCount = Math.max(1, Math.ceil(clampedRealDt / 0.033));
-      const sliceDt = (clampedRealDt / sliceCount) * speedMult;
-      const cbs = simCallbacksRef.current;
-
-      let currentFloor = floorStateRef.current;
-      let totalScoreDelta = 0;
-      let totalTipsDelta = 0;
-      let totalServedDelta = 0;
-      let totalSkippedPhoneCalls = 0;
-      let anyOutageStarted = false;
-      let openMenuSlot: number | null = null;
-      let openPhoneMenu = false;
-      let openWiringModal = false;
-      const allSoundEvents: Array<() => void> = [];
-
-      const customLayout = customLayoutRef?.current ?? null;
-      const customizationExtra = customizationExtraRef?.current ?? null;
-      if (
-        !cachedTopo ||
-        cachedTopo.roomSize !== roomSize ||
-        cachedTopo.customLayout !== customLayout ||
-        cachedTopo.customizationExtra !== customizationExtra
-      ) {
-        cachedTopo = {
-          roomSize,
-          customLayout,
-          customizationExtra,
-          ctx:
-            customLayout || customizationExtra
-              ? buildFloorTopologyContext(
-                  roomSize,
-                  customizationExtra,
-                  null,
-                  customizationExtra?.roomShape ?? null,
-                  customLayout
-                )
-              : undefined,
-        };
-      }
-      const topologyOverride = cachedTopo.ctx;
-
-      for (let s = 0; s < sliceCount; s++) {
-        const out = stepFloorTick({
-          roomSize,
-          customLayout,
-          topologyOverride,
-          prev: currentFloor,
-          dt: sliceDt,
-          menuOpenNow: isMenuOpenRef.current,
-          isPhoneMenuOpenNow: isPhoneMenuOpenRef.current,
-          selectedSlotIndexNow: selectedSlotIndexRef.current,
-          wiringModalNow: isWiringModalOpenRef.current,
-          isMobileViewportNow: isMobileViewportRef.current,
-          compactTableFront: compactTableFrontRef.current,
-          infinitePatience,
-          activeHeartIntervalSec,
-          hasDrinkCooler,
-          hasPodium,
-          hasDessertStand,
-          hasTapasStand,
-          hasVinylPlayer,
-          hasElectricityPanel,
-          hasPhoneOrders,
-          upgradeEffects,
-          effectiveLevelConfig,
-          customSession,
-          selectedDifficulty,
-          spawnIntervalMs,
-          rng: rngRef.current,
-          createWaitingParty: cbs.createWaitingParty,
-          createIncomingPhoneCall: cbs.createIncomingPhoneCall,
-        });
-        currentFloor = out.nextFloor;
-        totalScoreDelta += out.scoreDelta;
-        totalTipsDelta += out.tipsDelta;
-        totalServedDelta += out.servedDelta;
-        totalSkippedPhoneCalls += out.skippedPhoneCalls;
-        if (out.outageJustStarted) anyOutageStarted = true;
-        if (out.openMenuSlot !== null) openMenuSlot = out.openMenuSlot;
-        if (out.openPhoneMenu) openPhoneMenu = true;
-        if (out.openWiringModal) openWiringModal = true;
-        if (out.soundEvents.length > 0) allSoundEvents.push(...out.soundEvents);
-      }
-
-      commitFloorState(currentFloor);
-      for (const fn of allSoundEvents) fn();
-      if (totalScoreDelta > 0) cbs.onAddScore(totalScoreDelta);
-      if (totalTipsDelta > 0) cbs.onAddTips(totalTipsDelta);
-      if (totalServedDelta > 0) cbs.onAddServed(totalServedDelta);
-      if (totalSkippedPhoneCalls > 0) cbs.onSubtractDailyParties(totalSkippedPhoneCalls);
-      if (anyOutageStarted) {
-        setSelectedSlotIndex(null);
-        setIsPhoneMenuOpen(false);
-        setSelectedTrayId(null);
-        setIsDrinkArmed(false);
-        setIsDessertArmed(false);
-        setIsTapasArmed(false);
-        setIsStylistArmed(false);
-      }
-      if (openMenuSlot !== null) {
-        if (autoFillOrders && cbs.onAutoFillOrderSlot) {
-          cbs.onAutoFillOrderSlot(openMenuSlot);
-        } else {
-          setIsPhoneMenuOpen(false);
-          setSelectedSlotIndex(openMenuSlot);
-        }
-      }
-      if (openPhoneMenu) {
-        if (autoFillOrders && cbs.onAutoFillPhoneOrder) {
-          cbs.onAutoFillPhoneOrder();
-        } else {
-          setSelectedSlotIndex(null);
-          setIsPhoneMenuOpen(true);
-        }
-      }
-      if (openWiringModal) {
-        if (autoFillOrders && cbs.onAutoResolveOutage) {
-          cbs.onAutoResolveOutage();
-        } else {
-          setIsWiringModalOpen(true);
-        }
-      }
-
-      if (!cancelled) {
-        rafId = window.requestAnimationFrame(stepSimulation);
-      }
-    };
-
-    rafId = window.requestAnimationFrame(stepSimulation);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-    };
-  }, [
-    roomSize,
+  useFloorSimLoop({
     screen,
     shiftStatus,
     isTutorialOpen,
     showServerIntro,
+    roomSize,
+    customLayoutRef,
+    customizationExtraRef,
+    floorStateRef,
+    commitFloorState,
+    isMenuOpenRef,
+    isPhoneMenuOpenRef,
+    selectedSlotIndexRef,
+    isWiringModalOpenRef,
     isMobileViewportRef,
+    compactTableFrontRef,
     infinitePatience,
     simSpeedMultiplier,
     autoFillOrders,
@@ -471,8 +344,16 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     selectedDifficulty,
     spawnIntervalMs,
     rngRef,
-    commitFloorState,
-  ]);
+    simCallbacksRef,
+    setSelectedSlotIndex,
+    setIsPhoneMenuOpen,
+    setSelectedTrayId,
+    setIsDrinkArmed,
+    setIsDessertArmed,
+    setIsTapasArmed,
+    setIsStylistArmed,
+    setIsWiringModalOpen,
+  });
 
   return {
     floorSimStore,
@@ -522,5 +403,6 @@ export function useShiftFloorController(params: UseShiftFloorControllerParams) {
     handleClickTapasStation,
     handleClickTable,
     handleClickFloor,
+    handlePurchaseInLevelUpgrade,
   };
 }

@@ -19,16 +19,18 @@ const AlmanacView = lazy(() =>
   import('./AlmanacView').then((m) => ({ default: m.AlmanacView }))
 );
 import { BistroShopPanel } from './BistroShopModal';
+import { QuestsModal } from './QuestsModal';
 import {
   PendingPracticeTarget,
   StudyHubPracticeModal,
 } from './study/StudyHubPracticeModal';
 import { StudyHubTabsAndHeader } from './study/StudyHubTabsAndHeader';
 import { StudyHubTopicsAndRecipes } from './study/StudyHubTopicsAndRecipes';
-import { Coins } from 'lucide-react';
+import { Coins, Gem } from 'lucide-react';
 
 interface StudyShopHubViewProps {
   progress: PlayerProgressState;
+  onUpdateProgress: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
   currentLevelNumber: number;
   activeTab: StudyHubTab;
   setActiveTab: (tab: StudyHubTab) => void;
@@ -56,6 +58,7 @@ interface StudyShopHubViewProps {
 
 export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
   progress,
+  onUpdateProgress,
   currentLevelNumber,
   activeTab,
   setActiveTab,
@@ -74,6 +77,12 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
   const [practiceInputMode, setPracticeInputMode] = useState<PracticeFilterMode>('MIXED');
   const [pendingPracticeTarget, setPendingPracticeTarget] =
     useState<PendingPracticeTarget | null>(null);
+  const [isQuestsOpen, setIsQuestsOpen] = useState(false);
+
+  const readyQuestCount =
+    progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
+    progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
+    (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
 
   const totalStars = getTotalStars(progress.starsByShift);
   const [activeCourse] = useActiveCourse();
@@ -151,9 +160,22 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
                       Permanent Upgrades · Toggle Active Level Freely
                     </h2>
                   </div>
-                  <div className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_3px_0_#C9832B] font-mono font-extrabold text-xs desktop:text-sm text-[#78350F] flex items-center gap-1.5 tabular-nums">
-                    <Coins className="w-4 h-4 text-[#B45309]" />
-                    <span>{progress.tips.toLocaleString()} Tips</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsQuestsOpen(true)}
+                      className="relative px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_3px_0_#075985] font-mono font-extrabold text-xs desktop:text-sm flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Gem className="w-4 h-4" />
+                      <span>Quests · {progress.diamonds}</span>
+                      {readyQuestCount > 0 && (
+                        <span className="w-2.5 h-2.5 rounded-full bg-[#34D399] ring-1 ring-white" />
+                      )}
+                    </button>
+                    <div className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_3px_0_#C9832B] font-mono font-extrabold text-xs desktop:text-sm text-[#78350F] flex items-center gap-1.5 tabular-nums">
+                      <Coins className="w-4 h-4 text-[#B45309]" />
+                      <span>{progress.tips.toLocaleString()} Tips</span>
+                    </div>
                   </div>
                 </div>
 
@@ -161,6 +183,7 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
                   progress={progress}
                   onPurchaseUpgrade={onPurchaseUpgrade}
                   onSetActiveUpgradeLevel={onSetActiveUpgradeLevel}
+                  onUpdateProgress={onUpdateProgress}
                   embedded={true}
                 />
               </div>
@@ -207,6 +230,13 @@ export const StudyShopHubView: React.FC<StudyShopHubViewProps> = ({
           />
         )}
       </div>
+
+      <QuestsModal
+        isOpen={isQuestsOpen}
+        progress={progress}
+        onUpdateProgress={onUpdateProgress}
+        onClose={() => setIsQuestsOpen(false)}
+      />
     </div>
   );
 };

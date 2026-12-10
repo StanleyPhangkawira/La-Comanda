@@ -5,7 +5,11 @@ import {
   getFloorRoomLayoutCoords,
   getRoomExtraObstacles,
 } from '../components/floor/floorCoords';
-import { FloorSimState, computeServerWaypoints } from '../engine/floorSimHelpers';
+import {
+  FloorSimState,
+  computeServerWaypoints,
+  resolveStationWalkDestination,
+} from '../engine/floorSimHelpers';
 import { ObstacleRect } from '../engine/tableProgression';
 import {
   buildFloorTopologyContext,
@@ -14,7 +18,7 @@ import {
 import { resolveWalkableFloorPointAtElevation } from '../engine/topology/stairPortalRouting';
 import { getWorldPatioDividerObstacles } from '../engine/worldMechanics';
 import { isCounterBarSlot, resolveBarLeadSlotIndex } from '../engine/counterBarLogic';
-import { ServerTask } from '../types/game';
+import { InLevelUpgradeAction, ServerTask } from '../types/game';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
 import { soundFX } from '../utils/sound';
@@ -44,6 +48,7 @@ export interface UseFloorTableAndNavHandlersParams {
   handleGiveDrink: (target: DrinkTarget) => void;
   handleGiveDessert: (slotIndex: number) => void;
   handleGiveTapas: (slotIndex: number) => void;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
 }
 
 export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersParams) {
@@ -72,6 +77,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
     handleGiveDrink,
     handleGiveDessert,
     handleGiveTapas,
+    onPurchaseInLevelUpgrade,
   } = params;
 
   const handleSelectReadyTray = useCallback(
@@ -110,6 +116,11 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         return;
       }
       soundFX.playUiClick();
+      const unlockedPassSlots = prev.inLevelUpgrades?.unlockedPassSlots ?? 4;
+      if (passSlotIndex >= unlockedPassSlots) {
+        onPurchaseInLevelUpgrade?.({ type: 'UNLOCK_PASS_SLOT', passSlotIndex });
+        return;
+      }
       const ticket = passSlotIndex >= 0 ? prev.passSlots[passSlotIndex] ?? null : null;
       const queuedPickups = prev.server.taskQueue.filter((t) => t.type === 'PICKUP_TRAY').length;
       const activePickup = prev.server.activeTask?.type === 'PICKUP_TRAY' ? 1 : 0;
@@ -126,7 +137,15 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         ]);
       }
     },
-    [floorStateRef, shiftStatus, isTutorialOpen, showServerIntro, setSelectedTrayId, enqueueServerTasks]
+    [
+      floorStateRef,
+      shiftStatus,
+      isTutorialOpen,
+      showServerIntro,
+      setSelectedTrayId,
+      enqueueServerTasks,
+      onPurchaseInLevelUpgrade,
+    ]
   );
 
   const handleClickCoolerStation = useCallback(() => {
@@ -173,6 +192,53 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       const slotIndex = resolveBarLeadSlotIndex(prev.slots, rawSlotIndex);
       const slot = prev.slots[slotIndex];
       if (!slot) return;
+
+      if (slot.isLocked) {
+        const compactFront = Boolean(compactTableFrontRef?.current);
+        const customLayout = customLayoutRef?.current ?? null;
+        const customizationExtra = customizationExtraRef?.current ?? null;
+        const topology =
+          customLayout || customizationExtra
+            ? buildFloorTopologyContext(
+                roomSize,
+                customizationExtra,
+                null,
+                customizationExtra?.roomShape ?? null,
+                customLayout
+              )
+            : undefined;
+        const roomCoords = getFloorRoomLayoutCoords(
+          roomSize,
+          isMobileViewportRef.current,
+          customLayout
+        );
+        const extraObstacles: ObstacleRect[] = [
+          ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
+          ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
+        ];
+        const dest = resolveStationWalkDestination(
+          'TABLE',
+          prev.server.x,
+          prev.server.y,
+          prev.slots,
+          extraObstacles,
+          slotIndex,
+          undefined,
+          isMobileViewportRef.current,
+          roomSize,
+          compactFront,
+          topology
+        );
+        const dist = Math.hypot(prev.server.x - dest.x, prev.server.y - dest.y);
+        const isAtLockedTable = dist <= 78 && prev.server.waypoints.length === 0;
+        if (!isAtLockedTable) {
+          soundFX.playUiClick();
+          enqueueServerTasks([{ type: 'WALK_STATION', stationKind: 'TABLE', slotIndex }]);
+        } else {
+          onPurchaseInLevelUpgrade?.({ type: 'UNLOCK_TABLE', slotIndex });
+        }
+        return;
+      }
 
       if (
         isStylistArmed &&
@@ -282,6 +348,13 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       shiftStatus,
       isTutorialOpen,
       showServerIntro,
+      roomSize,
+      customLayoutRef,
+      customizationExtraRef,
+      isMobileViewportRef,
+      compactTableFrontRef,
+      hasVinylPlayer,
+      hasPhoneOrders,
       isStylistArmed,
       isDrinkArmed,
       isDessertArmed,
@@ -294,6 +367,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       handleGiveDessert,
       handleGiveTapas,
       enqueueServerTasks,
+      onPurchaseInLevelUpgrade,
     ]
   );
 

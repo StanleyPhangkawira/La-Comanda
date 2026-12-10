@@ -7,6 +7,7 @@ import {
   World1UnlitMaterialPool,
 } from './world1LightingAndMats';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 
 export interface BuiltScenicWindowContent {
   contentGroup: THREE.Group;
@@ -76,13 +77,16 @@ export function buildScenicWindowContent3D(params: {
     return m;
   };
 
+  const pbrPal = mats.stylizedPbr
+    ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette
+    : undefined;
   const frameMat = makeSolid(
-    frameColor ?? (mats.stylizedPbr ? '#78431F' : worldTheme.windowFrame),
+    frameColor ?? pbrPal?.windowFrame ?? worldTheme.windowFrame,
     mats.stylizedPbr ? 0.4 : 0.58,
     mats.stylizedPbr ? 0.05 : 0.14
   );
   const frameAccentMat = makeSolid(
-    mats.stylizedPbr ? '#9C5E34' : worldTheme.windowFrame,
+    pbrPal?.windowFrameAccent ?? worldTheme.windowFrame,
     0.34,
     0.05
   );
@@ -93,41 +97,49 @@ export function buildScenicWindowContent3D(params: {
     shutterColor ? new THREE.Color(shutterColor).multiplyScalar(0.76).getStyle() : worldTheme.shutterDark
   );
   const flowerBoxLightMat = makeSolid(
-    mats.stylizedPbr ? '#BA5E34' : worldTheme.flowerBoxLight,
+    pbrPal?.flowerBoxLight ?? worldTheme.flowerBoxLight,
     mats.stylizedPbr ? 0.4 : 0.7,
     0.04
   );
   const flowerBoxDarkMat = makeSolid(
-    mats.stylizedPbr ? '#964420' : worldTheme.flowerBoxDark,
+    pbrPal?.flowerBoxDark ?? worldTheme.flowerBoxDark,
     mats.stylizedPbr ? 0.44 : 0.74,
     0.04
   );
-  const leafDarkMat = makeSolid(mats.stylizedPbr ? '#236926' : '#2E6B34', 0.48, 0.02);
-  const leafMidMat = makeSolid(mats.stylizedPbr ? '#439632' : '#428C47', 0.44, 0.02);
-  const leafLightMat = makeSolid(mats.stylizedPbr ? '#7BC744' : '#5EB254', 0.38, 0.02);
+  const leafDarkMat = makeSolid(pbrPal?.windowLeafDark ?? worldTheme.leafDark, 0.48, 0.02);
+  const leafMidMat = makeSolid(pbrPal?.windowLeafMid ?? worldTheme.leafMid, 0.44, 0.02);
+  const leafLightMat = makeSolid(pbrPal?.windowLeafLight ?? worldTheme.leafLight, 0.38, 0.02);
   const berryAMat = makeSolid('#F43F5E', 0.42, 0.02);
   const berryBMat = makeSolid('#FACC15', 0.42, 0.02);
   const berryCMat = makeSolid('#FFF7E0', 0.42, 0.02);
 
-  // Sunlit painterly garden window glass: lush sunlit garden clearly visible while upper sky
-  // blooms softly across the wooden mullions via our selective HDR bloom pass!
-  const skyGlassMat = mats.stylizedPbr
+  // Translucent glassy window pane revealing the pierced outer world behind it
+  const skyGlassMat = usePbr
     ? new THREE.MeshStandardMaterial({
+        color: new THREE.Color('#E2F3FF'),
         map: mats.skyGlassTex,
-        emissiveMap: mats.skyGlassTex,
-        emissive: new THREE.Color('#FFF0C4'),
-        emissiveIntensity: 0.88,
-        roughness: 0.14,
-        metalness: 0.04,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.08,
+        metalness: 0.14,
+        envMapIntensity: 1.4,
+        depthWrite: false,
+        side: THREE.DoubleSide,
       })
-    : usePbr
-    ? new THREE.MeshStandardMaterial({ map: mats.skyGlassTex, roughness: 0.2, metalness: 0.05 })
-    : new THREE.MeshBasicMaterial({ map: mats.skyGlassTex });
+    : new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#E2F3FF'),
+        map: mats.skyGlassTex,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
   skyGlassMat.userData.lookRole = 'windowGlass';
   ownedMats.push(skyGlassMat);
 
-  const effWinW = mats.stylizedPbr ? 176 : WIN_W;
-  const effWinH = mats.stylizedPbr ? 260 : WIN_H;
+  const useStylizedCafeBox = Boolean(mats.stylizedPbr) && winStyle === 'café';
+  const effWinW = useStylizedCafeBox ? 176 : WIN_W;
+  const effWinH = useStylizedCafeBox ? 260 : WIN_H;
 
   if (winStyle === 'porthole') {
     const outer = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(86, 86, 16, 28)), frameMat);
@@ -149,7 +161,7 @@ export function buildScenicWindowContent3D(params: {
     const barV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7, 144, 5)), frameMat);
     barV.position.set(0, 12, 18);
     contentGroup.add(barV);
-  } else if (mats.stylizedPbr) {
+  } else if (useStylizedCafeBox) {
     // Deep recessed 3D cottage window casing (real perimeter rails + recessed inner jamb shadow box)
     const railW = 14;
     const casingD = 18;
@@ -193,7 +205,7 @@ export function buildScenicWindowContent3D(params: {
     sillMesh.receiveShadow = true;
     contentGroup.add(sillMesh);
 
-    // Recessed sunlit painterly garden glass inside the shadow box
+    // Recessed glassy pane inside the shadow box (see-through to pierced outer world)
     const glassMesh = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(effWinW - railW * 2 + 2, effWinH - railW * 2 + 2)),
       skyGlassMat
@@ -201,23 +213,6 @@ export function buildScenicWindowContent3D(params: {
     glassMesh.position.set(0, 0, 5.2);
     glassMesh.userData.noMerge = true;
     contentGroup.add(glassMesh);
-
-    // Selective HDR golden sun-sky bloom strip across upper panes (exceeds 1.18 bloom threshold)
-    const skyBloomMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#FFF2C2').multiplyScalar(1.68),
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-    });
-    ownedMats.push(skyBloomMat);
-    const skyBloom = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(effWinW - railW * 2 - 4, (effWinH - railW * 2) * 0.42)),
-      skyBloomMat
-    );
-    skyBloom.position.set(0, effWinH * 0.22, 6.2);
-    skyBloom.userData.skipEditorOutline = true;
-    skyBloom.userData.noMerge = true;
-    contentGroup.add(skyBloom);
 
     // Crisp 2x3 satin-wood cottage mullions protruding forward of the recessed glass
     const mV = new THREE.Mesh(
@@ -235,17 +230,25 @@ export function buildScenicWindowContent3D(params: {
       contentGroup.add(mH);
     });
   } else {
-    contentGroup.add(
-      new THREE.Mesh(trackGeo(createWallRoundedPanelGeo(WIN_W, WIN_H, 16, 14)), frameMat)
-    );
+    // Hollow perimeter rails so the pierced wall & glassy pane reveal the outer world
+    const railW = 14;
+    const hRailGeo = trackGeo(new THREE.BoxGeometry(WIN_W, railW, 16));
+    const vRailGeo = trackGeo(new THREE.BoxGeometry(railW, WIN_H - railW * 2, 16));
+    const topRail = new THREE.Mesh(hRailGeo, frameMat);
+    topRail.position.set(0, (WIN_H - railW) * 0.5, 8);
+    const botRail = new THREE.Mesh(hRailGeo, frameMat);
+    botRail.position.set(0, -(WIN_H - railW) * 0.5, 8);
+    const leftRail = new THREE.Mesh(vRailGeo, frameMat);
+    leftRail.position.set(-(WIN_W - railW) * 0.5, 0, 8);
+    const rightRail = new THREE.Mesh(vRailGeo, frameMat);
+    rightRail.position.set((WIN_W - railW) * 0.5, 0, 8);
+    contentGroup.add(topRail, botRail, leftRail, rightRail);
 
     if (winStyle === 'arched' || winStyle === 'stained' || winStyle === 'greenhouse') {
       const arch = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(WIN_W * 0.5, WIN_W * 0.5, 16, 24, 1, false, Math.PI / 2, Math.PI)),
+        trackGeo(new THREE.TorusGeometry(WIN_W * 0.5 - 7, 7, 8, 24, Math.PI)),
         frameMat
       );
-      arch.rotation.x = Math.PI / 2;
-      arch.rotation.z = 0;
       arch.position.set(0, WIN_H * 0.5 - 6, 8);
       contentGroup.add(arch);
     }
@@ -254,7 +257,8 @@ export function buildScenicWindowContent3D(params: {
       trackGeo(new THREE.PlaneGeometry(WIN_W - 22, WIN_H - 24)),
       skyGlassMat
     );
-    glassMesh.position.set(0, 0, 16.5);
+    glassMesh.position.set(0, 0, 8.5);
+    glassMesh.userData.noMerge = true;
     contentGroup.add(glassMesh);
 
     if (winStyle === 'stained') {

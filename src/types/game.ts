@@ -332,6 +332,42 @@ export interface WordSrsRecord {
   nextDueShift: number;
 }
 
+import type {
+  BoosterId,
+  CosmeticsProgressState,
+  DailyStreakState,
+  QolUnlockId,
+  QuestCategory,
+  QuestInstance,
+  QuestMetricKind,
+  QuestsProgressState,
+  ShiftObjectiveDef,
+  ShiftObjectiveKind,
+  ShiftObjectiveState,
+  ShiftQuestEventDelta,
+  ShiftVictoryQuestInfo,
+  TipJarSkinId,
+  WorkerOutfitId,
+} from './metaProgression';
+
+export type {
+  BoosterId,
+  CosmeticsProgressState,
+  DailyStreakState,
+  QolUnlockId,
+  QuestCategory,
+  QuestInstance,
+  QuestMetricKind,
+  QuestsProgressState,
+  ShiftObjectiveDef,
+  ShiftObjectiveKind,
+  ShiftObjectiveState,
+  ShiftQuestEventDelta,
+  ShiftVictoryQuestInfo,
+  TipJarSkinId,
+  WorkerOutfitId,
+};
+
 export interface PlayerProgressState {
   version: number;
   starsByShift: Record<number, StarDifficulty>;
@@ -346,6 +382,13 @@ export interface PlayerProgressState {
   wrongQuestions: TicketQuestion[];
   inspectorPriorityWrongIds?: string[];
   wordSrsById?: Record<string, WordSrsRecord>;
+  diamonds: number;
+  revealTokens: number;
+  boosters: Record<BoosterId, number>;
+  activeOpeningCapital: boolean;
+  qolUnlocks: Record<QolUnlockId, boolean>;
+  cosmetics: CosmeticsProgressState;
+  quests: QuestsProgressState;
 }
 
 export interface ShiftMistakeRecord {

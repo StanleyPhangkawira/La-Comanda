@@ -1,6 +1,9 @@
 import { CookingTicket } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import {
+  getChefSpeedMultiplier,
+} from '../inLevelUpgrades';
+import {
   CHEF_SPEED_PX_PER_SEC,
   PHONE_RING_ANNOYANCE_INTERVAL_SEC,
   PHONE_RING_SOUND_INTERVAL_SEC,
@@ -10,7 +13,7 @@ import {
   createCheckoutFloatingPopup,
   createSmokePuff,
 } from '../floatingPopups';
-import { FloorTickContext } from './tickContext';
+import { FloorTickContext, bumpQuestEvent } from './tickContext';
 
 export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
   const {
@@ -69,11 +72,23 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
     }
   };
 
+  const unlockedPassSlots = Math.max(
+    1,
+    Math.min(passSlots.length, ctx.inLevelUpgrades?.unlockedPassSlots ?? passSlots.length)
+  );
+  const findOpenPassSlot = (): number => {
+    for (let i = 0; i < unlockedPassSlots; i++) {
+      if (passSlots[i] === null) return i;
+    }
+    return -1;
+  };
+  const cookDt = activeDeviceDt * getChefSpeedMultiplier(ctx.inLevelUpgrades?.chefSpeedTier ?? 0);
+
   if (chef.state === 'IDLE') {
     chef.x = CHEF_STOVE_X;
     chef.y = CHEF_STOVE_Y;
     chef.direction = 'down';
-    const hasOpenSlot = passSlots.some((s) => s === null);
+    const hasOpenSlot = findOpenPassSlot() !== -1;
     if (!electricityOutage && hasOpenSlot && chef.orderQueue.length > 0) {
       const nextOrder = chef.orderQueue.shift()!;
       chef.activeOrder = nextOrder;
@@ -92,10 +107,10 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
     } else {
       chef.activeOrder.remainingCookSec = Math.max(
         0,
-        chef.activeOrder.remainingCookSec - activeDeviceDt
+        chef.activeOrder.remainingCookSec - cookDt
       );
       if (chef.activeOrder.remainingCookSec <= 0) {
-        const dropIdx = passSlots.findIndex((s) => s === null);
+        const dropIdx = findOpenPassSlot();
         if (dropIdx !== -1) {
           chef.carryingOrder = {
             ...chef.activeOrder,
@@ -115,8 +130,12 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
       chef.state = 'WALKING_TO_STOVE';
     } else {
       let targetSlot = chef.targetPassSlot;
-      if (targetSlot === null || passSlots[targetSlot] !== null) {
-        const fallbackIdx = passSlots.findIndex((s) => s === null);
+      if (
+        targetSlot === null ||
+        targetSlot >= unlockedPassSlots ||
+        passSlots[targetSlot] !== null
+      ) {
+        const fallbackIdx = findOpenPassSlot();
         targetSlot = fallbackIdx !== -1 ? fallbackIdx : null;
         chef.targetPassSlot = targetSlot;
       }
@@ -326,6 +345,7 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
       ctx.scoreDelta += ctx.packagingSlot.payoutAmount;
       ctx.tipsDelta += ctx.packagingSlot.tipsAmount;
       ctx.servedDelta += 1;
+      bumpQuestEvent(ctx, 'takeoutsServed', 1);
       floatingPopups.push(
         createCheckoutFloatingPopup(
           roomCoords.packagingX,

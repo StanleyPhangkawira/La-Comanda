@@ -12,9 +12,13 @@ import type { StagePostProcessingHandle } from './stage/stagePostProcessing';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stage/stageTypes';
 import {
   repaintCheckeredCeramicCanvas,
-  repaintStylizedCarpetCanvas,
   repaintStylizedWoodWallCanvas,
 } from './world1StylizedPbrMaps';
+import {
+  repaintStylizedCarpetByTier,
+  repaintStylizedCenterRugCanvas,
+  repaintStylizedDiningTileByTier,
+} from './world1StylizedUpgradeMaps';
 
 function shiftHexColor(hex: string, deltaL: number): THREE.Color {
   const c = new THREE.Color(hex);
@@ -70,7 +74,6 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
   let lastCarpetColorSig = '';
   let lastWallColorSig = '';
   let lastRenderScale = -1;
-  let lastShadowUpdateSec = -10;
 
   // Perf monitor accumulator (zero work unless 3D Look Lab HUD is subscribed)
   let perfFrames = 0;
@@ -131,20 +134,22 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
       if (!role) return;
 
       if (mat instanceof THREE.MeshStandardMaterial) {
+        const allowW1ColorOverride = mat.userData?.isWorld1Theme !== false;
         if (role === 'diningFloor') {
           mat.roughness = look.diningRoughness;
           mat.metalness = look.diningMetalness;
           mat.envMapIntensity = look.diningEnvIntensity;
           mat.normalScale.set(look.diningNormalScale, look.diningNormalScale);
-          if (repaintDining && mat.map) {
+          if (repaintDining && allowW1ColorOverride && mat.map) {
             const c = getCanvasFromTexture(mat.map);
             if (c && !visitedCanvases.has(c)) {
               visitedCanvases.add(c);
-              repaintCheckeredCeramicCanvas(
+              repaintStylizedDiningTileByTier(
                 c,
                 look.diningTileLight,
                 look.diningTileDark,
-                look.diningGrout
+                look.diningGrout,
+                Boolean(mat.userData?.isFloorUpgraded)
               );
               mat.map.needsUpdate = true;
             }
@@ -152,7 +157,7 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
         } else if (role === 'kitchenFloor') {
           mat.roughness = look.kitchenRoughness;
           mat.envMapIntensity = look.kitchenEnvIntensity;
-          if (repaintKitchen && mat.map) {
+          if (repaintKitchen && allowW1ColorOverride && mat.map) {
             const c = getCanvasFromTexture(mat.map);
             if (c && !visitedCanvases.has(c)) {
               visitedCanvases.add(c);
@@ -168,11 +173,27 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
         } else if (role === 'waitingCarpet') {
           mat.roughness = look.carpetRoughness;
           mat.normalScale.set(look.carpetNormalScale, look.carpetNormalScale);
-          if (repaintCarpet && mat.map) {
+          if (repaintCarpet && allowW1ColorOverride && mat.map) {
             const c = getCanvasFromTexture(mat.map);
             if (c && !visitedCanvases.has(c)) {
               visitedCanvases.add(c);
-              repaintStylizedCarpetCanvas(c, look.carpetColor, look.carpetStitchColor);
+              repaintStylizedCarpetByTier(
+                c,
+                look.carpetColor,
+                look.carpetStitchColor,
+                Boolean(mat.userData?.isCarpetUpgraded)
+              );
+              mat.map.needsUpdate = true;
+            }
+          }
+        } else if (role === 'centerRug') {
+          mat.roughness = look.carpetRoughness;
+          mat.normalScale.set(look.carpetNormalScale, look.carpetNormalScale);
+          if (repaintCarpet && allowW1ColorOverride && mat.map) {
+            const c = getCanvasFromTexture(mat.map);
+            if (c && !visitedCanvases.has(c)) {
+              visitedCanvases.add(c);
+              repaintStylizedCenterRugCanvas(c, look.carpetColor, look.carpetStitchColor);
               mat.map.needsUpdate = true;
             }
           }
@@ -298,10 +319,7 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
     isExperimental,
     isOutage,
     dt,
-    elapsedSec,
     layoutKey,
-    hasDynamicMovers,
-    hasRealTimeMovers = false,
   }) => {
     const isStylizedPbr = Boolean(handles.mats?.stylizedPbr && !isExperimental);
     if (isStylizedPbr) {
@@ -327,17 +345,6 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
           isOutage,
           rebuiltScene
         );
-        lastShadowUpdateSec = elapsedSec;
-      } else if (renderer.shadowMap.enabled && !renderer.shadowMap.autoUpdate) {
-        if (hasRealTimeMovers) {
-          // Real-time 60fps shadow tracking whenever the server walks, chef moves, or 3D characters are dragged
-          renderer.shadowMap.needsUpdate = true;
-          lastShadowUpdateSec = elapsedSec;
-        } else if (hasDynamicMovers && elapsedSec - lastShadowUpdateSec >= 0.14) {
-          // Lightweight ~7Hz shadow refresh for gentle idle breathing; 0Hz when static/Room Editor
-          renderer.shadowMap.needsUpdate = true;
-          lastShadowUpdateSec = elapsedSec;
-        }
       }
     }
 

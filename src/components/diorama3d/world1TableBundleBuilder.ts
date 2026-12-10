@@ -61,7 +61,7 @@ export function getTableBundleDesiredKey(
     const groupSeats = gid ? getBarSlotsInGroup(allSlots, gid).length : 6;
     barKey = `_${gid ?? 'bar_0'}_${groupSeats}`;
   }
-  return `${slot.capacity}_${variant}_${slot.barSeatIndex ?? 0}${barKey}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}`;
+  return `${slot.capacity}_${variant}_${slot.barSeatIndex ?? 0}${barKey}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}_${slot.isLocked ? 1 : 0}`;
 }
 
 export function buildTableVisualBundle(params: {
@@ -75,7 +75,7 @@ export function buildTableVisualBundle(params: {
   chairSharedGeos: WorldChairSharedGeos;
   tableBodyGeos: TableBodySharedGeos;
   dishResources: DishSharedResources;
-  getChairMaterials: (color: BistroColor | null) => ChairMaterialQuad;
+  getChairMaterials: (color: BistroColor | null, isLocked?: boolean) => ChairMaterialQuad;
   applyChairDecals: (node: ChairVisualNode, color: BistroColor | null, streak: number) => void;
   group: THREE.Group;
 }): TableVisualBundle {
@@ -204,6 +204,7 @@ export function buildTableVisualBundle(params: {
       theme,
       shapeSpec,
       isFurnitureUpgraded,
+      isLocked: Boolean(slot.isLocked),
       mats,
       sharedGeos: tableBodyGeos,
       trackLocal,
@@ -214,7 +215,7 @@ export function buildTableVisualBundle(params: {
     seats.forEach((seat, sIdx) => {
       const seatColor = slot.seatColors[sIdx] ?? null;
       const seatStreak = slot.seatStreaks?.[sIdx] ?? 0;
-      const cMats = getChairMaterials(seatColor);
+      const cMats = getChairMaterials(seatColor, Boolean(slot.isLocked));
       const dir: -1 | 1 = seat.side === 'left' ? -1 : 1;
 
       const chairBuilt = buildWorldChair3D({

@@ -8,6 +8,7 @@ import {
   PatioWeatherState,
   ServerWorkerState,
   TableSlot,
+  WorkerOutfitId,
 } from '../../../types/game';
 import { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
@@ -113,6 +114,8 @@ export interface UseWorld1ThreeStageOptions {
   allowOrbitInspect: boolean;
   tableEditorMode?: boolean;
   stylizedPbrPrototype?: boolean;
+  experimentalWorldMode?: boolean;
+  workerOutfitId?: WorkerOutfitId;
   resetCameraSignal: number;
   isFloorUpgraded: boolean;
   isCarpetUpgraded: boolean;

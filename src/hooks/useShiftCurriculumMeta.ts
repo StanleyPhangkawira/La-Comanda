@@ -77,7 +77,7 @@ export function useShiftCurriculumMeta({
       estimatedMinGuests: customOrders,
       estimatedMaxGuests: customOrders,
       goalScore: Math.floor(Math.round(customOrders * 260) / 6),
-      expertScore: Math.floor(Math.round(customOrders * 430) / 6) * 3,
+      expertScore: Math.floor(Math.round(customOrders * 260) / 6) * 3,
     };
   }, [effectiveLevelConfig, selectedDifficulty, customSession]);
 

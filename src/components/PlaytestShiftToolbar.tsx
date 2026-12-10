@@ -10,6 +10,8 @@ interface PlaytestShiftToolbarProps {
   onToggleAutoFill: () => void;
   playtestSpeed: 1 | 2;
   onToggleSpeed: () => void;
+  playtestAllUpgrades?: boolean;
+  onToggleAllUpgrades?: () => void;
   electricityOutage: boolean;
   onSpawnGuest: () => void;
   onFastCook: () => void;
@@ -27,6 +29,8 @@ export const PlaytestShiftToolbar: React.FC<PlaytestShiftToolbarProps> = ({
   onToggleAutoFill,
   playtestSpeed,
   onToggleSpeed,
+  playtestAllUpgrades = false,
+  onToggleAllUpgrades,
   electricityOutage,
   onSpawnGuest,
   onFastCook,
@@ -85,6 +89,20 @@ export const PlaytestShiftToolbar: React.FC<PlaytestShiftToolbarProps> = ({
           >
             {playtestSpeed}x
           </button>
+          {onToggleAllUpgrades && (
+            <button
+              type="button"
+              onClick={() => {
+                soundFX.playUiClick();
+                onToggleAllUpgrades();
+              }}
+              className={`min-h-[30px] px-2 rounded-lg font-mono font-bold text-[11px] whitespace-nowrap cursor-pointer ${
+                playtestAllUpgrades ? 'bg-[#2E856E] text-white' : 'bg-[#311B29] text-[#D7C4AB]'
+              }`}
+            >
+              Upgrades
+            </button>
+          )}
           <button
             type="button"
             onClick={onSpawnGuest}

@@ -9,7 +9,6 @@ import {
   VINYL_COOLDOWN_SEC,
   VINYL_MAX_USES_PER_SHIFT,
 } from '../../../engine/floorSimHelpers';
-import { PhoneRingPulseSVG } from '../../FloorVisualEffectsSVG';
 
 interface Diorama3DStationStatusSVGProps {
   roomSize: DioramaRoomSize;
@@ -287,12 +286,11 @@ export const Diorama3DStationStatusSVG: React.FC<Diorama3DStationStatusSVGProps>
         </g>
       )}
 
-      {/* PHONE STATION 3D RINGING PULSES & STATUS BADGE */}
+      {/* PHONE STATION STATUS BADGE (3D RINGING WAVES HANDLE THE SOUND RINGS) */}
       {hasPhoneOrders && isPhoneRinging && (
         <g
           transform={`translate(${phonePt.x.toFixed(1)}, ${phonePt.y.toFixed(1)}) scale(${phonePt.scale.toFixed(3)})`}
         >
-          <PhoneRingPulseSVG x={0} y={0} scale={1.15} />
           <g transform="translate(0, -34)" className="animate-float-bubble">
             <rect x="-25" y="-14" width="50" height="30" rx="14" fill="#9F1239" />
             <path d="M -6 14 L 0 21 L 6 14 Z" fill="#9F1239" />

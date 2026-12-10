@@ -19,6 +19,7 @@ export interface World1UnlitMaterialPool {
     map?: THREE.Texture | null
   ) => THREE.MeshBasicMaterial;
   stylizedPbr?: boolean;
+  experimentalWorldMode?: boolean;
   warmGlowTex: THREE.CanvasTexture;
   windowGlowTex: THREE.CanvasTexture;
   sunbeamTex: THREE.CanvasTexture;
@@ -38,7 +39,7 @@ export function createRoundedBlockGeo(
   height: number,
   depth: number,
   radius: number,
-  curveSegments = 8
+  curveSegments = 4
 ): THREE.BufferGeometry {
   const hw = width * 0.5;
   const hd = depth * 0.5;
@@ -321,10 +322,11 @@ function makeSkyGlassTexture(
  */
 export function createWorld1MaterialPool(
   theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1),
-  options?: { stylizedPbr?: boolean }
+  options?: { stylizedPbr?: boolean; experimentalWorldMode?: boolean }
 ): World1UnlitMaterialPool {
   const { worldTheme } = theme;
   const stylizedPbr = Boolean(options?.stylizedPbr);
+  const experimentalWorldMode = options?.experimentalWorldMode ?? true;
   const solidCache = new Map<string, World1SolidMaterial>();
   const additiveMaterials: THREE.MeshBasicMaterial[] = [];
 
@@ -364,44 +366,13 @@ export function createWorld1MaterialPool(
 
   const sunbeamTex = makeSunbeamCanvasTexture();
   const skyGlassTex =
-    stylizedPbr && worldTheme.windowStyle !== 'starry'
+    worldTheme.windowStyle !== 'starry'
       ? createStylizedSunnyWindowGlassTexture()
       : makeSkyGlassTexture(
           worldTheme.skyTop,
           worldTheme.skyBottom,
-          worldTheme.windowStyle === 'starry'
+          true
         );
-
-  let disposed = false;
-  if (
-    stylizedPbr &&
-    worldTheme.windowStyle !== 'starry' &&
-    typeof Image !== 'undefined' &&
-    typeof document !== 'undefined'
-  ) {
-    const vistaImg = new Image();
-    vistaImg.decoding = 'async';
-    vistaImg.onload = () => {
-      if (disposed) return;
-      const canvas = skyGlassTex.image as HTMLCanvasElement | undefined;
-      if (!canvas) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(vistaImg, 0, 0, canvas.width, canvas.height);
-      // Soft diagonal warm glass reflection gleam over the painterly sunlit garden
-      ctx.fillStyle = 'rgba(255, 252, 236, 0.24)';
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(96, 0);
-      ctx.lineTo(0, 230);
-      ctx.lineTo(0, 118);
-      ctx.closePath();
-      ctx.fill();
-      skyGlassTex.needsUpdate = true;
-    };
-    vistaImg.src = '/assets/worlds/w1/w1_window_garden.jpg';
-  }
 
   const getSolid = (hex: string, opacity = 1): World1SolidMaterial => {
     const key = `${hex}_${opacity.toFixed(2)}`;
@@ -438,7 +409,6 @@ export function createWorld1MaterialPool(
   };
 
   const dispose = () => {
-    disposed = true;
     solidCache.forEach((m) => m.dispose());
     solidCache.clear();
     additiveMaterials.forEach((m) => m.dispose());
@@ -455,6 +425,7 @@ export function createWorld1MaterialPool(
     getSolid,
     getAdditive,
     stylizedPbr,
+    experimentalWorldMode,
     warmGlowTex,
     windowGlowTex,
     sunbeamTex,

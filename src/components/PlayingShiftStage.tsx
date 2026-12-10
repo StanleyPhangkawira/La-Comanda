@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import {
   CustomPracticeSession,
   CustomerParty,
+  InLevelUpgradeAction,
   LevelConfig,
   PlayerProgressState,
   QuizComboBurst,
   SeatedCustomer,
   ShiftMistakeRecord,
+  ShiftObjectiveState,
   StarDifficulty,
   StepDefinition,
   StudyHubTab,
@@ -36,6 +38,8 @@ import { FeedbackBannerState, OrderTicketDrawer } from './OrderTicketDrawer';
 import { ShiftOverlays } from './ShiftOverlays';
 import { FirstShiftTutorialCoach } from './FirstShiftTutorialCoach';
 import { PlaytestShiftToolbar } from './PlaytestShiftToolbar';
+import { TipCoinFlightOverlay } from './TipCoinFlightOverlay';
+import { ShiftObjectiveHud } from './ShiftObjectiveHud';
 
 export interface PlayingShiftStageProps {
   shiftStatus: 'PLAYING' | 'PAUSED' | 'VICTORY' | 'GAME_OVER';
@@ -71,6 +75,9 @@ export interface PlayingShiftStageProps {
   customizationRev?: number;
   visualStyle: ShiftVisualStyle;
   onToggleVisualStyle: () => void;
+  onCycleVisualMode?: () => void;
+  experimentalWorldMode?: boolean;
+  onToggleExperimentalWorldMode?: () => void;
   // Floor selections & armed states (supplied via ShiftContext or optional props)
   selectedSlotIndex?: number | null;
   selectedTrayId?: string | null;
@@ -117,6 +124,8 @@ export interface PlayingShiftStageProps {
   onDragServePackaging?: (ticketId: string) => void;
   onUseAwning?: () => void;
   onSkipStartingPeriod?: () => void;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
+  forceAllInLevelUpgrades?: boolean;
   // Intro / Tutorial / Outage callbacks
   onAdvanceServerIntro: () => void;
   onCloseTutorial: () => void;
@@ -173,11 +182,17 @@ export interface PlayingShiftStageProps {
   showCluelessConfirm: boolean;
   setShowCluelessConfirm: React.Dispatch<React.SetStateAction<boolean>>;
   onCloseMenu: () => void;
-  onRevealWrongAnswer: () => void;
-  onConfirmCluelessReveal: () => void;
+  onRevealWrongAnswer: (mode?: 'CASH' | 'TOKEN') => void;
+  onConfirmCluelessReveal: (mode?: 'CASH' | 'TOKEN') => void;
   onAnswerSubmit: (answer: string, choiceIdx?: number) => void;
   onInsertAccent: (ch: string) => void;
   onOpenShiftGuide: () => void;
+  onUpdateProgress?: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
+  shiftObjective?: ShiftObjectiveState | null;
+  gameOverReason?: 'ANGRY_GUESTS' | 'OBJECTIVE_FAILED';
+  calmBellCount?: number;
+  calmBellUsedThisShift?: boolean;
+  onUseCalmBell?: () => void;
   // Pause / Navigation / Restart
   onTogglePause: () => void;
   onResumeService: () => void;
@@ -196,6 +211,8 @@ export interface PlayingShiftStageProps {
   onTogglePlaytestAutoFill: () => void;
   playtestSpeed: 1 | 2;
   onTogglePlaytestSpeed: () => void;
+  playtestAllUpgrades?: boolean;
+  onTogglePlaytestAllUpgrades?: () => void;
   onPlaytestSpawnGuest: () => void;
   onPlaytestFastCook: () => void;
   onPlaytestBusAll: () => void;
@@ -329,6 +346,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         dailyTotalParties={props.dailyTotalParties}
         angryDepartures={floorState.angryDepartures}
         score={props.score}
+        shiftCash={floorState.shiftCash}
         shiftTipsEarned={props.shiftTipsEarned}
         combo={props.combo}
         expertScore={props.expertScore}
@@ -340,8 +358,27 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         selectedDifficulty={selectedDifficulty}
         visualStyle={visualStyle}
         onToggleVisualStyle={onToggleVisualStyle}
+        onCycleVisualMode={props.onCycleVisualMode}
+        worldNumber={effectiveLevelConfig.sector}
+        experimentalWorldMode={props.experimentalWorldMode}
+        onToggleExperimentalWorldMode={props.onToggleExperimentalWorldMode}
+        tipJarSkinId={progress.cosmetics?.equippedTipJarSkin ?? 'classic_glass'}
+        calmBellCount={props.calmBellCount ?? 0}
+        calmBellUsedThisShift={props.calmBellUsedThisShift ?? false}
+        onUseCalmBell={props.onUseCalmBell}
         onTogglePause={props.onTogglePause}
       />
+
+      {props.shiftObjective && shiftStatus === 'PLAYING' && (
+        <ShiftObjectiveHud
+          objective={props.shiftObjective}
+          isIntroActive={
+            showServerIntro || isTutorialOpen || floorState.startingPeriodSec > 0
+          }
+        />
+      )}
+
+      <TipCoinFlightOverlay />
 
       {playtestMode && shiftStatus === 'PLAYING' && (
         <PlaytestShiftToolbar
@@ -353,6 +390,8 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
           onToggleAutoFill={props.onTogglePlaytestAutoFill}
           playtestSpeed={props.playtestSpeed}
           onToggleSpeed={props.onTogglePlaytestSpeed}
+          playtestAllUpgrades={props.playtestAllUpgrades}
+          onToggleAllUpgrades={props.onTogglePlaytestAllUpgrades}
           electricityOutage={floorState.electricityOutage}
           onSpawnGuest={props.onPlaytestSpawnGuest}
           onFastCook={props.onPlaytestFastCook}
@@ -373,6 +412,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         feedbackBanner={props.feedbackBanner}
         score={props.score}
         tipsBalance={progress.tips}
+        revealTokens={progress.revealTokens || 0}
         showCluelessConfirm={props.showCluelessConfirm}
         setShowCluelessConfirm={props.setShowCluelessConfirm}
         discoveredWordIds={progress.discoveredWordIds}
@@ -435,6 +475,13 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         onNavigateToServiceMap={props.onNavigateToServiceMap}
         onNavigateToStudyHub={props.onNavigateToStudyHub}
         onNavigateToMainMenu={props.onNavigateToMainMenu}
+        onUpdateProgress={props.onUpdateProgress}
+        shiftObjective={props.shiftObjective}
+        gameOverReason={props.gameOverReason}
+        visualStyle={visualStyle}
+        worldNumber={effectiveLevelConfig.sector}
+        experimentalWorldMode={props.experimentalWorldMode}
+        onCycleVisualMode={props.onCycleVisualMode ?? onToggleVisualStyle}
       />
     </div>
   );

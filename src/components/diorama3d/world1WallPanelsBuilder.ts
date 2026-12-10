@@ -10,6 +10,7 @@ import {
   resolveWallThemeForSwatch,
 } from './wallTileTextureCache';
 import { isStylizedPbrBevelsEnabled } from './world1StylizedPbr';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 import {
   SolvedWallPanelMeta,
   solveWallGraph,
@@ -35,6 +36,7 @@ export interface WallPanelsSyncParams {
   autoOpeningsByWallId?: Record<string, RoomWallOpening[]>;
   usePbr: boolean;
   maxAnisotropy?: number;
+  experimentalWorldMode?: boolean;
 }
 
 export interface World1WallPanelsHandle {
@@ -179,7 +181,8 @@ function buildWallPanelMeshEntry(
   maxAnisotropy: number,
   matKey: string,
   meta?: SolvedWallPanelMeta,
-  openings: readonly RoomWallOpening[] = []
+  openings: readonly RoomWallOpening[] = [],
+  experimentalWorldMode = true
 ): PooledWallPanelEntry {
   const pivot = new THREE.Group();
   pivot.name = `wall_panel_3d_${panel.id}`;
@@ -189,10 +192,14 @@ function buildWallPanelMeshEntry(
   pivot.userData.cutawayScaleY = 1;
 
   const resolvedTheme = resolveWallThemeForSwatch(effectiveWallMatId, theme);
+  const resolvedVisual = getWorldVisualDefinition(resolvedTheme.id, experimentalWorldMode);
   const trimSw = getCrossWorldMaterialById(activeTrimMatId);
   const isStylizedWood = usePbr && isStylizedPbrBevelsEnabled() && !effectiveWallMatId;
   const trimHex =
-    trimSw?.primaryHex ?? (isStylizedWood ? '#7B4624' : resolvedTheme.worldTheme.wallOuterRim);
+    trimSw?.primaryHex ??
+    (isStylizedWood
+      ? resolvedVisual.pbrPalette?.wallTrimHex ?? resolvedTheme.worldTheme.wallOuterRim
+      : resolvedTheme.worldTheme.wallOuterRim);
 
   const bodyMat = usePbr
     ? new THREE.MeshStandardMaterial({
@@ -209,6 +216,7 @@ function buildWallPanelMeshEntry(
     swatchId: effectiveWallMatId,
     wallLength: panel.length,
     maxAnisotropy,
+    experimentalWorldMode,
   });
 
   const trimMat = usePbr
@@ -292,6 +300,7 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
       autoOpeningsByWallId,
       usePbr,
       maxAnisotropy = 4,
+      experimentalWorldMode = true,
     } = params;
 
     const autoSig = autoOpeningsByWallId
@@ -302,7 +311,7 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
           )
           .join('|')
       : '';
-    const fastSig = `${theme.id}|${activeWallMaterialId ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}|${panels.length}|${autoSig}|${panels
+    const fastSig = `${theme.id}|${experimentalWorldMode ? 1 : 0}|${activeWallMaterialId ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}|${panels.length}|${autoSig}|${panels
       .map(
         (p) =>
           `${p.id}:${Math.round(p.x)}:${Math.round(p.y)}:${Math.round(p.length)}:${Math.round(p.bottomY)}:${Math.round(p.height)}:${Math.round(p.thickness)}:${p.rotationY.toFixed(3)}:${p.wallMaterialId ?? ''}:${(p.openings ?? []).map((o) => `${o.kind},${o.offsetAlong},${o.width},${o.sillY},${o.height},${o.windowStyle ?? ''},${o.frameColor ?? ''},${o.shutterColor ?? ''}`).join('.')}`
@@ -311,16 +320,27 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
     if (fastSig === lastFastSig) return;
     lastFastSig = fastSig;
 
-    const graph = solveWallGraph(panels);
+    const worldVisual = getWorldVisualDefinition(theme.id, experimentalWorldMode);
+    const targetWallH = worldVisual.perimeterWallHeight;
+    const effectivePanels =
+      targetWallH != null
+        ? panels.map((p) =>
+            (p.id === 'wall_back' || p.id === 'wall_left' || p.id === 'wall_right') &&
+            p.height >= 400
+              ? { ...p, height: targetWallH }
+              : p
+          )
+        : panels;
+    const graph = solveWallGraph(effectivePanels);
     const activeIds = new Set<string>();
     panelById.clear();
-    for (const panel of panels) {
+    for (const panel of effectivePanels) {
       activeIds.add(panel.id);
       panelById.set(panel.id, panel);
       const meta = graph.byId[panel.id];
       const openings = resolveWallOpeningsForPanel(panel, autoOpeningsByWallId?.[panel.id]);
       const effectiveMat = panel.wallMaterialId ?? activeWallMaterialId ?? null;
-      const matKey = `${theme.id}|${effectiveMat ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}`;
+      const matKey = `${theme.id}|${experimentalWorldMode ? 1 : 0}|${effectiveMat ?? ''}|${activeTrimMaterialId ?? ''}|${usePbr ? 1 : 0}`;
       const existing = pool.get(panel.id);
 
       if (existing && existing.matKey === matKey) {
@@ -347,7 +367,8 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
         maxAnisotropy,
         matKey,
         meta,
-        openings
+        openings,
+        experimentalWorldMode
       );
       built.pivot.userData.cutawayScaleY = prevScaleY;
       built.pivot.scale.y = prevScaleY;
@@ -366,10 +387,14 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
 
     // Sync deduplicated architectural corner pilaster posts at L/T/+ joints
     const resolvedTheme = resolveWallThemeForSwatch(activeWallMaterialId, theme);
+    const resolvedVisual = getWorldVisualDefinition(resolvedTheme.id, experimentalWorldMode);
     const trimSw = getCrossWorldMaterialById(activeTrimMaterialId);
     const useStylizedTrim = usePbr && isStylizedPbrBevelsEnabled() && !activeWallMaterialId;
     const postTrimHex =
-      trimSw?.primaryHex ?? (useStylizedTrim ? '#7B4624' : resolvedTheme.worldTheme.wallOuterRim);
+      trimSw?.primaryHex ??
+      (useStylizedTrim
+        ? resolvedVisual.pbrPalette?.wallTrimHex ?? resolvedTheme.worldTheme.wallOuterRim
+        : resolvedTheme.worldTheme.wallOuterRim);
     const postMatKey = `${postTrimHex}|${usePbr ? 1 : 0}`;
     const activePostIds = new Set<string>();
     for (const post of graph.cornerPosts) {

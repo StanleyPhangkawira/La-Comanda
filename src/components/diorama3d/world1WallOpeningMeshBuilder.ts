@@ -149,6 +149,9 @@ export function buildPiercedWallBody3D(params: {
 
     if (sillY > 2) addBodySeg(ow, sillY, cx, 0);
     if (h - topY > 2) addBodySeg(ow, h - topY, cx, topY);
+    if (op.id.startsWith('auto_win_') || op.id.startsWith('auto_arch_')) {
+      continue;
+    }
 
     const opGrp = new THREE.Group();
     opGrp.name = `wall_opening_3d_${panel.id}__${op.id}`;

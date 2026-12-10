@@ -13,7 +13,7 @@ import {
   isCounterBarSlot,
   resolveBarLeadSlotIndex,
 } from '../engine/counterBarLogic';
-import { SeatedCustomer, ServerTask } from '../types/game';
+import { SeatedCustomer, ServerTask, ShiftQuestEventDelta } from '../types/game';
 import { soundFX } from '../utils/sound';
 
 export interface UseFloorStationHandlersParams {
@@ -36,6 +36,7 @@ export interface UseFloorStationHandlersParams {
   setIsStylistArmed: React.Dispatch<React.SetStateAction<boolean>>;
   onAddScore: (delta: number) => void;
   onAddTips: (delta: number) => void;
+  onEmitQuestEvents?: (delta: ShiftQuestEventDelta) => void;
 }
 
 export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
@@ -59,6 +60,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
     setIsStylistArmed,
     onAddScore,
     onAddTips,
+    onEmitQuestEvents,
   } = params;
 
   const enqueueServerTasks = useCallback(
@@ -102,7 +104,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       }
       const party = prev.waitingQueue.find((p) => p.id === partyId);
       const slot = prev.slots[slotIndex];
-      if (!party || !slot) return;
+      if (!party || !slot || slot.isLocked) return;
 
       if (isCounterBarSlot(slot)) {
         const barRun =
@@ -110,6 +112,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
           findCounterBarSeatRun(prev.slots, party.size, slot.x, slot.y, getBarGroupId(slot));
         if (!barRun) return;
       } else if (
+        slot.isLocked ||
         slot.state !== 'EMPTY' ||
         (slot.decorSetupTimerSec ?? 0) > 0 ||
         slot.capacity < party.size
@@ -131,10 +134,14 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
         floatingPopups: [...prev.floatingPopups, ...outcome.newFloatingPopups],
         lastSeatColor: outcome.nextLastSeatColor,
         colorChainCount: outcome.nextColorChain,
+        shiftCash: (prev.shiftCash ?? 0) + outcome.matchScore,
       });
 
       if (outcome.matchScore > 0) onAddScore(outcome.matchScore);
       if (outcome.matchTips > 0) onAddTips(outcome.matchTips);
+      if (outcome.matchedSeats > 0) {
+        onEmitQuestEvents?.({ colorMatches: outcome.matchedSeats });
+      }
     },
     [
       floorStateRef,
@@ -145,6 +152,7 @@ export function useFloorStationHandlers(params: UseFloorStationHandlersParams) {
       commitFloorState,
       onAddScore,
       onAddTips,
+      onEmitQuestEvents,
     ]
   );
 

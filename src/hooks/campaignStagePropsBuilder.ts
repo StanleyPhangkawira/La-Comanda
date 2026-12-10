@@ -8,6 +8,7 @@ import type {
   PlayerProgressState,
   QuizComboBurst,
   ShiftMistakeRecord,
+  ShiftObjectiveState,
   StarDifficulty,
   StudyHubTab,
   VocabItem,
@@ -59,8 +60,13 @@ export function wireCampaignAutoFillCallbacks(args: {
       const prev = args.floorStateRef.current;
       if (!prev.electricityOutage) return;
       soundFX.playPowerRestore();
-      args.commitFloorState({ ...prev, electricityOutage: false });
-      args.setScore((s) => s + Math.floor(75 / 6));
+      const bonus = Math.floor(75 / 6);
+      args.commitFloorState({
+        ...prev,
+        electricityOutage: false,
+        shiftCash: (prev.shiftCash ?? 0) + bonus,
+      });
+      args.setScore((s) => s + bonus);
       args.setShiftTipsEarned((t) => t + Math.floor((12 * args.tipMultiplier) / 6));
       args.setIsWiringModalOpen(false);
     },
@@ -133,6 +139,12 @@ export interface BuildCampaignStagePropsArgs {
   sessionNewWordsCount: number;
   correctAnswersCount: number;
   wrongAnswersCount: number;
+  setProgress?: React.Dispatch<React.SetStateAction<PlayerProgressState>>;
+  shiftObjective?: ShiftObjectiveState | null;
+  gameOverReason?: 'ANGRY_GUESTS' | 'OBJECTIVE_FAILED';
+  calmBellCount?: number;
+  calmBellUsedThisShift?: boolean;
+  onUseCalmBell?: () => void;
   navigateWithTransition: (
     targetScreen: 'SERVICE_MAP' | 'STUDY_HUB' | 'MAIN_MENU',
     options?: { studyTab?: StudyHubTab; label?: string; showLoader?: boolean }
@@ -182,6 +194,12 @@ export function buildCampaignStageProps(
     sessionNewWordsCount,
     correctAnswersCount,
     wrongAnswersCount,
+    setProgress,
+    shiftObjective = null,
+    gameOverReason = 'ANGRY_GUESTS',
+    calmBellCount = 0,
+    calmBellUsedThisShift = false,
+    onUseCalmBell,
     navigateWithTransition,
   } = args;
 
@@ -215,6 +233,9 @@ export function buildCampaignStageProps(
     customizationRev: campaignCustomizationExtra ? currentLevel.levelNumber : 0,
     visualStyle: playtest.visualStyle,
     onToggleVisualStyle: playtest.handleToggleVisualStyle,
+    onCycleVisualMode: () => playtest.handleCycleVisualMode(shiftMeta.effectiveLevelConfig.sector >= 2),
+    experimentalWorldMode: playtest.experimentalWorldMode,
+    onToggleExperimentalWorldMode: playtest.handleToggleExperimentalWorldMode,
     hasDrinkCooler: shiftMeta.hasDrinkCooler,
     coolerCooldownProgress: liveMeta.coolerCooldownProgress,
     hasPodium: shiftMeta.hasPodium,
@@ -235,8 +256,13 @@ export function buildCampaignStageProps(
     onSolvedWiring: () => {
       soundFX.playPowerRestore();
       const prev = floorCtrl.floorStateRef.current;
-      floorCtrl.commitFloorState({ ...prev, electricityOutage: false });
-      setScore((s) => s + Math.floor(75 / 6));
+      const bonus = Math.floor(75 / 6);
+      floorCtrl.commitFloorState({
+        ...prev,
+        electricityOutage: false,
+        shiftCash: (prev.shiftCash ?? 0) + bonus,
+      });
+      setScore((s) => s + bonus);
       setShiftTipsEarned((t) => t + Math.floor((12 * shiftMeta.upgradeEffects.tipMultiplier) / 6));
       floorCtrl.setIsWiringModalOpen(false);
     },
@@ -321,6 +347,12 @@ export function buildCampaignStageProps(
     onNavigateToServiceMap: () => navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' }),
     onNavigateToStudyHub: (tab, label) => navigateWithTransition('STUDY_HUB', { studyTab: tab, label }),
     onNavigateToMainMenu: () => navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' }),
+    onUpdateProgress: setProgress,
+    shiftObjective,
+    gameOverReason,
+    calmBellCount,
+    calmBellUsedThisShift,
+    onUseCalmBell,
     playtestMode: playtest.playtestMode,
     playtestBarOpen: playtest.playtestBarOpen,
     onTogglePlaytestBarOpen: () => playtest.setPlaytestBarOpen((v) => !v),
@@ -330,6 +362,9 @@ export function buildCampaignStageProps(
     onTogglePlaytestAutoFill: () => playtest.setPlaytestAutoFill((v) => !v),
     playtestSpeed: playtest.playtestSpeed,
     onTogglePlaytestSpeed: () => playtest.setPlaytestSpeed((s) => (s === 1 ? 2 : 1)),
+    playtestAllUpgrades: playtest.playtestAllUpgrades,
+    onTogglePlaytestAllUpgrades: () => playtest.setPlaytestAllUpgrades((v) => !v),
+    forceAllInLevelUpgrades: playtest.playtestMode && playtest.playtestAllUpgrades,
     onPlaytestSpawnGuest: lifecycle.handlePlaytestSpawnGuest,
     onPlaytestFastCook: lifecycle.handlePlaytestFastCook,
     onPlaytestBusAll: lifecycle.handlePlaytestBusAll,

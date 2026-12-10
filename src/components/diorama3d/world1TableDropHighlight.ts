@@ -31,6 +31,7 @@ export interface TableDropHighlightVisual {
 
 function isBarStoolFree(s: TableSlot): boolean {
   return (
+    !s.isLocked &&
     s.state === 'EMPTY' &&
     s.barLeadSlotIndex == null &&
     !(s.decorSetupTimerSec && s.decorSetupTimerSec > 0) &&
@@ -118,6 +119,20 @@ export function computeTableDropHighlightVisual(params: {
         strokeHex: '#7DD3FC',
         fillOpacity: 0.22,
         strokeWidth: 5.6,
+      };
+    }
+    return INACTIVE_OUTLINE;
+  }
+
+  if (slot.isLocked) {
+    if ((dh?.activeDragType === 'PARTY' || dh?.activeDragType === 'STYLIST') && isHovered) {
+      return {
+        active: true,
+        solid: true,
+        fillHex: '#F43F5E',
+        strokeHex: '#F43F5E',
+        fillOpacity: 0.34,
+        strokeWidth: 7.2,
       };
     }
     return INACTIVE_OUTLINE;

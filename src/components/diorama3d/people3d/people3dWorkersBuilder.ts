@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
-import { CookingTicket } from '../../../types/game';
+import { CookingTicket, WorkerOutfitId } from '../../../types/game';
+import { getWorkerOutfitSpec } from '../../../utils/diamondShopCatalog';
 import {
   ChibiFaceHandles,
+  PEOPLE3D_HEAD_TILT_X,
   PEOPLE3D_STAND_TILT_X,
   People3DGeometryPool,
 } from './people3dGeometryPool';
@@ -37,7 +39,7 @@ export interface ServerWorker3DRig {
   face: ChibiFaceHandles;
   trayAnchor: THREE.Group;
   traySlotGroups: THREE.Group[];
-  trayRimMats: THREE.MeshLambertMaterial[];
+  trayRimMats: THREE.MeshStandardMaterial[];
   drinkProp: THREE.Group;
   dessertProp: THREE.Group;
   tapasProp: THREE.Group;
@@ -60,11 +62,12 @@ export interface ServerWorker3DRig {
 export function buildServerWorker3D(
   pool: People3DGeometryPool,
   trackMat: <T extends THREE.Material>(m: T) => T,
-  trackGeo?: <T extends THREE.BufferGeometry>(g: T) => T
+  trackGeo?: <T extends THREE.BufferGeometry>(g: T) => T,
+  outfitId: WorkerOutfitId = 'classic'
 ): ServerWorker3DRig {
   const root = new THREE.Group();
   root.name = 'server_3d';
-  root.scale.setScalar(1.18);
+  root.scale.setScalar(1.24);
   const tiltGrp = new THREE.Group();
   tiltGrp.rotation.x = PEOPLE3D_STAND_TILT_X;
   root.add(tiltGrp);
@@ -76,64 +79,66 @@ export function buildServerWorker3D(
   sh.position.y = 0.85;
   root.add(sh);
 
-  const coralMat = pool.getClay('#EE6678');
-  const tealMat = pool.getClay('#48B8B0');
+  const spec = getWorkerOutfitSpec(outfitId);
+  const coralMat = pool.getClay(spec.serverDress);
+  const tealMat = pool.getClay(spec.serverTrim);
+  const apronMat = outfitId === 'classic' ? pool.whiteMat : pool.getClay(spec.serverApron);
   const hairMat = pool.getClay('#734232');
   const hairDarkMat = pool.getClay('#593124');
   const skinMat = pool.getSkinClay('#FFE2C6');
 
   const leftLeg = buildChibiLegPivot(pool, skinMat, pool.whiteMat, coralMat, trackGeo);
-  leftLeg.position.set(-4.6, 26.0, 0);
+  leftLeg.position.set(-5.2, 27.0, 0);
   bodyGrp.add(leftLeg);
   const rightLeg = buildChibiLegPivot(pool, skinMat, pool.whiteMat, coralMat, trackGeo);
-  rightLeg.position.set(4.6, 26.0, 0);
+  rightLeg.position.set(5.2, 27.0, 0);
   bodyGrp.add(rightLeg);
 
-  const torsoY = 26.0;
+  const torsoY = 27.0;
   const torsoStaticGrp = new THREE.Group();
   const torso = new THREE.Mesh(pool.torsoGeo, coralMat);
-  torso.position.y = torsoY + 13.5;
+  torso.position.y = torsoY + 14.5;
   torsoStaticGrp.add(torso);
 
   const skirt = new THREE.Mesh(pool.skirtLowerGeo, coralMat);
-  skirt.position.y = torsoY + 2.5;
+  skirt.position.y = torsoY + 2.8;
   torsoStaticGrp.add(skirt);
 
-  const collar = noShadow(new THREE.Mesh(pool.collarGeo, pool.whiteMat));
-  collar.position.set(0, torsoY + 25.4, 0.2);
+  const collar = noShadow(new THREE.Mesh(pool.collarGeo, apronMat));
+  collar.position.set(0, torsoY + 27.4, 0.2);
   torsoStaticGrp.add(collar);
 
-  const apron = noShadow(new THREE.Mesh(pool.apronFrontGeo, pool.whiteMat));
+  const apron = noShadow(new THREE.Mesh(pool.apronFrontGeo, apronMat));
   apron.scale.set(1.06, 0.95, 1.0);
-  apron.position.set(0, torsoY + 6.5, 7.6);
+  apron.position.set(0, torsoY + 7.2, 8.8);
   torsoStaticGrp.add(apron);
 
-  const apronWaist = noShadow(new THREE.Mesh(pool.beltGeo, pool.whiteMat));
+  const apronWaist = noShadow(new THREE.Mesh(pool.beltGeo, apronMat));
   apronWaist.scale.set(1.06, 1.05, 1.1);
-  apronWaist.position.set(0, torsoY + 11.2, 0);
+  apronWaist.position.set(0, torsoY + 12.2, 0);
   torsoStaticGrp.add(apronWaist);
 
-  ([-3.0, 3.0] as const).forEach((bx) => {
-    const bow = noShadow(new THREE.Mesh(pool.bowWingGeo, pool.whiteMat));
-    bow.position.set(bx, torsoY + 10.6, -8.2);
+  ([-3.4, 3.4] as const).forEach((bx) => {
+    const bow = noShadow(new THREE.Mesh(pool.bowWingGeo, apronMat));
+    bow.position.set(bx, torsoY + 11.4, -9.4);
     torsoStaticGrp.add(bow);
   });
   const pad = noShadow(new THREE.Mesh(pool.pocketGeo, pool.getClay('#DCE6F5')));
-  pad.position.set(-3.8, torsoY + 5.0, 8.6);
+  pad.position.set(-4.2, torsoY + 5.6, 9.8);
   torsoStaticGrp.add(pad);
   const pen = noShadow(new THREE.Mesh(pool.penGeo, tealMat));
-  pen.position.set(1.6, torsoY + 7.2, 8.8);
+  pen.position.set(1.8, torsoY + 7.8, 10.0);
   torsoStaticGrp.add(pen);
 
   const neck = noShadow(new THREE.Mesh(pool.neckGeo, skinMat));
-  neck.position.set(0, torsoY + 28.8, 0);
+  neck.position.set(0, torsoY + 30.8, 0);
   torsoStaticGrp.add(neck);
   mergeStaticMeshesByMaterial(torsoStaticGrp, trackGeo);
   bodyGrp.add(torsoStaticGrp);
 
   const leftArm = buildChibiArmPivot(pool, coralMat, skinMat, null, true, trackGeo);
-  leftArm.position.set(-13.4, torsoY + 25.0, 0);
-  leftArm.rotation.z = 0.08;
+  leftArm.position.set(-15.6, torsoY + 26.6, 0);
+  leftArm.rotation.z = 0.16;
   bodyGrp.add(leftArm);
 
   const spongeProp = new THREE.Group();
@@ -147,13 +152,13 @@ export function buildServerWorker3D(
   leftArm.add(spongeProp);
 
   const rightArm = buildChibiArmPivot(pool, coralMat, skinMat, null, true, trackGeo);
-  rightArm.position.set(13.4, torsoY + 25.0, 0);
-  rightArm.rotation.z = -0.08;
+  rightArm.position.set(15.6, torsoY + 26.6, 0);
+  rightArm.rotation.z = -0.16;
   bodyGrp.add(rightArm);
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, torsoY + 41.5, 0);
-  headGrp.rotation.x = -0.04;
+  headGrp.position.set(0, torsoY + 43.5, 0);
+  headGrp.rotation.x = PEOPLE3D_HEAD_TILT_X;
 
   const headCube = new THREE.Mesh(pool.headGeo, skinMat);
   headCube.userData.skipPbrShadowReceive = true;
@@ -169,47 +174,54 @@ export function buildServerWorker3D(
     false,
     true
   );
-  headGrp.add(face.neutralGrp, face.happyGrp, face.angryGrp, face.draggedGrp);
+  headGrp.add(
+    face.neutralGrp,
+    face.happyGrp,
+    face.angryGrp,
+    face.draggedGrp,
+    face.blinkGrp,
+    face.eatingGrp
+  );
 
-  // Crisp blocky voxel hair + clean side-part bangs + top headband + stepped ponytail
+  // Crisp chamfered voxel hair + high bangs + headband + stepped ponytail tailored to 25x24x18 head
   const topHair = new THREE.Mesh(pool.hairTopGeo, hairMat);
-  topHair.position.set(0, 11.4, -0.4);
+  topHair.position.set(0, 12.0, -0.3);
   headStaticGrp.add(topHair);
   const backHair = noShadow(new THREE.Mesh(pool.hairBackGeo, hairDarkMat));
-  backHair.position.set(0, 1.5, -11.4);
+  backHair.position.set(0, 1.6, -8.6);
   headStaticGrp.add(backHair);
-  ([-13.6, 13.6] as const).forEach((sx) => {
+  ([-13.0, 13.0] as const).forEach((sx) => {
     const side = noShadow(new THREE.Mesh(pool.hairSideGeo, hairMat));
-    side.position.set(sx, 4.6, -2.4);
+    side.position.set(sx, 4.8, -1.8);
     headStaticGrp.add(side);
   });
 
   const bangL = noShadow(new THREE.Mesh(pool.hairBangGeo, hairMat));
-  bangL.position.set(-7.0, 9.6, 12.0);
+  bangL.position.set(-6.8, 10.6, 9.2);
   headStaticGrp.add(bangL);
   const bangR = noShadow(new THREE.Mesh(pool.hairBangGeo, hairMat));
   bangR.scale.set(0.84, 0.85, 1.0);
-  bangR.position.set(8.2, 10.0, 12.0);
+  bangR.position.set(8.0, 11.0, 9.2);
   headStaticGrp.add(bangR);
 
   const headband = noShadow(new THREE.Mesh(pool.headbandGeo, tealMat));
-  headband.position.set(0, 15.6, 2.8);
+  headband.position.set(0, 15.2, 1.8);
   headStaticGrp.add(headband);
 
-  // Stepped blocky ponytail (matching reference mom's crisp voxel ponytail!)
+  // Stepped voxel ponytail behind the 18D head
   const tieBlock = noShadow(new THREE.Mesh(pool.bunGeo, tealMat));
   tieBlock.scale.set(0.66, 0.56, 0.56);
-  tieBlock.position.set(0, 7.6, -15.6);
+  tieBlock.position.set(0, 7.6, -12.4);
   headStaticGrp.add(tieBlock);
 
   const ponyMain = new THREE.Mesh(pool.bunGeo, hairMat);
   ponyMain.scale.set(1.12, 1.4, 1.0);
-  ponyMain.position.set(0, 4.2, -20.2);
+  ponyMain.position.set(0, 4.2, -16.6);
   headStaticGrp.add(ponyMain);
 
   const ponyTip = noShadow(new THREE.Mesh(pool.bunGeo, hairDarkMat));
   ponyTip.scale.set(0.86, 0.82, 0.82);
-  ponyTip.position.set(0, -3.6, -21.4);
+  ponyTip.position.set(0, -3.6, -17.6);
   headStaticGrp.add(ponyTip);
 
   mergeStaticMeshesByMaterial(headStaticGrp, trackGeo);
@@ -217,18 +229,20 @@ export function buildServerWorker3D(
   bodyGrp.add(headGrp);
 
   const trayAnchor = new THREE.Group();
-  trayAnchor.position.set(14.0, torsoY + 23.0, 15.0);
+  trayAnchor.position.set(16.0, torsoY + 24.5, 16.5);
   const traySlotGroups: THREE.Group[] = [];
-  const trayRimMats: THREE.MeshLambertMaterial[] = [];
+  const trayRimMats: THREE.MeshStandardMaterial[] = [];
   for (let i = 0; i < 3; i++) {
     const tGrp = new THREE.Group();
     const rimCol = new THREE.Color('#EE6678');
     const rimMat = trackMat(
-      new THREE.MeshLambertMaterial({
-        color: rimCol.clone().multiplyScalar(0.24),
+      new THREE.MeshStandardMaterial({
+        color: rimCol,
         emissive: rimCol,
-        emissiveIntensity: 0.78,
-        toneMapped: false,
+        emissiveIntensity: 0.16,
+        roughness: 0.62,
+        metalness: 0.04,
+        envMapIntensity: 0.36,
       })
     );
     trayRimMats.push(rimMat);
@@ -312,8 +326,8 @@ export function buildServerWorker3D(
       if (tray) {
         const isToGo = tray.targetType === 'PACKAGING' || tray.tableNumber === 0;
         const hex = isToGo ? '#E0A35E' : BISTRO_COLOR_THEMES[tray.colorId]?.clothHex ?? '#EE6678';
+        trayRimMats[idx].color.set(hex);
         trayRimMats[idx].emissive.set(hex);
-        trayRimMats[idx].color.set(hex).multiplyScalar(0.24);
         grp.position.y = stackY;
         stackY += 9.6;
       }

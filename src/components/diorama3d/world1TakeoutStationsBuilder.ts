@@ -45,6 +45,8 @@ export interface TakeoutStationsHandles {
   phoneGrp: THREE.Group;
   phoneBody: THREE.Group;
   handsetGrp: THREE.Group;
+  phoneBeacon: THREE.Mesh;
+  phoneRingWaves: THREE.Mesh[];
   phoneOutline: FloorOutlineHandle;
   PHONE_BASE_Y: number;
 }
@@ -54,6 +56,7 @@ export interface TakeoutStationsHandles {
  */
 export function buildWorld1TakeoutStations({
   group,
+  mats,
   coords,
   trimMeshes,
   addShadow,
@@ -268,11 +271,39 @@ export function buildWorld1TakeoutStations({
     handsetGrp.add(ear);
   });
   phoneBody.add(handsetGrp);
+  const ringWaveGeo = trackGeo(new THREE.TorusGeometry(34, 3.6, 8, 28));
+  const phoneRingWaves: THREE.Mesh[] = [0, 1, 2, 3].map((wIdx) => {
+    const waveMat = new THREE.MeshBasicMaterial({
+      color: wIdx % 2 === 0 ? '#FEF08A' : '#F59E0B',
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    const wave = new THREE.Mesh(ringWaveGeo, waveMat);
+    wave.rotation.x = -Math.PI * 0.42;
+    wave.position.set(0, 18, -2);
+    wave.visible = false;
+    phoneBody.add(wave);
+    return wave;
+  });
+  const beaconMat = new THREE.MeshBasicMaterial({
+    map: mats.warmGlowTex,
+    color: '#FDE047',
+    transparent: true,
+    opacity: 0.9,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const phoneBeacon = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(118, 118)), beaconMat);
+  phoneBeacon.rotation.x = -Math.PI * 0.36;
+  phoneBeacon.position.set(0, 32, 0);
+  phoneBeacon.visible = false;
+  phoneBody.add(phoneBeacon);
   phoneGrp.add(phoneBody);
 
   const phoneOutline = createFloorOutline({
-    width: 114,
-    height: 54,
+    width: 122,
+    height: 60,
     radius: 16,
     fillHex: '#FACC15',
     strokeHex: '#FDE047',
@@ -290,6 +321,8 @@ export function buildWorld1TakeoutStations({
     phoneGrp,
     phoneBody,
     handsetGrp,
+    phoneBeacon,
+    phoneRingWaves,
     phoneOutline,
     PHONE_BASE_Y,
   };

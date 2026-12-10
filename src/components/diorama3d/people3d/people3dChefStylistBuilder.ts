@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { WorkerOutfitId } from '../../../types/game';
+import { getWorkerOutfitSpec } from '../../../utils/diamondShopCatalog';
 import {
   ChibiFaceHandles,
+  PEOPLE3D_HEAD_TILT_X,
   PEOPLE3D_STAND_TILT_X,
   People3DGeometryPool,
 } from './people3dGeometryPool';
@@ -25,8 +28,9 @@ export interface ChefWorker3DRig {
   rightLeg: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  face: ChibiFaceHandles;
   trayGrp: THREE.Group;
-  trayRimMat: THREE.MeshLambertMaterial | null;
+  trayRimMat: THREE.MeshStandardMaterial | null;
   skilletGrp: THREE.Group;
 }
 
@@ -50,11 +54,12 @@ export interface StylistWorker3DRig {
 export function buildChefWorker3D(
   pool: People3DGeometryPool,
   trackMat: <T extends THREE.Material>(m: T) => T,
-  trackGeo?: <T extends THREE.BufferGeometry>(g: T) => T
+  trackGeo?: <T extends THREE.BufferGeometry>(g: T) => T,
+  outfitId: WorkerOutfitId = 'classic'
 ): ChefWorker3DRig {
   const root = new THREE.Group();
   root.name = 'chef_3d';
-  root.scale.setScalar(1.18);
+  root.scale.setScalar(1.24);
   const tiltGrp = new THREE.Group();
   tiltGrp.rotation.x = PEOPLE3D_STAND_TILT_X;
   root.add(tiltGrp);
@@ -66,70 +71,93 @@ export function buildChefWorker3D(
   sh.position.y = 0.85;
   root.add(sh);
 
+  const spec = getWorkerOutfitSpec(outfitId);
   const skinMat = pool.getSkinClay('#FFE2C6');
-  const redMat = pool.getClay('#E63946');
+  const coatMat = outfitId === 'classic' ? pool.whiteMat : pool.getClay(spec.chefCoat);
+  const hatMat = outfitId === 'classic' ? pool.whiteMat : pool.getClay(spec.chefHat);
+  const redMat = pool.getClay(outfitId === 'classic' ? '#E63946' : spec.chefAccent);
   const hairMat = pool.getClay('#613B2C');
   const pantsMat = pool.getClay('#384459');
   const btnMat = pool.getClay('#475569');
 
   const leftLeg = buildChibiLegPivot(pool, pantsMat, pool.darkShoeMat, pool.getClay('#273244'), trackGeo);
-  leftLeg.position.set(-4.6, 26.0, 0);
+  leftLeg.position.set(-5.2, 27.0, 0);
   bodyGrp.add(leftLeg);
   const rightLeg = buildChibiLegPivot(pool, pantsMat, pool.darkShoeMat, pool.getClay('#273244'), trackGeo);
-  rightLeg.position.set(4.6, 26.0, 0);
+  rightLeg.position.set(5.2, 27.0, 0);
   bodyGrp.add(rightLeg);
 
-  const torsoY = 26.0;
+  const torsoY = 27.0;
   const torsoStaticGrp = new THREE.Group();
-  const torso = new THREE.Mesh(pool.torsoGeo, pool.whiteMat);
+  const torso = new THREE.Mesh(pool.torsoGeo, coatMat);
   torso.scale.set(1.06, 1.0, 1.04);
-  torso.position.y = torsoY + 13.5;
+  torso.position.y = torsoY + 14.5;
   torsoStaticGrp.add(torso);
 
-  ([-3.4, 3.4] as const).forEach((bx) => {
-    [21.0, 15.5, 10.0, 4.5].forEach((by) => {
+  ([-3.8, 3.8] as const).forEach((bx) => {
+    [22.4, 16.6, 10.8, 5.0].forEach((by) => {
       const btn = noShadow(new THREE.Mesh(pool.buttonGeo, btnMat));
-      btn.position.set(bx, torsoY + by, 6.9);
+      btn.position.set(bx, torsoY + by, 8.2);
       torsoStaticGrp.add(btn);
     });
   });
   const scarf = noShadow(new THREE.Mesh(pool.beltGeo, redMat));
   scarf.scale.set(1.02, 1.25, 1.08);
-  scarf.position.set(0, torsoY + 25.0, 0.2);
+  scarf.position.set(0, torsoY + 26.8, 0.2);
   torsoStaticGrp.add(scarf);
   const scarfTail = noShadow(new THREE.Mesh(pool.tieGeo, redMat));
   scarfTail.scale.set(1.1, 0.55, 1.0);
-  scarfTail.position.set(0, torsoY + 20.5, 6.9);
+  scarfTail.position.set(0, torsoY + 22.0, 8.2);
   torsoStaticGrp.add(scarfTail);
 
   const neck = noShadow(new THREE.Mesh(pool.neckGeo, skinMat));
-  neck.position.set(0, torsoY + 28.8, 0);
+  neck.position.set(0, torsoY + 30.8, 0);
   torsoStaticGrp.add(neck);
   mergeStaticMeshesByMaterial(torsoStaticGrp, trackGeo);
   bodyGrp.add(torsoStaticGrp);
 
-  const leftArm = buildChibiArmPivot(pool, pool.whiteMat, skinMat, pool.creamMat, false, trackGeo);
-  leftArm.position.set(-14.0, torsoY + 25.0, 0);
-  leftArm.rotation.z = 0.08;
+  const leftArm = buildChibiArmPivot(pool, coatMat, skinMat, pool.creamMat, false, trackGeo);
+  leftArm.position.set(-16.2, torsoY + 26.6, 0);
+  leftArm.rotation.z = 0.16;
   bodyGrp.add(leftArm);
 
-  const rightArm = buildChibiArmPivot(pool, pool.whiteMat, skinMat, pool.creamMat, false, trackGeo);
-  rightArm.position.set(14.0, torsoY + 25.0, 0);
-  rightArm.rotation.z = -0.08;
+  const rightArm = buildChibiArmPivot(pool, coatMat, skinMat, pool.creamMat, false, trackGeo);
+  rightArm.position.set(16.2, torsoY + 26.6, 0);
+  rightArm.rotation.z = -0.16;
   bodyGrp.add(rightArm);
 
   const skilletGrp = new THREE.Group();
-  const ladle = noShadow(new THREE.Mesh(pool.penGeo, pool.getClay('#B8743E')));
-  ladle.scale.set(1.6, 2.5, 1.6);
-  ladle.rotation.x = Math.PI / 2.2;
-  ladle.position.set(0, -22.0, 5.4);
-  skilletGrp.add(ladle);
+  const panHandleGeo = new THREE.BoxGeometry(2.8, 13.5, 2.2);
+  const panBodyGeo = new THREE.CylinderGeometry(8.8, 7.6, 3.6, 14);
+  const panFoodGeo = new THREE.CylinderGeometry(6.6, 6.2, 1.4, 12);
+  if (trackGeo) trackGeo(panHandleGeo);
+  if (trackGeo) trackGeo(panBodyGeo);
+  if (trackGeo) trackGeo(panFoodGeo);
+  const panIronMat = pool.getClay('#27303D');
+  const panHandleWoodMat = pool.getClay('#9A5B2F');
+  const panSizzleMat = pool.getClay('#F59E0B');
+
+  // Arm hangs along -Y; when rightArm.rotation.x = -1.35 (~-80 deg), -Y points forward (+Z) & +Z points UP (+Y).
+  const panHandle = noShadow(new THREE.Mesh(panHandleGeo, panHandleWoodMat));
+  panHandle.position.set(0, -25.5, 3.0);
+  skilletGrp.add(panHandle);
+
+  const panBowl = noShadow(new THREE.Mesh(panBodyGeo, panIronMat));
+  panBowl.rotation.x = Math.PI / 2;
+  panBowl.position.set(0, -37.5, 3.4);
+  skilletGrp.add(panBowl);
+
+  const panFood = noShadow(new THREE.Mesh(panFoodGeo, panSizzleMat));
+  panFood.rotation.x = Math.PI / 2;
+  panFood.position.set(0, -37.5, 5.2);
+  skilletGrp.add(panFood);
+
   skilletGrp.visible = false;
   rightArm.add(skilletGrp);
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, torsoY + 41.5, 0);
-  headGrp.rotation.x = -0.04;
+  headGrp.position.set(0, torsoY + 43.5, 0);
+  headGrp.rotation.x = PEOPLE3D_HEAD_TILT_X;
 
   const headCube = new THREE.Mesh(pool.headGeo, skinMat);
   headCube.userData.skipPbrShadowReceive = true;
@@ -145,31 +173,38 @@ export function buildChefWorker3D(
     false,
     false
   );
-  headGrp.add(face.neutralGrp, face.happyGrp, face.angryGrp, face.draggedGrp);
+  headGrp.add(
+    face.neutralGrp,
+    face.happyGrp,
+    face.angryGrp,
+    face.draggedGrp,
+    face.blinkGrp,
+    face.eatingGrp
+  );
 
-  ([-13.6, 13.6] as const).forEach((hx) => {
+  ([-13.0, 13.0] as const).forEach((hx) => {
     const tuft = noShadow(new THREE.Mesh(pool.hairSideGeo, hairMat));
     tuft.scale.set(1.0, 0.72, 0.78);
-    tuft.position.set(hx, 3.8, -2.0);
+    tuft.position.set(hx, 3.8, -1.6);
     headStaticGrp.add(tuft);
   });
   ([-3.6, 3.6] as const).forEach((mx) => {
     const mw = noShadow(new THREE.Mesh(pool.mustacheWingGeo, hairMat));
-    mw.position.set(mx, -4.6, 12.8);
+    mw.position.set(mx, -4.4, 9.8);
     headStaticGrp.add(mw);
   });
 
-  // Stepped blocky voxel chef toque
-  const toqueBand = new THREE.Mesh(pool.toqueBandGeo, pool.whiteMat);
-  toqueBand.position.set(0, 14.5, -0.4);
+  // Stepped voxel chef toque seated cleanly above brows
+  const toqueBand = new THREE.Mesh(pool.toqueBandGeo, hatMat);
+  toqueBand.position.set(0, 14.8, -0.3);
   headStaticGrp.add(toqueBand);
-  const toqueCrown = new THREE.Mesh(pool.beanieGeo, pool.whiteMat);
+  const toqueCrown = new THREE.Mesh(pool.beanieGeo, hatMat);
   toqueCrown.scale.set(1.06, 1.1, 1.04);
-  toqueCrown.position.set(0, 22.8, -0.4);
+  toqueCrown.position.set(0, 22.8, -0.3);
   headStaticGrp.add(toqueCrown);
-  const toqueTop = new THREE.Mesh(pool.toqueBandGeo, pool.whiteMat);
+  const toqueTop = new THREE.Mesh(pool.toqueBandGeo, hatMat);
   toqueTop.scale.set(0.84, 0.7, 0.84);
-  toqueTop.position.set(0, 29.8, -0.4);
+  toqueTop.position.set(0, 29.8, -0.3);
   headStaticGrp.add(toqueTop);
 
   mergeStaticMeshesByMaterial(headStaticGrp, trackGeo);
@@ -180,11 +215,13 @@ export function buildChefWorker3D(
   trayGrp.position.set(0, torsoY + 19.5, 17.5);
   const rimCol = new THREE.Color('#F59E0B');
   const trayRimMat = trackMat(
-    new THREE.MeshLambertMaterial({
-      color: rimCol.clone().multiplyScalar(0.24),
+    new THREE.MeshStandardMaterial({
+      color: rimCol,
       emissive: rimCol,
-      emissiveIntensity: 0.78,
-      toneMapped: false,
+      emissiveIntensity: 0.16,
+      roughness: 0.62,
+      metalness: 0.04,
+      envMapIntensity: 0.36,
     })
   );
   trayGrp.add(noShadow(new THREE.Mesh(pool.trayGeo, trayRimMat)));
@@ -204,6 +241,7 @@ export function buildChefWorker3D(
     rightLeg,
     leftArm,
     rightArm,
+    face,
     trayGrp,
     trayRimMat,
     skilletGrp,
@@ -220,7 +258,7 @@ export function buildStylistWorker3D(
 ): StylistWorker3DRig {
   const root = new THREE.Group();
   root.name = 'stylist_3d';
-  root.scale.setScalar(1.16);
+  root.scale.setScalar(1.24);
   const tiltGrp = new THREE.Group();
   tiltGrp.rotation.x = PEOPLE3D_STAND_TILT_X;
   root.add(tiltGrp);
@@ -239,49 +277,49 @@ export function buildStylistWorker3D(
   const shoeMat = pool.getClay('#8A4236');
 
   const leftLeg = buildChibiLegPivot(pool, skinMat, shoeMat, pool.creamMat, trackGeo);
-  leftLeg.position.set(-4.6, 26.0, 0);
+  leftLeg.position.set(-5.2, 27.0, 0);
   bodyGrp.add(leftLeg);
   const rightLeg = buildChibiLegPivot(pool, skinMat, shoeMat, pool.creamMat, trackGeo);
-  rightLeg.position.set(4.6, 26.0, 0);
+  rightLeg.position.set(5.2, 27.0, 0);
   bodyGrp.add(rightLeg);
 
-  const torsoY = 26.0;
+  const torsoY = 27.0;
   const torsoStaticGrp = new THREE.Group();
   const torso = new THREE.Mesh(pool.torsoGeo, terraMat);
-  torso.position.y = torsoY + 13.5;
+  torso.position.y = torsoY + 14.5;
   torsoStaticGrp.add(torso);
 
   const skirt = new THREE.Mesh(pool.skirtLowerGeo, terraMat);
-  skirt.position.y = torsoY + 2.5;
+  skirt.position.y = torsoY + 2.8;
   torsoStaticGrp.add(skirt);
 
   const apron = noShadow(new THREE.Mesh(pool.apronFrontGeo, pool.whiteMat));
   apron.scale.set(1.04, 0.94, 1.0);
-  apron.position.set(0, torsoY + 6.5, 7.6);
+  apron.position.set(0, torsoY + 7.2, 8.8);
   torsoStaticGrp.add(apron);
 
   const belt = noShadow(new THREE.Mesh(pool.beltGeo, pool.getClay('#E08A1E')));
   belt.scale.set(1.06, 1.05, 1.1);
-  belt.position.set(0, torsoY + 11.2, 0);
+  belt.position.set(0, torsoY + 12.2, 0);
   torsoStaticGrp.add(belt);
   const buckle = noShadow(new THREE.Mesh(pool.pocketGeo, pool.goldMat));
   buckle.scale.set(0.8, 0.72, 1.0);
-  buckle.position.set(0, torsoY + 11.2, 8.2);
+  buckle.position.set(0, torsoY + 12.2, 9.4);
   torsoStaticGrp.add(buckle);
 
   const neck = noShadow(new THREE.Mesh(pool.neckGeo, skinMat));
-  neck.position.set(0, torsoY + 28.8, 0);
+  neck.position.set(0, torsoY + 30.8, 0);
   torsoStaticGrp.add(neck);
   mergeStaticMeshesByMaterial(torsoStaticGrp, trackGeo);
   bodyGrp.add(torsoStaticGrp);
 
   const leftArm = buildChibiArmPivot(pool, terraMat, skinMat, pool.creamMat, true, trackGeo);
-  leftArm.position.set(-13.4, torsoY + 25.0, 0);
-  leftArm.rotation.z = 0.14;
+  leftArm.position.set(-15.6, torsoY + 26.6, 0);
+  leftArm.rotation.z = 0.16;
   bodyGrp.add(leftArm);
 
   const rightArm = buildChibiArmPivot(pool, terraMat, skinMat, pool.creamMat, true, trackGeo);
-  rightArm.position.set(13.4, torsoY + 25.0, 0);
+  rightArm.position.set(15.6, torsoY + 26.6, 0);
   rightArm.rotation.x = -0.8;
   bodyGrp.add(rightArm);
 
@@ -302,8 +340,8 @@ export function buildStylistWorker3D(
   rightArm.add(candleTray);
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, torsoY + 41.5, 0);
-  headGrp.rotation.x = -0.04;
+  headGrp.position.set(0, torsoY + 43.5, 0);
+  headGrp.rotation.x = PEOPLE3D_HEAD_TILT_X;
 
   const headCube = new THREE.Mesh(pool.headGeo, skinMat);
   headCube.userData.skipPbrShadowReceive = true;
@@ -319,35 +357,42 @@ export function buildStylistWorker3D(
     false,
     true
   );
-  headGrp.add(face.neutralGrp, face.happyGrp, face.angryGrp, face.draggedGrp);
+  headGrp.add(
+    face.neutralGrp,
+    face.happyGrp,
+    face.angryGrp,
+    face.draggedGrp,
+    face.blinkGrp,
+    face.eatingGrp
+  );
 
   const topHair = new THREE.Mesh(pool.hairTopGeo, hairMat);
-  topHair.position.set(0, 11.4, -0.4);
+  topHair.position.set(0, 12.0, -0.3);
   headStaticGrp.add(topHair);
   const backHair = noShadow(new THREE.Mesh(pool.hairBackGeo, hairDarkMat));
-  backHair.position.set(0, 1.5, -11.4);
+  backHair.position.set(0, 1.6, -8.6);
   headStaticGrp.add(backHair);
-  ([-13.6, 13.6] as const).forEach((sx) => {
+  ([-13.0, 13.0] as const).forEach((sx) => {
     const side = noShadow(new THREE.Mesh(pool.hairSideGeo, hairMat));
-    side.position.set(sx, 4.6, -2.4);
+    side.position.set(sx, 4.8, -1.8);
     headStaticGrp.add(side);
   });
   const bangL = noShadow(new THREE.Mesh(pool.hairBangGeo, hairMat));
-  bangL.position.set(-7.0, 9.6, 12.0);
+  bangL.position.set(-6.8, 10.6, 9.2);
   headStaticGrp.add(bangL);
   const bangR = noShadow(new THREE.Mesh(pool.hairBangGeo, hairMat));
   bangR.scale.set(0.84, 0.85, 1.0);
-  bangR.position.set(8.2, 10.0, 12.0);
+  bangR.position.set(8.0, 11.0, 9.2);
   headStaticGrp.add(bangR);
 
   const topBun = new THREE.Mesh(pool.bunGeo, hairMat);
   topBun.scale.set(1.18, 1.05, 1.12);
-  topBun.position.set(0, 19.2, -2.4);
+  topBun.position.set(0, 19.2, -1.8);
   headStaticGrp.add(topBun);
   const pin = noShadow(new THREE.Mesh(pool.penGeo, pool.goldMat));
   pin.scale.set(1.2, 3.6, 1.2);
   pin.rotation.z = Math.PI / 2 - 0.16;
-  pin.position.set(0, 19.4, -2.4);
+  pin.position.set(0, 19.4, -1.8);
   headStaticGrp.add(pin);
 
   mergeStaticMeshesByMaterial(headStaticGrp, trackGeo);

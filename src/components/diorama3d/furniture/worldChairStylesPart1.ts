@@ -2,14 +2,19 @@ import * as THREE from 'three';
 import { CHAIR_3D_SEAT_Y } from '../world1CameraMath';
 import { createRoundedBlockGeo } from '../world1LightingAndMats';
 import { WorldChairBuildParams } from './worldTableShapeSpecs';
+import { getWorldVisualDefinition } from '../../../worlds/worldVisualRegistry';
+import { mergeStaticMeshesByMaterial } from '../geometryBatchHelper';
 
 export function buildChairBaseAndArms(params: WorldChairBuildParams) {
   const { dir, theme, isFurnitureUpgraded, mats, shadowMat, cMats, shared, trackLocal } = params;
   const isAquatic = theme.id === 'underwater';
   const w = theme.worldNumber ?? 1;
   const { worldTheme } = theme;
-  const chairLegMat = mats.getSolid(mats.stylizedPbr ? '#8C5832' : worldTheme.chairLeg);
-  const chairWoodMat = mats.getSolid(mats.stylizedPbr ? '#A66E44' : worldTheme.chairWood);
+  const pbrPal = mats.stylizedPbr
+    ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette
+    : undefined;
+  const chairLegMat = mats.getSolid(pbrPal?.chairFrameLeg ?? worldTheme.chairLeg);
+  const chairWoodMat = mats.getSolid(pbrPal?.chairWood ?? worldTheme.chairWood);
   const goldMat = mats.getSolid('#FACC15');
 
   const cGrp = new THREE.Group();
@@ -20,6 +25,8 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
 
   const useUpgraded = isFurnitureUpgraded || isAquatic;
   const usePillSeat = useUpgraded && !isAquatic && (w === 6 || w === 11);
+
+  const staticFrameGrp = new THREE.Group();
 
   // 1. World-specific Legs
   if (useUpgraded && !isAquatic && w === 11) {
@@ -32,11 +39,11 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
       const runner = new THREE.Mesh(runnerGeo, steelLightMat);
       runner.rotation.z = Math.PI / 2;
       runner.position.set(0, 2.2, sz);
-      cGrp.add(runner);
+      staticFrameGrp.add(runner);
       ([-10, 10] as const).forEach((sx) => {
         const post = new THREE.Mesh(postGeo, steelMat);
         post.position.set(sx, 9.5, sz);
-        cGrp.add(post);
+        staticFrameGrp.add(post);
       });
     });
   } else if (useUpgraded && !isAquatic && w === 6) {
@@ -53,13 +60,13 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
       leg.position.set(fx * 1.05, 8.2, fz * 1.05);
       leg.rotation.z = fx < 0 ? -0.18 : 0.18;
       leg.rotation.x = fz < 0 ? 0.18 : -0.18;
-      cGrp.add(leg);
+      staticFrameGrp.add(leg);
 
       const cuff = new THREE.Mesh(ferruleGeo, goldMat);
       cuff.position.set(fx * 1.18, 2.4, fz * 1.18);
       cuff.rotation.z = leg.rotation.z;
       cuff.rotation.x = leg.rotation.x;
-      cGrp.add(cuff);
+      staticFrameGrp.add(cuff);
     });
   } else if (isAquatic) {
     // Aquatic brass nautical pedestal ring + 4 riveted struts
@@ -67,7 +74,7 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
     const ring = new THREE.Mesh(trackLocal(new THREE.TorusGeometry(12.5, 2.1, 8, 18)), brassMat);
     ring.rotation.x = Math.PI / 2;
     ring.position.y = 2.4;
-    cGrp.add(ring);
+    staticFrameGrp.add(ring);
     [
       [-9, -9],
       [9, -9],
@@ -76,7 +83,7 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
     ].forEach(([fx, fz]) => {
       const leg = new THREE.Mesh(shared.chairFootGeo, chairLegMat);
       leg.position.set(fx, 8, fz);
-      cGrp.add(leg);
+      staticFrameGrp.add(leg);
     });
   } else {
     const showGoldCuffs = useUpgraded && (w === 8 || w === 12);
@@ -91,11 +98,11 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
     ].forEach(([fx, fz]) => {
       const leg = new THREE.Mesh(shared.chairFootGeo, chairLegMat);
       leg.position.set(fx, 7.5, fz);
-      cGrp.add(leg);
+      staticFrameGrp.add(leg);
       if (cuffGeo) {
         const cuff = new THREE.Mesh(cuffGeo, goldMat);
         cuff.position.set(fx, 2.6, fz);
-        cGrp.add(cuff);
+        staticFrameGrp.add(cuff);
       }
     });
   }
@@ -131,9 +138,12 @@ export function buildChairBaseAndArms(params: WorldChairBuildParams) {
     ([-14, 14] as const).forEach((az) => {
       const rail = new THREE.Mesh(railGeo, railMat);
       rail.position.set(dir * 3, CHAIR_3D_SEAT_Y + 7, az);
-      cGrp.add(rail);
+      staticFrameGrp.add(rail);
     });
   }
+
+  mergeStaticMeshesByMaterial(staticFrameGrp, trackLocal);
+  cGrp.add(staticFrameGrp);
 
 
   return {

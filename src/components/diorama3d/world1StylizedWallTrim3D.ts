@@ -3,6 +3,7 @@ import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface StylizedWallTrim3DHandle {
   group: THREE.Group;
+  miniMenuGroup: THREE.Group | null;
   dispose: () => void;
 }
 
@@ -154,7 +155,8 @@ export function buildStylizedWallTrim3D(params: {
     group.add(railCap);
   });
 
-  // 5. Cozy Mini Back-Left Menu Chalkboard Plaque (nestled cleanly between left corner & Window 1)
+  // 5. Cozy Mini Back-Left Menu Chalkboard Plaque (unlocked at x17 decor beat)
+  let miniMenuGroup: THREE.Group | null = null;
   const firstWinX = winWorldXs[0] ?? leftX + 260;
   const gapLeft = leftX + 54;
   const gapRight = firstWinX - 96;
@@ -166,9 +168,11 @@ export function buildStylizedWallTrim3D(params: {
 
     const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(62, 78, 8)), woodDarkMat);
     frame.castShadow = true;
+    frame.userData.noMerge = true;
     menuGrp.add(frame);
 
     const rim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(56, 72, 9)), woodLightMat);
+    rim.userData.noMerge = true;
     menuGrp.add(rim);
 
     const menuTex = createMiniSpecialsChalkboardTex();
@@ -182,8 +186,10 @@ export function buildStylizedWallTrim3D(params: {
     );
     const board = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(48, 64)), boardMat);
     board.position.z = 4.9;
+    board.userData.noMerge = true;
     menuGrp.add(board);
 
+    miniMenuGroup = menuGrp;
     group.add(menuGrp);
   }
 
@@ -192,6 +198,7 @@ export function buildStylizedWallTrim3D(params: {
 
   return {
     group,
+    miniMenuGroup,
     dispose: () => {
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());

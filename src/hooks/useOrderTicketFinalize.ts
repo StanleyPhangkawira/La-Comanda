@@ -14,6 +14,7 @@ import {
   CookingTicket,
   CustomerParty,
   PlayerProgressState,
+  ShiftQuestEventDelta,
   TicketQuestion,
   VocabItem,
 } from '../types/game';
@@ -52,6 +53,7 @@ export interface UseOrderTicketFinalizeParams {
     currentShift: number,
     wasCorrectWithoutReveal: boolean
   ) => void;
+  onEmitQuestEvents?: (delta: ShiftQuestEventDelta) => void;
 }
 
 /**
@@ -77,6 +79,7 @@ export function useOrderTicketFinalize({
   currentShiftNumber,
   setProgress,
   onRecordWordSrs,
+  onEmitQuestEvents,
 }: UseOrderTicketFinalizeParams) {
   const captureWordsFromQuestion = useCallback(
     (question: TicketQuestion) => {
@@ -154,6 +157,7 @@ export function useOrderTicketFinalize({
 
       if (nextChainCount >= 2) {
         soundFX.playActionChain(nextChainCount);
+        onEmitQuestEvents?.({ chainsTriggered: 1 });
       }
 
       const nextCombo = Math.min(4, combo + 1);
@@ -213,6 +217,7 @@ export function useOrderTicketFinalize({
         ...prev,
         slots: nextSlots,
         floatingPopups: [...prev.floatingPopups, orderPopup],
+        shiftCash: (prev.shiftCash ?? 0) + orderPoints,
         chef: {
           ...prev.chef,
           orderQueue: [...prev.chef.orderQueue, ticket],
@@ -239,6 +244,7 @@ export function useOrderTicketFinalize({
       setMaxCombo,
       onRemoveWrongQuestion,
       onTriggerComboBurst,
+      onEmitQuestEvents,
     ]
   );
 
@@ -258,6 +264,7 @@ export function useOrderTicketFinalize({
 
       if (nextChainCount >= 2) {
         soundFX.playActionChain(nextChainCount);
+        onEmitQuestEvents?.({ chainsTriggered: 1 });
       }
 
       const nextCombo = Math.min(4, combo + 1);
@@ -296,6 +303,7 @@ export function useOrderTicketFinalize({
       );
       commitFloorState({
         ...prev,
+        shiftCash: (prev.shiftCash ?? 0) + orderPoints,
         floatingPopups: [
           ...prev.floatingPopups,
           createBadgeFloatingPopup(
@@ -342,6 +350,7 @@ export function useOrderTicketFinalize({
       setCombo,
       setMaxCombo,
       onTriggerComboBurst,
+      onEmitQuestEvents,
     ]
   );
 

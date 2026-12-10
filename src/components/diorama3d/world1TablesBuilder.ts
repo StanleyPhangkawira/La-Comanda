@@ -17,6 +17,7 @@ import {
 } from './world1TableDishes3D';
 import {
   computeTableDropHighlightVisual,
+  dimHexColor,
   TableBodySharedGeos,
 } from './world1TableMeshes3D';
 import {
@@ -28,6 +29,7 @@ import {
   getTableBundleDesiredKey,
   TableVisualBundle,
 } from './world1TableBundleBuilder';
+import { createTableUnlockFxManager } from './world1TableUnlockFx';
 
 export interface TableIntroDiffInfo {
   isOldStartingPhase: boolean;
@@ -145,22 +147,25 @@ export function buildWorld1TablesManager(
   });
 
   const bundles = new Map<number, TableVisualBundle>();
+  const prevLockedBySlot = new Map<number, boolean>();
+  const unlockFxMgr = createTableUnlockFxManager(group, mats);
 
-  const getChairMaterials = (seatColor: BistroColor | null) => {
+  const getChairMaterials = (seatColor: BistroColor | null, isLocked = false) => {
     const colorTheme = seatColor ? BISTRO_COLOR_THEMES[seatColor] : null;
+    const tint = (hex: string) => (isLocked ? dimHexColor(hex, 0.46) : hex);
     if (!colorTheme && mats.stylizedPbr) {
       return {
-        top: mats.getSolid('#F5E9D6'),
-        front: mats.getSolid('#DEC9AD'),
-        shadow: mats.getSolid('#C2A684'),
-        highlight: mats.getSolid('#FFFBF2'),
+        top: mats.getSolid(tint('#F5E9D6')),
+        front: mats.getSolid(tint('#DEC9AD')),
+        shadow: mats.getSolid(tint('#C2A684')),
+        highlight: mats.getSolid(tint('#FFFBF2')),
       };
     }
     return {
-      top: mats.getSolid(colorTheme ? colorTheme.clothHex : worldTheme.emptyChairTop),
-      front: mats.getSolid(colorTheme ? colorTheme.trimHex : worldTheme.emptyChairFront),
-      shadow: mats.getSolid(colorTheme ? colorTheme.darkHex : worldTheme.emptyChairShadow),
-      highlight: mats.getSolid(colorTheme ? colorTheme.badgeBg : worldTheme.emptyChairHighlight),
+      top: mats.getSolid(tint(colorTheme ? colorTheme.clothHex : worldTheme.emptyChairTop)),
+      front: mats.getSolid(tint(colorTheme ? colorTheme.trimHex : worldTheme.emptyChairFront)),
+      shadow: mats.getSolid(tint(colorTheme ? colorTheme.darkHex : worldTheme.emptyChairShadow)),
+      highlight: mats.getSolid(tint(colorTheme ? colorTheme.badgeBg : worldTheme.emptyChairHighlight)),
     };
   };
 
@@ -198,6 +203,21 @@ export function buildWorld1TablesManager(
   };
 
   let lastElapsedSec = 0;
+  const activeIds = new Set<number>();
+  const outlineOpts: {
+    active: boolean;
+    dt: number;
+    elapsedSec: number;
+    solid?: boolean;
+    fillHex?: string;
+    strokeHex?: string;
+    fillOpacity?: number;
+    strokeWidth?: number;
+  } = {
+    active: false,
+    dt: 0,
+    elapsedSec: 0,
+  };
 
   const sync = ({
     slots,
@@ -214,10 +234,18 @@ export function buildWorld1TablesManager(
         ? Math.min(0.05, Math.max(0.001, elapsedSec - lastElapsedSec))
         : 0.016;
     lastElapsedSec = elapsedSec;
-    const activeIds = new Set<number>();
+    activeIds.clear();
 
     slots.forEach((slot) => {
       activeIds.add(slot.slotIndex);
+      const wasLocked = prevLockedBySlot.get(slot.slotIndex);
+      const nowLocked = Boolean(slot.isLocked);
+      prevLockedBySlot.set(slot.slotIndex, nowLocked);
+      const elevYForFx = resolveTableSurfaceElevationY(slot, topology);
+      if (!dropHighlight?.isStartingPeriod && wasLocked === true && !nowLocked) {
+        unlockFxMgr.spawnAt(slot.x, slot.y, elevYForFx);
+      }
+
       const desiredKey = getTableBundleDesiredKey(slot, slots, isFurnitureUpgraded);
       let bundle = bundles.get(slot.slotIndex);
       if (!bundle || bundle.key !== desiredKey) {
@@ -252,7 +280,7 @@ export function buildWorld1TablesManager(
         const nextStreak = slot.seatStreaks?.[sIdx] ?? 0;
         if (node.seatColor !== nextColor) {
           node.seatColor = nextColor;
-          const cMats = getChairMaterials(nextColor);
+          const cMats = getChairMaterials(nextColor, Boolean(slot.isLocked));
           node.cushionTopMesh.material = cMats.top;
           node.cushionFrontMesh.material = cMats.front;
           node.backRestMesh.material = cMats.shadow;
@@ -269,11 +297,12 @@ export function buildWorld1TablesManager(
       });
 
       const isBar = isCounterBarSlot(slot);
+      const isLocked = Boolean(slot.isLocked);
       const isEmpty = slot.state === 'EMPTY';
       const isDirty = slot.state === 'DIRTY';
-      const isDecorated = !isBar && Boolean(slot.isDecorated || forceStylizedTables);
-      bundle.centerpieceGroup.visible = isEmpty && !isDecorated;
-      bundle.stylistGroup.visible = isDecorated && !isDirty;
+      const isDecorated = !isBar && !isLocked && Boolean(slot.isDecorated || forceStylizedTables);
+      bundle.centerpieceGroup.visible = isEmpty && !isDecorated && !isLocked;
+      bundle.stylistGroup.visible = isDecorated && !isDirty && !isLocked;
       if (bundle.stylistGroup.visible) {
         const flicker = 0.92 + Math.sin(elapsedSec * 9.5 + slot.slotIndex) * 0.14;
         for (let f = 0; f < bundle.stylistFlameMeshes.length; f++) {
@@ -294,7 +323,15 @@ export function buildWorld1TablesManager(
         const lo = outlineVisual.layoutOverride;
         bundle.dropOutline.setLayout(lo.width, lo.height, lo.offsetX, lo.offsetZ, lo.radius);
       }
-      bundle.dropOutline.update({ ...outlineVisual, dt, elapsedSec });
+      outlineOpts.active = outlineVisual.active;
+      outlineOpts.dt = dt;
+      outlineOpts.elapsedSec = elapsedSec;
+      outlineOpts.solid = outlineVisual.solid;
+      outlineOpts.fillHex = outlineVisual.fillHex;
+      outlineOpts.strokeHex = outlineVisual.strokeHex;
+      outlineOpts.fillOpacity = outlineVisual.fillOpacity;
+      outlineOpts.strokeWidth = outlineVisual.strokeWidth;
+      bundle.dropOutline.update(outlineOpts);
 
       // For Counter Bar stools, resolve the owning lead slot so each stool renders its own guest's dish
       const dishOwnerSlot = isBar
@@ -348,12 +385,17 @@ export function buildWorld1TablesManager(
       });
     });
 
-    Array.from(bundles.keys()).forEach((id) => {
-      if (!activeIds.has(id)) removeBundle(id);
-    });
+    for (const id of bundles.keys()) {
+      if (!activeIds.has(id)) {
+        removeBundle(id);
+        prevLockedBySlot.delete(id);
+      }
+    }
+    unlockFxMgr.update(dt);
   };
 
   const dispose = () => {
+    unlockFxMgr.dispose();
     Array.from(bundles.keys()).forEach(removeBundle);
     decalPool.dispose();
     sharedGeos.forEach((g) => g.dispose());

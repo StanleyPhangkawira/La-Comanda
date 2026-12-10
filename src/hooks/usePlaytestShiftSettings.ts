@@ -21,6 +21,7 @@ export function usePlaytestShiftSettings() {
   const [playtestInfPatience, setPlaytestInfPatience] = useState<boolean>(true);
   const [playtestAutoFill, setPlaytestAutoFill] = useState<boolean>(true);
   const [playtestSpeed, setPlaytestSpeed] = useState<1 | 2>(1);
+  const [playtestAllUpgrades, setPlaytestAllUpgrades] = useState<boolean>(false);
   const [playtestBarOpen, setPlaytestBarOpen] = useState<boolean>(true);
 
   const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
@@ -29,24 +30,68 @@ export function usePlaytestShiftSettings() {
       if (saved === 'THREE_D' || saved === 'THREE_D_PBR') {
         return saved;
       }
-      return 'THREE_D';
+      return 'THREE_D_PBR';
     } catch {
-      return 'THREE_D';
+      return 'THREE_D_PBR';
     }
   });
 
-  const handleToggleVisualStyle = useCallback(() => {
+  const [experimentalWorldMode, setExperimentalWorldMode] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('la_comanda_exp_world_v1');
+      if (saved === '0') return false;
+      return true;
+    } catch {
+      return true;
+    }
+  });
+
+  const persistVisualPair = (nextStyle: ShiftVisualStyle, nextExp: boolean) => {
+    setVisualStyle(nextStyle);
+    setExperimentalWorldMode(nextExp);
+    try {
+      window.localStorage.setItem('la_comanda_visual_style_v2', nextStyle);
+      window.localStorage.setItem('la_comanda_exp_world_v1', nextExp ? '1' : '0');
+    } catch {
+      // Ignore storage write errors
+    }
+  };
+
+  const handleToggleExperimentalWorldMode = useCallback(() => {
     soundFX.playUiClick();
-    setVisualStyle((prev) => {
-      const next: ShiftVisualStyle = prev === 'THREE_D_PBR' ? 'THREE_D' : 'THREE_D_PBR';
+    setExperimentalWorldMode((prev) => {
+      const next = !prev;
       try {
-        window.localStorage.setItem('la_comanda_visual_style_v2', next);
+        window.localStorage.setItem('la_comanda_exp_world_v1', next ? '1' : '0');
       } catch {
         // Ignore storage write errors
       }
       return next;
     });
   }, []);
+
+  const handleCycleVisualMode = useCallback(
+    (allowExp: boolean) => {
+      soundFX.playUiClick();
+      if (!allowExp) {
+        const nextStyle: ShiftVisualStyle = visualStyle === 'THREE_D_PBR' ? 'THREE_D' : 'THREE_D_PBR';
+        persistVisualPair(nextStyle, experimentalWorldMode);
+        return;
+      }
+      if (visualStyle === 'THREE_D') {
+        persistVisualPair('THREE_D_PBR', false);
+      } else if (!experimentalWorldMode) {
+        persistVisualPair('THREE_D_PBR', true);
+      } else {
+        persistVisualPair('THREE_D', false);
+      }
+    },
+    [visualStyle, experimentalWorldMode]
+  );
+
+  const handleToggleVisualStyle = useCallback(() => {
+    handleCycleVisualMode(false);
+  }, [handleCycleVisualMode]);
 
   const handleToggleUnlockAll = useCallback(() => {
     setUnlockAllLevels((prev) => {
@@ -93,9 +138,14 @@ export function usePlaytestShiftSettings() {
     setPlaytestAutoFill,
     playtestSpeed,
     setPlaytestSpeed,
+    playtestAllUpgrades,
+    setPlaytestAllUpgrades,
     playtestBarOpen,
     setPlaytestBarOpen,
     visualStyle,
     handleToggleVisualStyle,
+    handleCycleVisualMode,
+    experimentalWorldMode,
+    handleToggleExperimentalWorldMode,
   };
 }

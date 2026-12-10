@@ -11,7 +11,7 @@ import {
   ARCHETYPE_RULES,
   createInitialSeatedSlots,
 } from '../tableProgression';
-import { FloorTickContext } from './tickContext';
+import { FloorTickContext, bumpQuestEvent } from './tickContext';
 import {
   computeWorldSeatingDrainMultiplier,
   getSeatOffsetsForTableSlot,
@@ -164,10 +164,14 @@ export function tickSeatedTables(
 
     let photoPending = party.photoPending;
     let photoCooldownSec = party.photoCooldownSec;
+    const blockingStateForPhoto =
+      Boolean(party.wantsTapas && !party.tapasServed) ||
+      (party.phase === 'READY_TO_ORDER' && party.orderStatus === 'WAITING_ORDER');
     if (
       arch.asksForPhotos &&
       !party.photoCompleted &&
       !photoPending &&
+      !blockingStateForPhoto &&
       party.phase !== 'EATING' &&
       party.phase !== 'WAITING_DESSERT' &&
       party.phase !== 'EATING_DESSERT' &&
@@ -271,6 +275,9 @@ export function tickSeatedTables(
         const checkoutTips = party.pendingCheckoutTips ?? Math.floor(20 / 6);
         ctx.scoreDelta += totalBill;
         ctx.tipsDelta += checkoutTips;
+        if (party.hearts >= 5) {
+          bumpQuestEvent(ctx, 'satisfiedParties', 1);
+        }
         soundEvents.push(() => soundFX.playChaChing());
 
         const seats = getSeatOffsetsForTableSlot(slot);
@@ -356,6 +363,9 @@ export function tickSeatedTables(
         const checkoutTips = (party.pendingCheckoutTips ?? Math.floor(20 / 6)) + sideTip;
         ctx.scoreDelta += totalBill;
         ctx.tipsDelta += checkoutTips;
+        if (party.hearts >= 5) {
+          bumpQuestEvent(ctx, 'satisfiedParties', 1);
+        }
         soundEvents.push(() => soundFX.playChaChing());
 
         const seats = getSeatOffsetsForTableSlot(slot);

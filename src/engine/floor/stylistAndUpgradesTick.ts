@@ -20,6 +20,7 @@ import {
 } from '../floorSimHelpers';
 import { getBalancedPartyIntervalMs } from '../tableProgression';
 import { stepPatioWeatherAndAwning } from '../worldMechanics';
+import { getStationCooldownMultiplier } from '../inLevelUpgrades';
 import { FloorTickContext } from './tickContext';
 
 export interface WaitingQueueTickParams {
@@ -196,7 +197,9 @@ export function tickStylistAndUpgrades(
     if (ctx.vinylActiveSec > 0) {
       ctx.vinylActiveSec = Math.max(0, ctx.vinylActiveSec - dt);
       if (ctx.vinylActiveSec <= 0 && ctx.vinylUsesRemaining > 0) {
-        ctx.vinylCooldownSec = VINYL_COOLDOWN_SEC;
+        ctx.vinylCooldownSec =
+          VINYL_COOLDOWN_SEC *
+          getStationCooldownMultiplier(ctx.inLevelUpgrades?.vinylCdTier ?? 0);
       }
     } else if (ctx.vinylCooldownSec > 0) {
       ctx.vinylCooldownSec = Math.max(0, ctx.vinylCooldownSec - activeDeviceDt);

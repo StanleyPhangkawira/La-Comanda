@@ -6,6 +6,7 @@ import { createRoundedBlockGeo } from './world1LightingAndMats';
 import type { ArchPropsBuildContext } from './world1ArchWindowsAndSconces';
 import { createCurvedBotanicalLeafGeo } from './world1ScenicWindowMesh';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 
 function makeDoorSignTexture(label: string, bgHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -44,7 +45,8 @@ export interface ArchPlantersAndDoorResult {
  */
 export function buildArchPlantersAndDoor(
   ctx: ArchPropsBuildContext,
-  customLayout?: CustomRoomLayout | null
+  customLayout?: CustomRoomLayout | null,
+  skipCornerPlanters = false
 ): ArchPlantersAndDoorResult {
   const {
     group,
@@ -74,10 +76,13 @@ export function buildArchPlantersAndDoor(
   const { worldTheme } = theme;
   const coords = getDioramaStationCoords(roomSize, customLayout);
   const isStylized = Boolean(mats.stylizedPbr);
+  const pbrPal = isStylized
+    ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette
+    : undefined;
   const potDarkMat = isStylized
     ? trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#BF633A'),
+          color: new THREE.Color(pbrPal?.potDark ?? worldTheme.potDark),
           roughness: 0.36,
           metalness: 0.04,
           envMapIntensity: 0.62,
@@ -87,7 +92,7 @@ export function buildArchPlantersAndDoor(
   const potRimMat = isStylized
     ? trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#D97E52'),
+          color: new THREE.Color(pbrPal?.potRim ?? worldTheme.potRim),
           roughness: 0.32,
           metalness: 0.04,
           envMapIntensity: 0.68,
@@ -99,7 +104,7 @@ export function buildArchPlantersAndDoor(
   const effLeafDarkMat = isStylized
     ? trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#2B742E'),
+          color: new THREE.Color(pbrPal?.leafDark ?? worldTheme.leafDark),
           roughness: 0.48,
           metalness: 0.02,
           envMapIntensity: 0.46,
@@ -109,7 +114,7 @@ export function buildArchPlantersAndDoor(
   const effLeafMidMat = isStylized
     ? trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#4A9C3B'),
+          color: new THREE.Color(pbrPal?.leafMid ?? worldTheme.leafMid),
           roughness: 0.42,
           metalness: 0.02,
           envMapIntensity: 0.52,
@@ -119,7 +124,7 @@ export function buildArchPlantersAndDoor(
   const effLeafLightMat = isStylized
     ? trackMat(
         new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#80C94F'),
+          color: new THREE.Color(pbrPal?.leafLight ?? worldTheme.leafLight),
           roughness: 0.38,
           metalness: 0.02,
           envMapIntensity: 0.58,
@@ -158,6 +163,7 @@ export function buildArchPlantersAndDoor(
   const bloomGeo = trackGeo(new THREE.SphereGeometry(4.4, 8, 6));
   const planterShadowGeo = trackGeo(new THREE.PlaneGeometry(82, 62));
 
+  if (!skipCornerPlanters) {
   coords.planters.forEach(({ pid, x, y }) => {
     let [wx, , wz] = canonToWorld3D(x, y, 0);
     // Keep front-left planter clear of L-Lounge notch when that shape is active
@@ -327,6 +333,7 @@ export function buildArchPlantersAndDoor(
 
     group.add(pGrp);
   });
+  }
 
   // 7. 3D ENTRANCE DOOR (Bottom-Left Carpet Threshold)
   const [doorWx, , doorWz] = canonToWorld3D(coords.doorX, coords.doorY, 0);

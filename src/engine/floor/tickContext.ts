@@ -4,10 +4,12 @@ import {
   ChefWorkerState,
   CookingTicket,
   CustomerParty,
+  InLevelUpgradesState,
   LevelConfig,
   PackagingOrderState,
   PatioWeatherState,
   ServerWorkerState,
+  ShiftQuestEventDelta,
   TableSlot,
 } from '../../types/game';
 import { ResolvedUpgradeEffects } from '../../utils/progressStorage';
@@ -69,6 +71,7 @@ export interface FloorTickContext {
   vinylUsesRemaining: number;
   vinylActiveSec: number;
   vinylCooldownSec: number;
+  inLevelUpgrades?: InLevelUpgradesState;
   stylistAvailable: boolean;
   stylistUsedCount: number;
   stylistMaxPerShift: number;
@@ -89,6 +92,7 @@ export interface FloorTickContext {
   tipsDelta: number;
   servedDelta: number;
   soundEvents: Array<() => void>;
+  questEvents: ShiftQuestEventDelta;
   openMenuSlot: number | null;
   openPhoneMenu: boolean;
   openWiringModal: boolean;
@@ -99,4 +103,13 @@ export interface FloorTickContext {
     rng: () => number
   ) => ActivePhoneCall;
   advanceChain: (type: ChainActionType) => void;
+}
+
+export function bumpQuestEvent(
+  ctx: FloorTickContext,
+  key: keyof ShiftQuestEventDelta,
+  amount: number = 1
+): void {
+  if (amount <= 0) return;
+  ctx.questEvents[key] = (ctx.questEvents[key] ?? 0) + amount;
 }

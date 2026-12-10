@@ -312,6 +312,8 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       allowOrbitInspect,
       tableEditorMode,
       stylizedPbrPrototype: Boolean(p.stylizedPbrPrototype),
+      experimentalWorldMode: p.experimentalWorldMode ?? true,
+      workerOutfitId: p.workerOutfitId ?? 'classic',
       resetCameraSignal,
       isFloorUpgraded: upgradeFlags.isFloorUpgraded,
       isCarpetUpgraded: upgradeFlags.isCarpetUpgraded,
@@ -396,7 +398,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
 
   const use3DCharacters =
     p.peopleMode === '3D' ||
-    (Boolean(p.stylizedPbrPrototype) && worldNumber === 1 && !bonusThemeId);
+    (Boolean(p.stylizedPbrPrototype) && !bonusThemeId);
 
   return (
     <div

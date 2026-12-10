@@ -15,7 +15,8 @@ import { getTableBadgeCoords } from '../../shiftTicketHelpers';
 import { ARCHETYPE_RULES } from '../../tableProgression';
 import { getBarGroupCenterX, transitionBarGroupState } from '../../counterBarLogic';
 import { computeWorldSeatingTipMultiplier, getBusCleanDurationForSlot } from '../../worldMechanics';
-import { FloorTickContext } from '../tickContext';
+import { getStationCooldownMultiplier } from '../../inLevelUpgrades';
+import { FloorTickContext, bumpQuestEvent } from '../tickContext';
 import { getServerTaskDestination, isServerTaskValid } from './serverTaskDispatch';
 
 export function serveTableSlotTray(
@@ -89,7 +90,8 @@ export function stepServerWaitCompletion(ctx: FloorTickContext, task: ServerTask
     }
   } else if (task.type === 'USE_PODIUM') {
     ctx.podiumActiveSec = 0;
-    ctx.podiumCooldownSec = PODIUM_RECHARGE_SEC;
+    ctx.podiumCooldownSec =
+      PODIUM_RECHARGE_SEC * getStationCooldownMultiplier(ctx.inLevelUpgrades?.podiumCdTier ?? 0);
     ctx.waitingQueue = ctx.waitingQueue.map((p, wIdx) => {
       const wy =
         roomCoords.waitingSlotY[wIdx] ??
@@ -109,6 +111,7 @@ export function stepServerWaitCompletion(ctx: FloorTickContext, task: ServerTask
     const s = slots[task.slotIndex];
     if (s?.state === 'DIRTY') {
       advanceChain('BUS');
+      bumpQuestEvent(ctx, 'tablesBussed', 1);
       const busBase = Math.floor(45 / 6);
       ctx.scoreDelta += busBase + upgradeEffects.busBonusPoints;
       ctx.tipsDelta += Math.floor((6 * upgradeEffects.tipMultiplier) / 6);
@@ -219,7 +222,9 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
     if (!server.carryingDrink) {
       server.carryingDrink = true;
       ctx.coolerReady = false;
-      ctx.coolerCooldownSec = upgradeEffects.drinkCooldownSec;
+      ctx.coolerCooldownSec =
+        upgradeEffects.drinkCooldownSec *
+        getStationCooldownMultiplier(ctx.inLevelUpgrades?.coolerCdTier ?? 0);
       soundEvents.push(() => soundFX.playTrayPickup());
       if (isServerTaskValid(ctx, task)) {
         const dest = getServerTaskDestination(
@@ -258,6 +263,7 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           },
         };
         soundEvents.push(() => soundFX.playDrinkServe());
+        bumpQuestEvent(ctx, 'drinksServed', 1);
         const badgePt = getTableBadgeCoords(slot);
         floatingPopups.push(
           createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1 ❄', 'heart')
@@ -312,6 +318,7 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           },
         };
         soundEvents.push(() => soundFX.playDessertServe());
+        bumpQuestEvent(ctx, 'treatsServed', 1);
         const badgePt = getTableBadgeCoords(slot);
         floatingPopups.push(createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1', 'gold'));
       }
@@ -366,6 +373,7 @@ export function handleDirectTableTaskArrival(ctx: FloorTickContext, task: Server
           },
         };
         soundEvents.push(() => soundFX.playTapasServe());
+        bumpQuestEvent(ctx, 'treatsServed', 1);
         const badgePt = getTableBadgeCoords(slot);
         floatingPopups.push(createBadgeFloatingPopup(badgePt.x, badgePt.y, 'heart', '+1', 'gold'));
       }

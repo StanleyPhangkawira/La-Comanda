@@ -8,6 +8,7 @@ import {
   CustomerParty,
   GameScreen,
   ShiftMistakeRecord,
+  ShiftQuestEventDelta,
   TableSlot,
   TicketQuestion,
   VocabItem,
@@ -59,6 +60,8 @@ export interface UseOrderTicketControllerArgs {
   discoveredIdsRef: React.MutableRefObject<string[]>;
   tipsBalance?: number;
   onSpendTips?: (amount: number) => void;
+  revealTokens?: number;
+  onSpendRevealToken?: () => boolean;
   onAddDiscoveredWords: (newIds: string[], newlyFound: VocabItem[]) => void;
   onRecordWrongQuestion: (question: TicketQuestion) => void;
   onRecordInspectorPriorityQuestion?: (question: TicketQuestion) => void;
@@ -71,6 +74,8 @@ export interface UseOrderTicketControllerArgs {
     currentShift: number,
     wasCorrectWithoutReveal: boolean
   ) => void;
+  onEmitQuestEvents?: (delta: ShiftQuestEventDelta) => void;
+  onObjectiveAnswerOutcome?: (isCorrect: boolean) => void;
 }
 
 export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
@@ -110,6 +115,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     discoveredIdsRef,
     tipsBalance = 0,
     onSpendTips,
+    revealTokens = 0,
+    onSpendRevealToken,
     onAddDiscoveredWords,
     onRecordWrongQuestion,
     onRecordInspectorPriorityQuestion,
@@ -118,6 +125,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onTriggerComboBurst,
     currentShiftNumber,
     onRecordWordSrs,
+    onEmitQuestEvents,
+    onObjectiveAnswerOutcome,
   } = args;
 
   const [clozeInput, setClozeInput] = useState<string>('');
@@ -206,6 +215,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onTriggerComboBurst,
     currentShiftNumber,
     onRecordWordSrs,
+    onEmitQuestEvents,
   });
 
   const { handleRevealWrongAnswer, handleCluelessReveal } = useOrderTicketReveal({
@@ -221,6 +231,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     setScore,
     tipsBalance,
     onSpendTips,
+    revealTokens,
+    onSpendRevealToken,
     setCombo,
     setWrongAnswersCount,
     onRecordShiftMistake,
@@ -262,6 +274,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       ) => {
         soundFX.playWrongPenalty();
         setWrongAnswersCount((c) => c + 1);
+        onObjectiveAnswerOutcome?.(false);
         setIsPenaltyLocked(true);
         setCombo(1);
         onRecordWrongQuestion(question);
@@ -368,6 +381,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
 
         if (isCorrectBlank) {
           setCorrectAnswersCount((c) => c + 1);
+          onObjectiveAnswerOutcome?.(true);
+          onEmitQuestEvents?.({ correctAnswers: 1 });
           const nextFilled = [...filledBlanks, currentBlank.correctAnswer];
           setFilledBlanks(nextFilled);
           setFeedbackBanner(null);
@@ -392,6 +407,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       const validation = validateSpanishAnswer(submittedAnswer, question);
       if (validation.isCorrect) {
         setCorrectAnswersCount((c) => c + 1);
+        onObjectiveAnswerOutcome?.(true);
+        onEmitQuestEvents?.({ correctAnswers: 1 });
         advanceOrFinalizeTableOrder();
       } else {
         const accentNote = validation.strictAccentError ? 'Watch the accent mark! ' : '';
@@ -429,6 +446,8 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       setWrongAnswersCount,
       setCombo,
       setCorrectAnswersCount,
+      onEmitQuestEvents,
+      onObjectiveAnswerOutcome,
     ]
   );
 

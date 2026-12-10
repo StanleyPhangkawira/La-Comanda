@@ -1,7 +1,7 @@
 import type { FloorSimStore } from '../floorSimStore';
 import type { DrinkTarget } from '../../components/floor/floorCoords';
 import type { PanelScreenAnchor } from '../../components/PowerOutageOverlay';
-import type { SeatedCustomer } from '../../types/game';
+import type { InLevelUpgradeAction, SeatedCustomer } from '../../types/game';
 
 /** Discrete interactive floor selections and armed tool states shared within an active shift. */
 export interface ShiftSelectionState {
@@ -46,6 +46,7 @@ export interface ShiftFloorActions {
   onDragServePackaging?: (ticketId: string) => void;
   onUseAwning?: () => void;
   onSkipStartingPeriod?: () => void;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
 }
 
 export interface ShiftContextValue {

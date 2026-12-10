@@ -20,13 +20,11 @@ import {
   createStylizedWallArtTextures,
 } from './world1StylizedWallArt3D';
 import {
-  buildStylizedWallTrim3D,
-  StylizedWallTrim3DHandle,
-} from './world1StylizedWallTrim3D';
-import {
   buildStylizedRoomLightingOverlay,
   StylizedRoomLightingOverlayHandle,
 } from './world1StylizedLightingOverlay';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
+import type { WorldArchPluginHandle } from '../../worlds/worldVisualTypes';
 
 export interface World1ArchPropsUpdateState {
   isDecorUpgraded: boolean;
@@ -51,6 +49,7 @@ export interface BuildWorld1ArchPropsOptions {
   roomSize?: DioramaRoomSize;
   customShape?: CustomRoomShape | null;
   customLayout?: CustomRoomLayout | null;
+  experimentalWorldMode?: boolean;
 }
 
 export function buildWorld1ArchProps(
@@ -58,10 +57,16 @@ export function buildWorld1ArchProps(
   theme: Diorama2DThemeSpec = getDioramaThemeForWorld(1),
   options: BuildWorld1ArchPropsOptions = {}
 ): World1ArchPropsHandle {
-  const { roomSize = 'STANDARD', customShape = null, customLayout = null } = options;
+  const {
+    roomSize = 'STANDARD',
+    customShape = null,
+    customLayout = null,
+    experimentalWorldMode = true,
+  } = options;
   const { worldTheme, layoutMode } = theme;
+  const worldVisual = getWorldVisualDefinition(theme.id, experimentalWorldMode);
   const roomShape: CustomRoomShape = customShape ?? theme.roomShape;
-  const isOpenAir = layoutMode === 'OPEN_AIR';
+  const isOpenAir = layoutMode === 'OPEN_AIR' && !worldVisual.forceIndoorCourtyardWalls;
   const isAquatic = theme.id === 'underwater';
   const dims = getActive3DRoomDims(roomSize, customLayout);
   const group = new THREE.Group();
@@ -149,12 +154,46 @@ export function buildWorld1ArchProps(
   };
 
   let stylizedLightingOverlay: StylizedRoomLightingOverlayHandle | null = null;
-  let stylizedWallTrim: StylizedWallTrim3DHandle | null = null;
+  let stylizedWallTrim: {
+    group: THREE.Group;
+    miniMenuGroup?: THREE.Group | null;
+    dispose: () => void;
+  } | null = null;
+  let customArchHandle: WorldArchPluginHandle | null = null;
   let kitchenHoodDisposable: { dispose: () => void } | null = null;
   const stylizedArtDisposables: Array<() => void> = [];
 
   // 1-5. INDOOR WALL FIXTURES (Omitted on OPEN_AIR worlds & bespoke Aquatic dome)
-  if (!isOpenAir && !isAquatic) {
+  const customArchResult =
+    !isOpenAir && !isAquatic
+      ? worldVisual.buildCustomArch?.({
+          mats,
+          theme,
+          leftX,
+          rightX,
+          backZ,
+          frontZ,
+          roomW,
+          roomD,
+          usePbr: Boolean(mats.stylizedPbr),
+        }) ?? null
+      : null;
+
+  if (!isOpenAir && !isAquatic && customArchResult) {
+    customArchHandle = customArchResult.arch;
+    group.add(customArchHandle.group);
+    if (mats.stylizedPbr && customArchResult.includeSunlitOverlay) {
+      stylizedLightingOverlay = buildStylizedRoomLightingOverlay({
+        leftX,
+        rightX,
+        backZ,
+        frontZ,
+        winWorldXs: customArchResult.sunlitWindowXs ?? [leftX + roomW * 0.14, leftX + roomW * 0.58],
+        warmGlowTex: mats.warmGlowTex,
+      });
+      group.add(stylizedLightingOverlay.group);
+    }
+  } else if (!isOpenAir && !isAquatic) {
     const { backChamfer, sidePlaqueUs, kitchenBackWx, winWorldXs } = buildArchWindowsAndSconces(ctx);
 
     // 3. FOUR 3D SIDE-WALL FRAMED ART PLAQUES (Stepped Mitered Frames + Painterly Art in Stylized PBR)
@@ -196,6 +235,8 @@ export function buildWorld1ArchProps(
             shadowMat,
           });
           stylizedArtDisposables.push(builtArt.dispose);
+          // Secondary side-wall art plaques unlock at x17 (isDecorUpgraded) for PBR progression parity
+          if (idx === 1) upgradedNodes.push(builtArt.group);
           group.add(builtArt.group);
           return;
         }
@@ -211,17 +252,22 @@ export function buildWorld1ArchProps(
       });
     });
 
-    // Real 3D wood wall moldings, corner trim, mini menu & sunlit floor overlay in Stylized PBR mode
+    // Real 3D wall moldings & sunlit floor overlay in Stylized PBR mode
     if (mats.stylizedPbr) {
-      stylizedWallTrim = buildStylizedWallTrim3D({
-        leftX,
-        rightX,
-        backZ,
-        frontZ,
-        winWorldXs,
-      });
-      group.add(stylizedWallTrim.group);
-
+      stylizedWallTrim =
+        worldVisual.buildIndoorWallTrim?.({
+          leftX,
+          rightX,
+          backZ,
+          frontZ,
+          winWorldXs,
+        }) ?? null;
+      if (stylizedWallTrim) {
+        if (stylizedWallTrim.miniMenuGroup) {
+          upgradedNodes.push(stylizedWallTrim.miniMenuGroup);
+        }
+        group.add(stylizedWallTrim.group);
+      }
       stylizedLightingOverlay = buildStylizedRoomLightingOverlay({
         leftX,
         rightX,
@@ -233,10 +279,31 @@ export function buildWorld1ArchProps(
       group.add(stylizedLightingOverlay.group);
     }
 
-    // 4. DECORATIVE PORCELAIN WALL PLATES (Upgraded Decor Only — placed cleanly between windows)
+    // 4. DECORATIVE PORCELAIN WALL PLATES (Upgraded Decor Only — x17 beat, glazed PBR in Stylized mode)
     const plateGeo = trackGeo(new THREE.CylinderGeometry(24, 24, 6, 20));
     const plateRingGeo = trackGeo(new THREE.TorusGeometry(16, 2.2, 8, 20));
+    const plateOuterRimGeo = mats.stylizedPbr ? trackGeo(new THREE.TorusGeometry(23.5, 1.8, 8, 24)) : null;
     const plateCenterGeo = trackGeo(new THREE.CylinderGeometry(7, 7, 7, 14));
+    const plateBaseMat = mats.stylizedPbr
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#FFFBF2'),
+            roughness: 0.18,
+            metalness: 0.04,
+            envMapIntensity: 0.85,
+          })
+        )
+      : creamMat;
+    const plateBrassMat = mats.stylizedPbr
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#EAB34A'),
+            roughness: 0.24,
+            metalness: 0.62,
+            envMapIntensity: 1.0,
+          })
+        )
+      : goldMat;
     const backSconceLeft = leftX + backChamfer + 38;
     const plateXs =
       winWorldXs.length >= 3
@@ -248,9 +315,14 @@ export function buildWorld1ArchProps(
       const plateGrp = new THREE.Group();
       plateGrp.name = `back_plate_${idx}`;
       plateGrp.position.set(px, 405, backZ + 5);
-      const disc = new THREE.Mesh(plateGeo, creamMat);
+      const disc = new THREE.Mesh(plateGeo, plateBaseMat);
       disc.rotation.x = Math.PI / 2;
       plateGrp.add(disc);
+      if (plateOuterRimGeo) {
+        const outerRim = new THREE.Mesh(plateOuterRimGeo, plateBrassMat);
+        outerRim.position.z = 2.8;
+        plateGrp.add(outerRim);
+      }
       const ring = new THREE.Mesh(plateRingGeo, awningAMat);
       ring.position.z = 3.2;
       plateGrp.add(ring);
@@ -267,7 +339,11 @@ export function buildWorld1ArchProps(
   }
 
   // 6-7. CORNER PLANTERS & ENTRANCE DOOR
-  const { openSignTex, closedSignTex, doorSignMat } = buildArchPlantersAndDoor(ctx, customLayout);
+  const { openSignTex, closedSignTex, doorSignMat } = buildArchPlantersAndDoor(
+    ctx,
+    customLayout,
+    Boolean(customArchHandle)
+  );
 
   let lastDoorOpen: boolean | null = null;
 
@@ -280,6 +356,7 @@ export function buildWorld1ArchProps(
     upgradedNodes.forEach((n) => {
       n.visible = isDecorUpgraded;
     });
+    customArchHandle?.update?.({ isDecorUpgraded, doorOpen, isOutage, elapsedSec });
 
     if (lastDoorOpen !== doorOpen) {
       lastDoorOpen = doorOpen;
@@ -336,6 +413,7 @@ export function buildWorld1ArchProps(
   const dispose = () => {
     stylizedLightingOverlay?.dispose();
     stylizedWallTrim?.dispose();
+    customArchHandle?.dispose();
     kitchenHoodDisposable?.dispose();
     stylizedArtDisposables.forEach((fn) => fn());
     stylizedArtDisposables.length = 0;

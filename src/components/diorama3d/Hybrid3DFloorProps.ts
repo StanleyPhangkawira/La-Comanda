@@ -6,12 +6,14 @@ import type {
   CookingTicket,
   CustomerParty,
   FloorTapRing,
+  InLevelUpgradeAction,
   PackagingOrderState,
   PatioWeatherState,
   QuizComboBurst,
   SeatedCustomer,
   ServerWorkerState,
   TableSlot,
+  WorkerOutfitId,
 } from '../../types/game';
 import type { LevelFloorDiffSummary } from '../../engine/tableProgression';
 import type { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
@@ -48,6 +50,10 @@ export interface FloorShiftBaseProps {
   drinkCooldownSec?: number;
   worldNumber?: number;
   levelNumber?: number;
+  isCustomSession?: boolean;
+  forceAllInLevelUpgrades?: boolean;
+  workerOutfitId?: WorkerOutfitId;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
   hasMoreCustomers?: boolean;
   slots: TableSlot[];
   waitingQueue: CustomerParty[];
@@ -213,6 +219,8 @@ export interface World1Hybrid3DFloorProps extends FloorShiftBaseProps {
   onStepRoomEdge?: (edge: RoomEdge, delta: number) => void;
   /** Toggle Step 1 Stylized PBR prototype (PBR materials, bevels, cozy lighting, AO & bloom). */
   stylizedPbrPrototype?: boolean;
+  /** Toggle experimental redesigned world architecture & assets (Worlds 2-12). */
+  experimentalWorldMode?: boolean;
   /** Hide actors (chef, server, customers) without enabling Room Editor gizmos. */
   hideActors?: boolean;
 }

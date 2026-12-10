@@ -61,6 +61,8 @@ export function useWorld1ThreeStage({
   allowOrbitInspect,
   tableEditorMode = false,
   stylizedPbrPrototype = false,
+  experimentalWorldMode = true,
+  workerOutfitId = 'classic',
   resetCameraSignal,
   isFloorUpgraded,
   isCarpetUpgraded,
@@ -112,7 +114,7 @@ export function useWorld1ThreeStage({
   groundHolesRef.current = groundHoles;
   const isFloorUpgradedRef = useRef(isFloorUpgraded);
   isFloorUpgradedRef.current = isFloorUpgraded;
-  const isWorld1StylizedPbr = stylizedPbrPrototype && worldNumber === 1 && !bonusThemeId;
+  const isWorld1StylizedPbr = stylizedPbrPrototype && !bonusThemeId;
   const lightingPreset = customizationExtra?.lighting.preset ?? 'DEFAULT';
   const usePbrLighting = isExperimental || lightingPreset !== 'DEFAULT' || isWorld1StylizedPbr;
 
@@ -132,6 +134,8 @@ export function useWorld1ThreeStage({
   bonusThemeIdRef.current = bonusThemeId;
   const worldNumberRef = useRef(worldNumber);
   worldNumberRef.current = worldNumber;
+  const experimentalWorldModeRef = useRef(experimentalWorldMode);
+  experimentalWorldModeRef.current = experimentalWorldMode;
   const customShapeRef = useRef<CustomRoomShape | null>(customShape);
   customShapeRef.current = customShape;
 
@@ -185,6 +189,7 @@ export function useWorld1ThreeStage({
       usePbrLightingRef,
       bonusThemeIdRef,
       worldNumberRef,
+      experimentalWorldModeRef,
       customShapeRef,
       isFloorUpgradedRef,
       cachedTopologyRef,
@@ -219,8 +224,10 @@ export function useWorld1ThreeStage({
       bonusThemeId,
       tableMaterialId: activeTableMatId,
       stylizedPbrPrototype: isWorld1StylizedPbr,
+      experimentalWorldMode,
+      workerOutfitId,
     });
-  }, [worldNumber, bonusThemeId, activeTableMatId, isWorld1StylizedPbr]);
+  }, [worldNumber, bonusThemeId, activeTableMatId, isWorld1StylizedPbr, experimentalWorldMode, workerOutfitId]);
 
   // 3. Butter-smooth 60fps In-Place Room Expansion + Granular Shell Rebuild Fallback
   const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY, customRoomLayout);
@@ -255,6 +262,7 @@ export function useWorld1ThreeStage({
       customLayout: customRoomLayoutRef.current,
       usePbrLighting,
       isExperimental,
+      experimentalWorldMode,
     });
   }, [
     worldNumber,
@@ -264,6 +272,7 @@ export function useWorld1ThreeStage({
     usePbrLighting,
     isExperimental,
     isWorld1StylizedPbr,
+    experimentalWorldMode,
     forceRoomRebuildRev,
   ]);
 
@@ -299,6 +308,7 @@ export function useWorld1ThreeStage({
     bonusThemeId,
     customShape,
     usePbrLighting,
+    experimentalWorldMode,
     forceRoomRebuildRev,
   ]);
 
@@ -313,6 +323,7 @@ export function useWorld1ThreeStage({
       bonusThemeId,
       isExperimental,
       stylizedPbrPrototype: isWorld1StylizedPbr,
+      experimentalWorldMode,
       customizationExtra,
       isOutage: Boolean(sceneSnapshotRef.current?.electricityOutage),
       roomWidth: dims.width,
@@ -323,6 +334,7 @@ export function useWorld1ThreeStage({
     bonusThemeId,
     isExperimental,
     isWorld1StylizedPbr,
+    experimentalWorldMode,
     customizationExtra,
     customizationRev,
     roomSize,
@@ -351,6 +363,7 @@ export function useWorld1ThreeStage({
       isCarpetUpgraded,
       isDecorUpgraded,
       waitingSlotY,
+      experimentalWorldMode,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -361,6 +374,7 @@ export function useWorld1ThreeStage({
     roomSize,
     customShape,
     usePbrLighting,
+    experimentalWorldMode,
     isFloorUpgraded,
     isCarpetUpgraded,
     isDecorUpgraded,

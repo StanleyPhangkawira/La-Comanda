@@ -42,6 +42,7 @@ export const ShiftProvider: React.FC<ShiftProviderProps> = ({ value, children })
   const hasClickPackagingTable = Boolean(value.actions.onClickPackagingTable);
   const hasDragServePackaging = Boolean(value.actions.onDragServePackaging);
   const hasUseAwning = Boolean(value.actions.onUseAwning);
+  const hasPurchaseInLevelUpgrade = Boolean(value.actions.onPurchaseInLevelUpgrade);
 
   const stableActions = useMemo<ShiftFloorActions>(
     () => ({
@@ -106,6 +107,9 @@ export const ShiftProvider: React.FC<ShiftProviderProps> = ({ value, children })
       onSkipStartingPeriod: hasSkipStartingPeriod
         ? () => actionsRef.current.onSkipStartingPeriod?.()
         : undefined,
+      onPurchaseInLevelUpgrade: hasPurchaseInLevelUpgrade
+        ? (action) => actionsRef.current.onPurchaseInLevelUpgrade?.(action)
+        : undefined,
     }),
     [
       hasClickPassSlot,
@@ -128,6 +132,7 @@ export const ShiftProvider: React.FC<ShiftProviderProps> = ({ value, children })
       hasDragServePackaging,
       hasUseAwning,
       hasSkipStartingPeriod,
+      hasPurchaseInLevelUpgrade,
     ]
   );
 
@@ -232,6 +237,7 @@ export function buildShiftContextValueFromController(
     onDragServePackaging: floorCtrl.handleDragServePackaging,
     onUseAwning: floorCtrl.handleUseAwning,
     onSkipStartingPeriod,
+    onPurchaseInLevelUpgrade: floorCtrl.handlePurchaseInLevelUpgrade,
   };
 
   return {

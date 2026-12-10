@@ -24,9 +24,12 @@ import {
   syncStageEditorPreFrame,
 } from './stageEditorSyncHelper';
 import {
+  computeTableShadowSignature,
+  createRealTime3DMoverTrackerState,
   resolveDefaultFloorSwatchId,
   scheduleGpuFenceFrame,
   stepOrbitKeyboardPan,
+  syncStageActorsFrame,
   syncStageWallPanelsAndCutaways,
 } from './stageTickHelpers';
 import { ActiveStageHandles, IS_SOFTWARE_GL, World1LiveSceneSnapshot } from './stageTypes';
@@ -55,6 +58,7 @@ export interface StartStageTickLoopParams {
   usePbrLightingRef: React.RefObject<boolean>;
   bonusThemeIdRef: React.RefObject<Diorama2DThemeId | null>;
   worldNumberRef: React.RefObject<number>;
+  experimentalWorldModeRef?: React.RefObject<boolean>;
   customShapeRef: React.RefObject<CustomRoomShape | null>;
   isFloorUpgradedRef?: React.RefObject<boolean>;
   cachedTopologyRef: React.RefObject<{ key: string; ctx: FloorTopologyContext } | null>;
@@ -86,6 +90,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     usePbrLightingRef,
     bonusThemeIdRef,
     worldNumberRef,
+    experimentalWorldModeRef,
     customShapeRef,
     isFloorUpgradedRef,
     cachedTopologyRef,
@@ -100,13 +105,9 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   let cachedFloorSlabsKey = '';
   let cachedFloorSlabs: ReturnType<typeof resolveCanonicalFloorSlabs> | undefined;
   let lastArchDecorKey = '';
+  let lastTableShadowSig = '';
   let lastEditorActive = false;
-  let prevServerX = Number.NaN;
-  let prevServerY = Number.NaN;
-  let prevServerDir = '';
-  let prevChefX = Number.NaN;
-  let prevChefY = Number.NaN;
-  let prevDragSig = '';
+  const moverTracker = createRealTime3DMoverTrackerState();
   const sharedCasterGroups: Array<THREE.Object3D | null | undefined> = [
     null,
     null,
@@ -179,8 +180,9 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         ? getDioramaThemeById(bonusThemeIdRef.current)
         : getDioramaThemeForWorld(worldNumberRef.current);
 
+      const expWorldMode = experimentalWorldModeRef?.current ?? true;
       const effShape = customShapeRef.current ?? theme.roomShape;
-      const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}`;
+      const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}|${expWorldMode ? 1 : 0}`;
       if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
         cachedTopologyRef.current = {
           key: topoKey,
@@ -210,6 +212,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         usePbr: usePbrLightingRef.current,
         maxAnisotropy: cachedMaxAnisotropy,
         layoutKey: topoKey,
+        experimentalWorldMode: expWorldMode,
       });
 
       if (!isExperimentalRef.current) {
@@ -246,6 +249,11 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         topology,
         dropHighlight: snap.dropHighlight,
       });
+      const tableShadowSig = computeTableShadowSignature(liveSlots, Boolean(snap.isStartingPeriod && snap.showingPrevLayout));
+      if (tableShadowSig !== lastTableShadowSig) {
+        lastTableShadowSig = tableShadowSig;
+        pbrRig.markShadowsDirty();
+      }
 
       const floorSlabsKey = snap.customizationExtra
         ? `${customizationRevRef.current}|${snap.customizationExtra.floorSlabs?.length ?? 0}|${snap.customizationExtra.elevationZones?.length ?? 0}`
@@ -311,19 +319,24 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         h.room.materials.floorMat.color.setHex(0xffffff);
       }
 
-      const editorSyncParams = {
-        snap,
-        handles: h,
-        editorStore: editorInteractionStoreRef?.current ?? null,
-        wallPanelsMgr,
-        latestDims,
-        cam,
-        domElement: renderer.domElement,
-        dt,
-        elapsedSec,
-        lastEditorActive,
-      };
-      syncStageEditorPreFrame(editorSyncParams);
+      const editorActive = Boolean(snap.tableEditorMode || lastEditorActive);
+      const editorSyncParams = editorActive
+        ? {
+            snap,
+            handles: h,
+            editorStore: editorInteractionStoreRef?.current ?? null,
+            wallPanelsMgr,
+            latestDims,
+            cam,
+            domElement: renderer.domElement,
+            dt,
+            elapsedSec,
+            lastEditorActive,
+          }
+        : null;
+      if (editorSyncParams) {
+        syncStageEditorPreFrame(editorSyncParams);
+      }
 
       h.stationsMgr?.sync({
         roomSize: roomSizeRef.current,
@@ -340,6 +353,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         hasElectricityPanel: snap.hasElectricityPanel,
         isChefCooking: liveChef?.state === 'COOKING',
         passSlots: livePassSlots,
+        unlockedPassSlots: liveSim?.inLevelUpgrades?.unlockedPassSlots ?? 4,
         selectedTrayId: snap.selectedTrayId,
         podiumActiveSec: livePodiumActiveSec,
         coolerReady: liveCoolerReady,
@@ -364,7 +378,9 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         }
       }
 
-      lastEditorActive = syncStageEditorPostFrame(editorSyncParams);
+      if (editorSyncParams) {
+        lastEditorActive = syncStageEditorPostFrame(editorSyncParams);
+      }
 
       h.patioAwningMgr?.sync({
         hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),
@@ -374,79 +390,20 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         elapsedSec,
       });
 
-      // Hide all actors (waiters, chefs, customers, stylist) cleanly while editing the room.
-      // In Stylized PBR mode, automatically showcase the redesigned 3D chibi characters!
-      const actorsVisible = !snap.hideActors && !snap.tableEditorMode;
-      const use3DCharacters = snap.peopleMode === '3D' || Boolean(h.mats?.stylizedPbr);
-      h.people2DMgr?.sync({
-        visible: !use3DCharacters && actorsVisible,
+      hasRealTime3DMovers = syncStageActorsFrame({
+        handles: h,
         roomSize: roomSizeRef.current,
         topology,
-        slots: liveSlots,
-        waitingQueue: liveWaiting,
-        waitingSlotY: snap.waitingSlotY,
-        server: liveServer,
-        chef: liveChef,
-        stylistAvailable: liveStylistAvail,
-        isStylistArmed: snap.isStylistArmed,
-        isDraggingStylist: snap.isDraggingStylist,
-        isStartingPeriod: snap.isStartingPeriod,
-        showAllStations: snap.showAllStations,
-        selectedSlotIndex: snap.selectedSlotIndex,
-        selectedTrayId: snap.selectedTrayId,
-        grabbedPartyId: snap.grabbedPartyId,
-        hoveredWaitingMember: snap.hoveredWaitingMember,
-        camera: cam,
+        snap,
+        liveSlots,
+        liveWaiting,
+        liveServer,
+        liveChef,
+        liveStylistAvail,
+        cam,
         elapsedSec,
+        moverTracker,
       });
-
-      h.people3DMgr?.sync({
-        visible: use3DCharacters && actorsVisible,
-        roomSize: roomSizeRef.current,
-        topology,
-        slots: liveSlots,
-        waitingQueue: liveWaiting,
-        waitingSlotY: snap.waitingSlotY,
-        server: liveServer,
-        chef: liveChef,
-        stylistAvailable: liveStylistAvail,
-        showAllStations: snap.showAllStations,
-        activeDrag: snap.activeDrag,
-        elapsedSec,
-      });
-
-      if (use3DCharacters && actorsVisible) {
-        const svMoved =
-          Math.abs(liveServer.x - prevServerX) > 0.05 ||
-          Math.abs(liveServer.y - prevServerY) > 0.05 ||
-          liveServer.direction !== prevServerDir ||
-          (liveServer.activeTask !== null && liveServer.taskWaitSec <= 0 && liveServer.waypoints.length > 0);
-        const chX = liveChef?.x ?? 0;
-        const chY = liveChef?.y ?? 0;
-        const chMoved =
-          Math.abs(chX - prevChefX) > 0.05 ||
-          Math.abs(chY - prevChefY) > 0.05 ||
-          liveChef?.state === 'WALKING_TO_PASS' ||
-          liveChef?.state === 'WALKING_TO_STOVE';
-        const is3DDragActive =
-          snap.activeDrag?.type === 'PARTY' || snap.activeDrag?.type === 'STYLIST';
-        const dragSig = is3DDragActive
-          ? `${snap.activeDrag!.type}|${Math.round(snap.activeDrag!.svgX)}|${Math.round(snap.activeDrag!.svgY)}|${
-              snap.activeDrag!.type === 'PARTY' ? snap.activeDrag!.hoveredTableIdx ?? -1 : 0
-            }`
-          : '';
-        const dragChanged = is3DDragActive || dragSig !== prevDragSig;
-        const stylistDecorating = liveSlots.some(
-          (s) => (s.decorSetupTimerSec ?? 0) > 0 || (s.decorFinishTimerSec ?? 0) > 0
-        );
-        hasRealTime3DMovers = svMoved || chMoved || dragChanged || stylistDecorating;
-        prevServerX = liveServer.x;
-        prevServerY = liveServer.y;
-        prevServerDir = liveServer.direction;
-        prevChefX = chX;
-        prevChefY = chY;
-        prevDragSig = dragSig;
-      }
     }
 
     const enableStylizedBloom = Boolean(h.mats?.stylizedPbr && !isExperimentalRef.current);

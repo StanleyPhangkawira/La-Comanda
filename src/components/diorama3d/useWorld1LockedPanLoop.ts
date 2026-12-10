@@ -73,6 +73,7 @@ export function useWorld1LockedPanLoop({
   const lastViewBoxStrRef = useRef<string>('');
   const rawCursorNormRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
   const smoothedCursorRef = useRef<{ nx: number; ny: number }>({ nx: 0, ny: 0 });
+  const metricsDirtyRef = useRef<boolean>(true);
 
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;
@@ -120,87 +121,104 @@ export function useWorld1LockedPanLoop({
     let rafId = 0;
     let lastTs = performance.now();
 
+    metricsDirtyRef.current = true;
     const tick = (now: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTs = now;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
       if (!allowOrbitRef.current) {
         const followSrv = followServerModeRef.current;
-        const activeRoomSize = roomSizeRef.current;
-        const activeCustomLayout = customLayoutRef.current;
-        const metrics = computeWorld1LockedCameraMetrics(
-          stageSizeRef.current,
-          followSrv,
-          activeRoomSize,
-          activeCustomLayout
-        );
-        const curCenter = camCenterRef.current;
-
-        // Low-pass filter raw cursor input so rapid mouse sweeps glide calmly
-        const inputAlpha = 1 - Math.exp(-CURSOR_SMOOTH_RATE * dt);
         const targetRawNx = disablePanRef.current ? 0 : applyDeadzone(rawCursorNormRef.current.nx);
         const targetRawNy = disablePanRef.current ? 0 : applyDeadzone(rawCursorNormRef.current.ny);
-        smoothedCursorRef.current.nx += (targetRawNx - smoothedCursorRef.current.nx) * inputAlpha;
-        smoothedCursorRef.current.ny += (targetRawNy - smoothedCursorRef.current.ny) * inputAlpha;
-
-        let rawTargetX = metrics.baseCenterX;
-        let rawTargetY = metrics.baseCenterY;
-        if (followSrv && projectorRef.current) {
-          const liveSrv = floorSimStoreRef.current?.getState().server;
-          const sp = projectorRef.current.projectFloor(
-            liveSrv ? liveSrv.x : serverPosRef.current.x,
-            liveSrv ? liveSrv.y : serverPosRef.current.y,
-            activeRoomSize
-          );
-          rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.12, -30, 30);
-          rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.18, -36, 52);
-        } else if (!disablePanRef.current) {
-          const dims = getActive3DRoomDims(activeRoomSize, activeCustomLayout);
-          const roomScale = clamp(dims.width / WORLD1_ROOM_W, 1.0, 1.32);
-          // Broad vertical reach lets players smoothly reveal front-row stations above the bottom HUD
-          const panRangeX = 21.0 * roomScale;
-          const panRangeY = 44.0 * roomScale;
-          rawTargetX = metrics.baseCenterX + clamp(smoothedCursorRef.current.nx, -1, 1) * panRangeX;
-          rawTargetY = metrics.baseCenterY + clamp(smoothedCursorRef.current.ny, -1, 1) * panRangeY;
-        }
-
-        const targetX = clamp(rawTargetX, metrics.minCamX, metrics.maxCamX);
-        const targetY = clamp(rawTargetY, metrics.minCamY, metrics.maxCamY);
-
-        const activeDrag = dragStateRef.current;
-        const isHoveringSnap = activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null;
-        const omega = isHoveringSnap ? 2.0 : followSrv ? 4.4 : 4.2;
-
         const vel = camVelRef.current;
-        vel.x += ((targetX - curCenter.x) * omega * omega - 2 * omega * vel.x) * dt;
-        vel.y += ((targetY - curCenter.y) * omega * omega - 2 * omega * vel.y) * dt;
+        const settled =
+          !followSrv &&
+          !metricsDirtyRef.current &&
+          Math.abs(vel.x) < 0.05 &&
+          Math.abs(vel.y) < 0.05 &&
+          Math.abs(targetRawNx - smoothedCursorRef.current.nx) < 0.002 &&
+          Math.abs(targetRawNy - smoothedCursorRef.current.ny) < 0.002;
 
-        // Soft cap on peak camera velocity so fast cursor flicks never snap/whip
-        const speed = Math.hypot(vel.x, vel.y);
-        if (speed > MAX_CAM_SPEED) {
-          const scale = MAX_CAM_SPEED / speed;
-          vel.x *= scale;
-          vel.y *= scale;
-        }
+        if (!settled) {
+          metricsDirtyRef.current = false;
+          const activeRoomSize = roomSizeRef.current;
+          const activeCustomLayout = customLayoutRef.current;
+          const metrics = computeWorld1LockedCameraMetrics(
+            stageSizeRef.current,
+            followSrv,
+            activeRoomSize,
+            activeCustomLayout
+          );
+          const curCenter = camCenterRef.current;
 
-        const unclampedX = curCenter.x + vel.x * dt;
-        const unclampedY = curCenter.y + vel.y * dt;
-        const nextX = clamp(unclampedX, metrics.minCamX, metrics.maxCamX);
-        const nextY = clamp(unclampedY, metrics.minCamY, metrics.maxCamY);
-        if (nextX !== unclampedX) vel.x = 0;
-        if (nextY !== unclampedY) vel.y = 0;
+          // Low-pass filter raw cursor input so rapid mouse sweeps glide calmly
+          const inputAlpha = 1 - Math.exp(-CURSOR_SMOOTH_RATE * dt);
+          smoothedCursorRef.current.nx += (targetRawNx - smoothedCursorRef.current.nx) * inputAlpha;
+          smoothedCursorRef.current.ny += (targetRawNy - smoothedCursorRef.current.ny) * inputAlpha;
 
-        if (Math.abs(nextX - curCenter.x) > 0.04 || Math.abs(nextY - curCenter.y) > 0.04) {
-          camCenterRef.current = { x: nextX, y: nextY };
-          const vx = nextX - metrics.vbW * 0.5;
-          const vy = nextY - metrics.vbH * 0.5;
-          const nextVb = `${vx.toFixed(1)} ${vy.toFixed(1)} ${metrics.vbW.toFixed(1)} ${metrics.vbH.toFixed(1)}`;
-          if (nextVb !== lastViewBoxStrRef.current) {
-            lastViewBoxStrRef.current = nextVb;
-            svgRef.current?.setAttribute('viewBox', nextVb);
-            applyLockedViewBoxRef.current(vx, vy, metrics.vbW, metrics.vbH);
-            if (hasPanelRef.current && outageRef.current) {
-              updatePanelAnchorRef.current?.();
+          let rawTargetX = metrics.baseCenterX;
+          let rawTargetY = metrics.baseCenterY;
+          if (followSrv && projectorRef.current) {
+            const liveSrv = floorSimStoreRef.current?.getState().server;
+            const sp = projectorRef.current.projectFloor(
+              liveSrv ? liveSrv.x : serverPosRef.current.x,
+              liveSrv ? liveSrv.y : serverPosRef.current.y,
+              activeRoomSize
+            );
+            rawTargetX = metrics.baseCenterX + clamp((sp.x - 720) * 0.12, -30, 30);
+            rawTargetY = metrics.baseCenterY + clamp((sp.y - metrics.baseCenterY) * 0.18, -36, 52);
+          } else if (!disablePanRef.current) {
+            const dims = getActive3DRoomDims(activeRoomSize, activeCustomLayout);
+            const roomScale = clamp(dims.width / WORLD1_ROOM_W, 1.0, 1.32);
+            // Broad vertical reach lets players smoothly reveal front-row stations above the bottom HUD
+            const panRangeX = 21.0 * roomScale;
+            const panRangeY = 44.0 * roomScale;
+            rawTargetX = metrics.baseCenterX + clamp(smoothedCursorRef.current.nx, -1, 1) * panRangeX;
+            rawTargetY = metrics.baseCenterY + clamp(smoothedCursorRef.current.ny, -1, 1) * panRangeY;
+          }
+
+          const targetX = clamp(rawTargetX, metrics.minCamX, metrics.maxCamX);
+          const targetY = clamp(rawTargetY, metrics.minCamY, metrics.maxCamY);
+
+          const activeDrag = dragStateRef.current;
+          const isHoveringSnap = activeDrag?.type === 'PARTY' && activeDrag.hoveredTableIdx !== null;
+          const omega = isHoveringSnap ? 2.0 : followSrv ? 4.4 : 4.2;
+
+          vel.x += ((targetX - curCenter.x) * omega * omega - 2 * omega * vel.x) * dt;
+          vel.y += ((targetY - curCenter.y) * omega * omega - 2 * omega * vel.y) * dt;
+
+          // Soft cap on peak camera velocity so fast cursor flicks never snap/whip
+          const speed = Math.hypot(vel.x, vel.y);
+          if (speed > MAX_CAM_SPEED) {
+            const scale = MAX_CAM_SPEED / speed;
+            vel.x *= scale;
+            vel.y *= scale;
+          }
+
+          const unclampedX = curCenter.x + vel.x * dt;
+          const unclampedY = curCenter.y + vel.y * dt;
+          const nextX = clamp(unclampedX, metrics.minCamX, metrics.maxCamX);
+          const nextY = clamp(unclampedY, metrics.minCamY, metrics.maxCamY);
+          if (nextX !== unclampedX) vel.x = 0;
+          if (nextY !== unclampedY) vel.y = 0;
+
+          if (Math.abs(nextX - curCenter.x) > 0.18 || Math.abs(nextY - curCenter.y) > 0.18) {
+            camCenterRef.current = { x: nextX, y: nextY };
+            const vx = nextX - metrics.vbW * 0.5;
+            const vy = nextY - metrics.vbH * 0.5;
+            const nextVb = `${vx.toFixed(1)} ${vy.toFixed(1)} ${metrics.vbW.toFixed(1)} ${metrics.vbH.toFixed(1)}`;
+            if (nextVb !== lastViewBoxStrRef.current) {
+              lastViewBoxStrRef.current = nextVb;
+              svgRef.current?.setAttribute('viewBox', nextVb);
+              applyLockedViewBoxRef.current(vx, vy, metrics.vbW, metrics.vbH);
+              if (hasPanelRef.current && outageRef.current) {
+                updatePanelAnchorRef.current?.();
+              }
             }
           }
         }
@@ -229,6 +247,7 @@ export function useWorld1LockedPanLoop({
   lastViewBoxStrRef.current = viewBox;
 
   useLayoutEffect(() => {
+    metricsDirtyRef.current = true;
     svgRef.current?.setAttribute('viewBox', viewBox);
     if (!allowOrbitInspect) {
       applyLockedViewBox(lockedVx, lockedVy, lockedMetrics.vbW, lockedMetrics.vbH);
@@ -241,6 +260,11 @@ export function useWorld1LockedPanLoop({
     lockedMetrics.vbW,
     lockedMetrics.vbH,
     roomLayoutRev,
+    roomSize,
+    customLayout,
+    followServerMode,
+    stageSize.width,
+    stageSize.height,
     applyLockedViewBox,
     svgRef,
   ]);

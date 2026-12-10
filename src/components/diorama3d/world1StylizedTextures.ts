@@ -389,7 +389,8 @@ export function createStylizedWallArtTextures(maxAnisotropy = 4): {
 }
 
 /**
- * Warm sunlit sky + soft sunlit garden foliage window glass texture for Stylized 3D mode.
+ * Translucent glassy reflection sheen texture (clear pale-blue tint + diagonal specular streaks)
+ * so pierced windows look genuinely glassy and reveal the outer world behind them.
  */
 export function createStylizedSunnyWindowGlassTexture(): THREE.CanvasTexture {
   const w = 256;
@@ -399,34 +400,12 @@ export function createStylizedSunnyWindowGlassTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, '#DCEFFA');
-    sky.addColorStop(0.38, '#FFFDF5');
-    sky.addColorStop(0.74, '#FEF6DC');
-    sky.addColorStop(1, '#E5F0C6');
-    ctx.fillStyle = sky;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(214, 240, 255, 0.28)';
     ctx.fillRect(0, 0, w, h);
 
-    // Soft sunlit garden tree canopies outside the window (painterly sage & olive)
-    ctx.fillStyle = 'rgba(154, 196, 110, 0.78)';
-    ctx.beginPath();
-    ctx.arc(46, 405, 88, 0, Math.PI * 2);
-    ctx.arc(204, 420, 86, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(116, 164, 78, 0.65)';
-    ctx.beginPath();
-    ctx.arc(124, 464, 102, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(208, 232, 152, 0.55)';
-    ctx.beginPath();
-    ctx.arc(76, 378, 44, 0, Math.PI * 2);
-    ctx.arc(182, 392, 40, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Warm sunlit diagonal glass gleam
-    ctx.fillStyle = 'rgba(255, 255, 250, 0.55)';
+    // Crisp diagonal sunlit glass reflection streaks
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
     ctx.beginPath();
     ctx.moveTo(22, 0);
     ctx.lineTo(106, 0);
@@ -435,7 +414,7 @@ export function createStylizedSunnyWindowGlassTexture(): THREE.CanvasTexture {
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(255, 253, 238, 0.34)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
     ctx.beginPath();
     ctx.moveTo(132, 0);
     ctx.lineTo(168, 0);

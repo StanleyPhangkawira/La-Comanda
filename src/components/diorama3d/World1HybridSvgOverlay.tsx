@@ -11,6 +11,10 @@ export type { World1HybridSvgOverlayProps };
 export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = React.memo(({
   floorSimStore,
   drinkCooldownSec = 18,
+  levelNumber = 1,
+  isCustomSession = false,
+  forceAllInLevelUpgrades = false,
+  onPurchaseInLevelUpgrade,
   svgRef,
   viewBox,
   allowOrbitInspect,
@@ -270,6 +274,11 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
           floorSimStore={floorSimStore}
           roomSize={roomSize}
           drinkCooldownSec={drinkCooldownSec}
+          levelNumber={levelNumber}
+          isCustomSession={isCustomSession}
+          forceAllUpgrades={forceAllInLevelUpgrades}
+          onPurchaseInLevelUpgrade={onPurchaseInLevelUpgrade}
+          onSelectTable={onSelectTable}
           aiScreenshotMode={false}
           tableEditorMode={tableEditorMode}
           use3DCharacters={use3DCharacters}

@@ -63,11 +63,11 @@ export function getDifficultySpawnIntervalMs(
   level: Pick<LevelConfig, 'levelNumber' | 'type' | 'baseSpawnIntervalMs'>,
   difficulty: StarDifficulty
 ): number {
-  if (difficulty === 1) return level.baseSpawnIntervalMs;
+  if (difficulty === 1) return Math.round(level.baseSpawnIntervalMs * 1.18);
   if (difficulty === 2) {
-    return Math.max(4800, Math.round(level.baseSpawnIntervalMs * 0.9));
+    return Math.max(5400, Math.round(level.baseSpawnIntervalMs * 1.06));
   }
-  return Math.max(4300, Math.round(level.baseSpawnIntervalMs * 0.82));
+  return Math.max(4900, Math.round(level.baseSpawnIntervalMs * 0.96));
 }
 
 /**
@@ -139,20 +139,20 @@ export function computeBalancedSpawnIntervalMs({
   const weightFactor = nextPartyWeight === 5 ? 1.16 : nextPartyWeight === 1 ? 0.86 : 1.0;
 
   const arcadeTargetMs =
-    baseSpawnIntervalMs * tableDensityFactor * weightFactor * tutorialMargin * typeMargin * 1.48;
+    baseSpawnIntervalMs * tableDensityFactor * weightFactor * tutorialMargin * typeMargin * 1.62;
 
   // Enforce mathematical throughput floor: never spawn faster than un-upgraded floor can turn over
   const safeQueueFloorMs =
     sustainablePerPartyMs * difficultyMargin * tutorialMargin * (nextPartyWeight === 5 ? 1.08 : 1.0);
 
   // Absolute arcade readability bounds so slow shifts stay snappy & fast shifts stay readable
-  const hardFloorMs = difficulty === 3 ? 6200 : difficulty === 2 ? 6800 : 7400;
+  const hardFloorMs = difficulty === 3 ? 7000 : difficulty === 2 ? 7700 : 8400;
   const hardCeilingMs =
     worldNumber === 1 && levelInWorld <= 4
-      ? 17000
+      ? 19500
       : levelType === 'Message'
-      ? 16000
-      : 15200;
+      ? 18200
+      : 17400;
 
   const blendedMs = Math.max(arcadeTargetMs, safeQueueFloorMs, hardFloorMs);
   return Math.round(Math.min(hardCeilingMs, blendedMs));

@@ -24,8 +24,8 @@ const PROFILES: Record<DevicePerfTier, DevicePerfProfile> = {
   },
   BALANCED: {
     tier: 'BALANCED',
-    maxPixelRatio: 1.5,
-    antialias: true,
+    maxPixelRatio: 1.25,
+    antialias: false,
     shadowMapSize: 1024,
     maxAnisotropy: 4,
     paperDollCacheLimit: 64,

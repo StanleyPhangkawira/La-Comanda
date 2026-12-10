@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { FloorSimState } from '../engine/floorSimHelpers';
 import { CookingTicket, CustomerParty, TableSlot } from '../types/game';
 
@@ -226,6 +226,44 @@ export function useFloorSimFrame(store: FloorSimStore): FloorSimState {
     store.getState,
     store.getState
   );
+}
+
+/**
+ * Throttled high-frequency frame subscription (default ~20Hz) for the projected SVG HUD
+ * overlay over WebGL: immediately flushes on any discrete gameplay change while skipping
+ * redundant 60fps React SVG reconciliations.
+ */
+export function useFloorSimFrameThrottled(
+  store: FloorSimStore,
+  minIntervalMs = 50
+): FloorSimState {
+  const lastEmitRef = useRef(0);
+  const snapRef = useRef<FloorSimState>(store.getState());
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      const emit = () => {
+        lastEmitRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        snapRef.current = store.getState();
+        onStoreChange();
+      };
+      const unsubDiscrete = store.subscribeDiscrete(emit);
+      const unsubFrame = store.subscribeFrame(() => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - lastEmitRef.current >= minIntervalMs) {
+          emit();
+        }
+      });
+      return () => {
+        unsubDiscrete();
+        unsubFrame();
+      };
+    },
+    [store, minIntervalMs]
+  );
+
+  const getSnapshot = useCallback(() => snapRef.current, []);
+  return useSyncExternalStore(subscribe, getSnapshot, store.getState);
 }
 
 /** Shared cooldown progress percentage helper for drink cooler and host podium UI rings. */

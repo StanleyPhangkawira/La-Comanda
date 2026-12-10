@@ -102,7 +102,7 @@ export function buildArchWindowsAndSconces(ctx: ArchPropsBuildContext): ArchWind
     const winGrp = new THREE.Group();
     winGrp.name = `window_3d_${idx}`;
     winGrp.visible = idx < winWorldXs.length;
-    winGrp.position.set(winWorldX, winCenterY, backZ + 2);
+    winGrp.position.set(winWorldX, winCenterY, backZ - 2);
 
     const built = buildScenicWindowContent3D({
       mats,

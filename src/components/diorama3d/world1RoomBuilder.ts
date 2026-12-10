@@ -35,6 +35,55 @@ import {
   isExperimental3DWorldId,
 } from './experimental/buildExperimentalWorld3D';
 import { ExperimentalWorld3DHandle } from './experimental/experimentalPbrMaterials';
+import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
+
+function createOuterVistaBackdropTex(skyTop: string, skyBottom: string): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const sky = ctx.createLinearGradient(0, 0, 0, 210);
+    sky.addColorStop(0, skyTop);
+    sky.addColorStop(1, skyBottom);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    [
+      [96, 54, 42, 16],
+      [280, 42, 54, 18],
+      [420, 62, 38, 14],
+    ].forEach(([cx, cy, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Distant rolling sunlit hills & garden trees visible through glassy windows & loggia
+    ctx.fillStyle = '#86C25A';
+    ctx.beginPath();
+    ctx.moveTo(0, 256);
+    ctx.lineTo(0, 178);
+    ctx.quadraticCurveTo(130, 142, 260, 172);
+    ctx.quadraticCurveTo(390, 138, 512, 174);
+    ctx.lineTo(512, 256);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#559638';
+    [48, 128, 198, 294, 376, 458].forEach((tx, idx) => {
+      ctx.beginPath();
+      ctx.arc(tx, 186 + (idx % 2) * 8, 28 + (idx % 3) * 6, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export { bakeWorld1RoomTextures } from './world1RoomTextureBaker';
 
@@ -72,6 +121,7 @@ export interface BuildWorld1RoomOptions {
   extra?: RoomCustomizationExtra | null;
   customLayout?: CustomRoomLayout | null;
   usePbrLighting?: boolean;
+  experimentalWorldMode?: boolean;
 }
 
 /**
@@ -91,13 +141,15 @@ export function buildWorld1RoomShell(
     extra = null,
     customLayout = null,
     usePbrLighting = false,
+    experimentalWorldMode = true,
   } = options;
   const { worldTheme, exterior, layoutMode } = theme;
+  const worldVisual = getWorldVisualDefinition(theme.id, experimentalWorldMode);
   const dims = getActive3DRoomDims(roomSize, customLayout);
   const liveDims: Active3DRoomDims = { ...dims };
   const effectiveShape: CustomRoomShape = customShape ?? theme.roomShape;
   const isExperimental = isExperimental3DWorldId(theme.id);
-  const isOpenAir = !isExperimental && layoutMode === 'OPEN_AIR';
+  const isOpenAir = !isExperimental && layoutMode === 'OPEN_AIR' && !worldVisual.forceIndoorCourtyardWalls;
   const usePbr = isExperimental || usePbrLighting;
 
   const group = new THREE.Group();
@@ -228,6 +280,7 @@ export function buildWorld1RoomShell(
   let openAirHandle: World1OpenAirHandle | null = null;
   let experimentalHandle: ExperimentalWorld3DHandle | null = null;
   let indoorWallsHandle: ReturnType<typeof buildIndoorRoomShellWalls> | null = null;
+  let outerVistaTex: THREE.CanvasTexture | null = null;
 
   if (isExperimental) {
     experimentalHandle = buildExperimentalWorld3D(theme.id as Diorama2DThemeId, dims);
@@ -256,6 +309,25 @@ export function buildWorld1RoomShell(
       trackGeo,
       trackMat,
     });
+    outerVistaTex = createOuterVistaBackdropTex(
+      worldVisual.forceIndoorCourtyardWalls ? '#7DD3FC' : worldTheme.skyTop,
+      worldVisual.forceIndoorCourtyardWalls ? '#E0F2FE' : worldTheme.skyBottom
+    );
+    const outerVistaMat = trackMat(
+      new THREE.MeshBasicMaterial(
+        outerVistaTex
+          ? { map: outerVistaTex, depthWrite: false }
+          : { color: worldVisual.forceIndoorCourtyardWalls ? '#7DD3FC' : worldTheme.skyTop, depthWrite: false }
+      )
+    );
+    const outerVistaPlane = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(dims.width + 1200, 720)),
+      outerVistaMat
+    );
+    outerVistaPlane.position.set(centerWx, 220, backWz - 210);
+    outerVistaPlane.renderOrder = -10;
+    outerVistaPlane.name = 'outer_world_vista';
+    group.add(outerVistaPlane);
   }
 
   const updateDimsInPlace = (
@@ -423,6 +495,7 @@ export function buildWorld1RoomShell(
     dispose: () => {
       openAirHandle?.dispose();
       experimentalHandle?.dispose();
+      outerVistaTex?.dispose();
       disposeMaterials();
       staticMaterials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());
