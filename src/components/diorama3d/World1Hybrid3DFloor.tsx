@@ -98,6 +98,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
 
   const {
     stageSize,
+    keyboardLockedHeight,
     projectionRev,
     followServerMode,
     orbitCameraRef,
@@ -413,13 +414,17 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       style={{ backgroundColor: dioramaTheme.exterior.backdropTop }}
     >
       <div
-        ref={canvasMountRef}
-        className={`absolute inset-0 w-full h-full ${
-          allowOrbitInspect ? 'pointer-events-auto cursor-grab active:cursor-grabbing' : 'pointer-events-none'
-        }`}
-      />
-      <RoomProjectionProvider env={projectionEnv}>
-        <World1HybridSvgOverlay
+        className="absolute inset-x-0 top-0 w-full"
+        style={{ height: keyboardLockedHeight ? `${keyboardLockedHeight}px` : '100%' }}
+      >
+        <div
+          ref={canvasMountRef}
+          className={`absolute inset-0 w-full h-full ${
+            allowOrbitInspect ? 'pointer-events-auto cursor-grab active:cursor-grabbing' : 'pointer-events-none'
+          }`}
+        />
+        <RoomProjectionProvider env={projectionEnv}>
+          <World1HybridSvgOverlay
           {...p}
           use3DCharacters={use3DCharacters}
           svgRef={svgRef}
@@ -468,7 +473,8 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           clientToCanonCoords={clientToCanonCoords}
           raycastGameplaySurfaceAtClient={raycastGameplaySurfaceAtClient}
         />
-      </RoomProjectionProvider>
+        </RoomProjectionProvider>
+      </div>
     </div>
   );
 };

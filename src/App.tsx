@@ -17,6 +17,7 @@ import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
 const PlayingShiftStage = lazy(() =>
   import('./components/PlayingShiftStage').then((m) => ({ default: m.PlayingShiftStage }))
 );
+import { useFirebaseAuth } from './firebase/FirebaseAuthContext';
 import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
 
 export default function App() {
@@ -27,6 +28,7 @@ export default function App() {
     isMobileViewportRef.current = isMobileViewport;
   }, [isMobileViewport]);
 
+  const { lastHydration } = useFirebaseAuth();
   const [activeCourse, setActiveCourse] = useActiveCourse();
   const [progress, setProgress] = useState<PlayerProgressState>(() => loadProgressState());
   const [screen, setScreen] = useState<GameScreen>('MAIN_MENU');
@@ -59,6 +61,21 @@ export default function App() {
     runBlackTransition,
     navigateWithTransition,
   });
+
+  // Apply cloud save hydration seamlessly when signing in or receiving updates from another device
+  useEffect(() => {
+    if (!lastHydration || lastHydration.courseId !== activeCourse) return;
+    setProgress(lastHydration.state);
+    if (screen !== 'PLAYING') {
+      const nextLevels = getCourseCampaignLevels(activeCourse);
+      const idx = Math.min(
+        nextLevels.length - 1,
+        Math.max(0, lastHydration.state.lastShiftNumber - 1)
+      );
+      campaign.setCurrentLevel(nextLevels[idx]);
+      campaign.setSelectedDifficulty(lastHydration.state.preferredDifficulty);
+    }
+  }, [lastHydration, activeCourse]);
 
   const handleSelectCourse = (nextCourse: CourseId) => {
     if (nextCourse === activeCourse) return;

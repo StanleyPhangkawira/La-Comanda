@@ -13,6 +13,10 @@ import {
   applyOrbitPoseToCamera,
   createThreeFloorProjector,
 } from './world1CameraMath';
+import {
+  ensureTextInputBlurTracker,
+  isSoftKeyboardViewportResize,
+} from '../../utils/mobileViewport';
 
 interface UseWorld1StageProjectionArgs {
   stageRef: React.RefObject<HTMLDivElement | null>;
@@ -49,9 +53,10 @@ export function useWorld1StageProjection({
 }: UseWorld1StageProjectionArgs) {
   const updatePanelAnchorRef = useRef<(() => void) | null>(null);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() => ({
-    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
-    height: typeof window !== 'undefined' ? window.innerHeight : 720,
+    width: typeof window !== 'undefined' ? Math.max(1, Math.round(window.innerWidth)) : 1280,
+    height: typeof window !== 'undefined' ? Math.max(1, Math.round(window.innerHeight)) : 720,
   }));
+  const [keyboardLockedHeight, setKeyboardLockedHeight] = useState<number | null>(null);
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;
 
@@ -101,15 +106,23 @@ export function useWorld1StageProjection({
   useEffect(() => {
     const el = stageRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
+    ensureTextInputBlurTracker();
     const ro = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (rect && rect.width > 0 && rect.height > 0) {
-        setStageSize((prev) =>
-          prev.width === rect.width && prev.height === rect.height
-            ? prev
-            : { width: rect.width, height: rect.height }
-        );
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const nextW = Math.max(1, Math.round(rect.width));
+      const nextH = Math.max(1, Math.round(rect.height));
+      const prev = stageSizeRef.current;
+      if (isSoftKeyboardViewportResize(prev.width, prev.height, nextW, nextH)) {
+        setKeyboardLockedHeight((cur) => (cur === prev.height ? cur : prev.height));
+        return;
       }
+      setKeyboardLockedHeight((cur) => (cur === null ? cur : null));
+      setStageSize((cur) =>
+        cur.width === nextW && cur.height === nextH
+          ? cur
+          : { width: nextW, height: nextH }
+      );
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -228,6 +241,7 @@ export function useWorld1StageProjection({
 
   return {
     stageSize,
+    keyboardLockedHeight,
     projectionRev,
     followServerMode,
     orbitCameraRef,

@@ -30,6 +30,7 @@ import {
 } from './OrderTicketRevealFooter';
 import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
+import { useMobileKeyboardInset } from '../hooks/useMobileKeyboardInset';
 
 export interface FeedbackBannerState {
   type: 'SUCCESS' | 'ERROR' | 'SOFT_ACCENT';
@@ -118,6 +119,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   onOpenShiftGuide,
 }) => {
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
+  const { drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
+    isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
+  );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
   const leadCustomer = activeParty?.customers[0];
   const activeArchetypeSpec = activeParty ? ARCHETYPE_RULES[activeParty.archetype] : null;
@@ -264,6 +268,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   return (
     <aside
       aria-label="Table Order Menu Book"
+      style={drawerKeyboardStyle}
       className={`fixed bottom-2 left-2 right-2 top-auto mx-auto w-[calc(100vw-16px)] max-w-[380px] max-h-[68dvh] flex flex-col mobile-landscape:top-2 mobile-landscape:right-2 mobile-landscape:bottom-2 mobile-landscape:left-auto mobile-landscape:mx-0 mobile-landscape:w-[325px] mobile-landscape:max-w-[325px] mobile-landscape:max-h-none desktop:top-3 desktop:right-3 desktop:bottom-3 desktop:left-auto desktop:mx-0 desktop:w-[460px] desktop:max-w-none desktop:max-h-none desktop:block z-30 transition-transform duration-300 ease-out ${
         isMenuOpen
           ? 'translate-y-0 translate-x-0'
@@ -581,6 +586,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                           type="text"
                           disabled={isPenaltyLocked}
                           value={clozeInput}
+                          onFocus={handleInputFocus}
                           onChange={(e) => setClozeInput(e.target.value)}
                           placeholder={
                             activeTicketQuestion.answerLanguage === 'en'

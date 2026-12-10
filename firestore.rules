@@ -1,0 +1,289 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Phase 3: Reusable Hardened Primitives ────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCourseId(courseId) {
+      return courseId is string && courseId in ['es', 'de', 'ja'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // ── Pillar 2: Validation Blueprints ──────────────────────────────────────
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'photoURL',
+          'activeCourse',
+          'showJaRomaji',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'activeCourse',
+          'showJaRomaji',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.photoURL is string
+        && data.photoURL.size() <= 512
+        && isValidCourseId(data.activeCourse)
+        && data.showJaRomaji is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseSave(data, userId, courseId) {
+      return data.keys().hasAll([
+          'uid',
+          'courseId',
+          'version',
+          'lastShiftNumber',
+          'preferredDifficulty',
+          'tips',
+          'diamonds',
+          'revealTokens',
+          'activeOpeningCapital',
+          'starsByShift',
+          'bestScoresByShift',
+          'expertShifts',
+          'discoveredWordIds',
+          'upgrades',
+          'activeUpgrades',
+          'boosters',
+          'qolUnlocks',
+          'cosmetics',
+          'quests',
+          'wrongQuestions',
+          'inspectorPriorityWrongIds',
+          'wordSrsById',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'courseId',
+          'version',
+          'lastShiftNumber',
+          'preferredDifficulty',
+          'tips',
+          'diamonds',
+          'revealTokens',
+          'activeOpeningCapital',
+          'starsByShift',
+          'bestScoresByShift',
+          'expertShifts',
+          'discoveredWordIds',
+          'upgrades',
+          'activeUpgrades',
+          'boosters',
+          'qolUnlocks',
+          'cosmetics',
+          'quests',
+          'wrongQuestions',
+          'inspectorPriorityWrongIds',
+          'wordSrsById',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidCourseId(data.courseId)
+        && data.courseId == courseId
+        && data.version is int
+        && data.version >= 1
+        && data.version <= 10
+        && data.lastShiftNumber is int
+        && data.lastShiftNumber >= 1
+        && data.lastShiftNumber <= 384
+        && data.preferredDifficulty is int
+        && data.preferredDifficulty in [1, 2, 3]
+        && data.tips is int
+        && data.tips >= 0
+        && data.tips <= 100000000
+        && data.diamonds is int
+        && data.diamonds >= 0
+        && data.diamonds <= 10000000
+        && data.revealTokens is int
+        && data.revealTokens >= 0
+        && data.revealTokens <= 100000
+        && data.activeOpeningCapital is bool
+        && data.starsByShift is map
+        && data.starsByShift.size() <= 400
+        && data.bestScoresByShift is map
+        && data.bestScoresByShift.size() <= 400
+        && data.expertShifts is list
+        && data.expertShifts.size() <= 400
+        && (data.expertShifts.size() == 0 || data.expertShifts[0] is int)
+        && data.discoveredWordIds is list
+        && data.discoveredWordIds.size() <= 6000
+        && (data.discoveredWordIds.size() == 0 || (data.discoveredWordIds[0] is string && data.discoveredWordIds[0].size() <= 128))
+        && data.upgrades is map
+        && data.upgrades.size() <= 20
+        && data.activeUpgrades is map
+        && data.activeUpgrades.size() <= 20
+        && data.boosters is map
+        && data.boosters.size() <= 20
+        && data.qolUnlocks is map
+        && data.qolUnlocks.size() <= 20
+        && data.cosmetics is map
+        && data.cosmetics.size() <= 20
+        && data.quests is map
+        && data.quests.size() <= 20
+        && data.wrongQuestions is list
+        && data.wrongQuestions.size() <= 50
+        && (data.wrongQuestions.size() == 0 || data.wrongQuestions[0] is map)
+        && data.inspectorPriorityWrongIds is list
+        && data.inspectorPriorityWrongIds.size() <= 50
+        && (data.inspectorPriorityWrongIds.size() == 0 || (data.inspectorPriorityWrongIds[0] is string && data.inspectorPriorityWrongIds[0].size() <= 128))
+        && data.wordSrsById is map
+        && data.wordSrsById.size() <= 6000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ── Collection: /users/{userId} ──────────────────────────────────────────
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display profile & language preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'photoURL',
+            'activeCourse',
+            'showJaRomaji',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // ── Subcollection: /users/{userId}/courseSaves/{courseId} ──────────────
+
+      match /courseSaves/{courseId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidCourseId(courseId)
+          && parentUserExists(userId);
+
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidCourseId(courseId)
+          && isValidCourseSave(incoming(), userId, courseId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidCourseId(courseId)
+          && isValidCourseSave(incoming(), userId, courseId)
+          && incoming().uid == existing().uid
+          && incoming().courseId == existing().courseId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Sync course progression state
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'version',
+              'lastShiftNumber',
+              'preferredDifficulty',
+              'tips',
+              'diamonds',
+              'revealTokens',
+              'activeOpeningCapital',
+              'starsByShift',
+              'bestScoresByShift',
+              'expertShifts',
+              'discoveredWordIds',
+              'upgrades',
+              'activeUpgrades',
+              'boosters',
+              'qolUnlocks',
+              'cosmetics',
+              'quests',
+              'wrongQuestions',
+              'inspectorPriorityWrongIds',
+              'wordSrsById',
+              'updatedAt'
+            ])
+          )
+          && parentUserExists(userId);
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidCourseId(courseId)
+          && parentUserExists(userId);
+      }
+    }
+  }
+}

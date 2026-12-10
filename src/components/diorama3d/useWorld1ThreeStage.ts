@@ -383,15 +383,24 @@ export function useWorld1ThreeStage({
 
   useEffect(() => {
     const renderer = rendererRef.current;
-    const w = Math.max(1, stageSize.width);
-    const h = Math.max(1, stageSize.height);
+    const w = Math.max(1, Math.round(stageSize.width));
+    const h = Math.max(1, Math.round(stageSize.height));
     if (renderer) {
-      renderer.setSize(w, h, false);
+      const curSize = new THREE.Vector2();
+      renderer.getSize(curSize);
+      if (Math.round(curSize.x) !== w || Math.round(curSize.y) !== h) {
+        renderer.setSize(w, h, false);
+        postProcessingRef.current?.setSize(w, h);
+      }
+    } else {
+      postProcessingRef.current?.setSize(w, h);
     }
-    postProcessingRef.current?.setSize(w, h);
     const orbitCam = orbitCameraRef.current;
-    orbitCam.aspect = w / h;
-    orbitCam.updateProjectionMatrix();
+    const nextAspect = w / h;
+    if (Math.abs(orbitCam.aspect - nextAspect) > 1e-4) {
+      orbitCam.aspect = nextAspect;
+      orbitCam.updateProjectionMatrix();
+    }
   }, [stageSize.width, stageSize.height, orbitCameraRef]);
 
   const prevAllowOrbitRef = useRef(allowOrbitInspect);

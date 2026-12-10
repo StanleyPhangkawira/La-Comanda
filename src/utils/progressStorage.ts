@@ -39,18 +39,34 @@ function getLocalStorageSafe(): Storage | null {
   return null;
 }
 
+type ProgressSavedListener = (state: PlayerProgressState, courseId: CourseId) => void;
+const progressSavedListeners = new Set<ProgressSavedListener>();
+
+export function subscribeProgressSaved(listener: ProgressSavedListener): () => void {
+  progressSavedListeners.add(listener);
+  return () => {
+    progressSavedListeners.delete(listener);
+  };
+}
+
 export function getStorageKeyForCourse(courseId: CourseId = getActiveCourseId()): string {
   return courseId === 'es' ? STORAGE_KEY : `${STORAGE_KEY}_${courseId}`;
 }
 
 export function saveProgressState(
   state: PlayerProgressState,
-  courseId: CourseId = getActiveCourseId()
+  courseId: CourseId = getActiveCourseId(),
+  options?: { skipCloudNotify?: boolean }
 ): void {
   try {
     getLocalStorageSafe()?.setItem(getStorageKeyForCourse(courseId), JSON.stringify(state));
   } catch {
     // Ignore storage quota errors gracefully
+  }
+  if (!options?.skipCloudNotify) {
+    for (const listener of progressSavedListeners) {
+      listener(state, courseId);
+    }
   }
 }
 

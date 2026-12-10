@@ -16,7 +16,7 @@ Compact codebase index for rapid pre-scan before editing.
 
 ## Root, Docs, Scripts & Static Assets
 
-- **Config & CI**: `/.env.example`, `/.gitignore`, `/.github/workflows/build-apk.yml` (Capacitor Android APK), `/index.html`, `/metadata.json`, `/package.json`, `/tsconfig.json`, `/vite.config.ts`.
+- **Config & CI**: `/.env.example`, `/.gitignore`, `/.github/workflows/build-apk.yml` (Capacitor Android APK), `/eslint.config.js`, `/firebase-applet-config.json`, `/firebase-blueprint.json`, `/firestore.rules`, `/firestore.rules.test.ts`, `/security_spec.md`, `/index.html`, `/metadata.json`, `/package.json`, `/tsconfig.json`, `/vite.config.ts`.
 - **Specs**: `/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md` (12 Worlds, 384 shifts, 70 topics, 72 grammar recipes, 4,619 Almanac items, SRS & Weight-1 taper), `/GAMEPLAY_AND_DECOR_120_LEVELS.md` (384-level / 32-per-world / 4-Act unlock milestones, layouts, decor — update whenever modifying level gameplay/decor), `/MAP.md` (this file).
 - **Scripts (`/scripts`)**: `verifyCurriculum.ts` (384×3 shift/ticket/pacing/SRS runner), `verifyCurriculumChecks.ts` (catalog, semantic-tag lint, 72-step, & v4 save migration checks), `verifyTopologyPathfinding.ts` (floor topology/pathfinding verifier).
 - **Static Assets (`/public`)**:
@@ -29,7 +29,8 @@ Compact codebase index for rapid pre-scan before editing.
 
 ## Core App & Hooks (`/src`, `/src/hooks`, `/src/state`)
 
-- `/src/main.tsx` — React entry mount.
+- `/src/main.tsx` — React entry mount wrapped in `FirebaseErrorBoundary` + `FirebaseAuthProvider`.
+- `/src/firebase/{firebaseClient,cloudSaveValidation,cloudSyncService,FirebaseAuthContext}.ts(x)` — Firebase Auth (Google Sign-In popup), Firestore (`ai-studio-lacomanda-*` DB), Blueprint-synced validation, lossless local+cloud merge, debounced auto-sync, and live cross-device course save listener.
 - `/src/index.css` + `/src/styles/perf.css` — Tailwind v4, `@custom-variant mobile`, `100dvh` viewport lock, tactile `.cozy-*` styles, bistro & floor FX animations, and `.perf-low-power` GPU blur guard.
 - `/src/App.tsx` — Minimal top-level router (~91L) delegating Campaign/Practice state to `useCampaignShiftController`, `AppNonShiftScreens`, `<ShiftProvider><PlayingShiftStage /></ShiftProvider>`, and `ScreenTransitionOverlay`.
 - `/src/state/floorSimStore.ts` — External ref-backed `FloorSimStore` decoupling 60fps simulation ticks (`useFloorSimFrame`) from discrete UI re-renders (`useFloorSimDiscrete`), plus shared `computeStationCooldownProgress`.
@@ -44,7 +45,7 @@ Compact codebase index for rapid pre-scan before editing.
 - `/src/hooks/useFloorStationHandlers.ts` — Station interaction callbacks (pass, cooler, podium, dessert, tapas, vinyl, stylist, breaker, phone, packaging).
 - `/src/hooks/useFloorTableAndNavHandlers.ts` — Immediate seating, table click, floor walk, and drag-serve tray handlers.
 - `/src/hooks/useFloorDragController.ts` + `useFloorDragHoverAndDrop.ts` + `dragFeedbackHelpers.ts` — Unified pointer drag-and-drop, elevation-filtered hover/drop helpers, hit-testing, scroll-wheel/hover seat rotation SFX, seat-match hover sparkles, and wrong-table hints.
-- `/src/hooks/useOrderTicketController.ts` + `useOrderTicket{Finalize,Keyboard,Reveal}.ts` + `orderTicketPenaltyHelper.ts` — Ticket input state (MC/Scramble/Cloze/Message Cloze), order finalization, heart/tip penalties, reveal purchases, Almanac word capture, SRS updates, mistake logging, combo burst trigger, and keyboard shortcuts.
+- `/src/hooks/useOrderTicketController.ts` + `useOrderTicket{Finalize,Keyboard,Reveal}.ts` + `orderTicketPenaltyHelper.ts` + `useMobileKeyboardInset.ts` — Ticket input state (MC/Scramble/Cloze/Message Cloze), order finalization, heart/tip penalties, reveal purchases, Almanac word capture, SRS updates, mistake logging, combo burst trigger, keyboard shortcuts, and mobile `visualViewport` keyboard-inset positioning for Cloze typing.
 - `/src/hooks/useShiftLifecycle.ts` + `useShiftOutcomeMonitor.ts` — Shift startup/restart (`buildShiftSetup`), objective & booster startup, victory/loss/strike/objective monitoring, progress saving, and Playtest quick actions.
 - `/src/hooks/useShiftAudioLoops.ts` — Audio prefs, menu/shift OST, and cooking/outage/stylist ambient loops.
 - `/src/hooks/usePlaytestShiftSettings.ts` + `usePlaytestDebugActions.ts` + `usePlaytestSandbox.ts` + `playtestResetBuilder.ts` + `playtestSandboxResetHelper.ts` — Playtest sandbox toggles, debug triggers, resets, and persisted `ShiftVisualStyle` (default `'THREE_D'`).
@@ -70,7 +71,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `PlaytestShiftToolbar.tsx`, `PlaytestStudioView.tsx` + `/src/components/playtest/{buildPlaytestFloorProps,dispatchPlaytestEditorMove,usePlaytestStudioHandlers,PlaytestStudioStageArea,PlaytestStudioEditorAndDock,buildEditorRadialCallbacks,PlaytestStudioHudAndModals}.*`, `ScreenTransitionOverlay.tsx`, `AudioVolumeControl.tsx`.
   - `/src/components/floor/{floorCoords,floorSeatsAndTiles,FloorSharedSvgDefs,floorUpgradeVisualFlags,FloorSharedWidgetsSVGs}.*` — Shared floor coordinates, seats/tiles helpers, SVG defs, `DECOR_UPGRADE_BEATS` (`x6`/`x11`/`x17`/`x23`) visual flags, and hearts/widgets.
 - **Menus, Service Map, Study Hub & Almanac**:
-  - `MainMenuView.tsx` + `CourseSwitcherPill.tsx` + `/src/components/menu/{MainMenuDesktopView,MainMenuSceneBackdrop,MainMenuMobileView,MainMenuSettingsModal,MainMenuPlaytestModal}.tsx`.
+  - `MainMenuView.tsx` + `AccountSyncControl.tsx` + `FirebaseErrorBoundary.tsx` + `CourseSwitcherPill.tsx` + `/src/components/menu/{MainMenuDesktopView,MainMenuSceneBackdrop,MainMenuMobileView,MainMenuSettingsModal,MainMenuPlaytestModal}.tsx`.
   - `ServiceMapView.tsx` + `/src/components/map/{serviceMapBadges,serviceMapCoords,ServiceMapDock,ServiceMapRoad,ServiceMapWorldTabs}.*` — 12 Worlds / 384 Shifts (4 Acts × 8 nodes/world) campaign map with `SRS`/`MID`/`RUSH`/`BOSS` milestone badges and `2p`/`4p`/`6p` table composition labels.
   - `StudyShopHubView.tsx` + `/src/components/study/{StudyHubPracticeModal,StudyHubTabsAndHeader,StudyHubTopicsAndRecipes}.tsx`, `BistroShopModal.tsx`, `DiamondShopSection.tsx`, `DiamondShopPreviews.tsx`.
   - `AlmanacView.tsx` + `/src/components/almanac/{AlmanacFilterBar,almanacFiltersAndPagination,AlmanacHeaderAndDrillBar,AlmanacWordGrid}.*`, `AlmanacWordModal.tsx` — Windowed 60-card paginated Almanac over 4,619 catalog items.
@@ -159,8 +160,8 @@ Compact codebase index for rapid pre-scan before editing.
 - **Progression, Upgrades & Audio (`/src/utils`)**:
   - `bistroUpgrades.ts` — 5-level Bistro Shop upgrade definitions (`espresso_pass`, `velvet_cushions`, `drink_cooler`, `bus_cart`, `tip_jar`) and `getUpgradeEffects`.
   - `diamondShopCatalog.ts` — Diamond shop specifications for Reveal Tokens, consumables (`calm_bell`, `opening_capital`, `streak_shield`), `100 💎` QoL unlocks, Tip Jar skins, and 3D Worker Outfits.
-  - `progressStorage.ts`, `progressMigration.ts`, `metaProgressActions.ts`, `srsStorageHelpers.ts` — v4 save schema (`CURRENT_PROGRESS_VERSION = 4`, 384-shift migration from v1–v3, `wordSrsById`, `diamonds`, `quests`, & `cosmetics`), export/import, and localStorage persistence.
-  - `mobileViewport.ts`, `devicePerfTier.ts` — Viewport metrics, mobile layout helpers, and adaptive GPU performance tiering (`HIGH` / `BALANCED` / `LOW_POWER`).
+  - `progressStorage.ts`, `progressMigration.ts`, `metaProgressActions.ts`, `srsStorageHelpers.ts`, `mobileBackupTransfer.ts` — v4 save schema (`CURRENT_PROGRESS_VERSION = 4`, 384-shift migration from v1–v3, `wordSrsById`, `diamonds`, `quests`, & `cosmetics`), mobile Share/Clipboard backup export/import, and localStorage persistence.
+  - `mobileViewport.ts` (+ `__tests__/mobileViewport.test.ts`), `devicePerfTier.ts` — Viewport metrics, mobile layout helpers, soft-keyboard resize immunity guards (preventing mid-level WebGL stage resize/reloads), and adaptive GPU performance tiering (`HIGH` / `BALANCED` / `LOW_POWER`).
   - `sound.ts`, `soundCatalog.ts`, `soundOstManager.ts`, `soundLoops.ts`, `soundSynth.ts`, `dragFeedbackSfx.ts`, `spanishTts.ts` — `SoundEngine` (`soundFX`) facade, OST/SFX preload & crossfades, continuous loops, Web Audio synth, drag SFX, and Almanac Web Speech TTS.
 - **Room Editor & Storage (`/src/utils`)**:
   - `customRoomCore.ts`, `customRoomLayout.ts` + `roomLayout/{kitchenDerivedGeometry,roomBoundsAndCoords,roomResizeAndClamps,roomTemplatesAndSerialization,stationMeta}.ts`, `tableEditorLayout.ts` + `{tableEditorBounds,tableEditorPresetsAndArrange,tableEditorValidation,tableValidationObstacles}.ts`, `roomCustomizationTypes.ts`, `roomCustomizationCatalogs.ts`, `roomPresetsStorage.ts`, `roomLookConfig.ts`, `/src/utils/editor/{counterBarEditorOps,cozyContextRules,crossWorldMaterials,crossWorldPropRegistry,deckFusionSolver,deckRiderSync,editorCommandStack,editorOverlapGuard,editorSmartSnap,editorSoundFx,fencePathSolver,floorSlabModel,floorSlabSculpt,paintArchSwatches,paintContextSwatches,polygonBoolean2d,polygonGeometryHelpers,roomPresetV2,staircaseCatalog,stairPlacementSolver,wallFixtureAttachment,wallGraphSolver,wallOpeningSolver,windowStyleCatalog}.ts`.

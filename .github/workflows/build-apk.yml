@@ -45,15 +45,52 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Bump Version & Configure Persistent Signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION_CODE=${{ github.run_number }}
+          sed -i "s/versionCode 1/versionCode ${VERSION_CODE}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${VERSION_CODE}\"/" android/app/build.gradle
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.jks
+            cat <<EOF >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("release.jks")
+                      storePassword System.getenv("KEYSTORE_PASS")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASS")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
+            echo "USE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Configure Landscape & Immersive Fullscreen
         run: |
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustNothing"/' android/app/src/main/AndroidManifest.xml
           sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item><item name="android:windowFullscreen">true</item>|' android/app/src/main/res/values/styles.xml
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           printf '%s\n' \
             'package com.thepass.game;' \
             'import android.os.Bundle;' \
             'import android.view.WindowManager;' \
+            'import androidx.core.view.ViewCompat;' \
             'import androidx.core.view.WindowCompat;' \
             'import androidx.core.view.WindowInsetsCompat;' \
             'import androidx.core.view.WindowInsetsControllerCompat;' \
@@ -68,7 +105,11 @@ jobs:
             '    @Override' \
             '    public void onWindowFocusChanged(boolean hasFocus) {' \
             '        super.onWindowFocusChanged(hasFocus);' \
-            '        if (hasFocus) hideSystemBars();' \
+            '        if (hasFocus && !isKeyboardVisible()) hideSystemBars();' \
+            '    }' \
+            '    private boolean isKeyboardVisible() {' \
+            '        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());' \
+            '        return insets != null && insets.isVisible(WindowInsetsCompat.Type.ime());' \
             '    }' \
             '    private void hideSystemBars() {' \
             '        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);' \
@@ -80,14 +121,24 @@ jobs:
             '    }' \
             '}' > "$MAIN_ACT"
 
-      - name: Compile Debug APK
+      - name: Compile Android APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if [ "$USE_RELEASE_SIGNING" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/the-pass-android.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/the-pass-android.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: the-pass-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/the-pass-android.apk

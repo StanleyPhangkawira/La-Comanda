@@ -7,6 +7,7 @@ import {
   getTotalStars,
   importProgressJson,
 } from '../utils/progressStorage';
+import { copyTextReliable, exportBackupReliable } from '../utils/mobileBackupTransfer';
 import { MainMenuMobileView } from './menu/MainMenuMobileView';
 import { MainMenuDesktopView, MainMenuPaceOption } from './menu/MainMenuDesktopView';
 import { MainMenuSettingsModal } from './menu/MainMenuSettingsModal';
@@ -90,19 +91,47 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
     progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
     (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
 
-  const handleExportBackup = () => {
+  const [manualBackupText, setManualBackupText] = useState<string | null>(null);
+
+  const handleExportBackup = async () => {
     const json = exportProgressJson(progress);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
     const dateStamp = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `la-comanda-backup-${dateStamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setBackupFeedback({ ok: true, text: 'Backup exported!' });
+    const filename = `la-comanda-backup-${dateStamp}.json`;
+    const result = await exportBackupReliable(json, filename);
+    setBackupFeedback({ ok: result.ok, text: result.message });
+    if (result.mode === 'manual') {
+      setManualBackupText(json);
+    } else {
+      setManualBackupText(null);
+    }
+  };
+
+  const handleCopyBackupCode = async () => {
+    const json = exportProgressJson(progress);
+    const copied = await copyTextReliable(json);
+    if (copied) {
+      setManualBackupText(null);
+      setBackupFeedback({ ok: true, text: 'Save code copied to clipboard!' });
+    } else {
+      setManualBackupText(json);
+      setBackupFeedback({ ok: false, text: 'Tap box below to select & copy.' });
+    }
+  };
+
+  const handleImportBackupText = (rawText: string) => {
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setBackupFeedback({ ok: false, text: 'Paste a save backup first.' });
+      return false;
+    }
+    const result = importProgressJson(trimmed);
+    if (result.ok) {
+      onImportProgress(result.state);
+      setBackupFeedback({ ok: true, text: 'Progress restored!' });
+      return true;
+    }
+    setBackupFeedback({ ok: false, text: result.error });
+    return false;
   };
 
   const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,13 +141,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      const result = importProgressJson(content);
-      if (result.ok) {
-        onImportProgress(result.state);
-        setBackupFeedback({ ok: true, text: 'Progress restored from backup!' });
-      } else {
-        setBackupFeedback({ ok: false, text: result.error });
-      }
+      handleImportBackupText(content);
     };
     reader.onerror = () => {
       setBackupFeedback({ ok: false, text: 'Could not read selected file.' });
@@ -208,13 +231,21 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           musicVolume={musicVolume}
           sfxVolume={sfxVolume}
           backupFeedback={backupFeedback}
+          manualBackupText={manualBackupText}
           confirmingReset={confirmingReset}
           onToggleMusicMute={onToggleMusicMute}
           onToggleSfxMute={onToggleSfxMute}
           onChangeMusicVolume={onChangeMusicVolume}
           onChangeSfxVolume={onChangeSfxVolume}
-          onExportBackup={handleExportBackup}
+          onExportBackup={() => {
+            void handleExportBackup();
+          }}
+          onCopyBackupCode={() => {
+            void handleCopyBackupCode();
+          }}
+          onDismissManualBackup={() => setManualBackupText(null)}
           onTriggerImportBackup={() => fileInputRef.current?.click()}
+          onImportBackupText={handleImportBackupText}
           onOpenPlaytest={() => {
             setIsSettingsOpen(false);
             setIsPlaytestOpen(true);
@@ -226,7 +257,10 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
             setConfirmingReset(false);
             setIsSettingsOpen(false);
           }}
-          onClose={() => setIsSettingsOpen(false)}
+          onClose={() => {
+            setManualBackupText(null);
+            setIsSettingsOpen(false);
+          }}
         />
       )}
 

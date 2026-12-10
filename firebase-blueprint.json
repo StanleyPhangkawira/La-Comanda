@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner-only La Comanda player account profile and cross-device learning preferences (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Display name shown on the player account badge."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 512,
+          "description": "Optional Google avatar URL."
+        },
+        "activeCourse": {
+          "type": "string",
+          "enum": ["es", "de", "ja"],
+          "description": "Currently selected language course."
+        },
+        "showJaRomaji": {
+          "type": "boolean",
+          "description": "Whether Japanese Romaji hints are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "activeCourse",
+        "showJaRomaji",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseSave": {
+      "title": "CourseSave",
+      "description": "Per-course La Comanda v4 player progression state stored as native Firestore maps and lists.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "courseId": {
+          "type": "string",
+          "enum": ["es", "de", "ja"],
+          "description": "Course identifier matching the document ID."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Save schema version (4)."
+        },
+        "lastShiftNumber": {
+          "type": "integer",
+          "description": "Last unlocked/played shift number (1..384)."
+        },
+        "preferredDifficulty": {
+          "type": "integer",
+          "enum": [1, 2, 3],
+          "description": "Preferred star pace (1, 2, or 3)."
+        },
+        "tips": {
+          "type": "integer",
+          "description": "Accumulated Bistro tip currency."
+        },
+        "diamonds": {
+          "type": "integer",
+          "description": "Accumulated premium diamond currency."
+        },
+        "revealTokens": {
+          "type": "integer",
+          "description": "Owned answer reveal tokens."
+        },
+        "activeOpeningCapital": {
+          "type": "boolean",
+          "description": "Whether Opening Capital booster is armed for the next shift."
+        },
+        "starsByShift": {
+          "type": "object",
+          "description": "Map of shift number string to best earned StarDifficulty (1..3)."
+        },
+        "bestScoresByShift": {
+          "type": "object",
+          "description": "Map of shift number string to highest score integer."
+        },
+        "expertShifts": {
+          "type": "array",
+          "description": "List of shift numbers cleared with Expert bonus (max 400)."
+        },
+        "discoveredWordIds": {
+          "type": "array",
+          "description": "List of discovered Almanac word IDs (max 6000)."
+        },
+        "upgrades": {
+          "type": "object",
+          "description": "Owned Bistro Shop upgrade levels (1..5)."
+        },
+        "activeUpgrades": {
+          "type": "object",
+          "description": "Currently active Bistro Shop upgrade levels (1..5)."
+        },
+        "boosters": {
+          "type": "object",
+          "description": "Owned consumable booster counts."
+        },
+        "qolUnlocks": {
+          "type": "object",
+          "description": "Permanent QoL unlock flags."
+        },
+        "cosmetics": {
+          "type": "object",
+          "description": "Owned and equipped Tip Jar skins and 3D Worker Outfits."
+        },
+        "quests": {
+          "type": "object",
+          "description": "Cycling, daily, weekly quests and daily streak state."
+        },
+        "wrongQuestions": {
+          "type": "array",
+          "description": "Recent missed ticket questions for review (max 50)."
+        },
+        "inspectorPriorityWrongIds": {
+          "type": "array",
+          "description": "Priority wrong question IDs surfaced first by Inspector (max 50)."
+        },
+        "wordSrsById": {
+          "type": "object",
+          "description": "Per-word spaced repetition records keyed by word ID (max 6000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the course save was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the course save was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "courseId",
+        "version",
+        "lastShiftNumber",
+        "preferredDifficulty",
+        "tips",
+        "diamonds",
+        "revealTokens",
+        "activeOpeningCapital",
+        "starsByShift",
+        "bestScoresByShift",
+        "expertShifts",
+        "discoveredWordIds",
+        "upgrades",
+        "activeUpgrades",
+        "boosters",
+        "qolUnlocks",
+        "cosmetics",
+        "quests",
+        "wrongQuestions",
+        "inspectorPriorityWrongIds",
+        "wordSrsById",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Owner-only account profile and language preferences keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/courseSaves/{courseId}": {
+      "schema": {
+        "$ref": "#/entities/CourseSave"
+      },
+      "description": "Owner-only per-language ('es' | 'de' | 'ja') game progress saves synced across devices."
+    }
+  }
+}
