@@ -39,7 +39,7 @@ jobs:
 
       - name: Initialize Capacitor & Add Android
         run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capgo/capacitor-social-login --legacy-peer-deps
           rm -rf android capacitor.config.ts capacitor.config.json
           npx cap init "The Pass" "com.thepass.game" --web-dir dist
           npx cap add android
@@ -58,6 +58,8 @@ jobs:
 
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 --decode > android/app/release.jks
+            echo "=== Register this SHA-1 in Firebase Console (Android app: com.thepass.game) ==="
+            keytool -list -v -keystore android/app/release.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASS" | grep -E "SHA1:|SHA256:" || true
             cat <<EOF >> android/app/build.gradle
 
           android {

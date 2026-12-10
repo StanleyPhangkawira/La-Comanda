@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   CourseId,
   getActiveCourseId,
@@ -24,6 +24,12 @@ import {
   subscribeProgressSaved,
 } from '../utils/progressStorage';
 import { auth, googleProvider } from './firebaseClient';
+import {
+  completeRedirectSignIn,
+  formatGoogleAuthError,
+  signInWithGoogleSmart,
+  signOutNativeGoogleIfPresent,
+} from './nativeGoogleAuth';
 import { buildProgressFingerprint } from './cloudSaveValidation';
 import {
   clearCloudDocCache,
@@ -160,8 +166,9 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, [flushPendingWrites]);
 
-  // Subscribe to Firebase Auth state
+  // Subscribe to Firebase Auth state & complete any mobile web redirect result
   useEffect(() => {
+    void completeRedirectSignIn(auth);
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
@@ -259,11 +266,11 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setIsSigningIn(true);
     setSyncError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithGoogleSmart(auth, googleProvider);
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        setSyncError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      const friendly = formatGoogleAuthError(err);
+      if (friendly) {
+        setSyncError(friendly);
       }
     } finally {
       setIsSigningIn(false);
@@ -272,6 +279,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const signOutAccount = useCallback(async () => {
     await flushPendingWrites();
+    await signOutNativeGoogleIfPresent();
     await signOut(auth);
   }, [flushPendingWrites]);
 

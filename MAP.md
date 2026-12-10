@@ -30,7 +30,7 @@ Compact codebase index for rapid pre-scan before editing.
 ## Core App & Hooks (`/src`, `/src/hooks`, `/src/state`)
 
 - `/src/main.tsx` — React entry mount wrapped in `FirebaseErrorBoundary` + `FirebaseAuthProvider`.
-- `/src/firebase/{firebaseClient,cloudSaveValidation,cloudSyncService,FirebaseAuthContext}.ts(x)` — Firebase Auth (Google Sign-In popup), Firestore (`ai-studio-lacomanda-*` DB), Blueprint-synced validation, lossless local+cloud merge, debounced auto-sync, and live cross-device course save listener.
+- `/src/firebase/{firebaseClient,nativeGoogleAuth,cloudSaveValidation,cloudSyncService,FirebaseAuthContext}.ts(x)` — Firebase Auth (native Capacitor Android Credential Manager via `SocialLogin` + web Google Sign-In popup/redirect fallback), Firestore (`ai-studio-lacomanda-*` DB), Blueprint-synced validation, lossless local+cloud merge, debounced auto-sync, and live cross-device course save listener.
 - `/src/index.css` + `/src/styles/perf.css` — Tailwind v4, `@custom-variant mobile`, `100dvh` viewport lock, tactile `.cozy-*` styles, bistro & floor FX animations, and `.perf-low-power` GPU blur guard.
 - `/src/App.tsx` — Minimal top-level router (~91L) delegating Campaign/Practice state to `useCampaignShiftController`, `AppNonShiftScreens`, `<ShiftProvider><PlayingShiftStage /></ShiftProvider>`, and `ScreenTransitionOverlay`.
 - `/src/state/floorSimStore.ts` — External ref-backed `FloorSimStore` decoupling 60fps simulation ticks (`useFloorSimFrame`) from discrete UI re-renders (`useFloorSimDiscrete`), plus shared `computeStationCooldownProgress`.

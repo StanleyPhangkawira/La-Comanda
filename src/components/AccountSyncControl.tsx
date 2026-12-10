@@ -169,7 +169,7 @@ export const AccountSyncControl: React.FC<AccountSyncControlProps> = ({ variant 
           </div>
         )}
         {syncError && (
-          <div className="text-[10px] font-display font-bold text-rose-800 bg-[#FCE8EC] px-2 py-1 rounded-lg truncate">
+          <div className="text-[10px] font-display font-bold text-rose-800 bg-[#FCE8EC] px-2 py-1 rounded-lg whitespace-normal break-words leading-snug">
             {syncError}
           </div>
         )}
