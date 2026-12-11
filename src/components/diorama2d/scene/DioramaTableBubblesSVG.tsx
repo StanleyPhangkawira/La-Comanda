@@ -15,6 +15,7 @@ export interface DioramaTableBubblesSVGProps {
   isCelebratingPayment: boolean;
   hasHeldTrayForThisTable: boolean;
   isAngry: boolean;
+  isMobileLayout?: boolean;
 }
 
 /**
@@ -34,6 +35,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
   isCelebratingPayment,
   hasHeldTrayForThisTable,
   isAngry,
+  isMobileLayout = false,
 }) => {
   const renderPrimaryBubble = (): React.ReactNode => {
     if (!party || isCelebratingPayment) return null;
@@ -227,19 +229,31 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
         </g>
       )}
 
-      {/* Single Primary Status Bubble */}
-      {renderPrimaryBubble()}
+      {/* Single Primary Status Bubble (2x scale on mobile for effortless tap & read clarity) */}
+      <g transform={isMobileLayout ? 'translate(0, -14) scale(2)' : undefined}>
+        {renderPrimaryBubble()}
+      </g>
 
       {/* Hand-Painted Food Critic Wax Rosette Seal */}
       {party?.isCritic && !isCelebratingPayment && (
-        <g transform="translate(0, -48)" pointerEvents="none">
+        <g
+          transform={isMobileLayout ? 'translate(0, -76) scale(1.65)' : 'translate(0, -48)'}
+          pointerEvents="none"
+        >
           <image href={CUSTOM_UI_ART.bubbleCritic} x="-19" y="-19" width="38" height="38" />
         </g>
       )}
 
       {/* Held Tray Delivery Arrow Indicator */}
       {hasHeldTrayForThisTable && (
-        <g transform={`translate(0, ${-th / 2 - 22})`} pointerEvents="none">
+        <g
+          transform={
+            isMobileLayout
+              ? `translate(0, ${-th / 2 - 34}) scale(1.75)`
+              : `translate(0, ${-th / 2 - 22})`
+          }
+          pointerEvents="none"
+        >
           <g className="animate-float-bubble">
             <ellipse cx="0" cy="4" rx="16" ry="7" fill="#B45309" />
             <ellipse cx="0" cy="1" rx="16" ry="7" fill="#FDE68A" />

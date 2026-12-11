@@ -30,6 +30,9 @@ import {
   TableVisualBundle,
 } from './world1TableBundleBuilder';
 import { createTableUnlockFxManager } from './world1TableUnlockFx';
+import { createTableCleanFxManager } from './world1TableCleanFx';
+import { createReadyMenuSharedGeos } from './world1FoodDecaySprites3D';
+import { getTableVisualDims } from '../../engine/worldMechanics';
 
 export interface TableIntroDiffInfo {
   isOldStartingPhase: boolean;
@@ -145,10 +148,13 @@ export function buildWorld1TablesManager(
     cutleryGeo,
     mugGeo,
   });
+  const readyMenuGeos = createReadyMenuSharedGeos(trackShared);
 
   const bundles = new Map<number, TableVisualBundle>();
   const prevLockedBySlot = new Map<number, boolean>();
+  const prevStateBySlot = new Map<number, TableSlot['state']>();
   const unlockFxMgr = createTableUnlockFxManager(group, mats);
+  const cleanFxMgr = createTableCleanFxManager(group, mats);
 
   const getChairMaterials = (seatColor: BistroColor | null, isLocked = false) => {
     const colorTheme = seatColor ? BISTRO_COLOR_THEMES[seatColor] : null;
@@ -242,6 +248,8 @@ export function buildWorld1TablesManager(
       const wasLocked = prevLockedBySlot.get(slot.slotIndex);
       const nowLocked = Boolean(slot.isLocked);
       prevLockedBySlot.set(slot.slotIndex, nowLocked);
+      const prevState = prevStateBySlot.get(slot.slotIndex);
+      prevStateBySlot.set(slot.slotIndex, slot.state);
 
       const desiredKey = getTableBundleDesiredKey(slot, slots, isFurnitureUpgraded);
       let bundle = bundles.get(slot.slotIndex);
@@ -258,6 +266,7 @@ export function buildWorld1TablesManager(
           chairSharedGeos,
           tableBodyGeos,
           dishResources,
+          readyMenuGeos,
           getChairMaterials,
           applyChairDecals,
           group,
@@ -286,10 +295,31 @@ export function buildWorld1TablesManager(
 
       if (!dropHighlight?.isStartingPeriod && wasLocked === true && !nowLocked) {
         unlockFxMgr.spawnAt(slot.x, slot.y, elevY);
+        bundle.bounceTimerSec = 0.48;
+        bundle.bounceDurationSec = 0.48;
+        bundle.bounceAmplitude = 0.16;
+      } else if (!dropHighlight?.isStartingPeriod && prevState === 'DIRTY' && slot.state === 'EMPTY') {
+        const { tw, th } = getTableVisualDims(slot);
+        cleanFxMgr.spawnAt(slot.x, slot.y, elevY, tw, th);
+        bundle.bounceTimerSec = 0.36;
+        bundle.bounceDurationSec = 0.36;
+        bundle.bounceAmplitude = 0.11;
       }
 
       const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
       bundle.root.position.set(wx, elevY, wz);
+
+      // Elastic squash-and-stretch celebration pop on table unlock or clean completion
+      if (bundle.bounceTimerSec && bundle.bounceTimerSec > 0) {
+        bundle.bounceTimerSec = Math.max(0, bundle.bounceTimerSec - dt);
+        const dur = bundle.bounceDurationSec ?? 0.4;
+        const amp = bundle.bounceAmplitude ?? 0.12;
+        const t = 1 - bundle.bounceTimerSec / dur;
+        const wave = Math.sin(t * Math.PI * 2.5) * Math.exp(-t * 3.2) * amp;
+        bundle.root.scale.set(1 + wave * 0.85, 1 + wave * 1.25, 1 + wave * 0.85);
+      } else if (bundle.root.scale.y !== 1) {
+        bundle.root.scale.set(1, 1, 1);
+      }
 
       for (let sIdx = 0; sIdx < bundle.chairNodes.length; sIdx++) {
         const node = bundle.chairNodes[sIdx];
@@ -403,19 +433,51 @@ export function buildWorld1TablesManager(
           elapsedSec,
         });
       });
+
+      const showReadyMenus = Boolean(
+        party &&
+          !showDishes &&
+          party.phase === 'READY_TO_ORDER' &&
+          party.orderStatus === 'WAITING_ORDER'
+      );
+
+      bundle.readyMenus.forEach((menuGrp, sIdx) => {
+        const custIdx = isBar
+          ? (slot.barSeatIndex ?? 0) - (dishOwnerSlot.barSeatIndex ?? 0)
+          : sIdx;
+        const cust = seatedList && custIdx >= 0 ? seatedList[custIdx] : null;
+        const shouldShow = Boolean(showReadyMenus && cust);
+        if (!shouldShow) {
+          menuGrp.visible = false;
+          menuGrp.userData.popAge = 0;
+          return;
+        }
+        if (!menuGrp.visible) {
+          menuGrp.visible = true;
+          menuGrp.userData.popAge = 0;
+        }
+        const popAge = Math.min(0.24, ((menuGrp.userData.popAge as number) || 0) + dt);
+        menuGrp.userData.popAge = popAge;
+        const popT = popAge / 0.24;
+        const sc = popT < 1 ? 0.4 + 0.72 * Math.sin(popT * Math.PI * 0.68) : 1;
+        menuGrp.scale.setScalar(Math.max(0.01, sc));
+      });
     }
 
     for (const id of bundles.keys()) {
       if (!activeIds.has(id)) {
         removeBundle(id);
         prevLockedBySlot.delete(id);
+        prevStateBySlot.delete(id);
       }
     }
     unlockFxMgr.update(dt);
+    cleanFxMgr.update(dt);
   };
 
   const dispose = () => {
     unlockFxMgr.dispose();
+    cleanFxMgr.dispose();
     Array.from(bundles.keys()).forEach(removeBundle);
     decalPool.dispose();
     sharedGeos.forEach((g) => g.dispose());

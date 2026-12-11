@@ -1,5 +1,9 @@
 import { WORLD1_BISTRO_VISUAL, WORLD1_LIGHTING_ENV } from './world1BistroVisual';
 import { WORLD2_ANDALUZ_VISUAL } from './world2AndaluzVisual';
+import { WORLD3_CLOCKWORK_VISUAL } from './world3ClockworkVisual';
+import { WORLD4_MARKET_VISUAL } from './world4MarketVisual';
+import { WORLD5_COASTAL_VISUAL } from './world5CoastalVisual';
+import { WORLD6_STUDIO_VISUAL } from './world6StudioVisual';
 import type { WorldVisualDefinition } from './worldVisualTypes';
 
 export const DEFAULT_WORLD_VISUAL: WorldVisualDefinition = {
@@ -11,6 +15,10 @@ export const DEFAULT_WORLD_VISUAL: WorldVisualDefinition = {
 
 export const WORLD_VISUAL_REGISTRY: Record<string, WorldVisualDefinition> = {
   'world-1': WORLD1_BISTRO_VISUAL,
+  'world-3': WORLD3_CLOCKWORK_VISUAL,
+  'world-4': WORLD4_MARKET_VISUAL,
+  'world-5': WORLD5_COASTAL_VISUAL,
+  'world-6': WORLD6_STUDIO_VISUAL,
 };
 
 export const WORLD_EXPERIMENTAL_VISUAL_REGISTRY: Record<string, WorldVisualDefinition> = {

@@ -31,6 +31,7 @@ export interface DioramaPerspectiveSceneSVGProps {
   showAllStations: boolean;
   hideHighFreqInScene?: boolean;
   hide2DCharacterDragGhosts?: boolean;
+  isMobileLayout?: boolean;
   tablePerspective?: boolean;
   hasDrinkCooler?: boolean;
   hasPodium?: boolean;

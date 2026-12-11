@@ -20,6 +20,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
   allowOrbitInspect,
   tableEditorMode,
   use3DCharacters = false,
+  isMobileLayout = false,
   isStartingPeriod,
   dioramaTheme,
   roomSize,
@@ -208,6 +209,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
         showAllStations={showAllStations}
         hideHighFreqInScene={Boolean(floorSimStore)}
         hide2DCharacterDragGhosts={use3DCharacters}
+        isMobileLayout={isMobileLayout}
         tablePerspective={true}
         hasDrinkCooler={showAllStations || hasDrinkCooler}
         hasPodium={showAllStations || upgradeFlags.displayedHasPodium}

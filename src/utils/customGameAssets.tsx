@@ -1,5 +1,5 @@
 import React from 'react';
-import type { BistroUpgradeId, BoosterId, QolUnlockId } from '../types/game';
+import type { BistroUpgradeId, BoosterId, QolUnlockId, TipJarSkinId } from '../types/game';
 
 /**
  * Typed registry of custom hand-painted 2D game assets sliced from batch sprite sheets
@@ -65,7 +65,23 @@ export type CustomPortraitKey = keyof typeof CUSTOM_PORTRAIT_ART;
 export const CUSTOM_WORLD_MAP_PANORAMAS: Partial<Record<number, string>> = {
   1: '/assets/custom/maps/map_w01_cafe.webp',
   2: '/assets/custom/maps/map_w02_patio.webp',
+  3: '/assets/custom/maps/map_w03_clockwork.webp',
+  4: '/assets/custom/maps/map_w04_market.webp',
+  5: '/assets/custom/maps/map_w05_coastal.webp',
+  6: '/assets/custom/maps/map_w06_studio.webp',
 };
+
+export const CUSTOM_TIP_JAR_SKINS: Record<TipJarSkinId, string> = {
+  classic_glass: '/assets/custom/jars/jar_classic_glass.png',
+  crystal_prism: '/assets/custom/jars/jar_crystal_prism.png',
+  ceramic_piggy: '/assets/custom/jars/jar_ceramic_piggy.png',
+  golden_amphora: '/assets/custom/jars/jar_golden_amphora.png',
+};
+
+/** 5 hand-painted Spanish dishes × 5 eating/decay states (0=full → 4=empty w/ crossed cutlery). */
+export const CUSTOM_FOOD_DECAY_GRID: ReadonlyArray<readonly string[]> = [0, 1, 2, 3, 4].map(
+  (dishIdx) => [0, 1, 2, 3, 4].map((stateIdx) => `/assets/custom/food/food_${dishIdx}_s${stateIdx}.png`)
+);
 
 export interface GameArtIconProps {
   name: CustomUiArtKey;

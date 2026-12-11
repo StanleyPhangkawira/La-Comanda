@@ -36,54 +36,10 @@ import {
 } from './experimental/buildExperimentalWorld3D';
 import { ExperimentalWorld3DHandle } from './experimental/experimentalPbrMaterials';
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
-
-function createOuterVistaBackdropTex(skyTop: string, skyBottom: string): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const sky = ctx.createLinearGradient(0, 0, 0, 210);
-    sky.addColorStop(0, skyTop);
-    sky.addColorStop(1, skyBottom);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 512, 256);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    [
-      [96, 54, 42, 16],
-      [280, 42, 54, 18],
-      [420, 62, 38, 14],
-    ].forEach(([cx, cy, rx, ry]) => {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Distant rolling sunlit hills & garden trees visible through glassy windows & loggia
-    ctx.fillStyle = '#86C25A';
-    ctx.beginPath();
-    ctx.moveTo(0, 256);
-    ctx.lineTo(0, 178);
-    ctx.quadraticCurveTo(130, 142, 260, 172);
-    ctx.quadraticCurveTo(390, 138, 512, 174);
-    ctx.lineTo(512, 256);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#559638';
-    [48, 128, 198, 294, 376, 458].forEach((tx, idx) => {
-      ctx.beginPath();
-      ctx.arc(tx, 186 + (idx % 2) * 8, 28 + (idx % 3) * 6, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
+import {
+  buildOuterVistaBackdrop3D,
+  OuterVistaBackdropHandle,
+} from './world1OuterVistaBuilder';
 
 export { bakeWorld1RoomTextures } from './world1RoomTextureBaker';
 
@@ -280,7 +236,7 @@ export function buildWorld1RoomShell(
   let openAirHandle: World1OpenAirHandle | null = null;
   let experimentalHandle: ExperimentalWorld3DHandle | null = null;
   let indoorWallsHandle: ReturnType<typeof buildIndoorRoomShellWalls> | null = null;
-  let outerVistaTex: THREE.CanvasTexture | null = null;
+  let outerVistaHandle: OuterVistaBackdropHandle | null = null;
 
   if (isExperimental) {
     experimentalHandle = buildExperimentalWorld3D(theme.id as Diorama2DThemeId, dims);
@@ -309,25 +265,13 @@ export function buildWorld1RoomShell(
       trackGeo,
       trackMat,
     });
-    outerVistaTex = createOuterVistaBackdropTex(
-      worldVisual.forceIndoorCourtyardWalls ? '#7DD3FC' : worldTheme.skyTop,
-      worldVisual.forceIndoorCourtyardWalls ? '#E0F2FE' : worldTheme.skyBottom
-    );
-    const outerVistaMat = trackMat(
-      new THREE.MeshBasicMaterial(
-        outerVistaTex
-          ? { map: outerVistaTex, depthWrite: false }
-          : { color: worldVisual.forceIndoorCourtyardWalls ? '#7DD3FC' : worldTheme.skyTop, depthWrite: false }
-      )
-    );
-    const outerVistaPlane = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(dims.width + 1200, 720)),
-      outerVistaMat
-    );
-    outerVistaPlane.position.set(centerWx, 220, backWz - 210);
-    outerVistaPlane.renderOrder = -10;
-    outerVistaPlane.name = 'outer_world_vista';
-    group.add(outerVistaPlane);
+    outerVistaHandle = buildOuterVistaBackdrop3D({
+      theme,
+      dims,
+      forceIndoorCourtyardWalls: worldVisual.forceIndoorCourtyardWalls,
+      perimeterWallHeight: worldVisual.perimeterWallHeight,
+    });
+    group.add(outerVistaHandle.mesh);
   }
 
   const updateDimsInPlace = (
@@ -380,6 +324,7 @@ export function buildWorld1RoomShell(
     if (openAirHandle) {
       openAirHandle.group.position.set(nCenterWx, 0, nCenterWz);
     }
+    outerVistaHandle?.updateDimsInPlace(nextDims);
 
     if (step1 && step2) {
       const nextStations = getDioramaStationCoords(nextRoomSize, nextCustomLayout);
@@ -495,7 +440,7 @@ export function buildWorld1RoomShell(
     dispose: () => {
       openAirHandle?.dispose();
       experimentalHandle?.dispose();
-      outerVistaTex?.dispose();
+      outerVistaHandle?.dispose();
       disposeMaterials();
       staticMaterials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());

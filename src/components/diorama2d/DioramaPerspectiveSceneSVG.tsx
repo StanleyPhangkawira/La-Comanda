@@ -41,6 +41,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
     showAllStations,
     hideHighFreqInScene = false,
     hide2DCharacterDragGhosts = false,
+    isMobileLayout = false,
     tablePerspective = true,
     isStartingPeriod = false,
     isOldStartingPhase = false,
@@ -133,7 +134,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
 
   const depthItems = buildDioramaDepthItems({
     proj, staticGeo, roomSize, roomLayoutRev, slots, server, heldTrays,
-    tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
+    tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isMobileLayout, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
     selectedSlotIndex, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
     showVinyl, showPhone, isValidPackagingTarget, isHoveredPackagingTarget,
     hasTableClickHandler, handleClickTableEntity,

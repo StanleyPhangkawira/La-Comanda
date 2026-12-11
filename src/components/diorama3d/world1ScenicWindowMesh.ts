@@ -149,6 +149,8 @@ export function buildScenicWindowContent3D(params: {
 
     const glass = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(72, 26)), skyGlassMat);
     glass.position.set(0, 12, 16.5);
+    glass.renderOrder = 2;
+    glass.userData.noMerge = true;
     contentGroup.add(glass);
 
     const rim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(76, 8, 10, 28)), goldMat);
@@ -211,6 +213,7 @@ export function buildScenicWindowContent3D(params: {
       skyGlassMat
     );
     glassMesh.position.set(0, 0, 5.2);
+    glassMesh.renderOrder = 2;
     glassMesh.userData.noMerge = true;
     contentGroup.add(glassMesh);
 
@@ -258,6 +261,7 @@ export function buildScenicWindowContent3D(params: {
       skyGlassMat
     );
     glassMesh.position.set(0, 0, 8.5);
+    glassMesh.renderOrder = 2;
     glassMesh.userData.noMerge = true;
     contentGroup.add(glassMesh);
 

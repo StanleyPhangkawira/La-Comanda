@@ -34,6 +34,7 @@ export interface DioramaTableEntitySVGProps {
   isHovered: boolean;
   activeDrag: DragState | null;
   hide2DCharacterDragGhosts?: boolean;
+  isMobileLayout?: boolean;
   hasHeldTrayForThisTable: boolean;
   hasClickHandler: boolean;
   onClickTableEntity: (slot: TableSlot) => void;
@@ -53,6 +54,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   isHovered,
   activeDrag,
   hide2DCharacterDragGhosts = false,
+  isMobileLayout = false,
   hasHeldTrayForThisTable,
   hasClickHandler,
   onClickTableEntity,
@@ -166,6 +168,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           isCelebratingPayment={st.isCelebratingPayment}
           hasHeldTrayForThisTable={hasHeldTrayForThisTable}
           isAngry={st.isAngry}
+          isMobileLayout={isMobileLayout}
         />
       )}
 

@@ -201,6 +201,58 @@ export function bakeWorld1RoomTextures(options: {
     };
   }
 
+  const customFloorPbr =
+    !floorThemeOverride
+      ? worldVisual.createFloorPbrMaps?.({
+          theme: effectiveFloorTheme,
+          maxAnisotropy,
+          isFloorUpgraded,
+          isCarpetUpgraded,
+        }) ?? null
+      : null;
+
+  if (customFloorPbr) {
+    if (activeFloorMesh?.geometry && activeFloorMesh.geometry.userData.nonRepeating) {
+      applyFloorGeometryUvs(activeFloorMesh.geometry, baseDims, tileSpec);
+    }
+    const geoUserData = activeFloorMesh?.geometry?.userData;
+    const uvTileW =
+      typeof geoUserData?.uvTileW === 'number' && geoUserData.uvTileW > 0
+        ? geoUserData.uvTileW
+        : tileSpec.tileW;
+    const uvTileH =
+      typeof geoUserData?.uvTileH === 'number' && geoUserData.uvTileH > 0
+        ? geoUserData.uvTileH
+        : tileSpec.tileH;
+    const sx =
+      Number(materials.floorMat.userData?.scaleX ?? activeFloorMesh?.parent?.scale.x ?? 1) || 1;
+    const sz =
+      Number(materials.floorMat.userData?.scaleZ ?? activeFloorMesh?.parent?.scale.z ?? 1) || 1;
+    const repX = (sx * uvTileW) / tileSpec.tileW;
+    const repZ = (sz * uvTileH) / tileSpec.tileH;
+
+    customFloorPbr.map.wrapS = THREE.RepeatWrapping;
+    customFloorPbr.map.wrapT = THREE.RepeatWrapping;
+    customFloorPbr.map.repeat.set(repX, repZ);
+    customFloorPbr.normalMap.repeat.set(repX, repZ);
+    customFloorPbr.roughnessMap.repeat.set(repX, repZ);
+    materials.floorMat.userData = {
+      ...materials.floorMat.userData,
+      tileW: tileSpec.tileW,
+      tileH: tileSpec.tileH,
+      nonRepeating: false,
+    };
+    assignTexture(
+      materials.floorMat,
+      customFloorPbr.map,
+      customFloorPbr.normalMap,
+      customFloorPbr.roughnessMap
+    );
+    return () => {
+      signal.cancelled = true;
+    };
+  }
+
   if (tileSpec.nonRepeating) {
     const flatCacheKey = customLayout
       ? undefined

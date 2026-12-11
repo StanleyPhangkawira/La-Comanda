@@ -34,6 +34,7 @@ export interface BuildDioramaDepthItemsParams {
   tablePerspective: boolean;
   hideHighFreqInScene: boolean;
   hide2DCharacterDragGhosts?: boolean;
+  isMobileLayout?: boolean;
   isStartingPeriod: boolean;
   isOldStartingPhase: boolean;
   showingPrevLayout: boolean;
@@ -66,6 +67,7 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
     tablePerspective,
     hideHighFreqInScene,
     hide2DCharacterDragGhosts = false,
+    isMobileLayout = false,
     isStartingPeriod,
     isOldStartingPhase,
     showingPrevLayout,
@@ -141,6 +143,7 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
           isHovered={isHovered}
           activeDrag={dragState}
           hide2DCharacterDragGhosts={hide2DCharacterDragGhosts}
+          isMobileLayout={isMobileLayout}
           hasHeldTrayForThisTable={hasHeldTrayForThisTable}
           hasClickHandler={hasTableClickHandler}
           onClickTableEntity={handleClickTableEntity}

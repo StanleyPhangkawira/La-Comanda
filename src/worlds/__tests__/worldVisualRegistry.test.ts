@@ -27,8 +27,23 @@ describe('worldVisualRegistry', () => {
     expect(w2Cls.forceIndoorCourtyardWalls).toBeUndefined();
   });
 
-  it('resolves worlds 3-12 cleanly to the default fallback without Room Look overrides', () => {
-    for (let w = 3; w <= 12; w++) {
+  it('resolves bespoke PBR visual definitions and unique lighting/architecture for worlds 3-6', () => {
+    const envIds = new Set<string>();
+    for (let w = 3; w <= 6; w++) {
+      const def = getWorldVisualDefinition(`world-${w}`, true);
+      expect(def.id).toBe(`world-${w}`);
+      expect(def.lightingEnv.id).toBeTruthy();
+      envIds.add(def.lightingEnv.id);
+      expect(def.pbrPalette).toBeDefined();
+      expect(def.createFloorPbrMaps).toBeTypeOf('function');
+      expect(def.createWallPbrMaps).toBeTypeOf('function');
+      expect(def.buildCustomArch).toBeTypeOf('function');
+    }
+    expect(envIds.size).toBe(4);
+  });
+
+  it('resolves worlds 7-12 cleanly to the default fallback without Room Look overrides', () => {
+    for (let w = 7; w <= 12; w++) {
       const def = getWorldVisualDefinition(`world-${w}`, true);
       expect(def.id).toBe('default');
       expect(def.useRoomLookPaletteOverrides).toBe(false);

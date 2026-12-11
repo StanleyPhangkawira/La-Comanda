@@ -17,6 +17,10 @@ import {
   DishVisualEntry,
 } from './world1TableDishes3D';
 import {
+  buildTableReadyMenu3D,
+  ReadyMenuSharedGeos,
+} from './world1FoodDecaySprites3D';
+import {
   buildDirtyTableClutter3D,
   buildTableBaseAndCloth3D,
   TableBodySharedGeos,
@@ -45,6 +49,7 @@ export interface TableVisualBundle {
   stylistFlameMeshes: THREE.Mesh[];
   dirtyGroup: THREE.Group;
   dishEntries: DishVisualEntry[];
+  readyMenus: THREE.Group[];
   dropOutline: FloorOutlineHandle;
   disposables: THREE.BufferGeometry[];
   localMats: THREE.Material[];
@@ -53,6 +58,9 @@ export interface TableVisualBundle {
   cachedElevTopo?: unknown;
   cachedElevVal?: number;
   wasOutlineActive?: boolean;
+  bounceTimerSec?: number;
+  bounceDurationSec?: number;
+  bounceAmplitude?: number;
 }
 
 export function getTableBundleDesiredKey(
@@ -81,6 +89,7 @@ export function buildTableVisualBundle(params: {
   chairSharedGeos: WorldChairSharedGeos;
   tableBodyGeos: TableBodySharedGeos;
   dishResources: DishSharedResources;
+  readyMenuGeos: ReadyMenuSharedGeos;
   getChairMaterials: (color: BistroColor | null, isLocked?: boolean) => ChairMaterialQuad;
   applyChairDecals: (node: ChairVisualNode, color: BistroColor | null, streak: number) => void;
   group: THREE.Group;
@@ -96,6 +105,7 @@ export function buildTableVisualBundle(params: {
     chairSharedGeos,
     tableBodyGeos,
     dishResources,
+    readyMenuGeos,
     getChairMaterials,
     applyChairDecals,
     group,
@@ -148,6 +158,7 @@ export function buildTableVisualBundle(params: {
   let centerpieceGroup: THREE.Group;
   let chairNodes: ChairVisualNode[] = [];
   const dishEntries: DishVisualEntry[] = [];
+  const readyMenus: THREE.Group[] = [];
   let dirtyOffsetZ = 0;
 
   if (variant === 'COUNTER_BAR') {
@@ -166,7 +177,7 @@ export function buildTableVisualBundle(params: {
     centerpieceGroup = built.centerpieceGroup;
     chairNodes = built.chairNodes;
     dirtyOffsetZ = built.dirtyOffsetZ;
-    built.dishAnchors.forEach((anchor) => {
+    built.dishAnchors.forEach((anchor, aIdx) => {
       const dishEntry = buildSeatDish3D(
         dishResources,
         trackLocalMat,
@@ -176,6 +187,17 @@ export function buildTableVisualBundle(params: {
       );
       root.add(dishEntry.root);
       dishEntries.push(dishEntry);
+
+      const menuProp = buildTableReadyMenu3D({
+        geos: readyMenuGeos,
+        mats,
+        posX: anchor.x,
+        posY: anchor.y + 0.3,
+        posZ: anchor.z,
+        yaw: (aIdx % 2 === 0 ? 1 : -1) * 0.18,
+      });
+      root.add(menuProp);
+      readyMenus.push(menuProp);
     });
   } else if (variant === 'PLUSH_BOOTH') {
     const built = buildPlushBoothSlot3D({
@@ -191,7 +213,7 @@ export function buildTableVisualBundle(params: {
     centerpieceGroup = built.centerpieceGroup;
     chairNodes = built.chairNodes;
     dirtyOffsetZ = built.dirtyOffsetZ;
-    built.dishAnchors.forEach((anchor) => {
+    built.dishAnchors.forEach((anchor, aIdx) => {
       const dishEntry = buildSeatDish3D(
         dishResources,
         trackLocalMat,
@@ -201,6 +223,17 @@ export function buildTableVisualBundle(params: {
       );
       root.add(dishEntry.root);
       dishEntries.push(dishEntry);
+
+      const menuProp = buildTableReadyMenu3D({
+        geos: readyMenuGeos,
+        mats,
+        posX: anchor.x,
+        posY: anchor.y + 0.3,
+        posZ: anchor.z,
+        yaw: (anchor.x < 0 ? 0.24 : -0.24) + (aIdx % 2 === 0 ? 0.08 : -0.08),
+      });
+      root.add(menuProp);
+      readyMenus.push(menuProp);
     });
   } else {
     const baseBuilt = buildTableBaseAndCloth3D({
@@ -261,6 +294,17 @@ export function buildTableVisualBundle(params: {
       );
       root.add(dishEntry.root);
       dishEntries.push(dishEntry);
+
+      const menuProp = buildTableReadyMenu3D({
+        geos: readyMenuGeos,
+        mats,
+        posX: seat.dishX,
+        posY: TABLE_3D_TOP_Y + 0.7,
+        posZ: seat.dishY,
+        yaw: seat.side === 'left' ? 0.28 : -0.28,
+      });
+      root.add(menuProp);
+      readyMenus.push(menuProp);
     });
   }
 
@@ -306,6 +350,11 @@ export function buildTableVisualBundle(params: {
       o.userData.noMerge = true;
     });
   }
+  for (let i = 0; i < readyMenus.length; i++) {
+    readyMenus[i].traverse((o) => {
+      o.userData.noMerge = true;
+    });
+  }
   for (let i = 0; i < chairNodes.length; i++) {
     const cn = chairNodes[i];
     cn.cushionTopMesh.userData.noMerge = true;
@@ -334,6 +383,7 @@ export function buildTableVisualBundle(params: {
     stylistFlameMeshes: stylistBuild.flameMeshes,
     dirtyGroup,
     dishEntries,
+    readyMenus,
     dropOutline,
     disposables,
     localMats,

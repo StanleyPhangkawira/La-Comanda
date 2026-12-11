@@ -301,7 +301,9 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
     targetX: number,
     targetY: number,
     targetZ: number,
-    targetLiftY: number
+    targetLiftY: number,
+    targetYaw = 0,
+    targetHeadYaw = 0
   ) => {
     const motion = customerMotion.updateDragging(
       custId,
@@ -309,7 +311,8 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
       targetY,
       targetZ,
       targetLiftY,
-      dt
+      dt,
+      targetYaw
     );
     const phase = (hashStringSeed(custId) + idx) * 0.67;
     const floatBob = Math.sin(elapsedSec * 5.2 + phase) * 1.4;
@@ -319,10 +322,10 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
 
     rig.root.position.set(motion.x, motion.y, motion.z);
     rig.bodyGrp.position.set(0, motion.liftY + floatBob, 0);
-    rig.bodyGrp.rotation.set(motion.swayX, 0, motion.swayZ);
+    rig.bodyGrp.rotation.set(motion.swayX, motion.yaw, motion.swayZ);
     rig.headGrp.rotation.set(
       PEOPLE3D_HEAD_TILT_X - 0.05 * armK,
-      Math.sin(elapsedSec * 3.4 + phase) * 0.08,
+      targetHeadYaw + Math.sin(elapsedSec * 3.4 + phase) * 0.08,
       motion.swayZ * 0.55
     );
     rig.leftLeg.rotation.x = legSwing;
@@ -339,7 +342,7 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
   };
 
   // Hovering over a valid empty table -> keep customers FLOATING cleanly above their target
-  // chairs (never snapping into sitting pose) so the table & chair colors remain clearly visible!
+  // chairs and rotate each guest smoothly to face their target seat orientation!
   if (activeDrag.hoveredTableIdx !== null && activeDrag.previewSlots) {
     const hoveredSlot =
       slots.find((s) => s.slotIndex === activeDrag.hoveredTableIdx) ??
@@ -366,13 +369,24 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
           hoveredSlot.y + seat.y,
           0
         );
-        applyFloatingDragPose(rig, cust.id, sIdx, wx, tableElev, wz, 30);
+        const hoverPose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
+        applyFloatingDragPose(
+          rig,
+          cust.id,
+          sIdx,
+          wx,
+          tableElev,
+          wz,
+          30,
+          hoverPose.bodyYaw,
+          hoverPose.headYaw
+        );
       });
       return;
     }
   }
 
-  // Dragging over open floor -> smooth lifted floating cluster with hands raised
+  // Dragging over open floor -> smooth lifted floating cluster facing forward with hands raised
   const dragElev = getDragStateElevationY(activeDrag);
   const offsets = getWaitingClusterOffsets(party.customers.length);
   party.customers.forEach((cust, cIdx) => {
@@ -383,6 +397,6 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
       activeDrag.svgY + off.dy * 1.06,
       0
     );
-    applyFloatingDragPose(rig, cust.id, cIdx, wx, dragElev, wz, 20);
+    applyFloatingDragPose(rig, cust.id, cIdx, wx, dragElev, wz, 20, 0, 0);
   });
 }

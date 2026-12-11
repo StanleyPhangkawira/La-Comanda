@@ -42,6 +42,7 @@ export interface World1HybridSvgOverlayProps {
   allowOrbitInspect: boolean;
   tableEditorMode: boolean;
   use3DCharacters?: boolean;
+  isMobileLayout?: boolean;
   isStartingPeriod: boolean;
   dioramaTheme: Diorama2DThemeSpec;
   roomSize: DioramaRoomSize;
