@@ -220,8 +220,10 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
   }
 
   // 3b. Tick Telephone Takeout Orders, Hidden 10s Ring Penalty & Packaging Table Animation
+  // Enforce a strict 1-minute (60s) grace period at the start of every shift before any phone call rings
   if (
     hasPhoneOrders &&
+    ctx.elapsedShiftSec >= 60 &&
     ctx.pendingPhoneCalls > 0 &&
     !ctx.activePhoneCall &&
     !ctx.packagingSlot &&

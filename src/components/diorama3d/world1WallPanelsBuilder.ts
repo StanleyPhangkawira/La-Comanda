@@ -235,6 +235,7 @@ function buildWallPanelMeshEntry(
   };
   const bodyMesh = new THREE.Mesh(SHARED_UNIT_BOX_GEO, bodyMat);
   bodyMesh.name = bodyNameMap[panel.id] ?? '';
+  bodyMesh.castShadow = usePbr;
   bodyMesh.receiveShadow = usePbr;
   bodyMesh.userData.isWallPanelBody = true;
   bodyMesh.userData.wallPanelId = panel.id;

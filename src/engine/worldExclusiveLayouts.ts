@@ -41,6 +41,45 @@ export function buildWorldExclusiveTableSlots(
   const levelInWorld = getLevelInWorld(levelNumber);
   let specs: SpecialSlotBlueprint[] | null = null;
 
+  // WORLD 4 (W4 L11–32): Grand Barcelona Trencadís Center Courtyard Fountain (x=656, y=392)
+  // All tables ring the enlarged central fountain with wide walkable aisles on all 4 sides (zero overlap).
+  if (worldNumber === 4 && levelInWorld >= 11) {
+    if (levelInWorld <= 16) {
+      // 6 tables: [2, 2, 4, 6, 4, 4]
+      specs = [
+        { capacity: 2, x: 334, y: 188 },
+        { capacity: 2, x: 656, y: 186 },
+        { capacity: 4, x: 978, y: 188 },
+        { capacity: 6, x: 334, y: 590 },
+        { capacity: 4, x: 656, y: 594 },
+        { capacity: 4, x: 978, y: 590 },
+      ];
+    } else if (levelInWorld <= 24) {
+      // 7 tables: [2, 2, 4, 6, 4, 4, 6] — 7th table flanks left of the fountain, never in center
+      specs = [
+        { capacity: 2, x: 334, y: 188 },
+        { capacity: 2, x: 656, y: 186 },
+        { capacity: 4, x: 978, y: 188 },
+        { capacity: 6, x: 334, y: 392 },
+        { capacity: 4, x: 334, y: 590 },
+        { capacity: 4, x: 656, y: 594 },
+        { capacity: 6, x: 978, y: 590 },
+      ];
+    } else {
+      // 8 tables: [2, 2, 4, 6, 4, 4, 6, 2] — symmetric 8-table courtyard ring around the fountain
+      specs = [
+        { capacity: 2, x: 334, y: 188 },
+        { capacity: 2, x: 656, y: 186 },
+        { capacity: 4, x: 978, y: 188 },
+        { capacity: 6, x: 334, y: 392 },
+        { capacity: 4, x: 978, y: 392 },
+        { capacity: 6, x: 334, y: 590 },
+        { capacity: 2, x: 656, y: 594 },
+        { capacity: 4, x: 978, y: 590 },
+      ];
+    }
+  }
+
   // WORLD 9 (W9 L2–32): Unified 6-Seat Free-Combine Spice Counter Bar + Plaza Tables (EXPANDED)
   if (worldNumber === 9 && levelInWorld >= 2) {
     const barSlots: SpecialSlotBlueprint[] = COUNTER_BAR_STOOL_XS.map((x, barIdx) => ({

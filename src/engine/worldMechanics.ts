@@ -137,6 +137,25 @@ export function getCampaignRoomSizeForLevel(
   return 'STANDARD';
 }
 
+export const WORLD4_FOUNTAIN_MIN_LEVEL_IN_WORLD = 11;
+export const WORLD4_FOUNTAIN_CENTER = { x: 656, y: 392 } as const;
+/** Solid octagonal Barcelona courtyard fountain collision footprint (76u basin + 22u server clearance). */
+export const WORLD4_FOUNTAIN_OBSTACLE: ObstacleRect = {
+  left: 534,
+  right: 778,
+  top: 274,
+  bottom: 510,
+};
+
+export function hasWorld4CenterFountain(levelNumber: number, isCustomSession = false): boolean {
+  if (isCustomSession || levelNumber <= 0) return false;
+  return getWorldForLevel(levelNumber) === 4 && getLevelInWorld(levelNumber) >= WORLD4_FOUNTAIN_MIN_LEVEL_IN_WORLD;
+}
+
+export function getWorldCenterFountainObstacles(hasCenterFountain: boolean): ObstacleRect[] {
+  return hasCenterFountain ? [{ ...WORLD4_FOUNTAIN_OBSTACLE }] : [];
+}
+
 export function getWorldPatioDividerObstacles(hasIndoorPatio: boolean): ObstacleRect[] {
   return hasIndoorPatio ? WORLD11_PATIO_DIVIDER_OBSTACLES.map((r) => ({ ...r })) : [];
 }

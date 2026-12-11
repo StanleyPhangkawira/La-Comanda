@@ -184,6 +184,15 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     selectedTrayId,
     isFurnitureUpgraded: upgradeFlags.isFurnitureUpgraded,
     isDecorUpgraded: upgradeFlags.isDecorUpgraded,
+    decorTier: upgradeFlags.isFloorUpgraded
+      ? 4
+      : upgradeFlags.isDecorUpgraded
+      ? 3
+      : upgradeFlags.isFurnitureUpgraded
+      ? 2
+      : upgradeFlags.isCarpetUpgraded
+      ? 1
+      : 0,
     forceStylizedTables: input.forceStylizedTables,
     hasMoreCustomers: input.hasMoreCustomers,
     showAllStations: input.showAllStations,

@@ -1,7 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TipJarSkinId } from '../types/game';
 import { getTipJarSkinSpec } from '../utils/diamondShopCatalog';
-import { CUSTOM_TIP_JAR_SKINS } from '../utils/customGameAssets';
+import {
+  CUSTOM_TIP_JAR_SKIN_SHEETS,
+  TIP_JAR_FILL_STATES,
+  TIP_JAR_SHEET_COLS,
+  TIP_JAR_SHEET_ROWS,
+} from '../utils/customGameAssets';
 
 export interface ShiftTipJarHudProps {
   shiftTipsEarned: number;
@@ -10,9 +15,24 @@ export interface ShiftTipJarHudProps {
 }
 
 /**
+ * Computes the discrete 0..9 fill state for the 10-state Tip Jar sprite sheet:
+ * - State 0: strictly empty ($0 earned)
+ * - States 1..8: smoothly stepping up as tips accumulate
+ * - State 9: brimming / overflowing full ($220+ earned)
+ */
+export function getTipJarFillStateIndex(shiftTipsEarned: number): number {
+  if (!Number.isFinite(shiftTipsEarned) || shiftTipsEarned <= 0) return 0;
+  const maxState = TIP_JAR_FILL_STATES - 1; // 9
+  const ratio = Math.min(1, shiftTipsEarned / 220);
+  if (ratio >= 1) return maxState;
+  return Math.min(maxState - 1, Math.max(1, Math.ceil(ratio * (maxState - 1))));
+}
+
+/**
  * Hand-painted sculptural Tip Jar HUD widget (Classic Apothecary Mason, Crystal Aurora
- * Decanter, Terracotta Floral Piggy, Golden Laurel Amphora) with dynamic tip-fill aura,
- * overflowing sparkle stars, and squash-stretch bounce when 3D coins land.
+ * Decanter, Terracotta Floral Piggy, Golden Laurel Amphora) with 10-state batched sprite
+ * sheets (empty -> brimming full), dynamic tip-fill aura, overflowing sparkle stars, and
+ * squash-stretch bounce when 3D coins land.
  * Automatically reused in both the live Shift HUD and the Diamond Shop previews.
  */
 export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
@@ -21,7 +41,8 @@ export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
   skinId = 'classic_glass',
 }) => {
   const skin = getTipJarSkinSpec(skinId);
-  const artSrc = CUSTOM_TIP_JAR_SKINS[skinId] ?? CUSTOM_TIP_JAR_SKINS.classic_glass;
+  const sheetSrc =
+    CUSTOM_TIP_JAR_SKIN_SHEETS[skinId] ?? CUSTOM_TIP_JAR_SKIN_SHEETS.classic_glass;
   const [bouncing, setBouncing] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -38,16 +59,24 @@ export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
     };
   }, []);
 
-  const fillRatio = Math.max(0, Math.min(1, shiftTipsEarned / 220));
-  const isOverflowing = shiftTipsEarned >= 160;
-  const hasCoins = shiftTipsEarned > 0;
+  const fillState = getTipJarFillStateIndex(shiftTipsEarned);
+  const fillRatio = fillState / (TIP_JAR_FILL_STATES - 1);
+  const isOverflowing = fillState >= 7;
+  const hasCoins = fillState > 0;
+
+  const col = fillState % TIP_JAR_SHEET_COLS;
+  const row = Math.floor(fillState / TIP_JAR_SHEET_COLS);
+  const bgPosX = TIP_JAR_SHEET_COLS > 1 ? (col / (TIP_JAR_SHEET_COLS - 1)) * 100 : 0;
+  const bgPosY = TIP_JAR_SHEET_ROWS > 1 ? (row / (TIP_JAR_SHEET_ROWS - 1)) * 100 : 0;
 
   const w = compact ? 54 : 78;
   const h = compact ? 58 : 86;
+  const spriteSize = compact ? 54 : 78;
 
   return (
     <div
       data-tip-jar-target="true"
+      data-tip-jar-fill-state={fillState}
       title={`Shift Tip Jar: +$${shiftTipsEarned}`}
       className={`relative shrink-0 select-none flex items-center justify-center transition-transform duration-150 ${
         bouncing ? 'scale-115 -translate-y-1 brightness-115' : 'scale-100'
@@ -67,31 +96,22 @@ export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
         />
       )}
 
-      {/* Sculptural Hand-Painted Tip Jar Art */}
-      <img
-        src={artSrc}
-        alt=""
+      {/* Sculptural Hand-Painted 10-State Tip Jar Sprite Sheet Cell */}
+      <div
+        role="img"
         aria-hidden="true"
-        draggable={false}
-        decoding="async"
-        referrerPolicy="no-referrer"
-        className="relative z-10 w-full h-full object-contain pointer-events-none drop-shadow-[0_6px_9px_rgba(18,8,16,0.68)]"
+        className="relative z-10 pointer-events-none drop-shadow-[0_6px_9px_rgba(18,8,16,0.68)]"
+        style={{
+          width: spriteSize,
+          height: spriteSize,
+          backgroundImage: `url(${sheetSrc})`,
+          backgroundRepeat: 'no-repeat',
+          backgroundSize: `${TIP_JAR_SHEET_COLS * 100}% ${TIP_JAR_SHEET_ROWS * 100}%`,
+          backgroundPosition: `${bgPosX}% ${bgPosY}%`,
+        }}
       />
 
-      {/* Rising Golden Fill Glint Bar (subtle tactile fullness cue) */}
-      {hasCoins && !compact && (
-        <div
-          aria-hidden="true"
-          className="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 w-[68%] h-1.5 rounded-full bg-[#2A1824]/85 border border-[#FDE68A]/50 overflow-hidden shadow-inner pointer-events-none"
-        >
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-[#F59E0B] via-[#FDE047] to-[#FEF9C3] transition-all duration-300"
-            style={{ width: `${Math.max(12, Math.round(fillRatio * 100))}%` }}
-          />
-        </div>
-      )}
-
-      {/* Brimming Sparkle Stars & Shimmering Coins when Jar is rich with tips */}
+      {/* Brimming Sparkle Stars when Jar is rich with tips */}
       {(isOverflowing || bouncing) && (
         <svg
           viewBox="0 0 64 64"

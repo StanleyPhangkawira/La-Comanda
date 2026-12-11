@@ -101,42 +101,62 @@ export function createWorld3ClockworkWallPbrMaps(maxAnisotropy = 8): StylizedPbr
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  const dadoY = Math.round(h * 0.64);
+  const dadoY = Math.round(h * 0.78);
   if (ctx) {
     const wallGrad = ctx.createLinearGradient(0, 0, 0, dadoY);
-    wallGrad.addColorStop(0, '#F7EAD2');
-    wallGrad.addColorStop(1, '#E9D6B5');
+    wallGrad.addColorStop(0, '#D8C5A6');
+    wallGrad.addColorStop(0.14, '#EFE2CA');
+    wallGrad.addColorStop(0.84, '#E7D5B8');
+    wallGrad.addColorStop(1, '#CDB794');
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, w, dadoY);
-    // Subtle vintage damask vertical stripe
-    ctx.fillStyle = 'rgba(180, 140, 88, 0.12)';
-    for (let sx = 0; sx < w; sx += 32) {
-      ctx.fillRect(sx, 0, 12, dadoY);
+    // Hand-plastered limestone mottling for tactile painterly wall depth
+    for (let i = 0; i < 320; i++) {
+      const mx = hash2(i * 1.7, 3.3) * w;
+      const my = hash2(4.1, i * 2.3) * dadoY;
+      const mr = 8 + hash2(i * 2.9, i * 1.1) * 20;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,234,0.16)' : 'rgba(154,122,82,0.11)';
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
     }
-    // Rich dark mahogany wainscot paneling
+    // Belle Epoque recessed plaster molding frames with soft drop shadow
+    for (let px = 14; px < w - 14; px += 116) {
+      ctx.fillStyle = 'rgba(124, 92, 56, 0.14)';
+      ctx.fillRect(px + 4, 34, 98, dadoY - 62);
+      ctx.fillStyle = 'rgba(250, 241, 224, 0.55)';
+      ctx.fillRect(px + 2, 32, 96, dadoY - 64);
+      ctx.strokeStyle = '#C4A576';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(px + 2, 32, 96, dadoY - 64);
+      ctx.strokeStyle = 'rgba(255, 250, 240, 0.72)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px + 6, 36, 88, dadoY - 72);
+    }
+    // Warm honey-oak wainscot paneling (bright & inviting, never dark box!)
     const woodGrad = ctx.createLinearGradient(0, dadoY, 0, h);
-    woodGrad.addColorStop(0, '#5A2D1A');
-    woodGrad.addColorStop(1, '#3D1C10');
+    woodGrad.addColorStop(0, '#C89B68');
+    woodGrad.addColorStop(1, '#A67948');
     ctx.fillStyle = woodGrad;
     ctx.fillRect(0, dadoY, w, h - dadoY);
-    // Carved recessed rectangular wood panels
+    // Carved honey-oak inset panels
     for (let px = 14; px < w - 14; px += 116) {
-      ctx.strokeStyle = '#7A4228';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(px, dadoY + 22, 96, h - dadoY - 46);
-      ctx.strokeStyle = '#2A120A';
+      ctx.strokeStyle = '#DFBA88';
+      ctx.lineWidth = 3.5;
+      ctx.strokeRect(px, dadoY + 14, 96, h - dadoY - 28);
+      ctx.strokeStyle = '#7E552E';
       ctx.lineWidth = 2;
-      ctx.strokeRect(px + 6, dadoY + 28, 84, h - dadoY - 58);
+      ctx.strokeRect(px + 6, dadoY + 20, 84, h - dadoY - 40);
     }
     // Polished antique brass chair rail
-    ctx.fillStyle = '#D4A13E';
+    ctx.fillStyle = '#E0AF48';
     ctx.fillRect(0, dadoY - 7, w, 9);
-    ctx.fillStyle = '#FEF08A';
+    ctx.fillStyle = '#FEF3C7';
     ctx.fillRect(0, dadoY - 6, w, 2);
   }
   const bw = 128;
   const bh = 256;
-  const dY = Math.round(bh * 0.64);
+  const dY = Math.round(bh * 0.78);
   const height = new Float32Array(bw * bh);
   const rough = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++) {
@@ -230,7 +250,7 @@ export function createWorld4MarketWallPbrMaps(maxAnisotropy = 8): StylizedPbrTex
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  const dadoY = Math.round(h * 0.7);
+  const dadoY = Math.round(h * 0.52);
   if (ctx) {
     const g = ctx.createLinearGradient(0, 0, 0, dadoY);
     g.addColorStop(0, '#FDF3E3');
@@ -262,7 +282,7 @@ export function createWorld4MarketWallPbrMaps(maxAnisotropy = 8): StylizedPbrTex
   }
   const bw = 128;
   const bh = 256;
-  const dY = Math.round(bh * 0.7);
+  const dY = Math.round(bh * 0.52);
   const height = new Float32Array(bw * bh);
   const rough = new Float32Array(bw * bh);
   for (let y = 0; y < bh; y++) {

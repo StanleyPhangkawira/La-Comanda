@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getWorldVisualDefinition } from '../worldVisualRegistry';
+import { resolveDecorTier } from '../../components/diorama3d/worlds36DecorShared';
 
 describe('worldVisualRegistry', () => {
   it('resolves distinct visual definitions and lighting profiles for world-1 and experimental world-2', () => {
@@ -27,19 +28,36 @@ describe('worldVisualRegistry', () => {
     expect(w2Cls.forceIndoorCourtyardWalls).toBeUndefined();
   });
 
-  it('resolves bespoke PBR visual definitions and unique lighting/architecture for worlds 3-6', () => {
+  it('resolves bespoke sunlit PBR visual definitions, composed floors, and airy wall heights for worlds 3-6', () => {
     const envIds = new Set<string>();
     for (let w = 3; w <= 6; w++) {
       const def = getWorldVisualDefinition(`world-${w}`, true);
       expect(def.id).toBe(`world-${w}`);
+      expect(def.hideGenericCenterRug).toBe(true);
+      expect(def.perimeterWallHeight).toBeDefined();
+      expect(def.perimeterWallHeight!).toBeGreaterThanOrEqual(260);
+      expect(def.perimeterWallHeight!).toBeLessThanOrEqual(540);
       expect(def.lightingEnv.id).toBeTruthy();
       envIds.add(def.lightingEnv.id);
       expect(def.pbrPalette).toBeDefined();
+      expect(def.createCustomFloorTexture).toBeTypeOf('function');
       expect(def.createFloorPbrMaps).toBeTypeOf('function');
       expect(def.createWallPbrMaps).toBeTypeOf('function');
       expect(def.buildCustomArch).toBeTypeOf('function');
     }
     expect(envIds.size).toBe(4);
+  });
+
+  it('resolves 5-tier decor progression cleanly with backward-compatible fallback', () => {
+    expect(resolveDecorTier(false)).toBe(0);
+    expect(resolveDecorTier(true)).toBe(3);
+    expect(resolveDecorTier(false, 0)).toBe(0);
+    expect(resolveDecorTier(false, 1)).toBe(1);
+    expect(resolveDecorTier(false, 2)).toBe(2);
+    expect(resolveDecorTier(true, 3)).toBe(3);
+    expect(resolveDecorTier(true, 4)).toBe(4);
+    expect(resolveDecorTier(true, 99)).toBe(4);
+    expect(resolveDecorTier(false, -3)).toBe(0);
   });
 
   it('resolves worlds 7-12 cleanly to the default fallback without Room Look overrides', () => {

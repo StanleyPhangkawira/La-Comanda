@@ -272,6 +272,7 @@ export function buildWorld1RoomShell(
       perimeterWallHeight: worldVisual.perimeterWallHeight,
     });
     group.add(outerVistaHandle.mesh);
+    group.userData.outerVistaHandle = outerVistaHandle;
   }
 
   const updateDimsInPlace = (

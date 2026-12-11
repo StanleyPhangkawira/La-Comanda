@@ -48,6 +48,7 @@ export interface WorldPbrPaletteOverrides {
 
 export interface WorldArchPluginUpdateState {
   isDecorUpgraded: boolean;
+  decorTier?: number;
   doorOpen: boolean;
   isOutage: boolean;
   elapsedSec: number;

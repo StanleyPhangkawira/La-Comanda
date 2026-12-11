@@ -26,9 +26,16 @@ import {
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 import type { WorldArchPluginHandle } from '../../worlds/worldVisualTypes';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { buildIndoorShadowRoof3D, IndoorShadowRoofHandle } from './indoorShadowRoofBuilder';
+import {
+  buildWorld36ExpansionFloorApron,
+  ExpansionApronHandle,
+  getWorld36ShellExpansion,
+} from './worlds36ShellExpansion';
 
 export interface World1ArchPropsUpdateState {
   isDecorUpgraded: boolean;
+  decorTier?: number;
   doorOpen: boolean;
   isOutage: boolean;
   elapsedSec: number;
@@ -162,27 +169,85 @@ export function buildWorld1ArchProps(
   } | null = null;
   let customArchHandle: WorldArchPluginHandle | null = null;
   let kitchenHoodDisposable: { dispose: () => void } | null = null;
+  let indoorRoofHandle: IndoorShadowRoofHandle | null = null;
   const stylizedArtDisposables: Array<() => void> = [];
 
   // 1-5. INDOOR WALL FIXTURES (Omitted on OPEN_AIR worlds & bespoke Aquatic dome)
+  interface CachedExpArchEntry {
+    arch: WorldArchPluginHandle;
+    apron: ExpansionApronHandle;
+    container: THREE.Group;
+    includeSunlitOverlay?: boolean;
+    sunlitWindowXs?: number[];
+  }
+  const expArchCache = new Map<number, CachedExpArchEntry>();
+  let activeExpStage = 0;
+
+  const getOrBuildExpArchEntry = (decorTier?: number): CachedExpArchEntry | null => {
+    if (isOpenAir || isAquatic || !worldVisual.buildCustomArch) return null;
+    const exp = getWorld36ShellExpansion(
+      theme.id,
+      decorTier,
+      experimentalWorldMode && !customLayout
+    );
+    const existing = expArchCache.get(exp.expStage);
+    if (existing) return existing;
+
+    const eLeftX = leftX - exp.padLeft;
+    const eRightX = rightX + exp.padRight;
+    const eBackZ = backZ - exp.padBack;
+    const eFrontZ = frontZ + exp.padFront;
+    const built = worldVisual.buildCustomArch({
+      mats,
+      theme,
+      leftX: eLeftX,
+      rightX: eRightX,
+      backZ: eBackZ,
+      frontZ: eFrontZ,
+      roomW: eRightX - eLeftX,
+      roomD: eFrontZ - eBackZ,
+      usePbr: Boolean(mats.stylizedPbr),
+    });
+    if (!built) return null;
+
+    const apron = buildWorld36ExpansionFloorApron({
+      themeId: theme.id,
+      baseLeftX: leftX,
+      baseRightX: rightX,
+      baseBackZ: backZ,
+      baseFrontZ: frontZ,
+      expansion: exp,
+      usePbr: Boolean(mats.stylizedPbr),
+    });
+
+    const container = new THREE.Group();
+    container.name = `w36_shell_stage_${exp.expStage}`;
+    container.add(apron.group, built.arch.group);
+    group.add(container);
+
+    const entry: CachedExpArchEntry = {
+      arch: built.arch,
+      apron,
+      container,
+      includeSunlitOverlay: built.includeSunlitOverlay,
+      sunlitWindowXs: built.sunlitWindowXs,
+    };
+    expArchCache.set(exp.expStage, entry);
+    return entry;
+  };
+
+  const initialEntry = getOrBuildExpArchEntry(0);
   const customArchResult =
-    !isOpenAir && !isAquatic
-      ? worldVisual.buildCustomArch?.({
-          mats,
-          theme,
-          leftX,
-          rightX,
-          backZ,
-          frontZ,
-          roomW,
-          roomD,
-          usePbr: Boolean(mats.stylizedPbr),
-        }) ?? null
+    initialEntry && !isOpenAir && !isAquatic
+      ? {
+          arch: initialEntry.arch,
+          includeSunlitOverlay: initialEntry.includeSunlitOverlay,
+          sunlitWindowXs: initialEntry.sunlitWindowXs,
+        }
       : null;
 
   if (!isOpenAir && !isAquatic && customArchResult) {
     customArchHandle = customArchResult.arch;
-    group.add(customArchHandle.group);
     if (mats.stylizedPbr && customArchResult.includeSunlitOverlay) {
       stylizedLightingOverlay = buildStylizedRoomLightingOverlay({
         leftX,
@@ -337,6 +402,20 @@ export function buildWorld1ArchProps(
 
     // 5. FLAT-BOTTOMED TRAPEZOID COCINA RANGE HOOD, COPPER SKILLETS & SUBWAY BACKSPLASH
     kitchenHoodDisposable = buildArchKitchenRangeHood(ctx, kitchenBackWx);
+
+    // 5b. Invisible shadow-casting indoor bistro roof (eaves + timber rafters) for World 1
+    if (theme.id === 'world-1' && mats.stylizedPbr) {
+      indoorRoofHandle = buildIndoorShadowRoof3D({
+        leftX,
+        rightX,
+        backZ,
+        frontZ,
+        wallH: dims.wallH,
+        style: 'bistro-rafters',
+        usePbr: true,
+      });
+      group.add(indoorRoofHandle.group);
+    }
   }
 
   // 6-7. CORNER PLANTERS & ENTRANCE DOOR
@@ -365,6 +444,7 @@ export function buildWorld1ArchProps(
 
   const update = ({
     isDecorUpgraded,
+    decorTier,
     doorOpen,
     isOutage,
     elapsedSec,
@@ -375,7 +455,24 @@ export function buildWorld1ArchProps(
         upgradedNodes[i].visible = isDecorUpgraded;
       }
     }
-    customArchHandle?.update?.({ isDecorUpgraded, doorOpen, isOutage, elapsedSec });
+    if (expArchCache.size > 0) {
+      const exp = getWorld36ShellExpansion(
+        theme.id,
+        decorTier,
+        experimentalWorldMode && !customLayout
+      );
+      if (exp.expStage !== activeExpStage) {
+        const prev = expArchCache.get(activeExpStage);
+        if (prev) prev.container.visible = false;
+        const next = getOrBuildExpArchEntry(decorTier);
+        if (next) {
+          next.container.visible = true;
+          customArchHandle = next.arch;
+          activeExpStage = exp.expStage;
+        }
+      }
+    }
+    customArchHandle?.update?.({ isDecorUpgraded, decorTier, doorOpen, isOutage, elapsedSec });
 
     if (lastDoorOpen !== doorOpen) {
       lastDoorOpen = doorOpen;
@@ -443,7 +540,16 @@ export function buildWorld1ArchProps(
   const dispose = () => {
     stylizedLightingOverlay?.dispose();
     stylizedWallTrim?.dispose();
-    customArchHandle?.dispose();
+    if (expArchCache.size > 0) {
+      expArchCache.forEach((entry) => {
+        entry.arch.dispose();
+        entry.apron.dispose();
+      });
+      expArchCache.clear();
+    } else {
+      customArchHandle?.dispose();
+    }
+    indoorRoofHandle?.dispose();
     kitchenHoodDisposable?.dispose();
     stylizedArtDisposables.forEach((fn) => fn());
     stylizedArtDisposables.length = 0;

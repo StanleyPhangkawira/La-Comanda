@@ -79,18 +79,17 @@ export function computeFloorUpgradeVisualFlags({
     ? Math.min(5, Math.floor((3.0 - Math.min(3.0, startingPeriodSec)) / 0.5))
     : 1;
   const isOldStartingPhase = isStartingPeriod && pulseHalfStep % 2 === 0;
+  const prevLevelNumber =
+    floorDiff?.prevLevelNumber ?? (levelNumber > 1 ? levelNumber - 1 : null);
   const prevSlots =
     isStartingPeriod && floorDiff?.prevCapacities
-      ? buildInitialTableSlots(
-          floorDiff.prevCapacities,
-          roomSize ? { roomSize } : undefined
-        )
+      ? buildInitialTableSlots(floorDiff.prevCapacities, {
+          ...(roomSize ? { roomSize } : {}),
+          ...(prevLevelNumber !== null ? { levelNumber: prevLevelNumber } : {}),
+        })
       : null;
   const showingPrevLayout = isOldStartingPhase && prevSlots !== null;
   const displaySlots = showingPrevLayout ? prevSlots : slots;
-
-  const prevLevelNumber =
-    floorDiff?.prevLevelNumber ?? (levelNumber > 1 ? levelNumber - 1 : null);
   const displayedLevelNumber =
     isOldStartingPhase && prevLevelNumber !== null ? prevLevelNumber : levelNumber;
   const currLevelInWorld = stageInWorldOverride ?? getLevelInWorld(levelNumber);

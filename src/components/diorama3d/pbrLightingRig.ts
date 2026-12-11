@@ -131,15 +131,15 @@ export function createPbrLightingRig(
   rimLight.position.set(-680, 740, -640);
   group.add(rimLight);
 
-  // Optional localized accent PointLights (OFF by default in Stylized PBR for crisp 60fps!)
+  // Localized overhead chandelier / pendant PointLights (physically calibrated for Three.js r187)
   const fixtureAnchors: Array<[number, number, number]> = [
-    [-460, 260, -240],
-    [460, 260, -240],
-    [-460, 250, 140],
-    [460, 250, 140],
+    [-340, 305, -145],
+    [340, 305, -145],
+    [-320, 295, 135],
+    [350, 295, 135],
   ];
   const fixtureLights = fixtureAnchors.map(([x, y, z], idx) => {
-    const pt = new THREE.PointLight('#FFD68A', 0, 780, 1.35);
+    const pt = new THREE.PointLight('#FFD68A', 0, 1350, 1.15);
     pt.position.set(x, y, z);
     pt.name = `pbr_fixture_light_${idx}`;
     pt.visible = false;
@@ -187,19 +187,29 @@ export function createPbrLightingRig(
     keyLight.castShadow = allowShadows;
     if (allowShadows) {
       const targetSize =
-        look.shadowQuality === '2048' ? 2048 : look.shadowQuality === '512' ? 512 : 1024;
+        look.shadowQuality === '512'
+          ? 512
+          : look.shadowQuality === '2048' || perfProfile.shadowMapSize >= 2048
+            ? 2048
+            : 1024;
       setShadowMapSize(Math.min(targetSize, perfProfile.shadowMapSize));
       keyLight.shadow.radius = look.shadowSoftness;
       keyLight.shadow.bias = look.shadowBias;
-      keyLight.shadow.normalBias = 1.6;
-      const halfSpanX = Math.max(820, roomWidth * 0.64);
-      const halfSpanY = Math.max(580, roomDepth * 0.86);
+      keyLight.shadow.normalBias = 1.35;
+      // Cover full expanded room shells (+184u left/right, +128u back) + 520u double-height walls
+      // so corners never clip outside the orthographic shadow frustum.
+      const expandedW = roomWidth + 440;
+      const expandedD = roomDepth + 320;
+      const halfSpanX = Math.max(1360, expandedW * 0.78);
+      const halfSpanY = Math.max(1120, expandedD * 1.06);
+      keyLight.target.position.set(0, 60, -56);
+      keyLight.target.updateMatrixWorld();
       keyLight.shadow.camera.left = -halfSpanX;
       keyLight.shadow.camera.right = halfSpanX;
       keyLight.shadow.camera.top = halfSpanY;
       keyLight.shadow.camera.bottom = -halfSpanY;
-      keyLight.shadow.camera.near = 220;
-      keyLight.shadow.camera.far = 3400;
+      keyLight.shadow.camera.near = 160;
+      keyLight.shadow.camera.far = 4400;
       keyLight.shadow.camera.updateProjectionMatrix();
     }
 
@@ -213,10 +223,25 @@ export function createPbrLightingRig(
         : look.backgroundHex;
     scene.background = new THREE.Color(bgHex);
 
+    // Indoor roofed worlds (W1 Bistro, W3 Clockwork Brasserie, W6 Downtown Studio) use warm
+    // overhead chandelier/pendant PointLights + slightly angled window/skylight sun;
+    // W4 Market & W5 Coastal remain roofless open-sky spaces.
+    const indoorLampSpec =
+      activeWorldEnvProfile.id === 'world-1-warm-bistro'
+        ? { color: '#FFD28A', intensity: 360, maxSunElev: 52 }
+        : activeWorldEnvProfile.id === 'world-3-clockwork-brasserie'
+          ? { color: '#FFE2A8', intensity: 330, maxSunElev: 54 }
+          : activeWorldEnvProfile.id === 'world-6-downtown-studio'
+            ? { color: '#FFC878', intensity: 390, maxSunElev: 48 }
+            : null;
+
     // Position golden-hour sun key light from azimuth & elevation degrees
     const rad = 1480;
     const az = (look.keyAzimuthDeg * Math.PI) / 180;
-    const el = (Math.max(12, Math.min(85, look.keyElevationDeg)) * Math.PI) / 180;
+    const targetElevDeg = indoorLampSpec
+      ? Math.min(look.keyElevationDeg, indoorLampSpec.maxSunElev)
+      : look.keyElevationDeg;
+    const el = (Math.max(12, Math.min(85, targetElevDeg)) * Math.PI) / 180;
     keyLight.position.set(
       Math.sin(az) * Math.cos(el) * rad,
       Math.max(260, Math.sin(el) * rad),
@@ -234,15 +259,19 @@ export function createPbrLightingRig(
     hemiLight.intensity = isOutage ? activeBaseHemiIntensity * 0.32 : activeBaseHemiIntensity;
     rimLight.intensity = isOutage ? look.rimIntensity * 0.25 : look.rimIntensity;
 
-    // Optional warm fill PointLights (0 by default -> massive GPU savings!)
-    const activeCount =
+    // Warm overhead chandelier/pendant PointLights (auto-enabled on roofed indoor worlds,
+    // or manually toggled via Look Lab sconceLightMode)
+    const manualCount =
       look.sconceLightMode === 'FOUR' ? 4 : look.sconceLightMode === 'TWO' ? 2 : 0;
-    activeBaseFixtureIntensity = activeCount > 0 ? 4.2 : 0;
+    const activeCount = manualCount > 0 ? manualCount : indoorLampSpec ? 4 : 0;
+    const lampColor = manualCount > 0 ? look.sconceGlowColor : indoorLampSpec?.color ?? look.sconceGlowColor;
+    activeBaseFixtureIntensity =
+      activeCount > 0 ? (indoorLampSpec ? indoorLampSpec.intensity : 320) : 0;
     fixtureLights.forEach((pt, idx) => {
       const enabled = idx < activeCount;
       pt.visible = enabled;
-      pt.color.set(look.sconceGlowColor);
-      pt.intensity = enabled ? (isOutage ? 0.3 : activeBaseFixtureIntensity) : 0;
+      pt.color.set(lampColor);
+      pt.intensity = enabled ? (isOutage ? activeBaseFixtureIntensity * 0.12 : activeBaseFixtureIntensity) : 0;
     });
 
     markShadowsDirty();

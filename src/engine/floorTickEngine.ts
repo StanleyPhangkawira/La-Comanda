@@ -26,7 +26,7 @@ import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext, bumpQuestEvent } from './floor/tickContext';
 import { tickStylistAndUpgrades, tickWaitingQueueAndSpawn } from './floor/stylistAndUpgradesTick';
-import { getStationUnlocksForLevel, getWorldPatioDividerObstacles } from './worldMechanics';
+import { getStationUnlocksForLevel, getWorldCenterFountainObstacles, getWorldPatioDividerObstacles } from './worldMechanics';
 
 export interface FloorTickInput {
   roomSize?: FloorRoomSize;
@@ -96,9 +96,10 @@ function getCachedStaticFloorGeom(
   customLayout: CustomRoomLayout | null,
   hasPhoneOrders: boolean,
   hasVinylPlayer: boolean,
-  hasIndoorPatio: boolean
+  hasIndoorPatio: boolean,
+  hasWorld4Fountain: boolean
 ) {
-  const key = `${roomSize}|${isMobileViewportNow ? 1 : 0}|${hasPhoneOrders ? 1 : 0}|${hasVinylPlayer ? 1 : 0}|${hasIndoorPatio ? 1 : 0}`;
+  const key = `${roomSize}|${isMobileViewportNow ? 1 : 0}|${hasPhoneOrders ? 1 : 0}|${hasVinylPlayer ? 1 : 0}|${hasIndoorPatio ? 1 : 0}|${hasWorld4Fountain ? 1 : 0}`;
   if (
     cachedStaticFloorGeom &&
     cachedStaticFloorGeomKey === key &&
@@ -110,6 +111,7 @@ function getCachedStaticFloorGeom(
   const extraObstacles: ObstacleRect[] = [
     ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
     ...getWorldPatioDividerObstacles(hasIndoorPatio),
+    ...getWorldCenterFountainObstacles(hasWorld4Fountain),
   ];
   cachedStaticFloorGeomKey = key;
   cachedStaticFloorGeom = { customLayout, roomCoords, extraObstacles };
@@ -288,7 +290,8 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     effectiveTopology?.customLayout ?? customLayout,
     hasPhoneOrders,
     hasVinylPlayer,
-    Boolean(prev.hasIndoorPatio)
+    Boolean(prev.hasIndoorPatio),
+    Boolean(prev.hasWorld4Fountain)
   );
 
   // 1-2. Waiting Queue Patience & Next Party Spawn
@@ -482,6 +485,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       lastSeatColor: prev.lastSeatColor,
       colorChainCount: prev.colorChainCount,
       hasIndoorPatio: ctx.hasIndoorPatio,
+      hasWorld4Fountain: Boolean(prev.hasWorld4Fountain),
       patioWeather: ctx.patioWeather,
       patioWeatherTimerSec: ctx.patioWeatherTimerSec,
       awningExtendedSec: ctx.awningExtendedSec,

@@ -56,6 +56,7 @@ export interface World1LiveSceneSnapshot {
   selectedTrayId: string | null;
   isFurnitureUpgraded: boolean;
   isDecorUpgraded: boolean;
+  decorTier?: number;
   forceStylizedTables?: boolean;
   hasMoreCustomers: boolean;
   showAllStations: boolean;

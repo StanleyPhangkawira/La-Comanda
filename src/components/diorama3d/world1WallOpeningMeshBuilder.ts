@@ -92,6 +92,7 @@ export function buildPiercedWallBody3D(params: {
     const geo = trackGeo(createTiledWallSegmentGeo(segW, segH, t, cx, bottomY, len, h));
     const mesh = new THREE.Mesh(geo, bodyMat);
     mesh.position.set(cx, bottomY + segH * 0.5, 0);
+    mesh.castShadow = usePbr;
     mesh.receiveShadow = usePbr;
     mesh.userData.isWallPanelBody = true;
     mesh.userData.wallPanelId = panel.id;

@@ -1,47 +1,111 @@
 import * as THREE from 'three';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { enablePbrShadowsOnSubtree } from './worlds36DecorShared';
 import type { World1UnlitMaterialPool } from './world1LightingAndMats';
+import { buildWorld36ExteriorSurround } from './worlds36ExteriorBuilder';
+import { buildWorld4MarketDecor, World4MarketDecorHandle } from './world4MarketDecorBuilder';
 
 export interface World4MarketArchHandle {
   group: THREE.Group;
-  update: (elapsedSec: number, isDecorUpgraded: boolean, isOutage: boolean) => void;
+  update: (
+    elapsedSec: number,
+    isDecorUpgraded: boolean,
+    isOutage: boolean,
+    decorTier?: number
+  ) => void;
   dispose: () => void;
 }
 
-function createStainedGlassFanTex(): THREE.CanvasTexture {
+function createTrencadisCanvasTex(): THREE.CanvasTexture {
   const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#F3E8D4';
+    ctx.fillRect(0, 0, w, h);
+    const palette = [
+      '#1D6FA5',
+      '#2CA6A4',
+      '#EAB308',
+      '#D96236',
+      '#9F1239',
+      '#3B82F6',
+      '#F59E0B',
+      '#F8F3E6',
+    ];
+    let seed = 421;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let y = 0; y < h; y += 20) {
+      for (let x = 0; x < w; x += 20) {
+        const cx = x + 10 + (rand() - 0.5) * 4;
+        const cy = y + 10 + (rand() - 0.5) * 4;
+        ctx.fillStyle = palette[Math.floor(rand() * palette.length)];
+        ctx.beginPath();
+        const sides = 4 + Math.floor(rand() * 3);
+        for (let s = 0; s < sides; s++) {
+          const ang = (s / sides) * Math.PI * 2 + rand() * 0.4;
+          const rad = 7 + rand() * 3.5;
+          const px = cx + Math.cos(ang) * rad;
+          const py = cy + Math.sin(ang) * rad;
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createStainedGlassTex(): THREE.CanvasTexture {
+  const w = 512;
   const h = 128;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, w, h);
-    const cx = w * 0.5;
-    const cy = h;
-    const colors = ['#E11D48', '#F59E0B', '#06B6D4', '#10B981', '#F97316', '#E11D48', '#FACC15'];
-    for (let i = 0; i < colors.length; i++) {
-      const a0 = Math.PI + (i / colors.length) * Math.PI;
-      const a1 = Math.PI + ((i + 1) / colors.length) * Math.PI;
-      ctx.fillStyle = colors[i];
+    ctx.fillStyle = '#2B201E';
+    ctx.fillRect(0, 0, w, h);
+    const panes = 12;
+    const pw = w / panes;
+    const colors = [
+      ['#FDE047', '#F97316'],
+      ['#38BDF8', '#2563EB'],
+      ['#FB7185', '#BE123C'],
+      ['#34D399', '#0D9488'],
+      ['#FBBF24', '#EA580C'],
+      ['#60A5FA', '#1D4ED8'],
+    ];
+    for (let i = 0; i < panes; i++) {
+      const pair = colors[i % colors.length];
+      const grad = ctx.createLinearGradient(0, 8, 0, h - 8);
+      grad.addColorStop(0, pair[0]);
+      grad.addColorStop(1, pair[1]);
+      ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, 122, a0, a1);
-      ctx.closePath();
+      ctx.roundRect(i * pw + 5, 10, pw - 10, h - 20, [16, 16, 4, 4]);
       ctx.fill();
-      ctx.strokeStyle = '#2A1D1B';
-      ctx.lineWidth = 4;
-      ctx.stroke();
+      // Luminous sunlit highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.fillRect(i * pw + 9, 16, pw - 18, 22);
     }
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 42, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2A1D1B';
-    ctx.lineWidth = 5;
-    ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -55,13 +119,13 @@ function createMarketCocinaSignTex(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#9F1239';
+    ctx.fillStyle = '#7F1D1D';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#FACC15';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, w - 16, h - 16);
-    ctx.fillStyle = '#FFFBEB';
-    ctx.font = 'bold 42px Georgia, serif';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(7, 7, w - 14, h - 14);
+    ctx.fillStyle = '#FEF9C3';
+    ctx.font = 'bold 40px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('COCINA', w * 0.5, h * 0.54);
@@ -73,11 +137,13 @@ function createMarketCocinaSignTex(): THREE.CanvasTexture {
 }
 
 /**
- * Builds World 4 (Barcelona Market Velvet) bespoke 3D PBR architecture & perimeter decor:
- * - Catalan Modernist wrought-iron arches spanning back & side bays
- * - Luminous jewel-toned stained-glass fanlight transoms above the back windows
- * - Overhead Valencia orange & herb garlands with warm glowing market lanterns
- * - Crimson-and-gold tasseled velvet canopy valances + ceramic wall platters.
+ * Builds World 4 (Barcelona Market Velvet) V2 Modernisme Catalan market architecture:
+ * - Vibrant Gaudí trencadís mosaic-tiled arches across back & side market bays
+ * - Luminous stained-glass clerestory windows running along the upper transom band
+ * - Swept-back crimson velvet market drapes with golden tiebacks framing every archway
+ * - Perimeter Catalan wrought-iron arcade eaves (zero center camera obstruction)
+ * - Hanging warm brass Moroccan/Catalan market lanterns
+ * - 5-tier progressive decor via `buildWorld4MarketDecor`
  */
 export function buildWorld4MarketArch(params: {
   mats: World1UnlitMaterialPool;
@@ -85,9 +151,10 @@ export function buildWorld4MarketArch(params: {
   rightX: number;
   backZ: number;
   frontZ: number;
+  wallH?: number;
   usePbr: boolean;
 }): World4MarketArchHandle {
-  const { mats: matPool, leftX, rightX, backZ, frontZ, usePbr } = params;
+  const { mats: matPool, leftX, rightX, backZ, frontZ, wallH = 520, usePbr } = params;
   const group = new THREE.Group();
   group.name = 'world4_market_arch_3d';
   const staticGroup = new THREE.Group();
@@ -96,9 +163,7 @@ export function buildWorld4MarketArch(params: {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
-  const lanternMats: THREE.MeshBasicMaterial[] = [];
-  const haloMats: THREE.MeshBasicMaterial[] = [];
-
+  const lanternGlowMats: THREE.MeshBasicMaterial[] = [];
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
     return g;
@@ -107,175 +172,297 @@ export function buildWorld4MarketArch(params: {
     mats.push(m);
     return m;
   };
-  const makeMat = (hex: string, roughness = 0.48, metalness = 0.16) =>
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    texs.push(t);
+    return t;
+  };
+
+  const makeMat = (hex: string, roughness: number, metalness: number, envMapIntensity = 0.72) =>
     trackMat(
       usePbr
         ? new THREE.MeshStandardMaterial({
             color: new THREE.Color(hex),
             roughness,
             metalness,
-            envMapIntensity: 0.62,
+            envMapIntensity,
           })
         : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) })
     );
 
-  const ironMat = makeMat('#2B2120', 0.34, 0.72);
-  const crimsonMat = makeMat('#9F1239', 0.76, 0.05);
-  const goldMat = makeMat('#EAB308', 0.28, 0.78);
-  const foliageMat = makeMat('#2F7A32', 0.56, 0.02);
-  const orangeMat = makeMat('#F97316', 0.42, 0.04);
-  const tealCeramicMat = makeMat('#0891B2', 0.24, 0.08);
-  const creamCeramicMat = makeMat('#FFF7ED', 0.28, 0.06);
+  const trencadisTex = trackTex(createTrencadisCanvasTex());
+  trencadisTex.repeat.set(2, 2);
+  const mosaicMat = trackMat(
+    usePbr
+      ? new THREE.MeshStandardMaterial({
+          map: trencadisTex,
+          roughness: 0.32,
+          metalness: 0.08,
+          envMapIntensity: 0.9,
+        })
+      : new THREE.MeshBasicMaterial({ map: trencadisTex })
+  );
 
-  const roomW = Math.max(120, rightX - leftX);
-  const roomD = Math.max(120, frontZ - backZ);
-  const centerX = (leftX + rightX) * 0.5;
-
-  // 1. WROUGHT-IRON MODERNIST MARKET ARCHES & STAINED-GLASS FANLIGHTS (back wall)
-  const fanTex = createStainedGlassFanTex();
-  texs.push(fanTex);
-  const fanMat = trackMat(
+  const stainedGlassTex = trackTex(createStainedGlassTex());
+  const stainedGlassMat = trackMat(
     new THREE.MeshBasicMaterial({
-      map: fanTex,
-      transparent: true,
-      alphaTest: 0.1,
-      side: THREE.DoubleSide,
+      map: stainedGlassTex,
+      toneMapped: false,
     })
   );
 
-  const backBayXs = [leftX + roomW * 0.17, leftX + roomW * 0.47, rightX - 186];
-  const colGeo = trackGeo(new THREE.CylinderGeometry(7.5, 9.5, 390, 10));
-  const archGeo = trackGeo(new THREE.TorusGeometry(84, 7.5, 8, 24, Math.PI));
-  const fanGeo = trackGeo(new THREE.CircleGeometry(80, 24, 0, Math.PI));
+  const crimsonVelvetMat = makeMat('#9F1239', 0.86, 0.02, 0.35);
+  const deepBurgundyMat = makeMat('#7F1D1D', 0.88, 0.02, 0.32);
+  const brassMat = makeMat('#EAB308', 0.24, 0.85, 1.3);
+  const ironMat = makeMat('#2F2624', 0.42, 0.72, 0.85);
+  const warmStoneMat = makeMat('#F2E3CA', 0.74, 0.03, 0.48);
 
-  backBayXs.forEach((bx, idx) => {
-    const arch = new THREE.Mesh(archGeo, ironMat);
-    arch.position.set(bx, 286, backZ + 12);
-    staticGroup.add(arch);
+  const roomW = rightX - leftX;
+  const roomD = frontZ - backZ;
+  const centerX = (leftX + rightX) * 0.5;
+  const centerZ = (backZ + frontZ) * 0.5;
 
-    ([-84, 84] as const).forEach((dx) => {
-      const col = new THREE.Mesh(colGeo, ironMat);
-      col.position.set(bx + dx, 195, backZ + 12);
-      staticGroup.add(col);
-    });
+  // 1. Upper Catalan Iron Cornice & Luminous Stained-Glass Clerestory Band
+  const clerestoryH = 128;
+  const clerestoryY = wallH - clerestoryH * 0.5 - 10;
 
-    if (idx < 2) {
-      const fan = new THREE.Mesh(fanGeo, fanMat);
-      fan.position.set(bx, 286, backZ + 14);
-      group.add(fan);
-    }
+  const backClerestory = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(roomW - 24, clerestoryH)),
+    stainedGlassMat
+  );
+  backClerestory.position.set(centerX, clerestoryY, backZ + 6);
+  staticGroup.add(backClerestory);
+
+  const topRailBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(roomW + 16, 12, 14)), ironMat);
+  topRailBack.position.set(centerX, wallH - 4, backZ + 7);
+  staticGroup.add(topRailBack);
+
+  const midRailBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(roomW, 9, 12)), brassMat);
+  midRailBack.position.set(centerX, wallH - clerestoryH - 14, backZ + 7);
+  staticGroup.add(midRailBack);
+
+  // Side stained-glass clerestory ribbons & iron crown beams
+  ([-1, 1] as const).forEach((side) => {
+    const wx = side < 0 ? leftX : rightX;
+    const sideGlass = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(roomD - 28, clerestoryH)),
+      stainedGlassMat
+    );
+    sideGlass.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    sideGlass.position.set(wx - side * 6, clerestoryY, centerZ);
+    staticGroup.add(sideGlass);
+
+    const sideTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(14, 12, roomD + 16)), ironMat);
+    sideTop.position.set(wx - side * 7, wallH - 4, centerZ);
+    staticGroup.add(sideTop);
+
+    const sideMid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(12, 9, roomD)), brassMat);
+    sideMid.position.set(wx - side * 7, wallH - clerestoryH - 14, centerZ);
+    staticGroup.add(sideMid);
   });
 
-  // 2. OVERHEAD MARKET IRON TRUSS + HANGING VALENCIA ORANGE & HERB GARLANDS + LANTERNS
-  const topTruss = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(roomW, 14, 16)), ironMat);
-  topTruss.position.set(centerX, 412, backZ + 78);
-  staticGroup.add(topTruss);
+  // 2. Perimeter Catalan Iron Arcade Eaves (hugging outer 44u — open sunlit center)
+  const eaveDepth = 44;
+  const eaveRise = 26;
+  const eaveSlope = Math.atan2(eaveRise, eaveDepth);
+  const eaveLen = Math.hypot(eaveDepth, eaveRise);
 
-  const leafBallGeo = trackGeo(new THREE.DodecahedronGeometry(9.5, 0));
-  const orangeGeo = trackGeo(new THREE.SphereGeometry(5.8, 8, 6));
-  const lanternBodyGeo = trackGeo(new THREE.CylinderGeometry(8.5, 6.5, 18, 8));
-  const lanternCapGeo = trackGeo(new THREE.ConeGeometry(11, 9, 8));
+  const backEaveRidge = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(roomW - 12, 7, 7)),
+    ironMat
+  );
+  backEaveRidge.position.set(centerX, wallH + eaveRise, backZ + eaveDepth);
+  staticGroup.add(backEaveRidge);
 
-  const swagCount = 3;
-  for (let s = 0; s < swagCount; s++) {
-    const x0 = leftX + 44 + (s / swagCount) * (roomW - 88);
-    const x1 = leftX + 44 + ((s + 1) / swagCount) * (roomW - 88);
-    for (let k = 0; k <= 8; k++) {
-      const t = k / 8;
-      const gx = x0 + (x1 - x0) * t;
-      const sag = Math.sin(t * Math.PI) * 34;
-      const gy = 382 - sag;
-      const gz = backZ + 78;
-      const leaf = new THREE.Mesh(leafBallGeo, foliageMat);
-      leaf.position.set(gx, gy, gz);
-      staticGroup.add(leaf);
-      if (k % 2 === 1) {
-        const fruit = new THREE.Mesh(orangeGeo, orangeMat);
-        fruit.position.set(gx, gy - 7, gz + 5);
-        staticGroup.add(fruit);
-      }
-    }
-
-    // Glowing hanging market lantern at the bottom of each garland swag
-    const midX = (x0 + x1) * 0.5;
-    const cap = new THREE.Mesh(lanternCapGeo, ironMat);
-    cap.position.set(midX, 344, backZ + 78);
-    staticGroup.add(cap);
-    const lMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FFE599' }));
-    lanternMats.push(lMat);
-    const body = new THREE.Mesh(lanternBodyGeo, lMat);
-    body.position.set(midX, 330, backZ + 78);
-    group.add(body);
-
-    const hMat = matPool.getAdditive('#FB923C', 0.45, matPool.warmGlowTex);
-    haloMats.push(hMat);
-    const halo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(130, 130)), hMat);
-    halo.position.set(midX, 330, backZ + 82);
-    group.add(halo);
+  const backRibCount = Math.max(7, Math.floor(roomW / 140));
+  const backRibGeo = trackGeo(new THREE.BoxGeometry(5, 6, eaveLen + 4));
+  for (let i = 0; i <= backRibCount; i++) {
+    const rx = leftX + 20 + (i / backRibCount) * (roomW - 40);
+    const rib = new THREE.Mesh(backRibGeo, ironMat);
+    rib.position.set(rx, wallH + eaveRise * 0.5, backZ + eaveDepth * 0.5);
+    rib.rotation.x = -eaveSlope;
+    staticGroup.add(rib);
   }
 
-  // 3. LEFT & RIGHT WALL CRIMSON VELVET VALANCES, TASSELS & CATALAN CERAMIC PLATTERS
-  const sideValanceGeo = trackGeo(new THREE.BoxGeometry(16, 26, roomD * 0.72));
-  const tasselGeo = trackGeo(new THREE.SphereGeometry(4.5, 6, 6));
-  const platterGeo = trackGeo(new THREE.CylinderGeometry(24, 20, 4, 16));
-  const platterCenterGeo = trackGeo(new THREE.CylinderGeometry(14, 14, 5, 14));
+  // 3. Three Grand Back Trencadís Mosaic Archways + Swept-Back Crimson Velvet Drapes
+  const archSpecs = [
+    { frac: 0.17, width: 192, height: 274 },
+    { frac: 0.44, width: 204, height: 278 },
+    { frac: 0.7, width: 180, height: 268 },
+  ];
 
-  ([-1, 1] as const).forEach((side) => {
-    const wx = side < 0 ? leftX + 12 : rightX - 12;
-    const val = new THREE.Mesh(sideValanceGeo, crimsonMat);
-    val.position.set(wx, 338, backZ + roomD * 0.44);
-    staticGroup.add(val);
+  const addVelvetDrapePair = (
+    cx: number,
+    baseY: number,
+    archR: number,
+    zPos: number,
+    axis: 'back' | 'left' | 'right'
+  ) => {
+    ([-1, 1] as const).forEach((s) => {
+      const drapeH = baseY * 0.88;
+      const drapeGeo = trackGeo(new THREE.CylinderGeometry(11, 16, drapeH, 10));
+      const drape = new THREE.Mesh(drapeGeo, s < 0 ? crimsonVelvetMat : deepBurgundyMat);
+      const tieGeo = trackGeo(new THREE.TorusGeometry(13, 2.5, 6, 12));
+      const tie = new THREE.Mesh(tieGeo, brassMat);
+      tie.rotation.x = Math.PI * 0.5;
 
-    for (let t = 0; t < 10; t++) {
-      const tz = backZ + roomD * (0.12 + t * 0.072);
-      const tassel = new THREE.Mesh(tasselGeo, goldMat);
-      tassel.position.set(wx - side * 5, 322, tz);
-      staticGroup.add(tassel);
-    }
-
-    // Mounted decorative Catalan ceramic market platters along upper wall
-    [0.24, 0.5, 0.72].forEach((frac, pIdx) => {
-      const pz = backZ + roomD * frac;
-      const platter = new THREE.Mesh(platterGeo, pIdx % 2 === 0 ? tealCeramicMat : creamCeramicMat);
-      platter.rotation.z = Math.PI / 2;
-      platter.position.set(wx - side * 3, 244, pz);
-      staticGroup.add(platter);
-      const center = new THREE.Mesh(platterCenterGeo, pIdx % 2 === 0 ? goldMat : crimsonMat);
-      center.rotation.z = Math.PI / 2;
-      center.position.set(wx - side * 4.5, 244, pz);
-      staticGroup.add(center);
+      if (axis === 'back') {
+        drape.position.set(cx + s * (archR - 10), drapeH * 0.5 + 14, zPos + 10);
+        drape.rotation.z = s * 0.1;
+        tie.position.set(cx + s * (archR - 6), drapeH * 0.42 + 14, zPos + 11);
+      } else {
+        const sideSign = axis === 'left' ? -1 : 1;
+        drape.position.set(zPos - sideSign * 10, drapeH * 0.5 + 14, cx + s * (archR - 10));
+        drape.rotation.x = -s * 0.1;
+        tie.position.set(zPos - sideSign * 11, drapeH * 0.42 + 14, cx + s * (archR - 6));
+      }
+      staticGroup.add(drape, tie);
     });
+  };
+
+  archSpecs.forEach((sp) => {
+    const ax = leftX + roomW * sp.frac;
+    const archR = sp.width * 0.5;
+    const springY = sp.height - archR + 24;
+
+    // Vibrant trencadís mosaic arch ring
+    const archRing = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(archR + 5, 11, 10, 26, Math.PI)),
+      mosaicMat
+    );
+    archRing.position.set(ax, springY, backZ + 6);
+    staticGroup.add(archRing);
+
+    // Inner brass fillet arch
+    const innerBrass = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(archR - 6, 2.5, 8, 24, Math.PI)),
+      brassMat
+    );
+    innerBrass.position.set(ax, springY, backZ + 9);
+    staticGroup.add(innerBrass);
+
+    // Mosaic-clad pilasters flanking each archway
+    ([-1, 1] as const).forEach((s) => {
+      const pil = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(20, springY + 12, 16)),
+        mosaicMat
+      );
+      pil.position.set(ax + s * (archR + 7), (springY + 12) * 0.5, backZ + 6);
+      staticGroup.add(pil);
+
+      const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(26, 10, 22)), warmStoneMat);
+      cap.position.set(ax + s * (archR + 7), springY + 8, backZ + 7);
+      staticGroup.add(cap);
+    });
+
+    // Crimson velvet theater/market drapes swept to the sides
+    addVelvetDrapePair(ax, springY, archR, backZ, 'back');
+
+    // Warm hexagonal brass hanging market lantern tucked inside the upper arch
+    const lanternY = springY + archR * 0.22;
+    const lanternZ = backZ + 28;
+    const chainLen = Math.max(18, wallH - 18 - lanternY);
+    const chain = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.4, 1.4, chainLen, 6)),
+      ironMat
+    );
+    chain.position.set(ax, lanternY + chainLen * 0.5 + 14, lanternZ);
+    staticGroup.add(chain);
+
+    const lanternCap = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(14, 12, 6)),
+      brassMat
+    );
+    lanternCap.position.set(ax, lanternY + 15, lanternZ);
+    staticGroup.add(lanternCap);
+
+    const glowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    lanternGlowMats.push(glowMat);
+    const lanternBody = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(11, 9, 22, 6)),
+      glowMat
+    );
+    lanternBody.position.set(ax, lanternY, lanternZ);
+    staticGroup.add(lanternBody);
+
+    const lanternBase = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(10, 8, 6)),
+      brassMat
+    );
+    lanternBase.rotation.x = Math.PI;
+    lanternBase.position.set(ax, lanternY - 14, lanternZ);
+    staticGroup.add(lanternBase);
   });
 
-  // 4. CRIMSON-AND-GOLD MARKET COCINA SIGN
-  const cocinaTex = createMarketCocinaSignTex();
-  texs.push(cocinaTex);
-  const cocinaMat = trackMat(
-    usePbr
-      ? new THREE.MeshStandardMaterial({ map: cocinaTex, roughness: 0.34, metalness: 0.12 })
-      : new THREE.MeshBasicMaterial({ map: cocinaTex })
-  );
-  const cocinaSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(148, 56)), cocinaMat);
-  cocinaSign.position.set(rightX - 186, 280, backZ + 16);
-  group.add(cocinaSign);
+  // 4. Clean Architectural Side-Wall Stone & Catalan Iron Pilasters (no fake blind arches or clipping drapes!)
+  const pilCount = Math.max(4, Math.round(roomD / 220));
+  const pilH = wallH - clerestoryH - 18;
+  ([-1, 1] as const).forEach((side) => {
+    const wx = side < 0 ? leftX : rightX;
+    for (let i = 0; i <= pilCount; i++) {
+      const pz = backZ + 28 + (i / pilCount) * (roomD - 56);
+      const pil = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(12, pilH, 16)),
+        warmStoneMat
+      );
+      pil.position.set(wx - side * 6, pilH * 0.5, pz);
+      staticGroup.add(pil);
 
+      const cap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(18, 10, 22)), brassMat);
+      cap.position.set(wx - side * 7, pilH - 4, pz);
+      staticGroup.add(cap);
+    }
+  });
+
+  // 5. Catalan Crimson-and-Gold COCINA Sign over right kitchen pass
+  const cocinaTex = trackTex(createMarketCocinaSignTex());
+  const cocinaMat = trackMat(
+    new THREE.MeshBasicMaterial({ map: cocinaTex, toneMapped: false })
+  );
+  const cocinaSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(118, 42)), cocinaMat);
+  cocinaSign.position.set(leftX + roomW * 0.88, 304, backZ + 8);
+  staticGroup.add(cocinaSign);
+
+  enablePbrShadowsOnSubtree(staticGroup, usePbr);
   mergeStaticMeshesByMaterial(staticGroup, trackGeo);
 
-  const update = (elapsedSec: number, _isDecorUpgraded: boolean, isOutage: boolean) => {
-    for (let i = 0; i < lanternMats.length; i++) {
-      lanternMats[i].color.setHex(isOutage ? 0x5c4b3b : 0xffe599);
-    }
-    for (let i = 0; i < haloMats.length; i++) {
-      haloMats[i].opacity = isOutage ? 0.04 : 0.42 + Math.sin(elapsedSec * 2.1 + i * 1.4) * 0.05;
-    }
-  };
+  // 5b. Full-frame 3D Barcelona plaza & facade exterior surround
+  const exteriorHandle = buildWorld36ExteriorSurround({
+    kind: 'market',
+    leftX,
+    rightX,
+    backZ,
+    frontZ,
+    wallH,
+    usePbr,
+  });
+  group.add(exteriorHandle.group);
 
-  const dispose = () => {
-    geos.forEach((g) => g.dispose());
-    mats.forEach((m) => m.dispose());
-    texs.forEach((t) => t.dispose());
-    group.clear();
-  };
+  // 6. 5-Tier Progressive Market Decor
+  const decorHandle: World4MarketDecorHandle = buildWorld4MarketDecor({
+    parent: group,
+    leftX,
+    rightX,
+    backZ,
+    frontZ,
+    wallH,
+    usePbr,
+    matPool,
+  });
 
-  return { group, update, dispose };
+  return {
+    group,
+    update(elapsedSec, isDecorUpgraded, isOutage, decorTier) {
+      const glow = isOutage ? 0.28 : 0.94 + Math.sin(elapsedSec * 3.1) * 0.06;
+      lanternGlowMats.forEach((m) => m.color.setRGB(glow, glow * 0.88, glow * 0.58));
+      exteriorHandle.update(elapsedSec, isOutage);
+      decorHandle.update(elapsedSec, isDecorUpgraded, isOutage, decorTier);
+    },
+    dispose() {
+      exteriorHandle.dispose();
+      decorHandle.dispose();
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      texs.forEach((t) => t.dispose());
+    },
+  };
 }

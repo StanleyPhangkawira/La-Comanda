@@ -1,57 +1,23 @@
 import * as THREE from 'three';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { enablePbrShadowsOnSubtree } from './worlds36DecorShared';
+import { buildIndoorShadowRoof3D } from './indoorShadowRoofBuilder';
 import type { World1UnlitMaterialPool } from './world1LightingAndMats';
+import { buildWorld36ExteriorSurround } from './worlds36ExteriorBuilder';
+import {
+  buildWorld3ClockworkDecor,
+  World3ClockworkDecorHandle,
+} from './world3ClockworkDecorBuilder';
 
 export interface World3ClockworkArchHandle {
   group: THREE.Group;
-  update: (elapsedSec: number, isDecorUpgraded: boolean, isOutage: boolean) => void;
+  update: (
+    elapsedSec: number,
+    isDecorUpgraded: boolean,
+    isOutage: boolean,
+    decorTier?: number
+  ) => void;
   dispose: () => void;
-}
-
-function createClockFaceCanvasTex(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const cx = size * 0.5;
-    const cy = size * 0.5;
-    const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 120);
-    grad.addColorStop(0, '#FFFDF5');
-    grad.addColorStop(0.82, '#F7E7C4');
-    grad.addColorStop(1, '#D4AF6A');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 122, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 114, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#B45309';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 88, 0, Math.PI * 2);
-    ctx.stroke();
-
-    const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-    ctx.fillStyle = '#3D1C10';
-    ctx.font = 'bold 20px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    romans.forEach((txt, i) => {
-      const ang = (i / 12) * Math.PI * 2 - Math.PI * 0.5;
-      ctx.fillText(txt, cx + Math.cos(ang) * 99, cy + Math.sin(ang) * 99);
-    });
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 function createBrassCocinaSignTex(): THREE.CanvasTexture {
@@ -62,12 +28,12 @@ function createBrassCocinaSignTex(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#2A1812';
+    ctx.fillStyle = '#3E2718';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#EAB308';
+    ctx.strokeStyle = '#E5B44C';
     ctx.lineWidth = 7;
     ctx.strokeRect(7, 7, w - 14, h - 14);
-    ctx.fillStyle = '#FEF08A';
+    ctx.fillStyle = '#FFF3C4';
     ctx.font = 'bold 40px Georgia, serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -80,11 +46,13 @@ function createBrassCocinaSignTex(): THREE.CanvasTexture {
 }
 
 /**
- * Builds World 3 (Madrid Clockwork Brasserie) bespoke 3D PBR architecture & perimeter decor:
- * - Giant animated brass astronomical wall clock with ticking hands & 4 interlocking gears
- * - Emerald-green scalloped velvet curtains & brass rods flanking pierced arched windows
- * - Mahogany ceiling beams suspending warm amber Edison filament glass-globe pendants
- * - Brass wall sconces, wainscoting rail accents, and polished brass COCINA sign.
+ * Builds World 3 (Madrid Clockwork Brasserie) V2 sunlit Belle Époque conservatory architecture:
+ * - Sunlit cream-limestone & honey-oak arched pilasters (no dark walls, no beams blocking camera)
+ * - Perimeter angled glass-conservatory skylight roof eaves with golden gear filigree at the crown
+ * - 3 wide arched sunlit back windows with radial fanlight mullions
+ * - Arched wooden-and-glass left side entrance doorway with warm brass lanterns
+ * - Warm brass chandeliers tucked neatly along the back skylight eaves
+ * - 5-tier progressive decor via `buildWorld3ClockworkDecor`
  */
 export function buildWorld3ClockworkArch(params: {
   mats: World1UnlitMaterialPool;
@@ -92,9 +60,10 @@ export function buildWorld3ClockworkArch(params: {
   rightX: number;
   backZ: number;
   frontZ: number;
+  wallH?: number;
   usePbr: boolean;
 }): World3ClockworkArchHandle {
-  const { mats: matPool, leftX, rightX, backZ, frontZ, usePbr } = params;
+  const { mats: matPool, leftX, rightX, backZ, frontZ, wallH = 520, usePbr } = params;
   const group = new THREE.Group();
   group.name = 'world3_clockwork_arch_3d';
   const staticGroup = new THREE.Group();
@@ -103,10 +72,7 @@ export function buildWorld3ClockworkArch(params: {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
-  const gears: Array<{ mesh: THREE.Group; speed: number }> = [];
   const bulbMats: THREE.MeshBasicMaterial[] = [];
-  const haloMats: THREE.MeshBasicMaterial[] = [];
-
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
     return g;
@@ -115,228 +81,452 @@ export function buildWorld3ClockworkArch(params: {
     mats.push(m);
     return m;
   };
-  const makeMat = (hex: string, roughness = 0.45, metalness = 0.25) =>
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    texs.push(t);
+    return t;
+  };
+
+  const makeMat = (hex: string, roughness: number, metalness: number, envMapIntensity = 0.72) =>
     trackMat(
       usePbr
         ? new THREE.MeshStandardMaterial({
             color: new THREE.Color(hex),
             roughness,
             metalness,
-            envMapIntensity: 0.72,
+            envMapIntensity,
           })
         : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) })
     );
 
-  const brassMat = makeMat('#D4A13E', 0.24, 0.82);
-  const darkBrassMat = makeMat('#9A6B22', 0.34, 0.72);
-  const mahoganyMat = makeMat('#4A2314', 0.54, 0.06);
-  const emeraldVelvetMat = makeMat('#0F5132', 0.82, 0.04);
-  const emeraldLightMat = makeMat('#166534', 0.78, 0.04);
-  const darkIronMat = makeMat('#261F1D', 0.38, 0.62);
-
-  const roomW = Math.max(120, rightX - leftX);
-  const roomD = Math.max(120, frontZ - backZ);
-  const centerX = (leftX + rightX) * 0.5;
-
-  // 1. GIANT ORNATE BRASS ASTRONOMICAL WALL CLOCK CENTERPIECE (back wall center-left)
-  const clockX = leftX + roomW * 0.36;
-  const clockY = 296;
-  const clockGrp = new THREE.Group();
-  clockGrp.position.set(clockX, clockY, backZ + 12);
-  group.add(clockGrp);
-
-  const clockRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(68, 9, 12, 32)), brassMat);
-  clockGrp.add(clockRim);
-  const clockInnerRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(58, 3.5, 8, 28)), darkBrassMat);
-  clockInnerRim.position.z = 5;
-  clockGrp.add(clockInnerRim);
-
-  const faceTex = createClockFaceCanvasTex();
-  texs.push(faceTex);
-  const faceMat = trackMat(
+  // Sunlit Belle Époque materials
+  const honeyOakMat = makeMat('#B8844E', 0.44, 0.08, 0.72);
+  const warmWalnutMat = makeMat('#7E512A', 0.42, 0.1, 0.76);
+  const limestoneMat = makeMat('#F8F0DF', 0.74, 0.03, 0.5);
+  const limestoneTrimMat = makeMat('#EADBC0', 0.68, 0.04, 0.54);
+  const brassMat = makeMat('#E5B44C', 0.24, 0.86, 1.35);
+  const darkIronMat = makeMat('#3B312B', 0.45, 0.68, 0.85);
+  const skylightGlassMat = trackMat(
     usePbr
-      ? new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.32, metalness: 0.1 })
-      : new THREE.MeshBasicMaterial({ map: faceTex })
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#E0F2FE'),
+          roughness: 0.1,
+          metalness: 0.14,
+          envMapIntensity: 1.25,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      : new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#E0F2FE'),
+          transparent: true,
+          opacity: 0.32,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
   );
-  const faceDisc = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(60, 32)), faceMat);
-  faceDisc.position.z = 1.5;
-  clockGrp.add(faceDisc);
+  const doorGlassMat = trackMat(
+    usePbr
+      ? new THREE.MeshStandardMaterial({
+          color: new THREE.Color('#FFF7DC'),
+          roughness: 0.15,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.55,
+        })
+      : new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#FFF7DC'),
+          transparent: true,
+          opacity: 0.55,
+        })
+  );
 
-  // Animated clock hands
-  const hourHandPivot = new THREE.Group();
-  hourHandPivot.position.z = 7.5;
-  const hourHand = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.5, 34, 2.5)), darkIronMat);
-  hourHand.position.y = 14;
-  hourHandPivot.add(hourHand);
-  clockGrp.add(hourHandPivot);
+  const roomW = rightX - leftX;
+  const roomD = frontZ - backZ;
+  const centerX = (leftX + rightX) * 0.5;
+  const centerZ = (backZ + frontZ) * 0.5;
 
-  const minHandPivot = new THREE.Group();
-  minHandPivot.position.z = 9.0;
-  const minHand = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 46, 2.2)), darkIronMat);
-  minHand.position.y = 20;
-  minHandPivot.add(minHand);
-  clockGrp.add(minHandPivot);
+  // 1. Honey-oak & limestone crown cornice + dado wainscoting rail (scales cleanly to wallH)
+  const dadoY = 74;
+  const crownBack = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(roomW + 18, 16, 16)),
+    honeyOakMat
+  );
+  crownBack.position.set(centerX, wallH - 6, backZ + 6);
+  staticGroup.add(crownBack);
 
-  const centerBoss = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(6.5, 10, 8)), brassMat);
-  centerBoss.position.z = 10;
-  clockGrp.add(centerBoss);
+  const brassCorniceBack = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(roomW + 12, 3.5, 18)),
+    brassMat
+  );
+  brassCorniceBack.position.set(centerX, wallH - 15, backZ + 7);
+  staticGroup.add(brassCorniceBack);
 
-  // 4 Exposed interlocking golden 3D gears flanking the clock
-  const buildGear = (radius: number, teeth: number, x: number, y: number, z: number, speed: number) => {
-    const gGrp = new THREE.Group();
-    gGrp.position.set(x, y, z);
-    gGrp.add(new THREE.Mesh(trackGeo(new THREE.TorusGeometry(radius, radius * 0.22, 8, 18)), brassMat));
-    const spokeGeo = trackGeo(new THREE.BoxGeometry(radius * 1.85, 3.2, 3.2));
-    for (let s = 0; s < 3; s++) {
-      const spoke = new THREE.Mesh(spokeGeo, darkBrassMat);
-      spoke.rotation.z = (s * Math.PI) / 3;
-      gGrp.add(spoke);
-    }
-    const toothGeo = trackGeo(new THREE.BoxGeometry(5.5, 7.5, 4.2));
-    for (let t = 0; t < teeth; t++) {
-      const ang = (t / teeth) * Math.PI * 2;
-      const tooth = new THREE.Mesh(toothGeo, brassMat);
-      tooth.position.set(Math.cos(ang) * (radius + 4), Math.sin(ang) * (radius + 4), 0);
-      tooth.rotation.z = ang - Math.PI * 0.5;
-      gGrp.add(tooth);
-    }
-    clockGrp.add(gGrp);
-    gears.push({ mesh: gGrp, speed });
-  };
-  buildGear(26, 10, -78, 42, -2, 0.55);
-  buildGear(18, 8, -94, -14, -1, -0.82);
-  buildGear(28, 10, 80, 34, -2, -0.48);
-  buildGear(19, 8, 92, -22, -1, 0.76);
+  const dadoBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(roomW, 8, 9)), honeyOakMat);
+  dadoBack.position.set(centerX, dadoY, backZ + 4);
+  staticGroup.add(dadoBack);
 
-  // 2. DEEP EMERALD VELVET DRAPERIES & BRASS RODS FRAMING BACK-WALL ARCHED WINDOWS
-  const winXs = [leftX + roomW * 0.14, leftX + roomW * 0.58];
-  const valanceGeo = trackGeo(new THREE.BoxGeometry(176, 26, 18));
-  const rodGeo = trackGeo(new THREE.CylinderGeometry(3.4, 3.4, 198, 10));
-  const drapeGeo = trackGeo(new THREE.CylinderGeometry(13, 18, 196, 10));
-  const brassArchGeo = trackGeo(new THREE.TorusGeometry(76, 6, 8, 22, Math.PI));
+  ([-1, 1] as const).forEach((side) => {
+    const wx = side < 0 ? leftX : rightX;
+    const crownSide = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(16, 16, roomD + 16)),
+      honeyOakMat
+    );
+    crownSide.position.set(wx - side * 6, wallH - 6, centerZ);
+    staticGroup.add(crownSide);
 
-  winXs.forEach((wx) => {
-    const rod = new THREE.Mesh(rodGeo, brassMat);
-    rod.rotation.z = Math.PI / 2;
-    rod.position.set(wx, 348, backZ + 18);
-    staticGroup.add(rod);
+    const brassTrimSide = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(18, 3.5, roomD + 10)),
+      brassMat
+    );
+    brassTrimSide.position.set(wx - side * 7, wallH - 15, centerZ);
+    staticGroup.add(brassTrimSide);
 
-    const valance = new THREE.Mesh(valanceGeo, emeraldVelvetMat);
-    valance.position.set(wx, 336, backZ + 16);
-    staticGroup.add(valance);
-
-    const arch = new THREE.Mesh(brassArchGeo, brassMat);
-    arch.position.set(wx, 252, backZ + 10);
-    staticGroup.add(arch);
-
-    ([-76, 76] as const).forEach((dx) => {
-      const drape = new THREE.Mesh(drapeGeo, emeraldLightMat);
-      drape.position.set(wx + dx, 232, backZ + 16);
-      staticGroup.add(drape);
-      const tie = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(16, 3.2, 6, 12)), brassMat);
-      tie.rotation.x = Math.PI / 2;
-      tie.position.set(wx + dx, 206, backZ + 18);
-      staticGroup.add(tie);
-    });
+    const dadoSide = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(9, 8, roomD)), honeyOakMat);
+    dadoSide.position.set(wx - side * 4, dadoY, centerZ);
+    staticGroup.add(dadoSide);
   });
 
-  // 3. MAHOGANY OVERHEAD CORNICE BEAMS & 4 AMBER EDISON FILAMENT PENDANTS (y >= 342)
-  const cornice = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(roomW + 10, 18, 26)), mahoganyMat);
-  cornice.position.set(centerX, 466, backZ + 12);
-  staticGroup.add(cornice);
+  // 2. Perimeter Angled Glass-Conservatory Skylight Eaves (open center — zero camera obstruction)
+  const backEaveDepth = 68;
+  const sideEaveWidth = 54;
+  const eaveRise = 44;
+  const eaveSlopeAngle = Math.atan2(eaveRise, backEaveDepth);
+  const backGlassLen = Math.hypot(backEaveDepth, eaveRise);
 
-  const beamGeo = trackGeo(new THREE.BoxGeometry(16, 18, roomD * 0.44));
-  const cordGeo = trackGeo(new THREE.CylinderGeometry(1.6, 1.6, 82, 6));
-  const shadeGeo = trackGeo(new THREE.CylinderGeometry(9, 20, 14, 14));
-  const globeGeo = trackGeo(new THREE.SphereGeometry(11, 12, 10));
+  // Back sloped conservatory glass pane
+  const backGlass = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(roomW - 24, backGlassLen)),
+    skylightGlassMat
+  );
+  backGlass.position.set(centerX, wallH + eaveRise * 0.48, backZ + backEaveDepth * 0.5);
+  backGlass.rotation.x = Math.PI * 0.5 - eaveSlopeAngle;
+  staticGroup.add(backGlass);
 
-  for (let i = 0; i < 4; i++) {
-    const px = leftX + roomW * (0.16 + i * 0.22);
-    const pz = backZ + 96 + (i % 2) * 34;
-    const beam = new THREE.Mesh(beamGeo, mahoganyMat);
-    beam.position.set(px, 462, backZ + roomD * 0.22);
-    staticGroup.add(beam);
+  // Inner ridge rail along the conservatory glass opening edge
+  const backRidgeBeam = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(roomW - 12, 8, 8)),
+    warmWalnutMat
+  );
+  backRidgeBeam.position.set(centerX, wallH + eaveRise, backZ + backEaveDepth);
+  staticGroup.add(backRidgeBeam);
 
-    const cord = new THREE.Mesh(cordGeo, darkBrassMat);
-    cord.position.set(px, 418, pz);
-    staticGroup.add(cord);
-
-    const shade = new THREE.Mesh(shadeGeo, brassMat);
-    shade.position.set(px, 376, pz);
-    staticGroup.add(shade);
-
-    const bMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FFE49E' }));
-    bulbMats.push(bMat);
-    const globe = new THREE.Mesh(globeGeo, bMat);
-    globe.position.set(px, 364, pz);
-    group.add(globe);
-
-    const hMat = matPool.getAdditive('#FFB74D', 0.44, matPool.warmGlowTex);
-    haloMats.push(hMat);
-    const halo = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(132, 132)), hMat);
-    halo.position.set(px, 362, pz + 4);
-    group.add(halo);
+  // Sloped honey-oak glazing ribs along the back skylight eave
+  const ribCount = Math.max(7, Math.floor(roomW / 145));
+  const ribGeo = trackGeo(new THREE.BoxGeometry(5.5, 6, backGlassLen + 4));
+  for (let i = 0; i <= ribCount; i++) {
+    const rx = leftX + 24 + (i / ribCount) * (roomW - 48);
+    const rib = new THREE.Mesh(ribGeo, warmWalnutMat);
+    rib.position.set(rx, wallH + eaveRise * 0.48, backZ + backEaveDepth * 0.5);
+    rib.rotation.x = -eaveSlopeAngle;
+    staticGroup.add(rib);
   }
 
-  // 4. LEFT & RIGHT WALL BRASS SCONCES + UPPER GALLERY RAILINGS
-  const railGeo = trackGeo(new THREE.CylinderGeometry(2.6, 2.6, roomD - 80, 8));
-  ([-1, 1] as const).forEach((side) => {
-    const wx = side < 0 ? leftX + 12 : rightX - 12;
-    const rail = new THREE.Mesh(railGeo, brassMat);
-    rail.rotation.x = Math.PI / 2;
-    rail.position.set(wx, 178, backZ + roomD * 0.5);
-    staticGroup.add(rail);
-
-    [0.24, 0.56].forEach((frac) => {
-      const sz = backZ + roomD * frac;
-      const plate = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(10, 10, 4, 12)), brassMat);
-      plate.rotation.z = Math.PI / 2;
-      plate.position.set(wx, 238, sz);
-      staticGroup.add(plate);
-
-      const sMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FFE8A3' }));
-      bulbMats.push(sMat);
-      const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(8.5, 10, 8)), sMat);
-      bulb.position.set(wx - side * 12, 248, sz);
-      group.add(bulb);
-    });
+  // Golden clockwork gear filigree mounted at the sunlit back skylight crown
+  const skylightGearSpecs = [
+    { dx: 0, dy: 14, r: 22 },
+    { dx: -30, dy: 8, r: 14 },
+    { dx: 30, dy: 8, r: 14 },
+    { dx: -52, dy: 3, r: 9 },
+    { dx: 52, dy: 3, r: 9 },
+  ];
+  skylightGearSpecs.forEach((g) => {
+    const ring = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(g.r, 2.4, 8, 20)),
+      brassMat
+    );
+    ring.position.set(centerX + g.dx, wallH + g.dy, backZ + 28);
+    staticGroup.add(ring);
+    const hub = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(g.r * 0.28, g.r * 0.28, 3.5, 10)),
+      brassMat
+    );
+    hub.rotation.x = Math.PI * 0.5;
+    hub.position.set(centerX + g.dx, wallH + g.dy, backZ + 28);
+    staticGroup.add(hub);
   });
 
-  // 5. POLISHED BRASS COCINA ARCH PLAQUE (back-right kitchen bay)
-  const cocinaTex = createBrassCocinaSignTex();
-  texs.push(cocinaTex);
-  const cocinaMat = trackMat(
-    usePbr
-      ? new THREE.MeshStandardMaterial({ map: cocinaTex, roughness: 0.3, metalness: 0.25 })
-      : new THREE.MeshBasicMaterial({ map: cocinaTex })
-  );
-  const kitchenX = rightX - 186;
-  const cocinaSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(148, 56)), cocinaMat);
-  cocinaSign.position.set(kitchenX, 274, backZ + 13);
-  group.add(cocinaSign);
+  // Left & Right narrow perimeter skylight eaves (stay within 46u of side walls)
+  const sideGlassLen = Math.hypot(sideEaveWidth, eaveRise * 0.85);
+  const sideSlopeAngle = Math.atan2(eaveRise * 0.85, sideEaveWidth);
+  const sideRibCount = Math.max(5, Math.floor(roomD / 145));
+  const sideRibGeo = trackGeo(new THREE.BoxGeometry(sideGlassLen + 4, 5.5, 5.5));
 
+  ([-1, 1] as const).forEach((side) => {
+    const wx = side < 0 ? leftX : rightX;
+    const glass = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(sideGlassLen, roomD - 40)),
+      skylightGlassMat
+    );
+    glass.position.set(wx - side * sideEaveWidth * 0.5, wallH + eaveRise * 0.42, centerZ);
+    glass.rotation.x = Math.PI * 0.5;
+    glass.rotation.y = side * sideSlopeAngle;
+    staticGroup.add(glass);
+
+    const ridge = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(7, 7, roomD - 20)),
+      warmWalnutMat
+    );
+    ridge.position.set(wx - side * sideEaveWidth, wallH + eaveRise * 0.85, centerZ);
+    staticGroup.add(ridge);
+
+    for (let i = 0; i <= sideRibCount; i++) {
+      const rz = backZ + 24 + (i / sideRibCount) * (roomD - 48);
+      const rib = new THREE.Mesh(sideRibGeo, warmWalnutMat);
+      rib.position.set(wx - side * sideEaveWidth * 0.5, wallH + eaveRise * 0.42, rz);
+      rib.rotation.z = -side * sideSlopeAngle;
+      staticGroup.add(rib);
+    }
+  });
+
+  // 3. Three Wide Arched Sunlit Back Windows (matching World 3 visual openings: 0.16, 0.42, 0.66)
+  const windowFracs = [0.16, 0.42, 0.66];
+  const winW = 174;
+  const winSillY = 96;
+  const winH = 248;
+  const winRadius = winW * 0.5;
+  const archCenterY = winSillY + winH - winRadius + 16;
+
+  windowFracs.forEach((frac) => {
+    const wx = leftX + roomW * frac;
+    // Molded limestone & honey-oak surround
+    const archTrim = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(winRadius + 4, 6.5, 10, 26, Math.PI)),
+      honeyOakMat
+    );
+    archTrim.position.set(wx, archCenterY, backZ + 5);
+    staticGroup.add(archTrim);
+
+    const innerBrassArch = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(winRadius - 3, 2.2, 8, 24, Math.PI)),
+      brassMat
+    );
+    innerBrassArch.position.set(wx, archCenterY, backZ + 6);
+    staticGroup.add(innerBrassArch);
+
+    // Side jambs + sunlit stone sill
+    const jambH = archCenterY - winSillY;
+    ([-1, 1] as const).forEach((s) => {
+      const jamb = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(10, jambH, 10)),
+        honeyOakMat
+      );
+      jamb.position.set(wx + s * (winRadius + 3), winSillY + jambH * 0.5, backZ + 5);
+      staticGroup.add(jamb);
+    });
+    const sill = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(winW + 24, 10, 18)),
+      limestoneTrimMat
+    );
+    sill.position.set(wx, winSillY - 3, backZ + 9);
+    staticGroup.add(sill);
+
+    // Radial fanlight & crisp French-window mullions
+    const transom = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(winW - 4, 4, 5)),
+      warmWalnutMat
+    );
+    transom.position.set(wx, archCenterY, backZ + 4);
+    staticGroup.add(transom);
+
+    ([-0.32, 0, 0.32] as const).forEach((mf) => {
+      const mullion = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(3.2, jambH, 4.5)),
+        warmWalnutMat
+      );
+      mullion.position.set(wx + mf * winW, winSillY + jambH * 0.5, backZ + 4);
+      staticGroup.add(mullion);
+    });
+    const crossBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(winW - 6, 3.2, 4.5)),
+      warmWalnutMat
+    );
+    crossBar.position.set(wx, winSillY + jambH * 0.52, backZ + 4);
+    staticGroup.add(crossBar);
+
+    for (let sp = 1; sp <= 5; sp++) {
+      const ang = (sp / 6) * Math.PI;
+      const spoke = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(winRadius - 4, 2.5, 4)),
+        warmWalnutMat
+      );
+      spoke.position.set(
+        wx + Math.cos(ang) * (winRadius * 0.5),
+        archCenterY + Math.sin(ang) * (winRadius * 0.5),
+        backZ + 4
+      );
+      spoke.rotation.z = ang;
+      staticGroup.add(spoke);
+    }
+  });
+
+  // 4. Sculpted Side-Wall Arched Entrance Doorway (Left) & Molded Pilasters (Both Sides)
+  const doorZ = backZ + roomD * 0.36;
+  const doorW = 104;
+  const doorArchY = 148;
+  const doorR = doorW * 0.5;
+  // Arched recessed doorway on left wall
+  const doorRecess = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(8, doorArchY, doorW)),
+    warmWalnutMat
+  );
+  doorRecess.position.set(leftX + 3, doorArchY * 0.5, doorZ);
+  staticGroup.add(doorRecess);
+
+  const doorPane = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(4, doorArchY - 26, doorW - 22)),
+    doorGlassMat
+  );
+  doorPane.position.set(leftX + 6, doorArchY * 0.5 + 8, doorZ);
+  staticGroup.add(doorPane);
+
+  const doorArchFrame = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(doorR + 4, 7.5, 10, 24, Math.PI)),
+    limestoneTrimMat
+  );
+  doorArchFrame.rotation.y = Math.PI * 0.5;
+  doorArchFrame.position.set(leftX + 7, doorArchY, doorZ);
+  staticGroup.add(doorArchFrame);
+
+  ([-1, 1] as const).forEach((s) => {
+    const col = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(14, doorArchY + 6, 14)),
+      limestoneTrimMat
+    );
+    col.position.set(leftX + 7, doorArchY * 0.5, doorZ + s * (doorR + 6));
+    staticGroup.add(col);
+  });
+
+  // Molded limestone & honey-oak pilasters + warm wall lanterns along both side walls
+  const pilasterCount = Math.max(4, Math.round(roomD / 210));
+  const pilasterGeo = trackGeo(new THREE.BoxGeometry(11, wallH - 22, 16));
+  const capGeo = trackGeo(new THREE.BoxGeometry(16, 10, 22));
+  const sconceBackGeo = trackGeo(new THREE.CylinderGeometry(6, 5, 16, 8));
+  const sconceBulbGeo = trackGeo(new THREE.SphereGeometry(6.5, 10, 8));
+
+  ([-1, 1] as const).forEach((side) => {
+    const wx = side < 0 ? leftX : rightX;
+    for (let i = 0; i <= pilasterCount; i++) {
+      const pz = backZ + 28 + (i / pilasterCount) * (roomD - 56);
+      // Skip pilaster if it overlaps the left arched doorway or side-wall bookshelves
+      if (side < 0 && Math.abs(pz - doorZ) < doorR + 18) continue;
+      if (side < 0 && Math.abs(pz - (backZ + roomD * 0.58)) < 68) continue;
+      if (side > 0 && Math.abs(pz - (backZ + roomD * 0.34)) < 72) continue;
+
+      const pil = new THREE.Mesh(pilasterGeo, limestoneMat);
+      pil.position.set(wx - side * 5, (wallH - 22) * 0.5, pz);
+      staticGroup.add(pil);
+
+      const cap = new THREE.Mesh(capGeo, honeyOakMat);
+      cap.position.set(wx - side * 7, wallH - 24, pz);
+      staticGroup.add(cap);
+
+      // Warm brass wall lantern on alternating pilasters
+      if (i > 0 && i < pilasterCount) {
+        const backPlate = new THREE.Mesh(sconceBackGeo, brassMat);
+        backPlate.position.set(wx - side * 12, 162, pz);
+        staticGroup.add(backPlate);
+
+        const bMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+        bulbMats.push(bMat);
+        const bulb = new THREE.Mesh(sconceBulbGeo, bMat);
+        bulb.position.set(wx - side * 18, 170, pz);
+        staticGroup.add(bulb);
+      }
+    }
+  });
+
+  // 5. Warm Brass Multi-Globe Chandeliers tucked cleanly under the back skylight eaves
+  const chandelierXs = [leftX + roomW * 0.16, leftX + roomW * 0.66];
+  const chandZ = backZ + 44;
+  const chandTopY = wallH + 14;
+  const chandBodyY = Math.min(wallH - 84, 380);
+
+  chandelierXs.forEach((cx) => {
+    const chain = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.6, 1.6, chandTopY - chandBodyY, 6)),
+      brassMat
+    );
+    chain.position.set(cx, (chandTopY + chandBodyY) * 0.5, chandZ);
+    staticGroup.add(chain);
+
+    const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(22, 2.4, 8, 18)), brassMat);
+    ring.rotation.x = Math.PI * 0.5;
+    ring.position.set(cx, chandBodyY, chandZ);
+    staticGroup.add(ring);
+
+    const globeGeo = trackGeo(new THREE.SphereGeometry(5.5, 10, 8));
+    for (let g = 0; g < 5; g++) {
+      const ang = (g / 5) * Math.PI * 2;
+      const gMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfff5d6 }));
+      bulbMats.push(gMat);
+      const globe = new THREE.Mesh(globeGeo, gMat);
+      globe.position.set(cx + Math.cos(ang) * 22, chandBodyY + 5, chandZ + Math.sin(ang) * 22);
+      staticGroup.add(globe);
+    }
+  });
+
+  // 6. Brass-Framed COCINA Sign above the right-side kitchen pass
+  const cocinaTex = trackTex(createBrassCocinaSignTex());
+  const cocinaMat = trackMat(
+    new THREE.MeshBasicMaterial({ map: cocinaTex, toneMapped: false })
+  );
+  const cocinaSign = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(118, 42)), cocinaMat);
+  cocinaSign.position.set(leftX + roomW * 0.85, 296, backZ + 7);
+  staticGroup.add(cocinaSign);
+
+  const cocinaFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(126, 48, 5)), brassMat);
+  cocinaFrame.position.set(leftX + roomW * 0.85, 296, backZ + 4);
+  staticGroup.add(cocinaFrame);
+
+  // Right wall kept clean for shelves & plate gallery (no stray floating rings)
+
+  enablePbrShadowsOnSubtree(staticGroup, usePbr);
   mergeStaticMeshesByMaterial(staticGroup, trackGeo);
 
-  const update = (elapsedSec: number, _isDecorUpgraded: boolean, isOutage: boolean) => {
-    minHandPivot.rotation.z = -elapsedSec * 0.32;
-    hourHandPivot.rotation.z = -elapsedSec * 0.04;
-    for (let i = 0; i < gears.length; i++) {
-      gears[i].mesh.rotation.z = elapsedSec * gears[i].speed;
-    }
-    for (let i = 0; i < bulbMats.length; i++) {
-      bulbMats[i].color.setHex(isOutage ? 0x5c4b3b : 0xffe49e);
-    }
-    for (let i = 0; i < haloMats.length; i++) {
-      haloMats[i].opacity = isOutage ? 0.04 : 0.42 + Math.sin(elapsedSec * 2.4 + i) * 0.04;
-    }
-  };
+  // 6b. Full-frame 3D exterior boulevard & courtyard surround (eliminates void edges)
+  const exteriorHandle = buildWorld36ExteriorSurround({
+    kind: 'clockwork',
+    leftX,
+    rightX,
+    backZ,
+    frontZ,
+    wallH,
+    usePbr,
+  });
+  group.add(exteriorHandle.group);
 
-  const dispose = () => {
-    geos.forEach((g) => g.dispose());
-    mats.forEach((m) => m.dispose());
-    texs.forEach((t) => t.dispose());
-    group.clear();
-  };
+  // 6b. Invisible shadow-casting Belle Époque conservatory skylight roof
+  const roofHandle = buildIndoorShadowRoof3D({ leftX, rightX, backZ, frontZ, wallH, style: 'clockwork-skylight', usePbr });
+  group.add(roofHandle.group);
 
-  return { group, update, dispose };
+  // 7. 5-Tier Progressive Decor (Clockwork niche, bubbling courtyard fountain, citrus trees, shelves, etc.)
+  const decorHandle: World3ClockworkDecorHandle = buildWorld3ClockworkDecor({
+    parent: group,
+    leftX,
+    rightX,
+    backZ,
+    frontZ,
+    wallH,
+    usePbr,
+    matPool,
+  });
+
+  return {
+    group,
+    update(elapsedSec, isDecorUpgraded, isOutage, decorTier) {
+      const flicker = isOutage ? 0.25 : 0.94 + Math.sin(elapsedSec * 2.8) * 0.06;
+      bulbMats.forEach((m) => m.color.setRGB(flicker, flicker * 0.94, flicker * 0.78));
+      exteriorHandle.update(elapsedSec, isOutage);
+      decorHandle.update(elapsedSec, isDecorUpgraded, isOutage, decorTier);
+    },
+    dispose() {
+      roofHandle.dispose();
+      exteriorHandle.dispose();
+      decorHandle.dispose();
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      texs.forEach((t) => t.dispose());
+    },
+  };
 }

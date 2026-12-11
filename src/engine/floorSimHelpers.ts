@@ -86,6 +86,7 @@ export interface FloorSimState {
   lastSeatColor: BistroColor | null;
   colorChainCount: number;
   hasIndoorPatio: boolean;
+  hasWorld4Fountain?: boolean;
   patioWeather: PatioWeatherState;
   patioWeatherTimerSec: number;
   awningExtendedSec: number;

@@ -78,6 +78,18 @@ export const CUSTOM_TIP_JAR_SKINS: Record<TipJarSkinId, string> = {
   golden_amphora: '/assets/custom/jars/jar_golden_amphora.png',
 };
 
+/** 5×2 batched sprite sheets (10 fill states: 0=empty → 9=brimming full) for each Tip Jar skin. */
+export const TIP_JAR_SHEET_COLS = 5;
+export const TIP_JAR_SHEET_ROWS = 2;
+export const TIP_JAR_FILL_STATES = 10;
+
+export const CUSTOM_TIP_JAR_SKIN_SHEETS: Record<TipJarSkinId, string> = {
+  classic_glass: '/assets/custom/jars/jar_classic_glass_sheet.png',
+  crystal_prism: '/assets/custom/jars/jar_crystal_prism_sheet.png',
+  ceramic_piggy: '/assets/custom/jars/jar_ceramic_piggy_sheet.png',
+  golden_amphora: '/assets/custom/jars/jar_golden_amphora_sheet.png',
+};
+
 /** 5 hand-painted Spanish dishes × 5 eating/decay states (0=full → 4=empty w/ crossed cutlery). */
 export const CUSTOM_FOOD_DECAY_GRID: ReadonlyArray<readonly string[]> = [0, 1, 2, 3, 4].map(
   (dishIdx) => [0, 1, 2, 3, 4].map((stateIdx) => `/assets/custom/food/food_${dishIdx}_s${stateIdx}.png`)

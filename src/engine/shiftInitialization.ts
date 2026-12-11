@@ -37,6 +37,7 @@ import {
   getStationUnlocksForLevel,
   hasCriticForLevel,
   hasIndoorPatioForLevel,
+  hasWorld4CenterFountain,
   hasStylistForLevel,
 } from './worldMechanics';
 import {
@@ -104,6 +105,10 @@ export function buildShiftSetup(params: {
     isCustomSession
   );
   const shiftHasIndoorPatio = hasIndoorPatioForLevel(
+    effConfig.levelNumber,
+    isCustomSession
+  );
+  const shiftHasWorld4Fountain = hasWorld4CenterFountain(
     effConfig.levelNumber,
     isCustomSession
   );
@@ -287,6 +292,7 @@ export function buildShiftSetup(params: {
       lastSeatColor: null,
       colorChainCount: 0,
       hasIndoorPatio: shiftHasIndoorPatio,
+      hasWorld4Fountain: shiftHasWorld4Fountain,
       patioWeather: 'CLEAR',
       patioWeatherTimerSec: shiftHasIndoorPatio ? 10.5 : 0,
       awningExtendedSec: 0,

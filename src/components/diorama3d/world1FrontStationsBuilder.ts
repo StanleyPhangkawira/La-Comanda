@@ -423,14 +423,14 @@ export function buildWorld1FrontStations(
       strokeWidth: 6.5,
     });
     if (isRinging) {
-      phoneBody.rotation.z = Math.sin(elapsedSec * 38) * 0.22;
-      phoneBody.position.y = PHONE_BASE_Y + Math.abs(Math.sin(elapsedSec * 20)) * 7;
-      handsetGrp.position.y = 17 + Math.abs(Math.sin(elapsedSec * 28)) * 7;
-      handsetGrp.rotation.z = Math.sin(elapsedSec * 36) * 0.28;
+      phoneBody.rotation.z = 0;
+      phoneBody.position.y = PHONE_BASE_Y;
+      handsetGrp.position.y = 15.2;
+      handsetGrp.rotation.z = 0;
       phoneBeacon.visible = true;
-      const pulse = 1 + Math.sin(elapsedSec * 14) * 0.22;
+      const pulse = 1.08 + Math.sin(elapsedSec * 5.2) * 0.28;
       phoneBeacon.scale.setScalar(pulse);
-      (phoneBeacon.material as THREE.MeshBasicMaterial).opacity = 0.65 + Math.sin(elapsedSec * 14) * 0.25;
+      (phoneBeacon.material as THREE.MeshBasicMaterial).opacity = 0.72 + Math.sin(elapsedSec * 5.2) * 0.24;
     } else if (activePhoneCall?.stage === 'ANSWERED') {
       phoneBody.rotation.z = 0;
       phoneBody.position.y = PHONE_BASE_Y;

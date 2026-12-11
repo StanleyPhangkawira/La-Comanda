@@ -16,7 +16,7 @@ import {
   getFloorElevationAt,
 } from '../engine/floorTopology';
 import { resolveWalkableFloorPointAtElevation } from '../engine/topology/stairPortalRouting';
-import { getWorldPatioDividerObstacles } from '../engine/worldMechanics';
+import { getWorldCenterFountainObstacles, getWorldPatioDividerObstacles } from '../engine/worldMechanics';
 import { isCounterBarSlot, resolveBarLeadSlotIndex } from '../engine/counterBarLogic';
 import { InLevelUpgradeAction, ServerTask } from '../types/game';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
@@ -215,6 +215,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
         const extraObstacles: ObstacleRect[] = [
           ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
           ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
+          ...getWorldCenterFountainObstacles(Boolean(prev.hasWorld4Fountain)),
         ];
         const dest = resolveStationWalkDestination(
           'TABLE',
@@ -397,6 +398,7 @@ export function useFloorTableAndNavHandlers(params: UseFloorTableAndNavHandlersP
       const extraObstacles: ObstacleRect[] = [
         ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
         ...getWorldPatioDividerObstacles(prev.hasIndoorPatio),
+          ...getWorldCenterFountainObstacles(Boolean(prev.hasWorld4Fountain)),
       ];
       const requestedElevY =
         typeof targetElevationY === 'number' && Number.isFinite(targetElevationY)

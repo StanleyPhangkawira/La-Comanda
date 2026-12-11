@@ -187,12 +187,14 @@ export function syncStageSceneFrame(
   if (!isExperimental) {
     h.archProps?.update({
       isDecorUpgraded: snap.isDecorUpgraded,
+      decorTier: snap.decorTier,
       doorOpen,
       isOutage: liveOutage,
       elapsedSec,
     });
-    const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}`;
+    const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}|${snap.decorTier ?? -1}`;
     if (allowOrbit || archDecorKey !== cache.lastArchDecorKey) {
+      if (archDecorKey !== cache.lastArchDecorKey) pbrRig.markShadowsDirty();
       cache.lastArchDecorKey = archDecorKey;
       syncArchPropsDecorZones(
         h.archProps?.group ?? null,
