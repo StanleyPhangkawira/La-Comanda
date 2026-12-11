@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getActiveCourseId, setActiveCourseId } from '../activeCourse';
 import {
+  ensureCourseLoaded,
   extractCourseVocabItemsFromText,
   getCourseCampaignLevels,
   getCourseCurriculumSteps,
@@ -52,6 +53,10 @@ function createMemoryStorage(): Storage {
     },
   };
 }
+
+beforeAll(async () => {
+  await Promise.all([ensureCourseLoaded('de'), ensureCourseLoaded('ja')]);
+});
 
 afterEach(() => {
   setActiveCourseId('es');

@@ -290,6 +290,14 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
   const panelById = new Map<string, RoomWallPanel>();
   const postPool = new Map<string, PooledCornerPostEntry>();
   let lastFastSig = '';
+  let lastPanelsRef: readonly RoomWallPanel[] | null = null;
+  let lastThemeRef: Diorama2DThemeSpec | null = null;
+  let lastWallMatId: string | null | undefined = undefined;
+  let lastTrimMatId: string | null | undefined = undefined;
+  let lastAutoOpeningsRef: Record<string, RoomWallOpening[]> | undefined = undefined;
+  let lastUsePbr: boolean | null = null;
+  let lastExpWorldMode: boolean | null = null;
+  let cutawaysSettledFull = false;
 
   const sync = (params: WallPanelsSyncParams) => {
     const {
@@ -302,6 +310,25 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
       maxAnisotropy = 4,
       experimentalWorldMode = true,
     } = params;
+
+    if (
+      panels === lastPanelsRef &&
+      theme === lastThemeRef &&
+      activeWallMaterialId === lastWallMatId &&
+      activeTrimMaterialId === lastTrimMatId &&
+      autoOpeningsByWallId === lastAutoOpeningsRef &&
+      usePbr === lastUsePbr &&
+      experimentalWorldMode === lastExpWorldMode
+    ) {
+      return;
+    }
+    lastPanelsRef = panels;
+    lastThemeRef = theme;
+    lastWallMatId = activeWallMaterialId;
+    lastTrimMatId = activeTrimMaterialId;
+    lastAutoOpeningsRef = autoOpeningsByWallId;
+    lastUsePbr = usePbr;
+    lastExpWorldMode = experimentalWorldMode;
 
     const autoSig = autoOpeningsByWallId
       ? Object.entries(autoOpeningsByWallId)
@@ -319,6 +346,7 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
       .join(';')}`;
     if (fastSig === lastFastSig) return;
     lastFastSig = fastSig;
+    cutawaysSettledFull = false;
 
     const worldVisual = getWorldVisualDefinition(theme.id, experimentalWorldMode);
     const targetWallH = worldVisual.perimeterWallHeight;
@@ -434,9 +462,11 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
     roomCenterWx = 0,
     roomCenterWz = 0
   ) => {
+    if (!allowOrbit && cutawaysSettledFull) return;
     const lerpAmt = Math.min(1, Math.max(0.05, dt * 11));
     const camX = camera.position.x;
     const camZ = camera.position.z;
+    let allFull = !allowOrbit;
     for (const entry of pool.values()) {
       stepWallCutawayDuck(
         entry.pivot,
@@ -448,6 +478,7 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
         roomCenterWx,
         roomCenterWz
       );
+      if (allFull && entry.pivot.scale.y < 0.999) allFull = false;
     }
     for (const post of postPool.values()) {
       stepWallCutawayDuck(
@@ -460,7 +491,9 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
         roomCenterWx,
         roomCenterWz
       );
+      if (allFull && post.pivot.scale.y < 0.999) allFull = false;
     }
+    cutawaysSettledFull = allFull;
   };
 
   const getWallCutawayScaleAt = (
@@ -482,6 +515,14 @@ export function createWorld1WallPanelsManager(): World1WallPanelsHandle {
     }
     postPool.clear();
     lastFastSig = '';
+    lastPanelsRef = null;
+    lastThemeRef = null;
+    lastWallMatId = undefined;
+    lastTrimMatId = undefined;
+    lastAutoOpeningsRef = undefined;
+    lastUsePbr = null;
+    lastExpWorldMode = null;
+    cutawaysSettledFull = false;
     group.clear();
   };
 

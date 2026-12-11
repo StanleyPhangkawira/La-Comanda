@@ -34,6 +34,7 @@ import {
   ChairMaterialQuad,
   ChairVisualNode,
 } from './worldSpecialSeating3D';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface TableVisualBundle {
   key: string;
@@ -47,6 +48,11 @@ export interface TableVisualBundle {
   dropOutline: FloorOutlineHandle;
   disposables: THREE.BufferGeometry[];
   localMats: THREE.Material[];
+  cachedElevX?: number;
+  cachedElevY?: number;
+  cachedElevTopo?: unknown;
+  cachedElevVal?: number;
+  wasOutlineActive?: boolean;
 }
 
 export function getTableBundleDesiredKey(
@@ -279,7 +285,41 @@ export function buildTableVisualBundle(params: {
       ? buildCounterBarDirtyStoolClutter3D(mats, tableBodyGeos)
       : buildDirtyTableClutter3D(mats, tableBodyGeos);
   dirtyGroup.position.z = dirtyOffsetZ;
+  mergeStaticMeshesByMaterial(dirtyGroup, trackLocal);
+  mergeStaticMeshesByMaterial(centerpieceGroup, trackLocal);
   root.add(dirtyGroup);
+
+  // Mark dynamic chair cushions/decals, outline, dishes, centerpiece, stylist & dirty groups as noMerge
+  // so we can merge static table legs, aprons, wood tabletops, and chair legs into minimal draw calls
+  dropOutline.mesh.userData.noMerge = true;
+  centerpieceGroup.traverse((o) => {
+    o.userData.noMerge = true;
+  });
+  stylistGroup.traverse((o) => {
+    o.userData.noMerge = true;
+  });
+  dirtyGroup.traverse((o) => {
+    o.userData.noMerge = true;
+  });
+  for (let i = 0; i < dishEntries.length; i++) {
+    dishEntries[i].root.traverse((o) => {
+      o.userData.noMerge = true;
+    });
+  }
+  for (let i = 0; i < chairNodes.length; i++) {
+    const cn = chairNodes[i];
+    cn.cushionTopMesh.userData.noMerge = true;
+    cn.cushionFrontMesh.userData.noMerge = true;
+    cn.backRestMesh.userData.noMerge = true;
+    cn.backTopMesh.userData.noMerge = true;
+    cn.streakMesh.userData.noMerge = true;
+    cn.suitTopMesh.userData.noMerge = true;
+    cn.suitSideMesh.userData.noMerge = true;
+    for (let a = 0; a < cn.armMeshes.length; a++) {
+      cn.armMeshes[a].userData.noMerge = true;
+    }
+  }
+  mergeStaticMeshesByMaterial(root, trackLocal);
 
   const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
   root.position.set(wx, 0, wz);

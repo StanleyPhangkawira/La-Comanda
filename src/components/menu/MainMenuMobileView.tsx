@@ -3,19 +3,11 @@ import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '.
 import { COURSE_METAS, COURSE_ORDER, CourseId } from '../../courses/activeCourse';
 import { CURRICULUM_TOPICS } from '../../data/topics';
 import { soundFX } from '../../utils/sound';
+import { CUSTOM_UI_ART, GameArtIcon } from '../../utils/customGameAssets';
 import {
-  BookOpen,
-  Coins,
-  FileText,
-  Gem,
-  Map as MapIcon,
   Music,
   Play,
-  ShoppingBag,
   SlidersHorizontal,
-  Sparkles,
-  Star,
-  UtensilsCrossed,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -96,19 +88,22 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
 
     {/* TOP BAR: Brand Lockup (Top-Left) + Tips & Audio/Settings Bar (Top-Right) */}
     <header className="relative z-10 flex items-center justify-between gap-2 shrink-0">
-      <div className="cozy-slab-plum rounded-2xl px-2.5 py-1.5 flex items-center gap-2 shrink-0">
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] via-[#F7BA55] to-[#E59835] shadow-[0_3px_0_#9A571A,inset_0_1.5px_0_rgba(255,255,255,0.65)] flex items-center justify-center text-[#2A1824] shrink-0">
-          <UtensilsCrossed className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 pr-0.5">
-          <h1 className="font-display font-bold text-base mobile-landscape:text-lg tracking-tight text-[#FDE68A] drop-shadow-[0_1.5px_0_#1D0F18] leading-none whitespace-nowrap">
-            La Comanda
-          </h1>
-          <div className="text-[10px] font-mono font-bold text-[#E8D8C0] flex items-center gap-1 mt-0.5 tabular-nums whitespace-nowrap">
+      <div className="cozy-slab-plum rounded-2xl px-2.5 py-1 flex items-center gap-2 shrink-0">
+        <div className="min-w-0 flex flex-col items-start">
+          <h1 className="sr-only">La Comanda</h1>
+          <img
+            src={CUSTOM_UI_ART.logo}
+            alt="La Comanda"
+            decoding="async"
+            draggable={false}
+            referrerPolicy="no-referrer"
+            className="h-7 mobile-landscape:h-8 w-auto object-contain select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+          />
+          <div className="text-[10px] font-mono font-bold text-[#E8D8C0] flex items-center gap-1 mt-0.5 tabular-nums whitespace-nowrap pl-0.5">
             <span>W{activeWorldNumber}</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-0.5 text-[#FDE68A]">
-              <Star className="w-2.5 h-2.5 fill-current" />
+              <GameArtIcon name="star" className="w-3 h-3" />
               {totalStars}/{maxStars}
             </span>
           </div>
@@ -147,7 +142,7 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
       {/* Top-Right Tips + Music + SFX + Settings */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div className="px-2.5 py-1.5 rounded-full bg-gradient-to-b from-[#492C3C] to-[#341E2B] shadow-[0_3px_0_#1E1018,inset_0_1px_0_rgba(255,255,255,0.14)] font-mono font-bold text-xs text-[#FDE68A] flex items-center gap-1 tabular-nums whitespace-nowrap">
-          <Coins className="w-3.5 h-3.5 text-[#F7BA55]" />
+          <GameArtIcon name="coin" className="w-4 h-4" />
           <span>{progress.tips.toLocaleString()}</span>
         </div>
 
@@ -211,9 +206,9 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           }}
           title="Study & Shop Hub · Shop"
           aria-label="Study & Shop Hub · Shop"
-          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] text-[#B45309] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
         >
-          <ShoppingBag className="w-5 h-5" />
+          <GameArtIcon name="navShop" className="w-7 h-7" />
         </button>
 
         <button
@@ -224,9 +219,9 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           }}
           title="Almanac"
           aria-label="Almanac"
-          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] text-[#2E856E] shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#E7F8F3] to-[#C8ECE3] shadow-[0_4px_0_#469A90,inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
         >
-          <BookOpen className="w-5 h-5" />
+          <GameArtIcon name="navAlmanac" className="w-7 h-7" />
         </button>
 
         <button
@@ -237,9 +232,9 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           }}
           title={`${CURRICULUM_TOPICS.length} Topics`}
           aria-label={`${CURRICULUM_TOPICS.length} Topics`}
-          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#C97544] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
         >
-          <Sparkles className="w-5 h-5" />
+          <GameArtIcon name="navTopics" className="w-7 h-7" />
         </button>
 
         <button
@@ -250,9 +245,9 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           }}
           title="Recipes"
           aria-label="Recipes"
-          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] text-[#2E856E] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
+          className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
         >
-          <FileText className="w-5 h-5" />
+          <GameArtIcon name="navRecipes" className="w-7 h-7" />
         </button>
       </nav>
     </main>
@@ -294,7 +289,7 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           {readyQuestCount > 0 && (
             <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#34D399] ring-2 ring-[#2A1824] animate-pulse" />
           )}
-          <Gem className="w-4 h-4 shrink-0" />
+          <GameArtIcon name="diamond" className="w-5 h-5" />
           <span>Quests</span>
         </button>
 
@@ -306,7 +301,7 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
           }}
           className="px-4 py-3 mobile-landscape:px-5 mobile-landscape:py-2.5 rounded-2xl bg-gradient-to-b from-[#FFF6E0] to-[#F7E5BD] hover:brightness-[1.02] text-[#2A1824] font-display font-bold text-sm mobile-landscape:text-base shadow-[0_4px_0_#D1A963,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#D1A963] active:translate-y-[3px] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
         >
-          <MapIcon className="w-4 h-4 text-[#B45309] shrink-0" />
+          <GameArtIcon name="navMap" className="w-5 h-5" />
           <span>Service Map</span>
         </button>
 

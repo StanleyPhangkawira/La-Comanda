@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { getActiveCourseId } from '../courses/activeCourse';
 import { StarDifficulty } from '../types/game';
 import { soundFX } from '../utils/sound';
+import { CUSTOM_UI_ART, GameArtIcon } from '../utils/customGameAssets';
 import {
   Award,
   BookOpen,
@@ -9,8 +10,6 @@ import {
   ChevronRight,
   Receipt,
   RotateCcw,
-  Star,
-  Trophy,
   XCircle,
 } from 'lucide-react';
 
@@ -154,27 +153,32 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
           <div className="mobile-landscape:col-span-7 flex flex-col justify-between gap-2 desktop:gap-3 min-w-0">
             {/* Stars + Check Title */}
             <div className="relative text-center space-y-1">
-              {/* Animated Stamp Drop in Header Corner (never blocks itemized counts) */}
+              {/* Animated Distressed Ink Stamp Drop in Header Corner */}
               {isStamped && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-1 right-0 rotate-6 px-2 py-0.5 rounded-lg border-2 border-[#2E856E] text-[#2E856E] font-display font-extrabold text-[10px] desktop:text-xs tracking-widest uppercase bg-[#FFFDF7]/92 shadow-sm animate-customer-pop"
-                >
-                  {getActiveCourseId() === 'de'
-                    ? 'PAID · FERTIG!'
-                    : getActiveCourseId() === 'ja'
-                    ? 'PAID · 完了!'
-                    : 'PAID · ¡LISTO!'}
-                </div>
+                <img
+                  src={CUSTOM_UI_ART.stampPaid}
+                  alt={
+                    getActiveCourseId() === 'de'
+                      ? 'PAID · FERTIG!'
+                      : getActiveCourseId() === 'ja'
+                      ? 'PAID · 完了!'
+                      : 'PAID · ¡LISTO!'
+                  }
+                  decoding="async"
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="pointer-events-none absolute -top-2 -right-1 w-14 h-14 desktop:w-20 desktop:h-20 object-contain select-none opacity-92 rotate-6 drop-shadow-[0_2px_3px_rgba(20,61,51,0.2)] animate-customer-pop"
+                />
               )}
               <div className="flex items-center justify-center gap-1.5 desktop:gap-2">
                 {[1, 2, 3].map((s) => (
-                  <Star
+                  <GameArtIcon
                     key={s}
-                    className={`w-6 h-6 desktop:w-9 desktop:h-9 transition-transform duration-300 ${
+                    name="star"
+                    className={`w-7 h-7 desktop:w-10 desktop:h-10 transition-transform duration-300 ${
                       selectedDifficulty >= s
-                        ? 'fill-[#F7BA55] text-[#B45309] drop-shadow-[0_2px_0_#9A571A] scale-105'
-                        : 'text-[#D5C3A6]'
+                        ? 'scale-105 drop-shadow-[0_3px_3px_rgba(154,87,26,0.45)]'
+                        : 'opacity-28 grayscale scale-90'
                     }`}
                   />
                 ))}
@@ -186,7 +190,7 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                 </span>
                 {isExpertAchieved && (
                   <span className="inline-flex items-center gap-1 text-[#B45309]">
-                    <Trophy className="w-3.5 h-3.5 text-[#D97706]" /> Expert!
+                    <GameArtIcon name="trophy" className="w-4 h-4" /> Expert!
                   </span>
                 )}
               </div>

@@ -214,6 +214,11 @@ export function buildWorld1PassCounter({
   }
 
   let builtLayoutKey = '';
+  let lastSyncedCoords: ReturnType<typeof getDioramaStationCoords> | null = null;
+  let lastSyncedTopology: FloorTopologyContext | undefined = undefined;
+  let lastSyncedSlotCount = -1;
+  const cachedSlotYs: number[] = [];
+  const nodeOutlineActive: boolean[] = [];
 
   const computePassExtents = (c: ReturnType<typeof getDioramaStationCoords>, slotCount: number) => {
     const slotYs = c.passSlotYs.slice(0, slotCount);
@@ -232,6 +237,18 @@ export function buildWorld1PassCounter({
   rebuildSlab(initialExt.passW, initialExt.passD);
   builtLayoutKey = `${initialExt.passW}|${initialExt.passD}|${coords.passSlotYs.length}`;
 
+  const setPos = (
+    grp: THREE.Group,
+    cx: number,
+    cy: number,
+    topology: FloorTopologyContext | undefined,
+    yOffset = 0
+  ) => {
+    const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
+    const [wx, , wz] = canonToWorld3D(cx, cy, 0);
+    grp.position.set(wx, elev + yOffset, wz);
+  };
+
   const sync = ({
     liveCoords,
     topology,
@@ -244,42 +261,55 @@ export function buildWorld1PassCounter({
     const slotCount = Math.max(liveCoords.passSlotYs.length, passSlots.length);
     while (passTrayNodes.length < slotCount) {
       passTrayNodes.push(createPassTrayNode(passTrayNodes.length));
+      nodeOutlineActive.push(false);
     }
 
-    const slotYs: number[] = [];
+    const layoutChanged =
+      liveCoords !== lastSyncedCoords ||
+      topology !== lastSyncedTopology ||
+      slotCount !== lastSyncedSlotCount;
+
+    if (layoutChanged) {
+      lastSyncedCoords = liveCoords;
+      lastSyncedTopology = topology;
+      lastSyncedSlotCount = slotCount;
+
+      cachedSlotYs.length = slotCount;
+      let minSlotY = Infinity;
+      let maxSlotY = -Infinity;
+      for (let idx = 0; idx < slotCount; idx++) {
+        const sy = liveCoords.passSlotYs[idx] ?? liveCoords.passTopY + 52 + idx * 72;
+        cachedSlotYs[idx] = sy;
+        if (sy < minSlotY) minSlotY = sy;
+        if (sy > maxSlotY) maxSlotY = sy;
+      }
+      const topY = Math.min(liveCoords.passTopY, minSlotY - 46);
+      const botY = Math.max(liveCoords.passBotY, maxSlotY + 46);
+      const passW = Math.max(96, liveCoords.passRightX - liveCoords.passLeftX);
+      const passD = Math.max(120, botY - topY);
+      const pCx = (liveCoords.passLeftX + liveCoords.passRightX) * 0.5;
+      const pCy = (topY + botY) * 0.5;
+
+      const layoutKey = `${passW}|${passD}|${slotCount}`;
+      if (layoutKey !== builtLayoutKey) {
+        builtLayoutKey = layoutKey;
+        rebuildSlab(passW, passD);
+      }
+
+      setPos(passGrp, pCx, pCy, topology);
+      setPos(bellGrp, liveCoords.bellX, liveCoords.bellY, topology, PASS_3D_DECK_Y + 2);
+      for (let idx = 0; idx < passTrayNodes.length; idx++) {
+        const node = passTrayNodes[idx];
+        const activeSlot = idx < slotCount;
+        node.wellGroup.visible = activeSlot;
+        if (activeSlot) {
+          setPos(node.wellGroup, liveCoords.passSlotCenterX, cachedSlotYs[idx], topology, PASS_3D_DECK_Y);
+        }
+      }
+    }
+
     for (let idx = 0; idx < slotCount; idx++) {
-      slotYs.push(liveCoords.passSlotYs[idx] ?? liveCoords.passTopY + 52 + idx * 72);
-    }
-    const minSlotY = Math.min(...slotYs);
-    const maxSlotY = Math.max(...slotYs);
-    const topY = Math.min(liveCoords.passTopY, minSlotY - 46);
-    const botY = Math.max(liveCoords.passBotY, maxSlotY + 46);
-    const passW = Math.max(96, liveCoords.passRightX - liveCoords.passLeftX);
-    const passD = Math.max(120, botY - topY);
-    const pCx = (liveCoords.passLeftX + liveCoords.passRightX) * 0.5;
-    const pCy = (topY + botY) * 0.5;
-
-    const layoutKey = `${passW}|${passD}|${slotCount}`;
-    if (layoutKey !== builtLayoutKey) {
-      builtLayoutKey = layoutKey;
-      rebuildSlab(passW, passD);
-    }
-
-    const setPos = (grp: THREE.Group, cx: number, cy: number, yOffset = 0) => {
-      const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
-      const [wx, , wz] = canonToWorld3D(cx, cy, 0);
-      grp.position.set(wx, elev + yOffset, wz);
-    };
-
-    setPos(passGrp, pCx, pCy);
-    setPos(bellGrp, liveCoords.bellX, liveCoords.bellY, PASS_3D_DECK_Y + 2);
-
-    passTrayNodes.forEach((node, idx) => {
-      const activeSlot = idx < slotCount;
-      node.wellGroup.visible = activeSlot;
-      if (!activeSlot) return;
-
-      setPos(node.wellGroup, liveCoords.passSlotCenterX, slotYs[idx], PASS_3D_DECK_Y);
+      const node = passTrayNodes[idx];
       const isLockedSlot = idx >= unlockedPassSlots;
       node.lockedCover.visible = isLockedSlot;
       const ticket = isLockedSlot ? null : passSlots[idx] ?? null;
@@ -295,6 +325,7 @@ export function buildWorld1PassCounter({
         node.trayGroup.position.y = isSelected
           ? 9.5 + Math.sin(elapsedSec * 7 + idx) * 2.0
           : 6 + Math.sin(elapsedSec * 4 + idx) * 1.4;
+        nodeOutlineActive[idx] = true;
         node.slotOutline.update({
           active: true,
           dt,
@@ -305,14 +336,17 @@ export function buildWorld1PassCounter({
           fillOpacity: isSelected ? 0.28 : 0.16,
           strokeWidth: isSelected ? 5.8 : 4.6,
         });
-      } else {
+      } else if (nodeOutlineActive[idx] || node.slotOutline.mesh.visible) {
         node.slotOutline.update({
           active: false,
           dt,
           elapsedSec,
         });
+        if (!node.slotOutline.mesh.visible) {
+          nodeOutlineActive[idx] = false;
+        }
       }
-    });
+    }
   };
 
   const dispose = () => {

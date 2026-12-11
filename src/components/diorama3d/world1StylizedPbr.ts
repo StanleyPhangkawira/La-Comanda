@@ -98,8 +98,12 @@ export function createStylizedPbrSolidMaterial(
  * Enables real directional shadow casting and receiving across a 3D prop hierarchy
  * (skipping additive glow halos and flat shadow decals).
  */
-export function enablePbrShadowsOnHierarchy(root: THREE.Object3D | null | undefined): void {
+export function enablePbrShadowsOnHierarchy(
+  root: THREE.Object3D | null | undefined,
+  options?: { castShadow?: boolean }
+): void {
   if (!root) return;
+  const allowCastByOption = options?.castShadow !== false;
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -120,7 +124,7 @@ export function enablePbrShadowsOnHierarchy(root: THREE.Object3D | null | undefi
       }
       return;
     }
-    mesh.castShadow = true;
+    mesh.castShadow = allowCastByOption;
     mesh.receiveShadow = allowReceive;
   });
 }

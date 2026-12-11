@@ -283,7 +283,7 @@ export function createPbrLightingRig(
       return;
     }
 
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = false;
     fixtureLights.forEach((pt) => {
       pt.visible = pbrActive;
     });
@@ -308,6 +308,7 @@ export function createPbrLightingRig(
       scene.background = new THREE.Color(
         useCustomMood && spec.backdropTint ? spec.backdropTint : fallbackBackdropHex
       );
+      markShadowsDirty();
     } else {
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.toneMappingExposure = 1.0;
@@ -325,6 +326,7 @@ export function createPbrLightingRig(
       if (colorFaithfulShadowsOn) {
         keyLight.position.set(-460, 1420, 580);
         keyLight.intensity = isOutage ? 0.35 : 1.0;
+        markShadowsDirty();
       }
       return;
     }
@@ -353,6 +355,7 @@ export function createPbrLightingRig(
       pt.color.set(spec.fixtureColor);
       pt.intensity = isOutage ? activeBaseFixtureIntensity * 0.15 : activeBaseFixtureIntensity;
     });
+    markShadowsDirty();
   };
 
   const getActiveLightCount = (): number => {

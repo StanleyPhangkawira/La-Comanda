@@ -20,6 +20,7 @@ import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
 import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { enablePbrShadowsOnHierarchy } from './world1StylizedPbr';
+import { getDevicePerfProfile } from '../../utils/devicePerfTier';
 import {
   buildChefWorker3D,
   buildChibiCustomerRig3D,
@@ -40,8 +41,8 @@ import {
   animateServerWorker3D,
   animateWaitingCustomer3D,
   hashStringSeed,
-  SeatMotionTracker,
 } from './people3d/people3dAnimations';
+import { CustomerMotionTracker } from './people3d/people3dMotionTracker';
 import { PEOPLE3D_STAND_TILT_X } from './people3d/people3dGeometryPool';
 
 export interface World1PeopleSyncState {
@@ -76,6 +77,7 @@ export function buildWorld1People3D(
   mats: World1UnlitMaterialPool,
   workerOutfitId: WorkerOutfitId = 'classic'
 ): World1People3DHandle {
+  const allowDynamicActorCast = !getDevicePerfProfile().staticShadowMapOnly;
   const coords = getDioramaStationCoords('STANDARD');
   const group = new THREE.Group();
   group.name = 'world_people_3d';
@@ -103,16 +105,105 @@ export function buildWorld1People3D(
   group.add(serverRig.root, chefRig.root, stylistRig.root);
 
   const customerPool = new Map<string, PersonRig>();
+  const dormantPool = new Map<string, PersonRig[]>();
+  const dormantOrder: Array<{ key: string; rig: PersonRig }> = [];
+  const MAX_DORMANT_RIGS = 28;
+  const seedCache = new Map<string, number>();
+  const getSeed = (custId: string): number => {
+    let s = seedCache.get(custId);
+    if (s === undefined) {
+      s = hashStringSeed(custId);
+      if (seedCache.size > 256) seedCache.clear();
+      seedCache.set(custId, s);
+    }
+    return s;
+  };
   const activeIds = new Set<string>();
-  const seatMotion = new SeatMotionTracker();
+  const activeCustomerIds = new Set<string>();
+  const customerMotion = new CustomerMotionTracker();
   let prevElapsedSec = 0;
+  let lastCoordsRoomSize: DioramaRoomSize | null = null;
+  let lastCoordsLayout: unknown = null;
+  let cachedLiveCoords = coords;
+
+  const disposeRigNow = (r: PersonRig) => {
+    group.remove(r.root);
+    r.disposables.forEach((g) => g.dispose());
+  };
 
   const removeRig = (id: string) => {
     const r = customerPool.get(id);
     if (!r) return;
-    group.remove(r.root);
-    r.disposables.forEach((g) => g.dispose());
     customerPool.delete(id);
+    r.root.visible = false;
+    let bucket = dormantPool.get(r.key);
+    if (!bucket) {
+      bucket = [];
+      dormantPool.set(r.key, bucket);
+    }
+    bucket.push(r);
+    dormantOrder.push({ key: r.key, rig: r });
+    while (dormantOrder.length > MAX_DORMANT_RIGS) {
+      const oldest = dormantOrder.shift();
+      if (!oldest) break;
+      const b = dormantPool.get(oldest.key);
+      if (b) {
+        const idx = b.indexOf(oldest.rig);
+        if (idx !== -1) b.splice(idx, 1);
+        if (b.length === 0) dormantPool.delete(oldest.key);
+      }
+      disposeRigNow(oldest.rig);
+    }
+  };
+
+  const acquireCustomerRig = (
+    id: string,
+    spec: {
+      key: string;
+      variant: number;
+      archetype: CustomerParty['customers'][number]['archetype'];
+      colorId?: CustomerParty['customers'][number]['colorId'];
+      genderHint?: CustomerParty['customers'][number]['genderHint'];
+      seated: boolean;
+    }
+  ): PersonRig => {
+    let rig = customerPool.get(id);
+    if (rig && rig.key === spec.key) {
+      rig.root.visible = true;
+      return rig;
+    }
+    if (rig) removeRig(id);
+
+    const bucket = dormantPool.get(spec.key);
+    if (bucket && bucket.length > 0) {
+      rig = bucket.pop()!;
+      if (bucket.length === 0) dormantPool.delete(spec.key);
+      for (let i = dormantOrder.length - 1; i >= 0; i--) {
+        if (dormantOrder[i].rig === rig) {
+          dormantOrder.splice(i, 1);
+          break;
+        }
+      }
+      rig.root.visible = true;
+      customerPool.set(id, rig);
+      return rig;
+    }
+
+    rig = buildChibiCustomerRig3D({
+      pool,
+      key: spec.key,
+      variant: spec.variant,
+      archetype: spec.archetype,
+      colorId: spec.colorId ?? null,
+      genderHint: spec.genderHint,
+      seated: spec.seated,
+    });
+    if (pool.isStylizedPbr) {
+      enablePbrShadowsOnHierarchy(rig.root, { castShadow: allowDynamicActorCast });
+    }
+    customerPool.set(id, rig);
+    group.add(rig.root);
+    return rig;
   };
 
   const sync = (state: World1PeopleSyncState) => {
@@ -136,7 +227,12 @@ export function buildWorld1People3D(
     const dt =
       prevElapsedSec > 0 ? Math.min(0.05, Math.max(0.001, elapsedSec - prevElapsedSec)) : 1 / 60;
     prevElapsedSec = elapsedSec;
-    const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
+    if (roomSize !== lastCoordsRoomSize || topology?.customLayout !== lastCoordsLayout) {
+      lastCoordsRoomSize = roomSize;
+      lastCoordsLayout = topology?.customLayout;
+      cachedLiveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
+    }
+    const liveCoords = cachedLiveCoords;
 
     // 1. SERVER WORKER — feet grounded at y = 0 when idle/cleaning; crisp walking stride
     const svElev =
@@ -237,6 +333,7 @@ export function buildWorld1People3D(
 
     // 4. WAITING QUEUE, SEATED CUSTOMERS & LIVE DRAGGED PARTIES
     activeIds.clear();
+    activeCustomerIds.clear();
     const grabbedPartyId = activeDrag?.type === 'PARTY' ? activeDrag.party.id : null;
 
     waitingQueue.forEach((party, wIdx) => {
@@ -253,41 +350,41 @@ export function buildWorld1People3D(
           cust.genderHint ?? 'm'
         }_0`;
         activeIds.add(id);
+        activeCustomerIds.add(cust.id);
 
-        let rig = customerPool.get(id);
-        if (!rig || rig.key !== key) {
-          if (rig) removeRig(id);
-          rig = buildChibiCustomerRig3D({
-            pool,
-            key,
-            variant: cust.avatarVariant,
-            archetype: cust.archetype,
-            colorId: cust.colorId,
-            genderHint: cust.genderHint,
-            seated: false,
-          });
-          if (pool.isStylizedPbr) enablePbrShadowsOnHierarchy(rig.root);
-          customerPool.set(id, rig);
-          group.add(rig.root);
-        }
+        const rig = acquireCustomerRig(id, {
+          key,
+          variant: cust.avatarVariant,
+          archetype: cust.archetype,
+          colorId: cust.colorId,
+          genderHint: cust.genderHint,
+          seated: false,
+        });
 
         const wxCanon = liveCoords.waitingX + off.dx * 1.1;
         const wyCanon = wy + off.dy * 1.05;
         const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology, false) : 0;
         const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
-        rig.root.position.set(wx, wElev, wz);
-        if (rig.shadowMesh) rig.shadowMesh.scale.set(1, 1, 1);
+        const motion = customerMotion.updateWaiting(cust.id, wx, wElev, wz, dt);
+        rig.root.position.set(motion.x, motion.y, motion.z);
+        if (rig.shadowMesh) {
+          rig.shadowMesh.scale.set(motion.shadowScale, motion.shadowScale, 1);
+        }
 
         const isHovered =
           hoveredWaitingMember?.partyId === party.id &&
           hoveredWaitingMember?.memberIdx === cIdx;
         animateWaitingCustomer3D({
           rig,
-          seed: hashStringSeed(cust.id) + cIdx,
+          seed: getSeed(cust.id) + cIdx,
           elapsedSec,
           isHappy,
           isAngry,
           isHovered,
+          liftY: motion.liftY,
+          armRaise: motion.armRaise,
+          slideFactor: motion.slideFactor,
+          leanZ: motion.leanZ,
         });
       });
     });
@@ -317,23 +414,16 @@ export function buildWorld1People3D(
           cust.genderHint ?? 'm'
         }_1`;
         activeIds.add(id);
+        activeCustomerIds.add(cust.id);
 
-        let rig = customerPool.get(id);
-        if (!rig || rig.key !== key) {
-          if (rig) removeRig(id);
-          rig = buildChibiCustomerRig3D({
-            pool,
-            key,
-            variant: cust.avatarVariant,
-            archetype: cust.archetype,
-            colorId: cust.colorId,
-            genderHint: cust.genderHint,
-            seated: true,
-          });
-          if (pool.isStylizedPbr) enablePbrShadowsOnHierarchy(rig.root);
-          customerPool.set(id, rig);
-          group.add(rig.root);
-        }
+        const rig = acquireCustomerRig(id, {
+          key,
+          variant: cust.avatarVariant,
+          archetype: cust.archetype,
+          colorId: cust.colorId,
+          genderHint: cust.genderHint,
+          seated: true,
+        });
 
         const [wx, , wz] = canonToWorld3D(
           slot.x + seat.x + (isCounterBar ? 0 : seat.side === 'left' ? 1.5 : -1.5),
@@ -342,16 +432,18 @@ export function buildWorld1People3D(
         );
         const pose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
         const targetY = CHAIR_3D_SEAT_Y + tableElev + 1;
-        const smooth = seatMotion.update(id, wx, targetY, wz, pose.bodyYaw, dt);
+        const smooth = customerMotion.updateSeated(cust.id, wx, targetY, wz, pose.bodyYaw, dt);
         rig.root.position.set(smooth.x, smooth.y, smooth.z);
 
         animateSeatedCustomer3D({
           rig,
-          seed: hashStringSeed(cust.id) + sIdx,
+          seed: getSeed(cust.id) + sIdx,
           elapsedSec,
           bodyYaw: smooth.yaw,
           headYaw: pose.headYaw,
           hopFactor: smooth.hopFactor,
+          dropFactor: smooth.dropFactor,
+          armRaise: smooth.armRaise,
           isHappy,
           isAngry,
           isReading,
@@ -360,7 +452,7 @@ export function buildWorld1People3D(
       });
     });
 
-    // Live 3D dragged customer party (with smooth chair-rotation hop on preview tables)
+    // Live 3D dragged customer party (floating with raised hands, staying airborne above tables)
     syncDraggedParty3D({
       activeDrag,
       slots,
@@ -369,21 +461,31 @@ export function buildWorld1People3D(
       group,
       customerPool,
       activeIds,
+      activeCustomerIds,
       removeRig,
-      seatMotion,
+      acquireCustomerRig,
+      customerMotion,
       dt,
       elapsedSec,
     });
 
-    seatMotion.prune(activeIds);
+    customerMotion.prune(activeCustomerIds);
     for (const id of customerPool.keys()) {
       if (!activeIds.has(id)) removeRig(id);
     }
   };
 
   const dispose = () => {
-    seatMotion.clear();
-    Array.from(customerPool.keys()).forEach(removeRig);
+    customerMotion.clear();
+    for (const r of customerPool.values()) {
+      disposeRigNow(r);
+    }
+    customerPool.clear();
+    for (const entry of dormantOrder) {
+      disposeRigNow(entry.rig);
+    }
+    dormantOrder.length = 0;
+    dormantPool.clear();
     sharedGeos.forEach((g) => g.dispose());
     ownedMats.forEach((m) => {
       const matWithMap = m as THREE.MeshStandardMaterial;

@@ -29,6 +29,7 @@ export interface StageRendererContext {
   lockedRenderCam: THREE.PerspectiveCamera;
   pbrRig: PbrLightingRigHandle;
   controls: OrbitControls;
+  ensureEditorManagers: () => void;
   disposeRendererAndScene: () => void;
 }
 
@@ -170,21 +171,29 @@ export function mountStageRendererAndControls(params: {
   scene.add(shadowCatcherMgr.group);
   handlesRef.current.shadowCatcherMgr = shadowCatcherMgr;
 
-  const ghostPreviewMgr = createEditorGhostPreview3D();
-  scene.add(ghostPreviewMgr.group);
-  handlesRef.current.ghostPreviewMgr = ghostPreviewMgr;
+  let editorManagersMounted = false;
+  const ensureEditorManagers = () => {
+    if (editorManagersMounted) return;
+    editorManagersMounted = true;
+    const ghostPreviewMgr = createEditorGhostPreview3D();
+    scene.add(ghostPreviewMgr.group);
+    handlesRef.current.ghostPreviewMgr = ghostPreviewMgr;
 
-  const tactileFxMgr = createEditorTactileFx3D();
-  scene.add(tactileFxMgr.group);
-  handlesRef.current.tactileFxMgr = tactileFxMgr;
+    const tactileFxMgr = createEditorTactileFx3D();
+    scene.add(tactileFxMgr.group);
+    handlesRef.current.tactileFxMgr = tactileFxMgr;
 
-  const shapeOutlineMgr = createEditorShapeOutline3D();
-  scene.add(shapeOutlineMgr.group);
-  handlesRef.current.shapeOutlineMgr = shapeOutlineMgr;
+    const shapeOutlineMgr = createEditorShapeOutline3D();
+    scene.add(shapeOutlineMgr.group);
+    handlesRef.current.shapeOutlineMgr = shapeOutlineMgr;
 
-  const hoverArrowsMgr = createEditorHoverArrows3D();
-  scene.add(hoverArrowsMgr.group);
-  handlesRef.current.hoverArrowsMgr = hoverArrowsMgr;
+    const hoverArrowsMgr = createEditorHoverArrows3D();
+    scene.add(hoverArrowsMgr.group);
+    handlesRef.current.hoverArrowsMgr = hoverArrowsMgr;
+  };
+  if (tableEditorModeRef?.current) {
+    ensureEditorManagers();
+  }
 
   applyOrbitPoseToCamera(orbitCam, stageWidth, stageHeight);
   const controlsEl = container.parentElement ?? renderer.domElement;
@@ -340,5 +349,14 @@ export function mountStageRendererAndControls(params: {
     }
   };
 
-  return { scene, renderer, postProcessing, lockedRenderCam, pbrRig, controls, disposeRendererAndScene };
+  return {
+    scene,
+    renderer,
+    postProcessing,
+    lockedRenderCam,
+    pbrRig,
+    controls,
+    ensureEditorManagers,
+    disposeRendererAndScene,
+  };
 }

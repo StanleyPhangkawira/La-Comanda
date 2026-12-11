@@ -38,131 +38,6 @@ export function hashStringSeed(str: string): number {
   return Math.abs(h % 997);
 }
 
-interface SeatTransitionState {
-  curX: number;
-  curY: number;
-  curZ: number;
-  curYaw: number;
-  fromX: number;
-  fromY: number;
-  fromZ: number;
-  fromYaw: number;
-  targetX: number;
-  targetY: number;
-  targetZ: number;
-  targetYaw: number;
-  progress: number; // 0..1 (1 = settled)
-}
-
-function shortestAngleDelta(from: number, to: number): number {
-  let d = (to - from) % (Math.PI * 2);
-  if (d > Math.PI) d -= Math.PI * 2;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
-
-/**
- * Smoothly animates seated & drag-preview characters with a lively hop-and-swivel
- * whenever they rotate between chairs around a table instead of teleporting.
- */
-export class SeatMotionTracker {
-  private readonly states = new Map<string, SeatTransitionState>();
-  private readonly durationSec = 0.22;
-
-  public update(
-    id: string,
-    targetX: number,
-    targetY: number,
-    targetZ: number,
-    targetYaw: number,
-    dt: number
-  ): { x: number; y: number; z: number; yaw: number; hopFactor: number } {
-    const existing = this.states.get(id);
-    if (!existing) {
-      this.states.set(id, {
-        curX: targetX,
-        curY: targetY,
-        curZ: targetZ,
-        curYaw: targetYaw,
-        fromX: targetX,
-        fromY: targetY,
-        fromZ: targetZ,
-        fromYaw: targetYaw,
-        targetX,
-        targetY,
-        targetZ,
-        targetYaw,
-        progress: 1,
-      });
-      return { x: targetX, y: targetY, z: targetZ, yaw: targetYaw, hopFactor: 0 };
-    }
-
-    const movedDist = Math.hypot(targetX - existing.targetX, targetZ - existing.targetZ);
-    const yawDiff = Math.abs(shortestAngleDelta(existing.targetYaw, targetYaw));
-    if (movedDist > 2.5 || yawDiff > 0.15) {
-      // If table itself teleported very far (e.g. switched preview table), snap cleanly
-      if (movedDist > 260) {
-        existing.curX = existing.fromX = existing.targetX = targetX;
-        existing.curY = existing.fromY = existing.targetY = targetY;
-        existing.curZ = existing.fromZ = existing.targetZ = targetZ;
-        existing.curYaw = existing.fromYaw = existing.targetYaw = targetYaw;
-        existing.progress = 1;
-      } else {
-        existing.fromX = existing.curX;
-        existing.fromY = existing.curY;
-        existing.fromZ = existing.curZ;
-        existing.fromYaw = existing.curYaw;
-        existing.targetX = targetX;
-        existing.targetY = targetY;
-        existing.targetZ = targetZ;
-        existing.targetYaw = targetYaw;
-        existing.progress = 0;
-      }
-    } else {
-      existing.targetX = targetX;
-      existing.targetY = targetY;
-      existing.targetZ = targetZ;
-      existing.targetYaw = targetYaw;
-    }
-
-    if (existing.progress < 1) {
-      existing.progress = Math.min(1, existing.progress + dt / this.durationSec);
-      const t = existing.progress;
-      // Smooth ease-out cubic for snappy yet organic chair-hop motion
-      const ease = 1 - Math.pow(1 - t, 3);
-      existing.curX = existing.fromX + (existing.targetX - existing.fromX) * ease;
-      existing.curY = existing.fromY + (existing.targetY - existing.fromY) * ease;
-      existing.curZ = existing.fromZ + (existing.targetZ - existing.fromZ) * ease;
-      existing.curYaw =
-        existing.fromYaw + shortestAngleDelta(existing.fromYaw, existing.targetYaw) * ease;
-      const hopFactor = Math.sin(t * Math.PI);
-      return {
-        x: existing.curX,
-        y: existing.curY + hopFactor * 14,
-        z: existing.curZ,
-        yaw: existing.curYaw,
-        hopFactor,
-      };
-    }
-
-    existing.curX = targetX;
-    existing.curY = targetY;
-    existing.curZ = targetZ;
-    existing.curYaw = targetYaw;
-    return { x: targetX, y: targetY, z: targetZ, yaw: targetYaw, hopFactor: 0 };
-  }
-
-  public prune(activeIds: Set<string>): void {
-    for (const id of this.states.keys()) {
-      if (!activeIds.has(id)) this.states.delete(id);
-    }
-  }
-
-  public clear(): void {
-    this.states.clear();
-  }
-}
-
 /**
  * Animates a standing/waiting customer with feet firmly planted at y = 0 (no vertical floating):
  * curious look-around head turns, natural blinking, subtle weight-shift & relaxed arm sway,
@@ -175,13 +50,48 @@ export function animateWaitingCustomer3D(params: {
   isHappy: boolean;
   isAngry: boolean;
   isHovered: boolean;
+  liftY?: number;
+  armRaise?: number;
+  slideFactor?: number;
+  leanZ?: number;
 }): void {
-  const { rig, seed, elapsedSec, isHappy, isAngry, isHovered } = params;
+  const {
+    rig,
+    seed,
+    elapsedSec,
+    isHappy,
+    isAngry,
+    isHovered,
+    liftY = 0,
+    armRaise = 0,
+    slideFactor = 0,
+    leanZ = 0,
+  } = params;
   const phase = seed * 0.61;
   rig.leftLeg.rotation.x = 0;
   rig.rightLeg.rotation.x = 0;
   rig.menuBookGrp.visible = false;
   rig.forkProp.visible = false;
+
+  const applySlideOverlay = () => {
+    if (liftY > 0.001) {
+      rig.bodyGrp.position.y += liftY;
+    }
+    if (slideFactor > 0.005) {
+      rig.bodyGrp.rotation.z += leanZ;
+      const stride = Math.sin(elapsedSec * 15 + phase) * 0.22 * slideFactor;
+      rig.leftLeg.rotation.x += stride;
+      rig.rightLeg.rotation.x -= stride;
+    }
+    if (armRaise > 0.005) {
+      const k = Math.min(1, armRaise);
+      const wiggle = Math.sin(elapsedSec * 9.5 + phase) * 0.1 * k;
+      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-2.55 + wiggle) * k;
+      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + 0.34 * k;
+      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-2.55 - wiggle) * k;
+      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) - 0.34 * k;
+    }
+  };
 
   if (isHappy) {
     applyCharacterFaceMode(rig.face, 'happy');
@@ -195,6 +105,7 @@ export function animateWaitingCustomer3D(params: {
     );
     rig.leftArm.rotation.set(-2.25 + Math.sin(elapsedSec * 14 + phase) * 0.18, 0, 0.24);
     rig.rightArm.rotation.set(-2.25 - Math.sin(elapsedSec * 14 + phase) * 0.18, 0, -0.24);
+    applySlideOverlay();
     return;
   }
 
@@ -208,10 +119,11 @@ export function animateWaitingCustomer3D(params: {
     rig.rightArm.rotation.set(-0.55, 0, -0.28);
     // Impatient foot tap on right leg
     rig.rightLeg.rotation.x = Math.max(0, Math.sin(elapsedSec * 11 + phase)) * 0.14;
+    applySlideOverlay();
     return;
   }
 
-  if (isHovered) {
+  if (isHovered && slideFactor < 0.15) {
     // 2D parity: friendly waving hand when player hovers over waiting party
     applyCharacterFaceMode(rig.face, isCharacterBlinking(elapsedSec, seed) ? 'blink' : 'happy');
     rig.bodyGrp.position.set(0, 0, 0);
@@ -223,11 +135,19 @@ export function animateWaitingCustomer3D(params: {
     );
     rig.leftArm.rotation.set(0.06, 0, 0.18);
     rig.rightArm.rotation.set(-2.35, 0, -0.28 + Math.sin(elapsedSec * 11.5) * 0.3);
+    applySlideOverlay();
     return;
   }
 
   // Grounded living idle (feet locked at y = 0, zero vertical floating!)
-  applyCharacterFaceMode(rig.face, isCharacterBlinking(elapsedSec, seed) ? 'blink' : 'neutral');
+  applyCharacterFaceMode(
+    rig.face,
+    armRaise > 0.35
+      ? 'dragged'
+      : isCharacterBlinking(elapsedSec, seed)
+      ? 'blink'
+      : 'neutral'
+  );
   const sway = Math.sin(elapsedSec * 1.15 + phase);
   const look = Math.sin(elapsedSec * 0.8 + phase) * 0.15 + Math.sin(elapsedSec * 0.37 + phase * 1.7) * 0.08;
   const breath = Math.sin(elapsedSec * 2.1 + phase);
@@ -240,6 +160,7 @@ export function animateWaitingCustomer3D(params: {
   );
   rig.leftArm.rotation.set(sway * 0.08, 0, 0.18 + breath * 0.025);
   rig.rightArm.rotation.set(-sway * 0.08, 0, -0.18 - breath * 0.025);
+  applySlideOverlay();
 }
 
 /**
@@ -256,6 +177,8 @@ export function animateSeatedCustomer3D(params: {
   bodyYaw: number;
   headYaw: number;
   hopFactor: number;
+  dropFactor?: number;
+  armRaise?: number;
   isHappy: boolean;
   isAngry: boolean;
   isReading: boolean;
@@ -268,6 +191,8 @@ export function animateSeatedCustomer3D(params: {
     bodyYaw,
     headYaw,
     hopFactor,
+    dropFactor = 0,
+    armRaise = 0,
     isHappy,
     isAngry,
     isReading,
@@ -278,10 +203,24 @@ export function animateSeatedCustomer3D(params: {
 
   rig.bodyGrp.position.set(0, 0, 0);
   rig.bodyGrp.rotation.set(0, bodyYaw, hopFactor * 0.08);
-  rig.menuBookGrp.visible = isReading;
-  rig.forkProp.visible = isEating;
-  rig.leftLeg.rotation.x = hopFactor * 0.22;
-  rig.rightLeg.rotation.x = -hopFactor * 0.22;
+  rig.menuBookGrp.visible = isReading && dropFactor < 0.25;
+  rig.forkProp.visible = isEating && dropFactor < 0.25;
+  rig.leftLeg.rotation.x = hopFactor * 0.22 + dropFactor * 0.34;
+  rig.rightLeg.rotation.x = -hopFactor * 0.22 - dropFactor * 0.22;
+
+  const applyDropOverlay = () => {
+    if (armRaise > 0.005) {
+      const k = Math.min(1, armRaise);
+      const wiggle = Math.sin(elapsedSec * 10 + phase) * 0.1 * k;
+      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-2.55 + wiggle) * k;
+      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + 0.34 * k;
+      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-2.55 - wiggle) * k;
+      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) - 0.34 * k;
+    }
+    if (dropFactor > 0.35) {
+      applyCharacterFaceMode(rig.face, 'dragged');
+    }
+  };
 
   if (isHappy) {
     applyCharacterFaceMode(rig.face, 'happy');
@@ -294,6 +233,7 @@ export function animateSeatedCustomer3D(params: {
       headYaw,
       Math.sin(elapsedSec * 7.2 + phase) * 0.06
     );
+    applyDropOverlay();
     return;
   }
 
@@ -304,6 +244,7 @@ export function animateSeatedCustomer3D(params: {
     rig.leftArm.rotation.set(-0.78, 0, 0.22);
     rig.rightArm.rotation.set(-0.78, 0, -0.22);
     rig.headGrp.rotation.set(seatHeadPitch + 0.04, headYaw + shake * 0.06, 0);
+    applyDropOverlay();
     return;
   }
 
@@ -315,6 +256,7 @@ export function animateSeatedCustomer3D(params: {
     rig.rightArm.rotation.set(-1.14 - tilt * 0.04, 0, -0.16);
     rig.menuBookGrp.rotation.set(tilt * 0.05, 0, scan * 0.06);
     rig.headGrp.rotation.set(seatHeadPitch + 0.12 + tilt * 0.035, headYaw + scan * 0.13, scan * 0.03);
+    applyDropOverlay();
     return;
   }
 
@@ -358,6 +300,7 @@ export function animateSeatedCustomer3D(params: {
       headYaw + Math.sin(elapsedSec * 1.4 + phase) * 0.06,
       chewing ? Math.sin(elapsedSec * 5.75 + phase) * 0.045 : 0
     );
+    applyDropOverlay();
     return;
   }
 
@@ -372,6 +315,7 @@ export function animateSeatedCustomer3D(params: {
     headYaw + talk * 0.16,
     Math.sin(elapsedSec * 0.85 + phase) * 0.032
   );
+  applyDropOverlay();
 }
 
 export function animateServerWorker3D(params: {

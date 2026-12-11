@@ -2,6 +2,9 @@ export type DevicePerfTier = 'HIGH' | 'BALANCED' | 'LOW_POWER';
 
 export interface DevicePerfProfile {
   tier: DevicePerfTier;
+  isMobile: boolean;
+  /** When true, directional shadow maps bake for static room/furniture only while actors use grounded contact shadows. */
+  staticShadowMapOnly: boolean;
   maxPixelRatio: number;
   antialias: boolean;
   shadowMapSize: number;
@@ -12,9 +15,23 @@ export interface DevicePerfProfile {
   allowBackdropBlur: boolean;
 }
 
-const PROFILES: Record<DevicePerfTier, DevicePerfProfile> = {
+const SOFTWARE_GL_PROFILE: DevicePerfProfile = {
+  tier: 'LOW_POWER',
+  isMobile: false,
+  staticShadowMapOnly: true,
+  maxPixelRatio: 1,
+  antialias: false,
+  shadowMapSize: 512,
+  maxAnisotropy: 2,
+  paperDollCacheLimit: 40,
+  allowBackdropBlur: false,
+};
+
+const DESKTOP_PROFILES: Record<DevicePerfTier, DevicePerfProfile> = {
   HIGH: {
     tier: 'HIGH',
+    isMobile: false,
+    staticShadowMapOnly: false,
     maxPixelRatio: 2,
     antialias: true,
     shadowMapSize: 2048,
@@ -24,19 +41,23 @@ const PROFILES: Record<DevicePerfTier, DevicePerfProfile> = {
   },
   BALANCED: {
     tier: 'BALANCED',
-    maxPixelRatio: 1.25,
-    antialias: false,
+    isMobile: false,
+    staticShadowMapOnly: false,
+    maxPixelRatio: 1.65,
+    antialias: true,
     shadowMapSize: 1024,
-    maxAnisotropy: 4,
+    maxAnisotropy: 8,
     paperDollCacheLimit: 64,
     allowBackdropBlur: true,
   },
   LOW_POWER: {
     tier: 'LOW_POWER',
-    maxPixelRatio: 1,
+    isMobile: false,
+    staticShadowMapOnly: true,
+    maxPixelRatio: 1.25,
     antialias: false,
     shadowMapSize: 512,
-    maxAnisotropy: 2,
+    maxAnisotropy: 4,
     paperDollCacheLimit: 40,
     allowBackdropBlur: false,
   },
@@ -46,15 +67,15 @@ let cachedProfile: DevicePerfProfile | null = null;
 
 /**
  * Classifies the host device into HIGH, BALANCED, or LOW_POWER so WebGL DPR,
- * shadow maps, anisotropy, and VRAM caches scale cleanly across desktops and phones
- * without changing gameplay or character visuals.
+ * shadow maps, MSAA, anisotropy, WebView backdrop-blur, and VRAM caches scale cleanly
+ * across desktops and phones without altering gameplay or visual sharpness.
  */
 export function getDevicePerfProfile(isSoftwareGl = false): DevicePerfProfile {
-  if (isSoftwareGl) return PROFILES.LOW_POWER;
+  if (isSoftwareGl) return SOFTWARE_GL_PROFILE;
   if (cachedProfile) return cachedProfile;
 
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return PROFILES.HIGH;
+    return DESKTOP_PROFILES.HIGH;
   }
 
   const ua = navigator.userAgent || '';
@@ -64,6 +85,7 @@ export function getDevicePerfProfile(isSoftwareGl = false): DevicePerfProfile {
     typeof (navigator as Navigator & { deviceMemory?: number }).deviceMemory === 'number'
       ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory!
       : 8;
+  const rawDpr = window.devicePixelRatio || 1;
 
   let tier: DevicePerfTier = 'HIGH';
   if (memGb <= 2 || cores <= 2) {
@@ -74,9 +96,39 @@ export function getDevicePerfProfile(isSoftwareGl = false): DevicePerfProfile {
     tier = 'BALANCED';
   }
 
-  cachedProfile = PROFILES[tier];
+  if (isMobileUa) {
+    // High-DPI phones (>=2.25x DPR, ~400+ PPI) stay razor-sharp at 1.85x without costly 4x tile-GPU MSAA.
+    const highDpiScreen = rawDpr >= 2.25;
+    cachedProfile =
+      tier === 'LOW_POWER'
+        ? {
+            tier: 'LOW_POWER',
+            isMobile: true,
+            staticShadowMapOnly: true,
+            maxPixelRatio: highDpiScreen ? 1.35 : 1.25,
+            antialias: false,
+            shadowMapSize: 512,
+            maxAnisotropy: 4,
+            paperDollCacheLimit: 40,
+            allowBackdropBlur: false,
+          }
+        : {
+            tier: 'BALANCED',
+            isMobile: true,
+            staticShadowMapOnly: true,
+            maxPixelRatio: highDpiScreen ? 1.85 : 1.65,
+            antialias: !highDpiScreen,
+            shadowMapSize: 1024,
+            maxAnisotropy: 8,
+            paperDollCacheLimit: 64,
+            allowBackdropBlur: false,
+          };
+  } else {
+    cachedProfile = DESKTOP_PROFILES[tier];
+  }
+
   if (typeof document !== 'undefined' && !cachedProfile.allowBackdropBlur) {
-    document.documentElement.classList.add('perf-low-power');
+    document.documentElement.classList.add('perf-low-power', 'perf-no-backdrop-blur');
   }
   return cachedProfile;
 }

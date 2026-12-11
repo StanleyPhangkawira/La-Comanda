@@ -13,7 +13,8 @@ import { DirtyTableClutterSVG } from '../floor/FloorSharedWidgetsSVGs';
 import {
   computeStationCooldownProgress,
   FloorSimStore,
-  useFloorSimFrame,
+  useFloorSimDiscrete,
+  useFloorSimOverlayFrame,
 } from '../../state/floorSimStore';
 import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { useRoomProjection } from '../diorama2d/perspective/RoomProjectionContext';
@@ -56,20 +57,59 @@ export interface DioramaHighFreqOverlaySVGProps {
   onClickAwning?: () => void;
 }
 
-/**
- * Leaf 60fps SVG subscription layer reading `FloorSimStore` directly via `useFloorSimFrame`
- * so server motion, cooldown gauges, stylist timers, popups, and particles never trigger
- * parent React re-renders.
- */
-export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(({
+const DEFAULT_IN_LEVEL_UPGRADES = createInitialInLevelUpgrades(1, false);
+
+const DioramaDiscreteUpgradeOverlaySVG: React.FC<{
+  floorSimStore: FloorSimStore;
+  roomSize: DioramaRoomSize;
+  levelNumber: number;
+  isCustomSession: boolean;
+  forceAllUpgrades: boolean;
+  hasDrinkCooler: boolean;
+  hasPodium: boolean;
+  hasVinylPlayer: boolean;
+  isStartingPeriod: boolean;
+  onPurchaseInLevelUpgrade?: (action: InLevelUpgradeAction) => void;
+  onSelectTable?: (slot: TableSlot) => void;
+}> = React.memo(({
+  floorSimStore,
+  roomSize,
+  levelNumber,
+  isCustomSession,
+  forceAllUpgrades,
+  hasDrinkCooler,
+  hasPodium,
+  hasVinylPlayer,
+  isStartingPeriod,
+  onPurchaseInLevelUpgrade,
+  onSelectTable,
+}) => {
+  const discrete = useFloorSimDiscrete(floorSimStore);
+  const upgrades = discrete.inLevelUpgrades ?? DEFAULT_IN_LEVEL_UPGRADES;
+
+  return (
+    <DioramaUpgradeOverlaysSVG
+      roomSize={roomSize}
+      levelNumber={levelNumber}
+      isCustomSession={isCustomSession}
+      forceAllUpgrades={forceAllUpgrades}
+      shiftCash={discrete.shiftCash ?? 0}
+      slots={discrete.slots}
+      upgrades={upgrades}
+      hasDrinkCooler={hasDrinkCooler}
+      hasPodium={hasPodium}
+      hasVinylPlayer={hasVinylPlayer}
+      isStartingPeriod={isStartingPeriod}
+      onPurchaseUpgrade={onPurchaseInLevelUpgrade}
+      onSelectTable={onSelectTable}
+    />
+  );
+});
+
+const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(({
   floorSimStore,
   roomSize,
   drinkCooldownSec,
-  levelNumber = 1,
-  isCustomSession = false,
-  forceAllUpgrades = false,
-  onPurchaseInLevelUpgrade,
-  onSelectTable,
   aiScreenshotMode,
   tableEditorMode,
   use3DCharacters = false,
@@ -86,13 +126,13 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   quizComboBurst,
   onClickAwning,
 }) => {
-  const live = useFloorSimFrame(floorSimStore);
+  const live = useFloorSimOverlayFrame(floorSimStore, Boolean(quizComboBurst));
   const proj = useRoomProjection();
   const anchorGroupRef = useRef<SVGGElement | null>(null);
   const seenTipPopupsRef = useRef<Set<string>>(new Set());
   const lastActionChainKeyRef = useRef<string>('');
   const serverActor = buildDioramaServerActor(live.server);
-  const upgrades = live.inLevelUpgrades ?? createInitialInLevelUpgrades(1, false);
+  const upgrades = live.inLevelUpgrades ?? DEFAULT_IN_LEVEL_UPGRADES;
 
   useEffect(() => {
     if (aiScreenshotMode || tableEditorMode || live.floatingPopups.length === 0) return;
@@ -130,19 +170,28 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
     }
   }, [live.floatingPopups, aiScreenshotMode, tableEditorMode, proj, roomSize]);
 
-  const serverElevY =
-    typeof live.server.elevationY === 'number' && Number.isFinite(live.server.elevationY)
-      ? live.server.elevationY
-      : getFloorElevationAt(live.server.x, live.server.y, proj.buildTopologyContext(roomSize));
-  const serverBasePt =
-    serverElevY !== 0
-      ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY, roomSize)
-      : proj.projectFloor(live.server.x, live.server.y, roomSize);
-  const serverHeadPt = use3DCharacters
-    ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY + 158, roomSize)
-    : null;
-  const serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
-  const serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
+  const showServerHeadCombo =
+    !aiScreenshotMode && (live.actionChain.visibleSec > 0 || quizComboBurst !== null);
+
+  let serverHeadX = 0;
+  let serverHeadY = 0;
+  let serverHeadScale = 1;
+  if (showServerHeadCombo) {
+    const serverElevY =
+      typeof live.server.elevationY === 'number' && Number.isFinite(live.server.elevationY)
+        ? live.server.elevationY
+        : getFloorElevationAt(live.server.x, live.server.y, proj.buildTopologyContext(roomSize));
+    const serverBasePt =
+      serverElevY !== 0
+        ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY, roomSize)
+        : proj.projectFloor(live.server.x, live.server.y, roomSize);
+    const serverHeadPt = use3DCharacters
+      ? proj.projectFloorAtHeight(live.server.x, live.server.y, serverElevY + 158, roomSize)
+      : null;
+    serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
+    serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
+    serverHeadScale = serverBasePt.scale;
+  }
 
   useEffect(() => {
     if (aiScreenshotMode || tableEditorMode) return;
@@ -204,16 +253,22 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
   const isValidPackagingTarget =
     !aiScreenshotMode && (hasTakeoutTray || isDraggingToGo || isSelectedToGo);
 
-  const projectedPopups = live.floatingPopups.map((pop) => {
-    const pp = proj.projectFloor(pop.x, pop.y, roomSize);
-    return { ...pop, x: pp.x, y: pp.y };
-  });
-  const projectedPuffs = live.smokePuffs.map((puff) => {
-    const pp = proj.projectFloor(puff.x, puff.y, roomSize);
-    return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
-  });
+  const projectedPopups =
+    !aiScreenshotMode && !showingPrevLayout && live.floatingPopups.length > 0
+      ? live.floatingPopups.map((pop) => {
+          const pp = proj.projectFloor(pop.x, pop.y, roomSize);
+          return { ...pop, x: pp.x, y: pp.y };
+        })
+      : null;
+  const projectedPuffs =
+    !aiScreenshotMode && !showingPrevLayout && live.smokePuffs.length > 0
+      ? live.smokePuffs.map((puff) => {
+          const pp = proj.projectFloor(puff.x, puff.y, roomSize);
+          return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
+        })
+      : null;
 
-  // Live 60fps table cleaning progress bar & scrubbing animation
+  // Live table cleaning progress bar & scrubbing animation
   let activeCleaningOverlay: {
     slotIndex: number;
     x: number;
@@ -300,11 +355,11 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
         />
       )}
 
-      {!aiScreenshotMode && (
+      {showServerHeadCombo && (
         <ServerHeadComboSVG
           x={serverHeadX}
           y={serverHeadY}
-          scale={serverBasePt.scale}
+          scale={serverHeadScale}
           actionChain={live.actionChain}
           quizComboBurst={quizComboBurst}
         />
@@ -331,29 +386,56 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
         </g>
       )}
 
-      {!aiScreenshotMode && !showingPrevLayout && projectedPuffs.length > 0 && (
-        <SmokePuffLayerSVG puffs={projectedPuffs} />
-      )}
-      {!aiScreenshotMode && !showingPrevLayout && projectedPopups.length > 0 && (
-        <FloatingTipPopupLayerSVG popups={projectedPopups} />
-      )}
-      {!aiScreenshotMode && !tableEditorMode && !showingPrevLayout && (
-        <DioramaUpgradeOverlaysSVG
-          roomSize={roomSize}
-          levelNumber={levelNumber}
-          isCustomSession={isCustomSession}
-          forceAllUpgrades={forceAllUpgrades}
-          shiftCash={live.shiftCash ?? 0}
-          slots={live.slots}
-          upgrades={upgrades}
-          hasDrinkCooler={hasDrinkCooler}
-          hasPodium={hasPodium}
-          hasVinylPlayer={hasVinylPlayer}
-          isStartingPeriod={isStartingPeriod}
-          onPurchaseUpgrade={onPurchaseInLevelUpgrade}
-          onSelectTable={onSelectTable}
-        />
-      )}
+      {projectedPuffs && <SmokePuffLayerSVG puffs={projectedPuffs} />}
+      {projectedPopups && <FloatingTipPopupLayerSVG popups={projectedPopups} />}
     </g>
   );
 });
+
+/**
+ * Split SVG subscription layer:
+ * - Animated HUD layer uses adaptive zero-idle throttling (`useFloorSimOverlayFrame`).
+ * - Upgrade/lock hang-tag layer subscribes ONLY to discrete store state (`useFloorSimDiscrete`),
+ *   completely eliminating per-frame reconciliation of interactive table/workstation bubbles.
+ */
+export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(
+  (props) => {
+    const {
+      floorSimStore,
+      roomSize,
+      levelNumber = 1,
+      isCustomSession = false,
+      forceAllUpgrades = false,
+      onPurchaseInLevelUpgrade,
+      onSelectTable,
+      aiScreenshotMode,
+      tableEditorMode,
+      showingPrevLayout,
+      isStartingPeriod,
+      hasDrinkCooler,
+      hasPodium,
+      hasVinylPlayer,
+    } = props;
+
+    return (
+      <>
+        <DioramaAnimatedOverlaySVG {...props} />
+        {!aiScreenshotMode && !tableEditorMode && !showingPrevLayout && (
+          <DioramaDiscreteUpgradeOverlaySVG
+            floorSimStore={floorSimStore}
+            roomSize={roomSize}
+            levelNumber={levelNumber}
+            isCustomSession={isCustomSession}
+            forceAllUpgrades={forceAllUpgrades}
+            hasDrinkCooler={hasDrinkCooler}
+            hasPodium={hasPodium}
+            hasVinylPlayer={hasVinylPlayer}
+            isStartingPeriod={isStartingPeriod}
+            onPurchaseInLevelUpgrade={onPurchaseInLevelUpgrade}
+            onSelectTable={onSelectTable}
+          />
+        )}
+      </>
+    );
+  }
+);

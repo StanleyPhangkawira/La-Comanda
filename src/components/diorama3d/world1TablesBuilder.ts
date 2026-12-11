@@ -236,15 +236,12 @@ export function buildWorld1TablesManager(
     lastElapsedSec = elapsedSec;
     activeIds.clear();
 
-    slots.forEach((slot) => {
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
       activeIds.add(slot.slotIndex);
       const wasLocked = prevLockedBySlot.get(slot.slotIndex);
       const nowLocked = Boolean(slot.isLocked);
       prevLockedBySlot.set(slot.slotIndex, nowLocked);
-      const elevYForFx = resolveTableSurfaceElevationY(slot, topology);
-      if (!dropHighlight?.isStartingPeriod && wasLocked === true && !nowLocked) {
-        unlockFxMgr.spawnAt(slot.x, slot.y, elevYForFx);
-      }
 
       const desiredKey = getTableBundleDesiredKey(slot, slots, isFurnitureUpgraded);
       let bundle = bundles.get(slot.slotIndex);
@@ -271,33 +268,53 @@ export function buildWorld1TablesManager(
         bundles.set(slot.slotIndex, bundle);
       }
 
-      const elevY = resolveTableSurfaceElevationY(slot, topology);
+      let elevY: number;
+      if (
+        bundle.cachedElevVal !== undefined &&
+        bundle.cachedElevX === slot.x &&
+        bundle.cachedElevY === slot.y &&
+        bundle.cachedElevTopo === topology
+      ) {
+        elevY = bundle.cachedElevVal;
+      } else {
+        elevY = resolveTableSurfaceElevationY(slot, topology);
+        bundle.cachedElevX = slot.x;
+        bundle.cachedElevY = slot.y;
+        bundle.cachedElevTopo = topology;
+        bundle.cachedElevVal = elevY;
+      }
+
+      if (!dropHighlight?.isStartingPeriod && wasLocked === true && !nowLocked) {
+        unlockFxMgr.spawnAt(slot.x, slot.y, elevY);
+      }
+
       const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
       bundle.root.position.set(wx, elevY, wz);
 
-      bundle.chairNodes.forEach((node, sIdx) => {
+      for (let sIdx = 0; sIdx < bundle.chairNodes.length; sIdx++) {
+        const node = bundle.chairNodes[sIdx];
         const nextColor = slot.seatColors[sIdx] ?? null;
         const nextStreak = slot.seatStreaks?.[sIdx] ?? 0;
         if (node.seatColor !== nextColor) {
           node.seatColor = nextColor;
-          const cMats = getChairMaterials(nextColor, Boolean(slot.isLocked));
+          const cMats = getChairMaterials(nextColor, nowLocked);
           node.cushionTopMesh.material = cMats.top;
           node.cushionFrontMesh.material = cMats.front;
           node.backRestMesh.material = cMats.shadow;
           node.backTopMesh.material = cMats.highlight;
-          node.armMeshes.forEach((arm) => {
-            arm.material = cMats.front;
-          });
+          for (let a = 0; a < node.armMeshes.length; a++) {
+            node.armMeshes[a].material = cMats.front;
+          }
           node.seatStreak = nextStreak;
           applyChairDecals(node, nextColor, nextStreak);
         } else if (node.seatStreak !== nextStreak) {
           node.seatStreak = nextStreak;
           applyChairDecals(node, nextColor, nextStreak);
         }
-      });
+      }
 
       const isBar = isCounterBarSlot(slot);
-      const isLocked = Boolean(slot.isLocked);
+      const isLocked = nowLocked;
       const isEmpty = slot.state === 'EMPTY';
       const isDirty = slot.state === 'DIRTY';
       const isDecorated = !isBar && !isLocked && Boolean(slot.isDecorated || forceStylizedTables);
@@ -323,15 +340,18 @@ export function buildWorld1TablesManager(
         const lo = outlineVisual.layoutOverride;
         bundle.dropOutline.setLayout(lo.width, lo.height, lo.offsetX, lo.offsetZ, lo.radius);
       }
-      outlineOpts.active = outlineVisual.active;
-      outlineOpts.dt = dt;
-      outlineOpts.elapsedSec = elapsedSec;
-      outlineOpts.solid = outlineVisual.solid;
-      outlineOpts.fillHex = outlineVisual.fillHex;
-      outlineOpts.strokeHex = outlineVisual.strokeHex;
-      outlineOpts.fillOpacity = outlineVisual.fillOpacity;
-      outlineOpts.strokeWidth = outlineVisual.strokeWidth;
-      bundle.dropOutline.update(outlineOpts);
+      if (outlineVisual.active || bundle.wasOutlineActive || bundle.dropOutline.mesh.visible) {
+        outlineOpts.active = outlineVisual.active;
+        outlineOpts.dt = dt;
+        outlineOpts.elapsedSec = elapsedSec;
+        outlineOpts.solid = outlineVisual.solid;
+        outlineOpts.fillHex = outlineVisual.fillHex;
+        outlineOpts.strokeHex = outlineVisual.strokeHex;
+        outlineOpts.fillOpacity = outlineVisual.fillOpacity;
+        outlineOpts.strokeWidth = outlineVisual.strokeWidth;
+        bundle.dropOutline.update(outlineOpts);
+        bundle.wasOutlineActive = outlineVisual.active || bundle.dropOutline.mesh.visible;
+      }
 
       // For Counter Bar stools, resolve the owning lead slot so each stool renders its own guest's dish
       const dishOwnerSlot = isBar
@@ -383,7 +403,7 @@ export function buildWorld1TablesManager(
           elapsedSec,
         });
       });
-    });
+    }
 
     for (const id of bundles.keys()) {
       if (!activeIds.has(id)) {

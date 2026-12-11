@@ -7,38 +7,42 @@ import {
 } from '../data/vocabCatalog';
 import { LevelConfig, StepDefinition, VocabItem, WorldConfig } from '../types/game';
 import { CourseId, getActiveCourseId } from './activeCourse';
-import { DE_LEVELS, DE_STEPS, DE_WORLDS } from './de/deCurriculum';
-import { DE_ALMANAC_CATALOG, DE_VOCAB_BY_ID } from './de/deVocabData';
-import { JA_LEVELS, JA_STEPS, JA_WORLDS } from './ja/jaCurriculum';
-import { JA_ALMANAC_CATALOG, JA_VOCAB_BY_ID } from './ja/jaVocabData';
+import {
+  ensureCourseLoaded,
+  getLoadedDeCourse,
+  getLoadedJaCourse,
+  isCourseLoaded,
+} from './courseBundles';
+
+export { ensureCourseLoaded, isCourseLoaded };
 
 export function getCourseCampaignLevels(courseId: CourseId = getActiveCourseId()): LevelConfig[] {
-  if (courseId === 'de') return DE_LEVELS;
-  if (courseId === 'ja') return JA_LEVELS;
+  if (courseId === 'de') return getLoadedDeCourse()?.levels ?? CAMPAIGN_LEVELS;
+  if (courseId === 'ja') return getLoadedJaCourse()?.levels ?? CAMPAIGN_LEVELS;
   return CAMPAIGN_LEVELS;
 }
 
 export function getCourseWorlds(courseId: CourseId = getActiveCourseId()): WorldConfig[] {
-  if (courseId === 'de') return DE_WORLDS;
-  if (courseId === 'ja') return JA_WORLDS;
+  if (courseId === 'de') return getLoadedDeCourse()?.worlds ?? WORLDS;
+  if (courseId === 'ja') return getLoadedJaCourse()?.worlds ?? WORLDS;
   return WORLDS;
 }
 
 export function getCourseCurriculumSteps(courseId: CourseId = getActiveCourseId()): StepDefinition[] {
-  if (courseId === 'de') return DE_STEPS;
-  if (courseId === 'ja') return JA_STEPS;
+  if (courseId === 'de') return getLoadedDeCourse()?.steps ?? CURRICULUM_STEPS;
+  if (courseId === 'ja') return getLoadedJaCourse()?.steps ?? CURRICULUM_STEPS;
   return CURRICULUM_STEPS;
 }
 
 export function getCourseVocabCatalog(courseId: CourseId = getActiveCourseId()): VocabItem[] {
-  if (courseId === 'de') return DE_ALMANAC_CATALOG;
-  if (courseId === 'ja') return JA_ALMANAC_CATALOG;
+  if (courseId === 'de') return getLoadedDeCourse()?.almanacCatalog ?? [];
+  if (courseId === 'ja') return getLoadedJaCourse()?.almanacCatalog ?? [];
   return ALMANAC_CATALOG;
 }
 
 export function getCourseVocabById(courseId: CourseId = getActiveCourseId()): Record<string, VocabItem> {
-  if (courseId === 'de') return DE_VOCAB_BY_ID;
-  if (courseId === 'ja') return JA_VOCAB_BY_ID;
+  if (courseId === 'de') return getLoadedDeCourse()?.vocabById ?? {};
+  if (courseId === 'ja') return getLoadedJaCourse()?.vocabById ?? {};
   return VOCAB_BY_ID;
 }
 
@@ -79,7 +83,7 @@ let cachedDeIndex: DeVocabIndex | null = null;
 let cachedJaIndex: JaVocabIndex | null = null;
 
 function getDeVocabIndex(): DeVocabIndex {
-  const catalog = DE_ALMANAC_CATALOG;
+  const catalog = getLoadedDeCourse()?.almanacCatalog ?? [];
   if (cachedDeIndex && cachedDeIndex.catalogLength === catalog.length) {
     return cachedDeIndex;
   }
@@ -125,7 +129,7 @@ function getDeVocabIndex(): DeVocabIndex {
 }
 
 function getJaVocabIndex(): JaVocabIndex {
-  const catalog = JA_ALMANAC_CATALOG;
+  const catalog = getLoadedJaCourse()?.almanacCatalog ?? [];
   if (cachedJaIndex && cachedJaIndex.catalogLength === catalog.length) {
     return cachedJaIndex;
   }

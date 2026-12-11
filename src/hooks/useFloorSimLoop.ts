@@ -3,6 +3,7 @@ import { FloorRoomSize } from '../components/floor/floorCoords';
 import { FloorSimState, PendingPartySpec } from '../engine/floorSimHelpers';
 import { stepFloorTick } from '../engine/floorTickEngine';
 import { buildFloorTopologyContext, FloorTopologyContext } from '../engine/floorTopology';
+import { subscribeMasterFrame } from '../utils/masterFrameLoop';
 import {
   ActivePhoneCall,
   CustomPracticeSession,
@@ -136,7 +137,6 @@ export function useFloorSimLoop(params: UseFloorSimLoopParams): void {
     }
 
     let cancelled = false;
-    let rafId = 0;
     let lastTimestamp = performance.now();
     let cachedTopo: {
       roomSize: FloorRoomSize;
@@ -283,15 +283,12 @@ export function useFloorSimLoop(params: UseFloorSimLoopParams): void {
         }
       }
 
-      if (!cancelled) {
-        rafId = window.requestAnimationFrame(stepSimulation);
-      }
     };
 
-    rafId = window.requestAnimationFrame(stepSimulation);
+    const unsubscribe = subscribeMasterFrame('SIM', stepSimulation);
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      unsubscribe();
     };
   }, [
     roomSize,

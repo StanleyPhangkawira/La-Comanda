@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Coins, Gem, Star } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { GameArtIcon } from '../utils/customGameAssets';
 import { useActiveCourse } from '../courses/activeCourse';
 import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
 import { CampaignTour, LEVELS_PER_WORLD } from '../data/curriculum/worldScale';
@@ -276,7 +277,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
                   }`}
                   title={`Opening Capital (+$250 start cash · ${openingCapOwned} owned)`}
                 >
-                  <Coins className="w-3 h-3" />
+                  <GameArtIcon name="coin" className="w-3.5 h-3.5" />
                   <span>+$250</span>
                 </button>
               )}
@@ -290,7 +291,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
                 className="relative px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white font-mono font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#075985] flex items-center gap-1 cursor-pointer"
                 title="Quests & Diamonds"
               >
-                <Gem className="w-3.5 h-3.5" />
+                <GameArtIcon name="diamond" className="w-4 h-4" />
                 <span>{progress.diamonds}</span>
                 {readyQuestCount > 0 && (
                   <span className="w-2 h-2 rounded-full bg-[#34D399] ring-1 ring-white" />
@@ -298,7 +299,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
               </button>
 
               <div className="px-2.5 desktop:px-3.5 py-1.5 desktop:py-2 rounded-xl bg-[#2A1824]/92 backdrop-blur-xs text-[#FDE68A] font-mono font-bold text-[11px] desktop:text-xs shadow-[0_3px_0_#1A0D14] flex items-center gap-1.5 shrink-0 tabular-nums">
-                <Star className="w-3 h-3 desktop:w-3.5 desktop:h-3.5 fill-[#F7BA55] text-[#F7BA55]" />
+                <GameArtIcon name="star" className="w-3.5 h-3.5 desktop:w-4 desktop:h-4" />
                 <span>
                   {totalStars}/{maxStars}
                 </span>

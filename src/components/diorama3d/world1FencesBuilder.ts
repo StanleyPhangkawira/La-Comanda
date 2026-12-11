@@ -9,12 +9,15 @@ import {
 } from '../../utils/editor/fencePathSolver';
 import { canonToWorld3D } from './world1CameraMath';
 import { createExperimentalPbrFactory } from './experimental/experimentalPbrMaterials';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 interface BuiltFenceEntry {
   sig: string;
   group: THREE.Group;
   bornByPartKey: Map<string, number>;
   animParts: Array<{ obj: THREE.Object3D; bornSec: number }>;
+  batched: boolean;
+  bakeBatch: () => void;
   dispose: () => void;
 }
 
@@ -283,6 +286,8 @@ export function buildFenceRunGroup3D(
   group: THREE.Group;
   bornByPartKey: Map<string, number>;
   animParts: Array<{ obj: THREE.Object3D; bornSec: number }>;
+  batched: boolean;
+  bakeBatch: () => void;
   dispose: () => void;
 } {
   const spec = getFenceStyleSpec(run.styleId);
@@ -339,7 +344,17 @@ export function buildFenceRunGroup3D(
     animParts.push({ obj: bayGrp, bornSec });
   }
 
-  return { group: root, bornByPartKey, animParts, dispose: () => f.dispose() };
+  const bakeBatch = () => {
+    mergeStaticMeshesByMaterial(root, f.trackGeo);
+  };
+  let batched = false;
+  if (suppressInitialPop) {
+    bakeBatch();
+    animParts.length = 0;
+    batched = true;
+  }
+
+  return { group: root, bornByPartKey, animParts, batched, bakeBatch, dispose: () => f.dispose() };
 }
 
 export function createWorld1FencesManager(): World1FencesManagerHandle {
@@ -347,69 +362,101 @@ export function createWorld1FencesManager(): World1FencesManagerHandle {
   group.name = 'world1_fences_3d';
   const cache = new Map<string, BuiltFenceEntry>();
   let hasSyncedOnce = false;
+  let lastFencesRef: readonly RoomFenceRun[] | undefined = undefined;
+  let lastUsePbr: boolean | null = null;
+  let hasActivePopAnims = false;
 
   const sync = (
     fences: readonly RoomFenceRun[] | undefined,
     usePbr: boolean,
     elapsedSec = 0
   ) => {
+    if (fences === lastFencesRef && usePbr === lastUsePbr && !hasActivePopAnims) {
+      return;
+    }
+
+    const listChanged = fences !== lastFencesRef || usePbr !== lastUsePbr;
+    lastFencesRef = fences;
+    lastUsePbr = usePbr;
+
     const list = fences ?? [];
-    const seen = new Set<string>();
+    if (list.length === 0 && cache.size === 0) {
+      hasSyncedOnce = true;
+      hasActivePopAnims = false;
+      return;
+    }
+
     const suppressInitialPop = !hasSyncedOnce;
     hasSyncedOnce = true;
 
-    for (const run of list) {
-      seen.add(run.id);
-      const sig = makeFenceSig(run, usePbr);
-      const existing = cache.get(run.id);
-      if (!existing || existing.sig !== sig) {
-        const prevBorn = existing?.bornByPartKey;
-        if (existing) {
-          group.remove(existing.group);
-          existing.dispose();
-        }
-        const built = buildFenceRunGroup3D(
-          run,
-          usePbr,
-          prevBorn,
-          elapsedSec,
-          suppressInitialPop
-        );
-        cache.set(run.id, {
-          sig,
-          group: built.group,
-          bornByPartKey: built.bornByPartKey,
-          animParts: built.animParts,
-          dispose: built.dispose,
-        });
-        group.add(built.group);
-      }
-
-      // Gently pop ONLY brand-new fence posts/panels while already-built sections remain calm
-      const entry = cache.get(run.id);
-      if (entry) {
-        for (let i = 0; i < entry.animParts.length; i++) {
-          const part = entry.animParts[i];
-          const age = elapsedSec - part.bornSec;
-          if (age >= 0 && age < 0.26) {
-            const t = age / 0.26;
-            const sy = t < 0.65 ? 0.22 + (t / 0.65) * 0.87 : 1.09 - ((t - 0.65) / 0.35) * 0.09;
-            const sxz = 0.86 + Math.min(1, t * 1.4) * 0.14;
-            part.obj.scale.set(sxz, sy, sxz);
-          } else if (part.obj.scale.y !== 1 || part.obj.scale.x !== 1) {
-            part.obj.scale.set(1, 1, 1);
+    if (listChanged) {
+      const seen = new Set<string>();
+      for (const run of list) {
+        seen.add(run.id);
+        const sig = makeFenceSig(run, usePbr);
+        const existing = cache.get(run.id);
+        if (!existing || existing.sig !== sig) {
+          const prevBorn = existing?.bornByPartKey;
+          if (existing) {
+            group.remove(existing.group);
+            existing.dispose();
           }
+          const built = buildFenceRunGroup3D(
+            run,
+            usePbr,
+            prevBorn,
+            elapsedSec,
+            suppressInitialPop
+          );
+          cache.set(run.id, {
+            sig,
+            group: built.group,
+            bornByPartKey: built.bornByPartKey,
+            animParts: built.animParts,
+            batched: built.batched,
+            bakeBatch: built.bakeBatch,
+            dispose: built.dispose,
+          });
+          group.add(built.group);
+        }
+      }
+
+      for (const [id, entry] of Array.from(cache.entries())) {
+        if (!seen.has(id)) {
+          group.remove(entry.group);
+          entry.dispose();
+          cache.delete(id);
         }
       }
     }
 
-    for (const [id, entry] of Array.from(cache.entries())) {
-      if (!seen.has(id)) {
-        group.remove(entry.group);
-        entry.dispose();
-        cache.delete(id);
+    // Gently pop ONLY brand-new fence posts/panels; once all parts settle, batch into static draw calls
+    let anyAnimating = false;
+    for (const entry of cache.values()) {
+      if (entry.batched) continue;
+      let entryAnimating = false;
+      for (let i = 0; i < entry.animParts.length; i++) {
+        const part = entry.animParts[i];
+        const age = elapsedSec - part.bornSec;
+        if (age >= 0 && age < 0.26) {
+          entryAnimating = true;
+          const t = age / 0.26;
+          const sy = t < 0.65 ? 0.22 + (t / 0.65) * 0.87 : 1.09 - ((t - 0.65) / 0.35) * 0.09;
+          const sxz = 0.86 + Math.min(1, t * 1.4) * 0.14;
+          part.obj.scale.set(sxz, sy, sxz);
+        } else if (part.obj.scale.y !== 1 || part.obj.scale.x !== 1) {
+          part.obj.scale.set(1, 1, 1);
+        }
+      }
+      if (entryAnimating) {
+        anyAnimating = true;
+      } else {
+        entry.bakeBatch();
+        entry.animParts.length = 0;
+        entry.batched = true;
       }
     }
+    hasActivePopAnims = anyAnimating;
   };
 
   const dispose = () => {
@@ -418,6 +465,9 @@ export function createWorld1FencesManager(): World1FencesManagerHandle {
       entry.dispose();
     }
     cache.clear();
+    lastFencesRef = undefined;
+    lastUsePbr = null;
+    hasActivePopAnims = false;
   };
 
   return { group, sync, dispose };

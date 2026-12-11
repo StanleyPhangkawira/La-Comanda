@@ -17,6 +17,8 @@ function slotChangedDiscrete(a: TableSlot, b: TableSlot): boolean {
     a.y !== b.y ||
     a.capacity !== b.capacity ||
     a.state !== b.state ||
+    Boolean(a.isLocked) !== Boolean(b.isLocked) ||
+    a.lockPrice !== b.lockPrice ||
     a.isDecorated !== b.isDecorated ||
     ((a.decorSetupTimerSec ?? 0) > 0) !== ((b.decorSetupTimerSec ?? 0) > 0) ||
     ((a.decorFinishTimerSec ?? 0) > 0) !== ((b.decorFinishTimerSec ?? 0) > 0)
@@ -98,6 +100,8 @@ function getStartingPeriodHalfStep(sec: number): number {
 export function hasDiscreteFloorUiChange(prev: FloorSimState, next: FloorSimState): boolean {
   if (prev === next) return false;
   if (
+    prev.shiftCash !== next.shiftCash ||
+    prev.inLevelUpgrades !== next.inLevelUpgrades ||
     prev.angryDepartures !== next.angryDepartures ||
     prev.pendingParties.length !== next.pendingParties.length ||
     prev.pendingPhoneCalls !== next.pendingPhoneCalls ||
@@ -228,6 +232,103 @@ export function useFloorSimFrame(store: FloorSimStore): FloorSimState {
   );
 }
 
+function getOverlayUpdateIntervalMs(prev: FloorSimState, next: FloorSimState, forceFast: boolean): number {
+  // Immediate 0ms flush when popups, puffs, or floor tap ring appear or disappear
+  if (
+    prev.floatingPopups.length !== next.floatingPopups.length ||
+    prev.smokePuffs.length !== next.smokePuffs.length ||
+    Boolean(prev.floorTapRing) !== Boolean(next.floorTapRing) ||
+    (prev.floorTapRing && next.floorTapRing && prev.floorTapRing.elapsedSec > next.floorTapRing.elapsedSec)
+  ) {
+    return 0;
+  }
+  // Smooth ~30Hz cadence only while animated SVG popups, smoke, tap ring, scrubbing, or combo label are active
+  if (
+    forceFast ||
+    next.floatingPopups.length > 0 ||
+    next.smokePuffs.length > 0 ||
+    next.floorTapRing !== null ||
+    next.actionChain.visibleSec > 0 ||
+    (next.server.activeTask?.type === 'BUS' && (next.server.taskWaitSec ?? 0) > 0)
+  ) {
+    return 32;
+  }
+  // ~12Hz cadence when only background cooldown gauges or stylist setup timers are ticking
+  let hasSlowTimer =
+    !next.coolerReady ||
+    !next.podiumReady ||
+    next.podiumActiveSec > 0 ||
+    next.vinylActiveSec > 0 ||
+    next.vinylCooldownSec > 0 ||
+    next.awningExtendedSec > 0 ||
+    next.awningCooldownSec > 0;
+  if (!hasSlowTimer) {
+    for (let i = 0; i < next.slots.length; i++) {
+      if ((next.slots[i].decorSetupTimerSec ?? 0) > 0) {
+        hasSlowTimer = true;
+        break;
+      }
+    }
+  }
+  return hasSlowTimer ? 85 : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Adaptive high-frequency frame subscription for the projected SVG HUD overlay over WebGL:
+ * - 0ms instant flush on discrete gameplay events or popup/ring spawns
+ * - ~30Hz when animated popups/smoke/tap-ring/scrubbing/combo badges are active
+ * - ~12Hz when only station/patio/stylist cooldown gauges are ticking
+ * - 0Hz (zero React reconciliations) when no animated SVG overlay elements are active
+ */
+export function useFloorSimOverlayFrame(
+  store: FloorSimStore,
+  forceFast = false
+): FloorSimState {
+  const lastEmitRef = useRef(0);
+  const lastStoreRef = useRef<FloorSimStore>(store);
+  const snapRef = useRef<FloorSimState>(store.getState());
+  const forceFastRef = useRef(forceFast);
+  forceFastRef.current = forceFast;
+
+  if (lastStoreRef.current !== store) {
+    lastStoreRef.current = store;
+    snapRef.current = store.getState();
+    lastEmitRef.current = 0;
+  }
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      const emit = () => {
+        lastEmitRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        snapRef.current = store.getState();
+        onStoreChange();
+      };
+      const unsubDiscrete = store.subscribeDiscrete(emit);
+      const unsubFrame = store.subscribeFrame(() => {
+        const next = store.getState();
+        const intervalMs = getOverlayUpdateIntervalMs(snapRef.current, next, forceFastRef.current);
+        if (intervalMs === Number.POSITIVE_INFINITY) return;
+        if (intervalMs === 0) {
+          emit();
+          return;
+        }
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - lastEmitRef.current >= intervalMs) {
+          emit();
+        }
+      });
+      return () => {
+        unsubDiscrete();
+        unsubFrame();
+      };
+    },
+    [store]
+  );
+
+  const getSnapshot = useCallback(() => snapRef.current, []);
+  return useSyncExternalStore(subscribe, getSnapshot, store.getState);
+}
+
 /**
  * Throttled high-frequency frame subscription (default ~20Hz) for the projected SVG HUD
  * overlay over WebGL: immediately flushes on any discrete gameplay change while skipping
@@ -238,7 +339,14 @@ export function useFloorSimFrameThrottled(
   minIntervalMs = 50
 ): FloorSimState {
   const lastEmitRef = useRef(0);
+  const lastStoreRef = useRef<FloorSimStore>(store);
   const snapRef = useRef<FloorSimState>(store.getState());
+
+  if (lastStoreRef.current !== store) {
+    lastStoreRef.current = store;
+    snapRef.current = store.getState();
+    lastEmitRef.current = 0;
+  }
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => {

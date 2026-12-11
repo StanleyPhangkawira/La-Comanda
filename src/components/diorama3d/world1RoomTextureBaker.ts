@@ -18,13 +18,34 @@ import {
 import { Active3DRoomDims, getActive3DRoomDims } from './world1CameraMath';
 import { applyFloorGeometryUvs } from './world1FloorGeometry';
 import type { World1RoomMaterials } from './world1RoomBuilder';
-import { rasterizeReactSvgToCanvas } from './svgTextureRasterizer';
+import {
+  enforceCacheLimit,
+  rasterizeReactSvgToCanvas,
+} from './svgTextureRasterizer';
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
   unprojectFloor: (x, y) => ({ x, y }),
 };
+
+const MAX_FLOOR_CANVAS_CACHE = 12;
+const floorCanvasCache = new Map<string, HTMLCanvasElement>();
+
+function createCanvasTextureFromCachedCanvas(
+  canvas: HTMLCanvasElement,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
+  texture.needsUpdate = true;
+  return texture;
+}
 
 function rasterizeSvgElementToTexture(
   element: React.ReactElement,
@@ -34,8 +55,21 @@ function rasterizeSvgElementToTexture(
   onReady: (texture: THREE.CanvasTexture) => void,
   signal: { cancelled: boolean },
   useFlatProjector = false,
-  customLayout: CustomRoomLayout | null = null
+  customLayout: CustomRoomLayout | null = null,
+  cacheKey?: string
 ): void {
+  if (cacheKey) {
+    const cached = floorCanvasCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU recency
+      floorCanvasCache.delete(cacheKey);
+      floorCanvasCache.set(cacheKey, cached);
+      if (!signal.cancelled) {
+        onReady(createCanvasTextureFromCachedCanvas(cached, maxAnisotropy));
+      }
+      return;
+    }
+  }
   const wrapped = React.createElement(
     RoomProjectionProvider,
     {
@@ -52,16 +86,12 @@ function rasterizeSvgElementToTexture(
     width,
     height,
     onReady: (canvas) => {
+      if (cacheKey) {
+        floorCanvasCache.set(cacheKey, canvas);
+        enforceCacheLimit(floorCanvasCache, MAX_FLOOR_CANVAS_CACHE);
+      }
       if (signal.cancelled) return;
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.wrapS = THREE.ClampToEdgeWrapping;
-      texture.wrapT = THREE.ClampToEdgeWrapping;
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
-      texture.needsUpdate = true;
-      onReady(texture);
+      onReady(createCanvasTextureFromCachedCanvas(canvas, maxAnisotropy));
     },
   });
 }
@@ -172,6 +202,9 @@ export function bakeWorld1RoomTextures(options: {
   }
 
   if (tileSpec.nonRepeating) {
+    const flatCacheKey = customLayout
+      ? undefined
+      : `flat|${effectiveFloorTheme.id}|${roomSize}|${isFloorUpgraded ? 1 : 0}|${isCarpetUpgraded ? 1 : 0}|${waitingSlotY?.join(',') ?? ''}`;
     rasterizeSvgElementToTexture(
       React.createElement(World1FlatFloorSvg, {
         theme: effectiveFloorTheme,
@@ -197,9 +230,11 @@ export function bakeWorld1RoomTextures(options: {
       },
       signal,
       true,
-      customLayout
+      customLayout,
+      flatCacheKey
     );
   } else {
+    const tileCacheKey = `tile|${effectiveFloorTheme.id}|${isFloorUpgraded ? 1 : 0}|${isCarpetUpgraded ? 1 : 0}`;
     rasterizeSvgElementToTexture(
       React.createElement(World1SeamlessFloorTileSvg, {
         theme: effectiveFloorTheme,
@@ -243,7 +278,8 @@ export function bakeWorld1RoomTextures(options: {
       },
       signal,
       true,
-      null
+      null,
+      tileCacheKey
     );
   }
 

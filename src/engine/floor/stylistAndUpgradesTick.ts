@@ -91,7 +91,8 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
   let nextAngry = params.angryDepartures;
   let nextPending = params.pendingParties;
   let nextSpawnTimer = params.spawnTimerSec;
-  const survivingWaiting: CustomerParty[] = [];
+  let survivingWaiting: CustomerParty[] | null =
+    params.waitingQueue.length > 0 ? [] : null;
 
   for (let wIdx = 0; wIdx < params.waitingQueue.length; wIdx++) {
     const party = params.waitingQueue[wIdx];
@@ -122,7 +123,7 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
         );
       });
     } else {
-      survivingWaiting.push({
+      survivingWaiting!.push({
         ...party,
         hearts,
         calmFreezeSec: nextCalmFreeze,
@@ -132,7 +133,8 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
     }
   }
 
-  if (nextPending.length > 0 && survivingWaiting.length < MAX_WAITING_QUEUE) {
+  const currentWaitingCount = survivingWaiting ? survivingWaiting.length : 0;
+  if (nextPending.length > 0 && currentWaitingCount < MAX_WAITING_QUEUE) {
     nextSpawnTimer -= spawnDt;
     if (nextSpawnTimer <= 0) {
       const nextSpec = nextPending[0];
@@ -144,7 +146,8 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
         activeHeartIntervalSec,
         rng
       );
-      survivingWaiting.push(spawned);
+      if (!survivingWaiting) survivingWaiting = [spawned];
+      else survivingWaiting.push(spawned);
       soundEvents.push(() => soundFX.playGuestArrive());
 
       if (nextPending.length > 0) {
@@ -163,7 +166,7 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
   }
 
   return {
-    waitingQueue: survivingWaiting,
+    waitingQueue: survivingWaiting ?? params.waitingQueue,
     pendingParties: nextPending,
     spawnTimerSec: nextSpawnTimer,
     angryDepartures: nextAngry,
@@ -224,7 +227,10 @@ export function tickStylistAndUpgrades(
     ctx.awningCooldownSec = weatherStep.awningCooldownSec;
   }
 
-  ctx.slots = ctx.slots.map((slot) => {
+  const slots = ctx.slots;
+  let anyActiveDecor = false;
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i];
     if (slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0) {
       const nextFinish = slot.decorFinishTimerSec - dt;
       if (nextFinish <= 0) {
@@ -243,18 +249,21 @@ export function tickStylistAndUpgrades(
             remainingAppearances * STYLIST_SETUP_SEC;
           ctx.stylistRespawnSec = Math.max(3.5, remainingWindow / remainingAppearances);
         }
-        return {
+        slots[i] = {
           ...slot,
           decorFinishTimerSec: 0,
         };
+      } else {
+        anyActiveDecor = true;
+        slots[i] = {
+          ...slot,
+          decorFinishTimerSec: nextFinish,
+        };
       }
-      return {
-        ...slot,
-        decorFinishTimerSec: nextFinish,
-      };
+      continue;
     }
 
-    if (!slot.decorSetupTimerSec || slot.decorSetupTimerSec <= 0) return slot;
+    if (!slot.decorSetupTimerSec || slot.decorSetupTimerSec <= 0) continue;
     const prevSetup = slot.decorSetupTimerSec;
     const nextSetup = prevSetup - dt;
     const spanX = slot.capacity === 6 ? 132 : slot.capacity === 4 ? 126 : 110;
@@ -269,12 +278,14 @@ export function tickStylistAndUpgrades(
         createSmokePuff(slot.x + spanX * 0.28, slot.y + spanY * 0.2, 1.42, 0.52)
       );
       ctx.soundEvents.push(() => soundFX.playStylistDecorateComplete());
-      return {
+      anyActiveDecor = true;
+      slots[i] = {
         ...slot,
         decorSetupTimerSec: 0,
         decorFinishTimerSec: STYLIST_FINISH_SEC,
         isDecorated: true,
       };
+      continue;
     }
 
     if (
@@ -293,19 +304,18 @@ export function tickStylistAndUpgrades(
         createSmokePuff(slot.x + rx3, slot.y + ry3, 1.46 + ctx.rng() * 0.42, 0.48)
       );
     }
-    return {
+    anyActiveDecor = true;
+    slots[i] = {
       ...slot,
       decorSetupTimerSec: nextSetup,
     };
-  });
+  }
 
   if (
     !ctx.stylistAvailable &&
     ctx.stylistUsedCount < ctx.stylistMaxPerShift &&
     ctx.stylistRespawnSec > 0 &&
-    !ctx.slots.some(
-      (s) => (s.decorSetupTimerSec ?? 0) > 0 || (s.decorFinishTimerSec ?? 0) > 0
-    )
+    !anyActiveDecor
   ) {
     ctx.stylistRespawnSec = Math.max(0, ctx.stylistRespawnSec - dt);
     if (ctx.stylistRespawnSec <= 0) {

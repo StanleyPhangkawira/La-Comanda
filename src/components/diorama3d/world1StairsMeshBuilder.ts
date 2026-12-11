@@ -7,6 +7,7 @@ import {
 } from '../../utils/editor/stairPlacementSolver';
 import { canonToWorld3D } from './world1CameraMath';
 import { createExperimentalPbrFactory } from './experimental/experimentalPbrMaterials';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 interface BuiltStairEntry {
   geomKey: string;
@@ -263,6 +264,9 @@ export function buildSingleStaircaseGroup3D(
     glassMat,
   });
 
+  // Merge all static staircase treads, risers, stringers, balusters & motifs by material (100+ -> ~5 draw calls)
+  mergeStaticMeshesByMaterial(root, f.trackGeo);
+
   const [wx, , wz] = canonToWorld3D(s.x, s.y, 0);
   root.position.set(wx, 0, wz);
   // Local steps climb toward -Z; rotating by -s.rotationY aligns local -Z exactly with (+sin(rotY), -cos(rotY)) topX/topY
@@ -275,9 +279,16 @@ export function createWorld1StairsManager(): World1StairsManagerHandle {
   const group = new THREE.Group();
   group.name = 'world1_staircases_3d';
   const cache = new Map<string, BuiltStairEntry>();
+  let lastStaircasesRef: readonly RoomStaircase[] | undefined = undefined;
+  let lastUsePbr: boolean | null = null;
 
   const sync = (staircases: readonly RoomStaircase[] | undefined, usePbr: boolean) => {
+    if (staircases === lastStaircasesRef && usePbr === lastUsePbr) return;
+    lastStaircasesRef = staircases;
+    lastUsePbr = usePbr;
+
     const list = staircases ?? [];
+    if (list.length === 0 && cache.size === 0) return;
     const seen = new Set<string>();
 
     for (const s of list) {
@@ -316,6 +327,8 @@ export function createWorld1StairsManager(): World1StairsManagerHandle {
       entry.dispose();
     }
     cache.clear();
+    lastStaircasesRef = undefined;
+    lastUsePbr = null;
   };
 
   return { group, sync, dispose };

@@ -1,16 +1,11 @@
 import React from 'react';
+import { Check, Crown, Lock, Sparkles } from 'lucide-react';
 import {
-  Bell,
-  Check,
-  Coins,
-  Crown,
-  Gem,
-  Lock,
-  RefreshCw,
-  Shield,
-  Sparkles,
-  Ticket,
-} from 'lucide-react';
+  CUSTOM_BOOSTER_ART,
+  CUSTOM_QOL_ART,
+  CUSTOM_REVEAL_TOKEN_ART,
+  GameArtIcon,
+} from '../utils/customGameAssets';
 import { PlayerProgressState } from '../types/game';
 import {
   BOOSTER_CATALOG,
@@ -51,21 +46,30 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
             className="pointer-events-none absolute -top-6 -left-6 w-28 h-28 rounded-full bg-[#38BDF8]/22 blur-xl"
           />
           <div className="relative flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#7DD3FC] to-[#0284C7] shadow-[0_3px_0_#075985,0_0_14px_rgba(56,189,248,0.55)] flex items-center justify-center text-white">
-              <Gem className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#7DD3FC]/35 to-[#0284C7]/45 border border-[#7DD3FC]/40 shadow-[0_3px_0_#075985,0_0_14px_rgba(56,189,248,0.45)] flex items-center justify-center">
+              <GameArtIcon name="diamond" className="w-7 h-7" />
             </div>
             <div>
               <div className="font-display font-extrabold text-sm text-[#FFFDF7] leading-none">
                 Gem Vault
               </div>
-              <div className="font-mono font-bold text-[11px] text-[#BAE6FD] mt-0.5 tabular-nums">
-                {diamonds.toLocaleString()} 💎
+              <div className="font-mono font-bold text-[11px] text-[#BAE6FD] mt-0.5 tabular-nums flex items-center gap-1">
+                <span>{diamonds.toLocaleString()}</span>
+                <GameArtIcon name="diamond" className="w-3.5 h-3.5" />
               </div>
             </div>
           </div>
 
-          <div className="relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#2A1824]/85 border border-[#FDE68A]/25 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]">
-            <Ticket className="w-3.5 h-3.5 text-[#FDE047]" />
+          <div className="relative flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#2A1824]/85 border border-[#FDE68A]/25 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]">
+            <img
+              src={CUSTOM_REVEAL_TOKEN_ART}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              draggable={false}
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 rounded-md object-cover select-none"
+            />
             <span className="font-mono font-extrabold text-xs text-[#FDE68A] tabular-nums">
               {revealTokens}
             </span>
@@ -99,8 +103,15 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                       Best Value
                     </span>
                   )}
-                  <div className="w-10 h-10 mx-auto rounded-2xl bg-gradient-to-b from-[#E0F2FE] to-[#BAE6FD] border border-[#7DD3FC] shadow-[0_2px_0_#7DD3FC,0_0_12px_rgba(56,189,248,0.3)] flex items-center justify-center text-[#0284C7]">
-                    <Ticket className="w-5 h-5" />
+                  <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden bg-[#24121D] border-2 border-[#7DD3FC]/70 shadow-[0_3px_0_#2A1824,0_0_12px_rgba(56,189,248,0.28)]">
+                    <img
+                      src={CUSTOM_REVEAL_TOKEN_ART}
+                      alt={pack.label}
+                      decoding="async"
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover select-none"
+                    />
                   </div>
                   <div>
                     <div className="font-display font-extrabold text-xs text-[#2A1824] leading-tight">
@@ -123,7 +134,7 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                         : 'bg-[#D6CFC4] text-[#6B5B53] shadow-[0_2px_0_#A89F91]'
                     }`}
                   >
-                    <Gem className="w-3 h-3" /> {pack.cost}
+                    <GameArtIcon name="diamond" className="w-3.5 h-3.5" /> {pack.cost}
                   </button>
                 </div>
               </div>
@@ -133,31 +144,24 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
           {BOOSTER_CATALOG.map((item) => {
             const owned = progress.boosters[item.id] || 0;
             const canBuy = diamonds >= item.cost;
-            const iconBg =
-              item.id === 'calm_bell'
-                ? 'from-[#FEF3C7] to-[#FDE68A] border-[#FBBF24] text-[#B45309]'
-                : item.id === 'opening_capital'
-                ? 'from-[#D1FAE5] to-[#A7F3D0] border-[#34D399] text-[#047857]'
-                : 'from-[#E0F2FE] to-[#BAE6FD] border-[#38BDF8] text-[#0369A1]';
             return (
               <div
                 key={item.id}
                 className="rounded-2xl p-1 bg-[#4B2C3E] shadow-[0_4px_0_#24111B]"
               >
                 <div className="relative rounded-[13px] bg-gradient-to-b from-[#FFFDF7] to-[#F4E8D2] p-2.5 h-full flex flex-col justify-between gap-2 text-center">
-                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-lg bg-[#2A1824] text-[#FDE68A] font-mono text-[9px] font-extrabold">
+                  <span className="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-lg bg-[#2A1824] text-[#FDE68A] font-mono text-[9px] font-extrabold shadow-xs">
                     ×{owned}
                   </span>
-                  <div
-                    className={`w-10 h-10 mx-auto rounded-2xl bg-gradient-to-b ${iconBg} border shadow-[0_2px_0_rgba(42,24,36,0.18)] flex items-center justify-center`}
-                  >
-                    {item.id === 'calm_bell' ? (
-                      <Bell className="w-5 h-5" />
-                    ) : item.id === 'opening_capital' ? (
-                      <Coins className="w-5 h-5" />
-                    ) : (
-                      <Shield className="w-5 h-5" />
-                    )}
+                  <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden bg-[#24121D] border-2 border-[#4B2C3E] shadow-[0_3px_0_#2A1824]">
+                    <img
+                      src={CUSTOM_BOOSTER_ART[item.id]}
+                      alt={item.name}
+                      decoding="async"
+                      draggable={false}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover select-none"
+                    />
                   </div>
                   <div>
                     <div className="font-display font-extrabold text-xs text-[#2A1824] leading-tight truncate">
@@ -180,7 +184,7 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                         : 'bg-[#D6CFC4] text-[#6B5B53] shadow-[0_2px_0_#A89F91]'
                     }`}
                   >
-                    <Gem className="w-3 h-3" /> {item.cost}
+                    <GameArtIcon name="diamond" className="w-3.5 h-3.5" /> {item.cost}
                   </button>
                 </div>
               </div>
@@ -211,12 +215,15 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
               >
                 <div className="rounded-[13px] bg-gradient-to-b from-[#FFFDF7] to-[#F4E8D2] p-3 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-[#FEF08A] to-[#F59E0B] text-[#2A1824] shadow-[0_3px_0_#9A571A,inset_0_1px_0_rgba(255,255,255,0.75)] flex items-center justify-center shrink-0">
-                      {u.id === 'extra_quest_slot' ? (
-                        <Sparkles className="w-5 h-5" />
-                      ) : (
-                        <RefreshCw className="w-5 h-5" />
-                      )}
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-b from-[#341E2B] to-[#24121D] border border-[#FDE68A]/35 shadow-[0_3px_0_#24111B] flex items-center justify-center p-1 shrink-0">
+                      <img
+                        src={CUSTOM_QOL_ART[u.id]}
+                        alt={u.name}
+                        decoding="async"
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain select-none"
+                      />
                     </div>
                     <div className="min-w-0">
                       <div className="font-display font-extrabold text-sm text-[#2A1824] truncate">
@@ -245,7 +252,11 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                           : 'bg-[#D6CFC4] text-[#5E4E46] shadow-[0_2px_0_#A89F91]'
                       }`}
                     >
-                      {diamonds < u.cost ? <Lock className="w-3.5 h-3.5" /> : <Gem className="w-3.5 h-3.5" />}
+                      {diamonds < u.cost ? (
+                        <Lock className="w-3.5 h-3.5" />
+                      ) : (
+                        <GameArtIcon name="diamond" className="w-3.5 h-3.5" />
+                      )}
                       <span>{u.cost}</span>
                     </button>
                   )}
@@ -309,7 +320,7 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                       'Equip'
                     ) : (
                       <>
-                        <Gem className="w-3 h-3" /> {skin.cost}
+                        <GameArtIcon name="diamond" className="w-3.5 h-3.5" /> {skin.cost}
                       </>
                     )}
                   </button>
@@ -373,7 +384,7 @@ export const DiamondShopSection: React.FC<DiamondShopSectionProps> = ({
                       'Equip'
                     ) : (
                       <>
-                        <Gem className="w-3 h-3" /> {outfit.cost}
+                        <GameArtIcon name="diamond" className="w-3.5 h-3.5" /> {outfit.cost}
                       </>
                     )}
                   </button>

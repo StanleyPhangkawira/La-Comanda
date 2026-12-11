@@ -11,6 +11,7 @@ import { buildWorld1PassCounter } from './world1PassCounterBuilder';
 import { buildWorld1StationsExtras } from './world1StationsExtrasBuilder';
 import { createWorld1StoveCookingFx } from './world1StoveCookingFx';
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface World1StationsSyncState {
   roomSize?: DioramaRoomSize;
@@ -96,7 +97,6 @@ export function buildWorld1Stations(
   const chairLegMat = mats.getSolid(pbrPal?.chairLeg ?? worldTheme.chairLeg);
   const creamMat = mats.getSolid('#FFFDF7');
   const goldMat = mats.getSolid('#F7BA55');
-  const darkIronMat = mats.getSolid('#1E141C');
   const shadowMat = trackMat(
     new THREE.MeshBasicMaterial({
       map: mats.softShadowTex,
@@ -154,6 +154,7 @@ export function buildWorld1Stations(
     stripe.position.set(-83 + i * 33.2, 24.5, -22);
     alcoveGrp.add(stripe);
   }
+  mergeStaticMeshesByMaterial(alcoveGrp, trackGeo);
   group.add(alcoveGrp);
 
   const stoveCookingFx = createWorld1StoveCookingFx({
@@ -200,6 +201,17 @@ export function buildWorld1Stations(
   const frontStations = buildWorld1FrontStations(mats, theme);
   group.add(frontStations.group);
 
+  stoveGrp.userData.editorKey = 'station:stove';
+  coolerGrp.userData.editorKey = 'station:cooler';
+  dessertGrp.userData.editorKey = 'station:dessert';
+  tapasGrp.userData.editorKey = 'station:tapas';
+  panelGrp.userData.editorKey = 'station:breaker';
+
+  let lastRoomSize: DioramaRoomSize | null = null;
+  let lastLayoutRev = -1;
+  let lastTopology: FloorTopologyContext | undefined = undefined;
+  let cachedLiveCoords = coords;
+
   const sync = (state: World1StationsSyncState) => {
     const {
       roomSize = 'STANDARD',
@@ -228,34 +240,34 @@ export function buildWorld1Stations(
       elapsedSec,
     } = state;
 
-    {
-      const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
-      passCounter.sync({
-        liveCoords,
-        topology,
-        passSlots,
-        unlockedPassSlots,
-        selectedTrayId,
-        dt,
-        elapsedSec,
-      });
+    if (roomSize !== lastRoomSize || layoutRev !== lastLayoutRev || topology !== lastTopology) {
+      lastRoomSize = roomSize;
+      lastLayoutRev = layoutRev;
+      lastTopology = topology;
+      cachedLiveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
+
       const setPos = (grp: THREE.Group, cx: number, cy: number, yOffset = 0, xOffset = 0) => {
         const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;
         const [wx, , wz] = canonToWorld3D(cx, cy, 0);
         grp.position.set(wx + xOffset, elev + yOffset, wz);
       };
-      setPos(alcoveGrp, liveCoords.alcoveX, liveCoords.alcoveY);
-      setPos(stoveGrp, liveCoords.stoveX, liveCoords.stoveY);
-      stoveGrp.userData.editorKey = 'station:stove';
-      setPos(coolerGrp, liveCoords.coolerX, liveCoords.coolerY);
-      coolerGrp.userData.editorKey = 'station:cooler';
-      setPos(dessertGrp, liveCoords.dessertX, liveCoords.dessertY);
-      dessertGrp.userData.editorKey = 'station:dessert';
-      setPos(tapasGrp, liveCoords.tapasX, liveCoords.tapasY);
-      tapasGrp.userData.editorKey = 'station:tapas';
-      setPos(panelGrp, liveCoords.panelX, liveCoords.panelY, 0, 6);
-      panelGrp.userData.editorKey = 'station:breaker';
+      setPos(alcoveGrp, cachedLiveCoords.alcoveX, cachedLiveCoords.alcoveY);
+      setPos(stoveGrp, cachedLiveCoords.stoveX, cachedLiveCoords.stoveY);
+      setPos(coolerGrp, cachedLiveCoords.coolerX, cachedLiveCoords.coolerY);
+      setPos(dessertGrp, cachedLiveCoords.dessertX, cachedLiveCoords.dessertY);
+      setPos(tapasGrp, cachedLiveCoords.tapasX, cachedLiveCoords.tapasY);
+      setPos(panelGrp, cachedLiveCoords.panelX, cachedLiveCoords.panelY, 0, 6);
     }
+
+    passCounter.sync({
+      liveCoords: cachedLiveCoords,
+      topology,
+      passSlots,
+      unlockedPassSlots,
+      selectedTrayId,
+      dt,
+      elapsedSec,
+    });
 
     stoveCookingFx.update(isChefCooking, elapsedSec);
 

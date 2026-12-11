@@ -169,7 +169,11 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
           }
         }
       }}
-      className={`absolute inset-0 w-full h-full touch-none select-none ${
+      className={`absolute ${
+        allowOrbitInspect
+          ? 'inset-0 w-full h-full'
+          : '-left-[14%] -top-[14%] w-[128%] h-[128%] will-change-transform'
+      } touch-none select-none ${
         allowOrbitInspect && !tableEditorMode
           ? 'pointer-events-none'
           : 'pointer-events-auto'

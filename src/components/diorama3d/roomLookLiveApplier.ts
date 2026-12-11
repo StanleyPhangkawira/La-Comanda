@@ -10,6 +10,7 @@ import {
 import type { PbrLightingRigHandle } from './pbrLightingRig';
 import type { StagePostProcessingHandle } from './stage/stagePostProcessing';
 import { ActiveStageHandles, IS_SOFTWARE_GL } from './stage/stageTypes';
+import { getDevicePerfProfile } from '../../utils/devicePerfTier';
 import {
   repaintCheckeredCeramicCanvas,
   repaintStylizedWoodWallCanvas,
@@ -63,7 +64,9 @@ export interface RoomLookLiveTracker {
  *   2D `<canvas>` (~1ms) without regenerating normal/roughness DataTextures or rebuilding meshes!
  * - Also drives static shadow-map caching & optional live FPS/draw-call telemetry for 3D Look Lab.
  */
-export function createRoomLookLiveTracker(): RoomLookLiveTracker {
+export function createRoomLookLiveTracker(
+  onRenderScaleCeilingChange?: (dpr: number) => void
+): RoomLookLiveTracker {
   let lastAppliedRev = -1;
   let lastAppliedLayoutKey = '';
   let lastRoomObj: unknown = null;
@@ -104,14 +107,17 @@ export function createRoomLookLiveTracker(): RoomLookLiveTracker {
       threshold: look.bloomThreshold,
     });
 
-    // Live DPR / Render Scale update (capped cleanly)
+    // Live DPR / Render Scale ceiling update (respecting device performance tier without crushing Retina sharpness)
     const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const targetDpr = Math.max(0.5, Math.min(2.0, Math.min(rawDpr, look.renderScale)));
+    const perfMaxDpr = getDevicePerfProfile(IS_SOFTWARE_GL).maxPixelRatio;
+    const baseDpr = Math.min(rawDpr, perfMaxDpr);
+    const targetDpr = Math.max(0.5, Math.min(2.0, baseDpr * look.renderScale));
     if (Math.abs(targetDpr - lastRenderScale) > 0.02) {
       lastRenderScale = targetDpr;
       renderer.setPixelRatio(targetDpr);
       const size = renderer.getSize(new THREE.Vector2());
       postProcessing?.setSize(size.x, size.y);
+      onRenderScaleCeilingChange?.(targetDpr);
     }
 
     const diningSig = `${look.diningTileLight}|${look.diningTileDark}|${look.diningGrout}`;

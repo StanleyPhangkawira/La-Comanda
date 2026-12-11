@@ -6,20 +6,12 @@ import { CURRICULUM_TOPICS } from '../../data/topics';
 import { isWorldUnlocked } from '../../utils/progressStorage';
 import { soundFX } from '../../utils/sound';
 import { MainMenuSceneBackdrop } from './MainMenuSceneBackdrop';
+import { CUSTOM_UI_ART, GameArtIcon } from '../../utils/customGameAssets';
 import {
-  BookOpen,
   ChevronRight,
-  Coins,
-  FileText,
-  Gem,
-  Map as MapIcon,
   Music,
   Play,
-  ShoppingBag,
   SlidersHorizontal,
-  Sparkles,
-  Star,
-  UtensilsCrossed,
   Volume2,
   VolumeX,
   Wrench,
@@ -143,12 +135,12 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-3 px-3.5 py-1.5 rounded-2xl bg-[#24121D]/78 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.38)] font-mono font-bold text-xs tabular-nums">
             <span className="inline-flex items-center gap-1.5 text-[#FDE68A]">
-              <Coins className="w-3.5 h-3.5 text-[#F7BA55]" />
+              <GameArtIcon name="coin" className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
               {progress.tips.toLocaleString()}
             </span>
             <span className="w-px h-3.5 bg-[#FDE68A]/20" aria-hidden="true" />
             <span className="inline-flex items-center gap-1.5 text-[#FFF4D6]">
-              <Star className="w-3.5 h-3.5 text-[#F7BA55] fill-current" />
+              <GameArtIcon name="star" className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
               {totalStars}
               <span className="text-[#C8B28E]/70">/{maxStars}</span>
             </span>
@@ -224,24 +216,23 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
       {/* MAIN GAME TITLE & LEFT NAVIGATION RAIL */}
       <main className="relative z-10 flex-1 min-h-0 flex items-center px-7 xl:px-12 py-4">
         <div className="w-full max-w-[380px] xl:max-w-[410px] flex flex-col gap-4">
-          {/* Sculptural Game Logo Lockup */}
-          <div className="flex flex-col gap-1.5 pl-1">
-            <div className="flex items-center gap-3.5">
-              <div className="w-13 h-13 xl:w-14 xl:h-14 rounded-2xl bg-gradient-to-b from-[#FEF08A] via-[#F7BA55] to-[#D97724] shadow-[0_5px_0_#8C4712,0_12px_28px_rgba(0,0,0,0.45),inset_0_2px_0_rgba(255,255,255,0.75)] flex items-center justify-center text-[#2A1824] shrink-0">
-                <UtensilsCrossed className="w-7 h-7" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="font-display font-bold text-4xl xl:text-[46px] leading-[0.95] tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-[#FFFDF7] via-[#FDE68A] to-[#F5B041] drop-shadow-[0_4px_0_rgba(24,10,19,0.92)]">
-                  La Comanda
-                </h1>
-                <div className="mt-1.5 flex items-center gap-2 text-[11px] font-mono font-bold tracking-wider uppercase text-[#F5E2C4]/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]">
-                  <span>{COURSE_METAS[activeCourse].label} Bistro</span>
-                  <span className="text-[#F7BA55]">•</span>
-                  <span>
-                    {clearedCount}/{getCourseCampaignLevels(activeCourse).length} Shifts
-                  </span>
-                </div>
-              </div>
+          {/* Sculptural Hand-Painted Game Logo Lockup */}
+          <div className="flex flex-col gap-1 pl-0.5">
+            <h1 className="sr-only">La Comanda</h1>
+            <img
+              src={CUSTOM_UI_ART.logo}
+              alt="La Comanda"
+              decoding="async"
+              draggable={false}
+              referrerPolicy="no-referrer"
+              className="w-[270px] xl:w-[310px] h-auto object-contain select-none drop-shadow-[0_10px_20px_rgba(16,7,13,0.65)]"
+            />
+            <div className="pl-1.5 flex items-center gap-2 text-[11px] font-mono font-bold tracking-wider uppercase text-[#F5E2C4]/95 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+              <span>{COURSE_METAS[activeCourse].label} Bistro</span>
+              <span className="text-[#F7BA55]">•</span>
+              <span>
+                {clearedCount}/{getCourseCampaignLevels(activeCourse).length} Shifts
+              </span>
             </div>
           </div>
 
@@ -312,8 +303,8 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
               >
                 <div className="w-full flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-8 h-8 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F5B041] shadow-[0_2px_0_#B77019] flex items-center justify-center text-[#2A1824] shrink-0">
-                      <MapIcon className="w-4 h-4" />
+                    <span className="w-9 h-9 rounded-xl bg-gradient-to-b from-[#FDE68A] to-[#F5B041] shadow-[0_2px_0_#B77019] flex items-center justify-center shrink-0">
+                      <GameArtIcon name="navMap" className="w-7 h-7 drop-shadow-[0_1px_2px_rgba(42,24,36,0.3)]" />
                     </span>
                     <span className="font-display font-bold text-[15px] leading-none truncate">
                       Service Map
@@ -360,8 +351,8 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                 {readyQuestCount > 0 && (
                   <span className="absolute -top-1.5 -right-1 w-4 h-4 rounded-full bg-[#34D399] ring-2 ring-[#2A1824] shadow-[0_0_8px_#34D399] animate-pulse" />
                 )}
-                <span className="w-8 h-8 rounded-xl bg-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] flex items-center justify-center group-hover:scale-105 transition-transform">
-                  <Gem className="w-4 h-4 text-[#E0F2FE]" />
+                <span className="w-9 h-9 rounded-xl bg-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] flex items-center justify-center group-hover:scale-105 transition-transform">
+                  <GameArtIcon name="diamond" className="w-7 h-7 drop-shadow-[0_2px_3px_rgba(7,89,133,0.45)]" />
                 </span>
                 <span className="font-display font-bold text-xs leading-none">
                   Quests
@@ -377,10 +368,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('SHOP');
                 }}
-                className="group px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-[#FEF7DB] to-[#FCE49A] hover:-translate-y-0.5 active:translate-y-[3px] text-[#2A1824] shadow-[0_4px_0_#C9832B,0_10px_20px_rgba(16,7,13,0.35),inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-gradient-to-b from-[#FEF7DB] to-[#FCE49A] hover:-translate-y-0.5 active:translate-y-[3px] text-[#2A1824] shadow-[0_4px_0_#C9832B,0_10px_20px_rgba(16,7,13,0.35),inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#C9832B] transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <ShoppingBag className="w-4 h-4 text-[#B45309] shrink-0" />
+                  <GameArtIcon name="navShop" className="w-6 h-6 group-hover:scale-105 transition-transform" />
                   <span className="font-display font-bold text-sm truncate">Shop</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-[#B45309]/12 font-mono font-bold text-[10px] text-[#92400E] tabular-nums shrink-0">
@@ -394,10 +385,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('ALMANAC');
                 }}
-                className="group px-3.5 py-2.5 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C6ECE2] hover:-translate-y-0.5 active:translate-y-[3px] text-[#143D33] shadow-[0_4px_0_#469A90,0_10px_20px_rgba(16,7,13,0.35),inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-gradient-to-b from-[#E7F8F3] to-[#C6ECE2] hover:-translate-y-0.5 active:translate-y-[3px] text-[#143D33] shadow-[0_4px_0_#469A90,0_10px_20px_rgba(16,7,13,0.35),inset_0_1.5px_0_rgba(255,255,255,0.85)] active:shadow-[0_1px_0_#469A90] transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <BookOpen className="w-4 h-4 text-[#2E856E] shrink-0" />
+                  <GameArtIcon name="navAlmanac" className="w-6 h-6 group-hover:scale-105 transition-transform" />
                   <span className="font-display font-bold text-sm truncate">Almanac</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-[#2E856E]/14 font-mono font-bold text-[10px] text-[#143D33] tabular-nums shrink-0">
@@ -411,10 +402,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('STEPS');
                 }}
-                className="group px-3.5 py-2.5 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-[#F7BA55] shrink-0" />
+                  <GameArtIcon name="navTopics" className="w-6 h-6 group-hover:scale-105 transition-transform" />
                   <span className="font-display font-bold text-sm truncate">Topics</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-white/10 font-mono font-bold text-[10px] text-[#FDE68A] tabular-nums shrink-0">
@@ -428,10 +419,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('CODEX');
                 }}
-                className="group px-3.5 py-2.5 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
-                  <FileText className="w-4 h-4 text-[#83D6CB] shrink-0" />
+                  <GameArtIcon name="navRecipes" className="w-6 h-6 group-hover:scale-105 transition-transform" />
                   <span className="font-display font-bold text-sm truncate">Recipes</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-white/10 font-mono font-bold text-[10px] text-[#83D6CB] tabular-nums shrink-0">

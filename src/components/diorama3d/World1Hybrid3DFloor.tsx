@@ -414,7 +414,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       style={{ backgroundColor: dioramaTheme.exterior.backdropTop }}
     >
       <div
-        className="absolute inset-x-0 top-0 w-full"
+        className="absolute inset-x-0 top-0 w-full overflow-hidden"
         style={{ height: keyboardLockedHeight ? `${keyboardLockedHeight}px` : '100%' }}
       >
         <div

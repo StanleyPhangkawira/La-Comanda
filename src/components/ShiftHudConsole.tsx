@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Coins, Flame, Pause, Play } from 'lucide-react';
+import { Bell, Pause, Play } from 'lucide-react';
 import { CustomPracticeSession, StarDifficulty, TipJarSkinId } from '../types/game';
 import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import { ShiftTipJarHud } from './ShiftTipJarHud';
+import { GameArtIcon } from '../utils/customGameAssets';
 
 interface ShiftHudConsoleProps {
   hasIncomingCustomers: boolean;
@@ -217,7 +218,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                     : 'text-[#E8D8C0]'
                 }`}
               >
-                <Flame className="w-2.5 h-2.5 fill-current" />
+                <GameArtIcon name="flame" className="w-3 h-3" />
                 x{combo}
               </span>
             </div>
@@ -239,7 +240,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                 )}
               </div>
               <div className="flex items-center gap-0.5 font-mono font-bold text-[10px] text-[#B45309] tabular-nums">
-                <Coins className="w-2.5 h-2.5 text-[#D97706]" />
+                <GameArtIcon name="coin" className="w-3 h-3" />
                 <span>+${shiftTipsEarned}</span>
               </div>
             </div>
@@ -334,7 +335,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                     : 'text-[#E8D8C0]'
                 }`}
               >
-                <Flame className="w-3 h-3 fill-current" />
+                <GameArtIcon name="flame" className="w-3.5 h-3.5" />
                 x{combo}
               </span>
             </div>
@@ -360,7 +361,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                 )}
               </div>
               <div className="flex items-center gap-1 font-mono font-bold text-xs text-[#B45309] tabular-nums">
-                <Coins className="w-3.5 h-3.5 text-[#D97706]" />
+                <GameArtIcon name="coin" className="w-3.5 h-3.5" />
                 <span>+${shiftTipsEarned}</span>
               </div>
             </div>

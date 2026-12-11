@@ -17,8 +17,9 @@ import {
   getFloorElevationAt,
   resolveTableSurfaceElevationY,
 } from '../../../engine/floorTopology';
-import { canonToWorld3D, CHAIR_3D_SEAT_Y } from '../world1CameraMath';
+import { canonToWorld3D } from '../world1CameraMath';
 import { enablePbrShadowsOnHierarchy } from '../world1StylizedPbr';
+import { getDevicePerfProfile } from '../../../utils/devicePerfTier';
 import {
   directionToYaw,
   PEOPLE3D_HEAD_TILT_X,
@@ -28,9 +29,10 @@ import { buildChibiCustomerRig3D, PersonRig } from './people3dCustomerBuilder';
 import { StylistWorker3DRig } from './people3dChefStylistBuilder';
 import {
   applyCharacterFaceMode,
+  hashStringSeed,
   isCharacterBlinking,
-  SeatMotionTracker,
 } from './people3dAnimations';
+import type { CustomerMotionTracker } from './people3dMotionTracker';
 
 export { applyCharacterFaceMode };
 
@@ -207,16 +209,28 @@ export interface SyncDraggedParty3DParams {
   group: THREE.Group;
   customerPool: Map<string, PersonRig>;
   activeIds: Set<string>;
+  activeCustomerIds: Set<string>;
   removeRig: (id: string) => void;
-  seatMotion: SeatMotionTracker;
+  acquireCustomerRig?: (
+    id: string,
+    spec: {
+      key: string;
+      variant: number;
+      archetype: NonNullable<DragState & { type: 'PARTY' }>['party']['customers'][number]['archetype'];
+      colorId?: NonNullable<DragState & { type: 'PARTY' }>['party']['customers'][number]['colorId'];
+      genderHint?: NonNullable<DragState & { type: 'PARTY' }>['party']['customers'][number]['genderHint'];
+      seated: boolean;
+    }
+  ) => PersonRig;
+  customerMotion: CustomerMotionTracker;
   dt: number;
   elapsedSec: number;
 }
 
 /**
- * Renders live dragged customer parties directly as clean, static 3D character rigs —
- * either steadily lifted over the floor with grounded contact shadows, or snapped
- * squarely into empty table chairs as calm 3D seated previews over a valid table.
+ * Renders live dragged customer parties as smooth floating 3D character rigs with raised
+ * hands and subtle dangling motion — staying airborne even when hovering over a table
+ * (aligned above each target chair) so the player can clearly see chair/table colors underneath.
  */
 export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
   const {
@@ -227,23 +241,36 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
     group,
     customerPool,
     activeIds,
+    activeCustomerIds,
     removeRig,
-    seatMotion,
+    acquireCustomerRig,
+    customerMotion,
     dt,
+    elapsedSec,
   } = params;
 
   if (activeDrag?.type !== 'PARTY') return;
   const party = activeDrag.party;
 
-  const acquireRig = (
+  const acquireFloatingRig = (
     id: string,
-    cust: (typeof party.customers)[number],
-    seated: boolean
+    cust: (typeof party.customers)[number]
   ): PersonRig => {
     const key = `${cust.avatarVariant}_${cust.archetype}_${cust.colorId ?? 'none'}_${
       cust.genderHint ?? 'm'
-    }_${seated ? 1 : 0}`;
+    }_0`;
     activeIds.add(id);
+    activeCustomerIds.add(cust.id);
+    if (acquireCustomerRig) {
+      return acquireCustomerRig(id, {
+        key,
+        variant: cust.avatarVariant,
+        archetype: cust.archetype,
+        colorId: cust.colorId,
+        genderHint: cust.genderHint,
+        seated: false,
+      });
+    }
     let rig = customerPool.get(id);
     if (!rig || rig.key !== key) {
       if (rig) removeRig(id);
@@ -254,27 +281,76 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
         archetype: cust.archetype,
         colorId: cust.colorId,
         genderHint: cust.genderHint,
-        seated,
+        seated: false,
       });
-      if (pool.isStylizedPbr) enablePbrShadowsOnHierarchy(rig.root);
+      if (pool.isStylizedPbr) {
+        enablePbrShadowsOnHierarchy(rig.root, {
+          castShadow: !getDevicePerfProfile().staticShadowMapOnly,
+        });
+      }
       customerPool.set(id, rig);
       group.add(rig.root);
     }
     return rig;
   };
 
-  // Case A: Hovering over a valid empty table -> static square 3D seated preview in chairs
+  const applyFloatingDragPose = (
+    rig: PersonRig,
+    custId: string,
+    idx: number,
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+    targetLiftY: number
+  ) => {
+    const motion = customerMotion.updateDragging(
+      custId,
+      targetX,
+      targetY,
+      targetZ,
+      targetLiftY,
+      dt
+    );
+    const phase = (hashStringSeed(custId) + idx) * 0.67;
+    const floatBob = Math.sin(elapsedSec * 5.2 + phase) * 1.4;
+    const armK = motion.armRaise;
+    const armWiggle = Math.sin(elapsedSec * 9.5 + phase) * 0.11 * armK;
+    const legSwing = Math.sin(elapsedSec * 7.8 + phase) * 0.16 * armK;
+
+    rig.root.position.set(motion.x, motion.y, motion.z);
+    rig.bodyGrp.position.set(0, motion.liftY + floatBob, 0);
+    rig.bodyGrp.rotation.set(motion.swayX, 0, motion.swayZ);
+    rig.headGrp.rotation.set(
+      PEOPLE3D_HEAD_TILT_X - 0.05 * armK,
+      Math.sin(elapsedSec * 3.4 + phase) * 0.08,
+      motion.swayZ * 0.55
+    );
+    rig.leftLeg.rotation.x = legSwing;
+    rig.rightLeg.rotation.x = -legSwing;
+    // Raise both hands cleanly overhead while being dragged!
+    rig.leftArm.rotation.set(-2.55 * armK + armWiggle, 0, 0.18 + 0.16 * armK);
+    rig.rightArm.rotation.set(-2.55 * armK - armWiggle, 0, -0.18 - 0.16 * armK);
+    rig.menuBookGrp.visible = false;
+    rig.forkProp.visible = false;
+    if (rig.shadowMesh) {
+      rig.shadowMesh.scale.set(motion.shadowScale, motion.shadowScale, 1);
+    }
+    applyCharacterFaceMode(rig.face, 'dragged');
+  };
+
+  // Hovering over a valid empty table -> keep customers FLOATING cleanly above their target
+  // chairs (never snapping into sitting pose) so the table & chair colors remain clearly visible!
   if (activeDrag.hoveredTableIdx !== null && activeDrag.previewSlots) {
     const hoveredSlot =
       slots.find((s) => s.slotIndex === activeDrag.hoveredTableIdx) ??
       slots[activeDrag.hoveredTableIdx];
-    const canPreview =
+    const canHoverAlign =
       hoveredSlot &&
       !isCounterBarCompanion(hoveredSlot) &&
       hoveredSlot.state === 'EMPTY' &&
       !(hoveredSlot.decorSetupTimerSec && hoveredSlot.decorSetupTimerSec > 0);
 
-    if (canPreview && hoveredSlot) {
+    if (canHoverAlign && hoveredSlot) {
       const isCounterBar = isCounterBarSlot(hoveredSlot);
       const tableElev = resolveTableSurfaceElevationY(hoveredSlot, topology);
       const previewSeats = isCounterBar
@@ -284,58 +360,29 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
       activeDrag.previewSlots.forEach((cust, sIdx) => {
         const seat = previewSeats[sIdx];
         if (!cust || !seat) return;
-        const rigId = `drag_seat_${cust.id}`;
-        const rig = acquireRig(rigId, cust, true);
+        const rig = acquireFloatingRig(`drag_float_${cust.id}`, cust);
         const [wx, , wz] = canonToWorld3D(
           hoveredSlot.x + seat.x + (isCounterBar ? 0 : seat.side === 'left' ? 1.5 : -1.5),
           hoveredSlot.y + seat.y,
           0
         );
-        const pose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
-        const targetY = CHAIR_3D_SEAT_Y + tableElev + 1;
-        const smooth = seatMotion.update(rigId, wx, targetY, wz, pose.bodyYaw, dt);
-        rig.root.position.set(smooth.x, smooth.y, smooth.z);
-        rig.bodyGrp.rotation.set(0, smooth.yaw, smooth.hopFactor * 0.09);
-        rig.bodyGrp.position.set(0, 0, 0);
-        rig.headGrp.rotation.set(
-          pose.bodyYaw === Math.PI ? -0.06 : PEOPLE3D_HEAD_TILT_X,
-          pose.headYaw,
-          0
-        );
-        rig.leftArm.rotation.set(-1.12, 0, 0.16);
-        rig.rightArm.rotation.set(-1.12, 0, -0.16);
-        rig.leftLeg.rotation.x = smooth.hopFactor * 0.24;
-        rig.rightLeg.rotation.x = -smooth.hopFactor * 0.24;
-        rig.menuBookGrp.visible = false;
-        rig.forkProp.visible = false;
-        applyCharacterFaceMode(rig.face, 'neutral');
+        applyFloatingDragPose(rig, cust.id, sIdx, wx, tableElev, wz, 30);
       });
       return;
     }
   }
 
-  // Case B: Dragging over floor -> clean static lifted 3D characters (zero kicking/waving)
+  // Dragging over open floor -> smooth lifted floating cluster with hands raised
   const dragElev = getDragStateElevationY(activeDrag);
   const offsets = getWaitingClusterOffsets(party.customers.length);
   party.customers.forEach((cust, cIdx) => {
     const off = offsets[cIdx] ?? { dx: 0, dy: 0 };
-    const rig = acquireRig(`drag_float_${cust.id}`, cust, false);
+    const rig = acquireFloatingRig(`drag_float_${cust.id}`, cust);
     const [wx, , wz] = canonToWorld3D(
       activeDrag.svgX + off.dx * 1.12,
       activeDrag.svgY + off.dy * 1.06,
       0
     );
-    rig.root.position.set(wx, dragElev, wz);
-    rig.bodyGrp.position.set(0, 14, 0);
-    rig.bodyGrp.rotation.set(0, 0, 0);
-    rig.headGrp.rotation.set(PEOPLE3D_HEAD_TILT_X, 0, 0);
-    rig.leftLeg.rotation.x = 0;
-    rig.rightLeg.rotation.x = 0;
-    rig.leftArm.rotation.set(0, 0, 0.2);
-    rig.rightArm.rotation.set(0, 0, -0.2);
-    rig.menuBookGrp.visible = false;
-    rig.forkProp.visible = false;
-    if (rig.shadowMesh) rig.shadowMesh.scale.set(0.82, 0.82, 1);
-    applyCharacterFaceMode(rig.face, 'dragged');
+    applyFloatingDragPose(rig, cust.id, cIdx, wx, dragElev, wz, 20);
   });
 }

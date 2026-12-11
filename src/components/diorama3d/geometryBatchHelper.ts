@@ -96,6 +96,8 @@ export function mergeStaticMeshesByMaterial(
     mergedMesh.receiveShadow = bucket.receiveShadow;
     mergedMesh.renderOrder = bucket.renderOrder;
     mergedMesh.userData.mergedBatch = true;
+    mergedMesh.matrixAutoUpdate = false;
+    mergedMesh.updateMatrix();
     if (bucket.meshes.every((m) => Boolean(m.userData?.skipPbrShadowCast))) {
       mergedMesh.userData.skipPbrShadowCast = true;
     }

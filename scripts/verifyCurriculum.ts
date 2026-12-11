@@ -1,5 +1,6 @@
 import { setActiveCourseId } from '../src/courses/activeCourse';
 import {
+  ensureCourseLoaded,
   getCourseCampaignLevels,
   getCourseCurriculumSteps,
   getCourseVocabCatalog,
@@ -49,7 +50,7 @@ import {
   verifyVocabAndAlmanacRegressions,
 } from './verifyCurriculumChecks';
 
-function main(): void {
+async function main(): Promise<void> {
   // 1. Structural & ID checks (12 Worlds × 32 Levels = 384 Shifts, 72 Steps, 70 Topics)
   assert(WORLDS.length === 12, `Expected 12 worlds, found ${WORLDS.length}`);
   assert(
@@ -268,6 +269,7 @@ function main(): void {
   verifyVocabAndAlmanacRegressions();
 
   // 11. Multi-language (DE & JA) curriculum, vocab, and 48-step ticket audit
+  await Promise.all([ensureCourseLoaded('de'), ensureCourseLoaded('ja')]);
   for (const cid of ['de', 'ja'] as const) {
     setActiveCourseId(cid);
     const cWorlds = getCourseWorlds(cid);
@@ -293,4 +295,7 @@ function main(): void {
   );
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

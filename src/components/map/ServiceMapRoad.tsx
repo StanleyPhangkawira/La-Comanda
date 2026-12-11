@@ -4,10 +4,8 @@ import { LevelConfig, StarDifficulty, WorldConfig } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { VoxelCustomerSVG } from '../VoxelCustomerSVG';
 import { MilestoneCornerBadge, renderNodeIcon } from './serviceMapBadges';
-import {
-  getWorldMapSurfaceStyle,
-  ServiceMapWorldBackdropSVG,
-} from './ServiceMapWorldBackdropSVG';
+import { getWorldMapSurfaceStyle } from './ServiceMapWorldBackdropSVG';
+import { ServiceMapIllustratedBackdropSVG } from './ServiceMapIllustratedBackdropSVG';
 import {
   NodeMilestoneKind,
   WorldActChunk,
@@ -236,7 +234,7 @@ export const ServiceMapRoad: React.FC<ServiceMapRoadProps> = ({
       aria-hidden="true"
     >
       {/* Bespoke Illustrated World Panorama Backdrop */}
-      <ServiceMapWorldBackdropSVG
+      <ServiceMapIllustratedBackdropSVG
         worldNumber={activeWorldMeta.worldNumber}
         svgWidth={svgWidth}
         svgHeight={svgHeight}

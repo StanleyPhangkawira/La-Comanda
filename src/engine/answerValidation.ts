@@ -5,7 +5,7 @@ import {
 } from '../data/vocabCatalog';
 import { TicketQuestion } from '../types/game';
 import { getActiveCourseId } from '../courses/activeCourse';
-import { normalizeJapaneseForCompare } from '../courses/ja/jaRomaji';
+import { getLoadedJaCourse } from '../courses/courseBundles';
 import { numberToSpanishWords } from './numbersTimeEngine';
 
 function stripAccents(str: string): string {
@@ -55,13 +55,14 @@ export function validateSpanishAnswer(
   if (question.answerLanguage !== 'en' && activeCourse === 'ja') {
     const rawTargets = [question.correctAnswer, ...(question.acceptedAlternatives || [])];
     const cleanJaRaw = rawInput.trim().replace(/[\s.,!?。、！？「」『』]/g, '');
-    const normJaInput = normalizeJapaneseForCompare(rawInput);
+    const normalizeJa = getLoadedJaCourse()?.normalizeJapaneseForCompare;
+    const normJaInput = normalizeJa ? normalizeJa(rawInput) : cleanJaRaw.toLowerCase();
     for (const target of rawTargets) {
       const cleanJaTarget = target.trim().replace(/[\s.,!?。、！？「」『』]/g, '');
       if (cleanJaRaw && cleanJaRaw === cleanJaTarget) {
         return { isCorrect: true };
       }
-      const normJaTarget = normalizeJapaneseForCompare(target);
+      const normJaTarget = normalizeJa ? normalizeJa(target) : cleanJaTarget.toLowerCase();
       if (normJaInput && normJaTarget && normJaInput === normJaTarget) {
         return { isCorrect: true };
       }

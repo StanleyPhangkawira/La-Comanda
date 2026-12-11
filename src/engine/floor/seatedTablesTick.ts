@@ -65,8 +65,10 @@ export function tickSeatedTables(
 
   const barTransitions: Array<{ leadSlotIndex: number; nextState: 'DIRTY' | 'EMPTY' }> = [];
 
-  ctx.slots = ctx.slots.map((slot) => {
-    if (isCounterBarCompanion(slot) || slot.state !== 'OCCUPIED' || !slot.party) return slot;
+  const slots = ctx.slots;
+  for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+    const slot = slots[slotIdx];
+    if (isCounterBarCompanion(slot) || slot.state !== 'OCCUPIED' || !slot.party) continue;
     let party = slot.party;
     const arch = ARCHETYPE_RULES[party.archetype];
 
@@ -134,11 +136,12 @@ export function tickSeatedTables(
         if (isCounterBarSlot(slot)) {
           barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
         }
-        return {
+        slots[slotIdx] = {
           ...slot,
           state: 'EMPTY' as const,
           party: null,
         };
+        continue;
       }
       party = {
         ...party,
@@ -187,7 +190,7 @@ export function tickSeatedTables(
       const nextTimer = party.phaseTimerSec - slowPatienceDt;
       if (nextTimer <= 0) {
         soundEvents.push(() => soundFX.playMenuDoneReading());
-        return {
+        slots[slotIdx] = {
           ...slot,
           party: {
             ...party,
@@ -198,8 +201,9 @@ export function tickSeatedTables(
             phaseTimerSec: 0,
           },
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
@@ -208,11 +212,13 @@ export function tickSeatedTables(
           phaseTimerSec: nextTimer,
         },
       };
+      continue;
     }
 
     if (party.phase === 'READY_TO_ORDER') {
       if (menuOpenNow && selectedSlotIndexNow === slot.slotIndex) {
-        return { ...slot, party };
+        if (party !== slot.party) slots[slotIdx] = { ...slot, party };
+        continue;
       }
       const drainRate = ctx.infinitePatience ? 0 : slowPatienceDt * effectiveDrainMultiplier;
       let timeLeft = party.secondsUntilHeartLoss - drainRate;
@@ -234,13 +240,14 @@ export function tickSeatedTables(
         if (isCounterBarSlot(slot)) {
           barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
         }
-        return {
+        slots[slotIdx] = {
           ...slot,
           state: 'EMPTY' as const,
           party: null,
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
@@ -250,13 +257,14 @@ export function tickSeatedTables(
           secondsUntilHeartLoss: timeLeft,
         },
       };
+      continue;
     }
 
     if (party.phase === 'EATING') {
       const nextTimer = party.phaseTimerSec - activeDeviceDt;
       if (nextTimer <= 0) {
         if (party.wantsDessert && !party.dessertServed) {
-          return {
+          slots[slotIdx] = {
             ...slot,
             party: {
               ...party,
@@ -268,6 +276,7 @@ export function tickSeatedTables(
               ),
             },
           };
+          continue;
         }
 
         const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
@@ -294,7 +303,7 @@ export function tickSeatedTables(
           );
         });
 
-        return {
+        slots[slotIdx] = {
           ...slot,
           party: {
             ...party,
@@ -304,14 +313,16 @@ export function tickSeatedTables(
             perCustomerPayment: perCust,
           },
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
           phaseTimerSec: nextTimer,
         },
       };
+      continue;
     }
 
     if (party.phase === 'WAITING_DESSERT') {
@@ -334,13 +345,14 @@ export function tickSeatedTables(
         if (isCounterBarSlot(slot)) {
           barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'EMPTY' });
         }
-        return {
+        slots[slotIdx] = {
           ...slot,
           state: 'EMPTY' as const,
           party: null,
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
@@ -348,6 +360,7 @@ export function tickSeatedTables(
           secondsUntilHeartLoss: timeLeft,
         },
       };
+      continue;
     }
 
     if (party.phase === 'EATING_DESSERT') {
@@ -382,7 +395,7 @@ export function tickSeatedTables(
           );
         });
 
-        return {
+        slots[slotIdx] = {
           ...slot,
           party: {
             ...party,
@@ -392,14 +405,16 @@ export function tickSeatedTables(
             perCustomerPayment: finalPerCust,
           },
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
           phaseTimerSec: nextTimer,
         },
       };
+      continue;
     }
 
     if (party.phase === 'CELEBRATING_PAYMENT') {
@@ -408,23 +423,27 @@ export function tickSeatedTables(
         if (isCounterBarSlot(slot)) {
           barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'DIRTY' });
         }
-        return {
+        slots[slotIdx] = {
           ...slot,
           state: 'DIRTY' as const,
           party: null,
         };
+        continue;
       }
-      return {
+      slots[slotIdx] = {
         ...slot,
         party: {
           ...party,
           phaseTimerSec: nextTimer,
         },
       };
+      continue;
     }
 
-    return { ...slot, party };
-  });
+    if (party !== slot.party) {
+      slots[slotIdx] = { ...slot, party };
+    }
+  }
 
   for (const tr of barTransitions) {
     ctx.slots = transitionBarGroupState(ctx.slots, tr.leadSlotIndex, tr.nextState);

@@ -1,6 +1,5 @@
 import { getActiveCourseId } from '../courses/activeCourse';
-import { generateGermanQuestionForStep } from '../courses/de/deQuestionEngine';
-import { generateJapaneseQuestionForStep } from '../courses/ja/jaQuestionEngine';
+import { getLoadedDeCourse, getLoadedJaCourse } from '../courses/courseBundles';
 import { DINER_DISH_LABELS } from '../data/lexicon';
 import {
   AdjectiveEntry,
@@ -66,24 +65,30 @@ export function generateQuestionForStep(
   const activeCourse = getActiveCourseId();
   const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
   if (activeCourse === 'de') {
-    return generateGermanQuestionForStep(
-      stepId,
-      filterMode,
-      levelNumber,
-      tracker,
-      tableCtx,
-      effectiveSrs
-    );
+    const bundle = getLoadedDeCourse();
+    if (bundle) {
+      return bundle.generateQuestionForStep(
+        stepId,
+        filterMode,
+        levelNumber,
+        tracker,
+        tableCtx,
+        effectiveSrs
+      );
+    }
   }
   if (activeCourse === 'ja') {
-    return generateJapaneseQuestionForStep(
-      stepId,
-      filterMode,
-      levelNumber,
-      tracker,
-      tableCtx,
-      effectiveSrs
-    );
+    const bundle = getLoadedJaCourse();
+    if (bundle) {
+      return bundle.generateQuestionForStep(
+        stepId,
+        filterMode,
+        levelNumber,
+        tracker,
+        tableCtx,
+        effectiveSrs
+      );
+    }
   }
   return pickNonRepeatingQuestion(
     `step_${stepId}`,

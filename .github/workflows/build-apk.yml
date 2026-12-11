@@ -83,15 +83,22 @@ jobs:
             echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
           fi
 
-      - name: Configure Landscape & Immersive Fullscreen
+      - name: Configure Landscape, High-Refresh-Rate & Immersive Fullscreen
         run: |
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustNothing"/' android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android:hardwareAccelerated' android/app/src/main/AndroidManifest.xml; then
+            sed -i 's/<application /<application android:hardwareAccelerated="true" /' android/app/src/main/AndroidManifest.xml
+          fi
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustNothing" android:hardwareAccelerated="true"/' android/app/src/main/AndroidManifest.xml
           sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item><item name="android:windowFullscreen">true</item>|' android/app/src/main/res/values/styles.xml
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           printf '%s\n' \
             'package com.thepass.game;' \
+            'import android.os.Build;' \
             'import android.os.Bundle;' \
+            'import android.view.Display;' \
+            'import android.view.View;' \
             'import android.view.WindowManager;' \
+            'import android.webkit.WebView;' \
             'import androidx.core.view.ViewCompat;' \
             'import androidx.core.view.WindowCompat;' \
             'import androidx.core.view.WindowInsetsCompat;' \
@@ -102,12 +109,46 @@ jobs:
             '    protected void onCreate(Bundle savedInstanceState) {' \
             '        super.onCreate(savedInstanceState);' \
             '        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);' \
+            '        enableHighRefreshRate();' \
+            '        configureWebViewHardwareLayer();' \
             '        hideSystemBars();' \
             '    }' \
             '    @Override' \
             '    public void onWindowFocusChanged(boolean hasFocus) {' \
             '        super.onWindowFocusChanged(hasFocus);' \
             '        if (hasFocus && !isKeyboardVisible()) hideSystemBars();' \
+            '    }' \
+            '    private void enableHighRefreshRate() {' \
+            '        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;' \
+            '        try {' \
+            '            Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R' \
+            '                ? getDisplay()' \
+            '                : getWindowManager().getDefaultDisplay();' \
+            '            if (display == null) return;' \
+            '            Display.Mode current = display.getMode();' \
+            '            Display.Mode best = current;' \
+            '            for (Display.Mode mode : display.getSupportedModes()) {' \
+            '                if (mode.getPhysicalWidth() == current.getPhysicalWidth()' \
+            '                    && mode.getPhysicalHeight() == current.getPhysicalHeight()' \
+            '                    && mode.getRefreshRate() > best.getRefreshRate()) {' \
+            '                    best = mode;' \
+            '                }' \
+            '            }' \
+            '            if (best.getModeId() != current.getModeId()) {' \
+            '                WindowManager.LayoutParams lp = getWindow().getAttributes();' \
+            '                lp.preferredDisplayModeId = best.getModeId();' \
+            '                getWindow().setAttributes(lp);' \
+            '            }' \
+            '        } catch (Throwable ignored) {}' \
+            '    }' \
+            '    private void configureWebViewHardwareLayer() {' \
+            '        try {' \
+            '            if (getBridge() != null && getBridge().getWebView() != null) {' \
+            '                WebView webView = getBridge().getWebView();' \
+            '                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);' \
+            '                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);' \
+            '            }' \
+            '        } catch (Throwable ignored) {}' \
             '    }' \
             '    private boolean isKeyboardVisible() {' \
             '        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());' \

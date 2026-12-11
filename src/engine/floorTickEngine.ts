@@ -214,20 +214,28 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   // Trigger Electricity Issue at a random moment between the 1st and last customer
   if (hasElectricityPanel && !nextTriggered && !nextOutage) {
     const spawnedPartiesPrev = Math.max(0, prev.totalTableParties - prev.pendingParties.length);
-    const occupiedPrev = prev.slots.filter((s) => s.state === 'OCCUPIED' && s.party);
+    let occupiedCountPrev = 0;
+    let firstOccupiedPartyPrev: CustomerParty | null = null;
+    for (let i = 0; i < prev.slots.length; i++) {
+      const s = prev.slots[i];
+      if (s.state === 'OCCUPIED' && s.party) {
+        occupiedCountPrev += 1;
+        if (!firstOccupiedPartyPrev) firstOccupiedPartyPrev = s.party;
+      }
+    }
     const hasLiveCustomersPrev =
-      prev.pendingParties.length > 0 || prev.waitingQueue.length > 0 || occupiedPrev.length > 0;
+      prev.pendingParties.length > 0 || prev.waitingQueue.length > 0 || occupiedCountPrev > 0;
 
     if (hasLiveCustomersPrev && spawnedPartiesPrev >= prev.electricityTriggerParty) {
       nextElectricityDelaySec -= dt;
       const isFinalTableClosing =
         prev.pendingParties.length === 0 &&
         prev.waitingQueue.length === 0 &&
-        occupiedPrev.length === 1 &&
-        (occupiedPrev[0].party?.phase === 'CELEBRATING_PAYMENT' ||
-          occupiedPrev[0].party?.phase === 'WAITING_DESSERT' ||
-          (occupiedPrev[0].party?.phase === 'EATING' &&
-            (occupiedPrev[0].party?.phaseTimerSec ?? 99) <= 1.2));
+        occupiedCountPrev === 1 &&
+        (firstOccupiedPartyPrev?.phase === 'CELEBRATING_PAYMENT' ||
+          firstOccupiedPartyPrev?.phase === 'WAITING_DESSERT' ||
+          (firstOccupiedPartyPrev?.phase === 'EATING' &&
+            (firstOccupiedPartyPrev?.phaseTimerSec ?? 99) <= 1.2));
       if (nextElectricityDelaySec <= 0 || isFinalTableClosing) {
         nextOutage = true;
         nextTriggered = true;
@@ -250,23 +258,26 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   const nextElapsedShiftSec = prev.elapsedShiftSec + activeDeviceDt;
 
   let nextAngry = prev.angryDepartures;
-  const nextSlots = prev.slots.map((s) => ({ ...s }));
-  let nextWaiting = [...prev.waitingQueue];
-  let nextPending = [...prev.pendingParties];
+  const nextSlots = prev.slots.slice();
+  let nextWaiting = prev.waitingQueue;
+  let nextPending = prev.pendingParties;
   let nextSpawnTimer = prev.spawnTimerSec;
-  const nextFloatingPopups = tickFloatingPopups(prev.floatingPopups, dt);
-  const nextSmokePuffs = tickSmokePuffs(prev.smokePuffs, dt);
+  const nextFloatingPopups =
+    prev.floatingPopups.length > 0 ? tickFloatingPopups(prev.floatingPopups, dt) : [];
+  const nextSmokePuffs =
+    prev.smokePuffs.length > 0 ? tickSmokePuffs(prev.smokePuffs, dt) : [];
   const nextFloorTapRing =
     prev.floorTapRing && prev.floorTapRing.elapsedSec + dt < prev.floorTapRing.durationSec
       ? { ...prev.floorTapRing, elapsedSec: prev.floorTapRing.elapsedSec + dt }
       : null;
-  const nextPassSlots: Array<CookingTicket | null> = prev.passSlots.map((t) =>
-    t ? { ...t } : null
-  );
-  let nextActionChain = {
-    ...prev.actionChain,
-    visibleSec: Math.max(0, prev.actionChain.visibleSec - dt),
-  };
+  const nextPassSlots: Array<CookingTicket | null> = prev.passSlots.slice();
+  let nextActionChain =
+    prev.actionChain.visibleSec > 0
+      ? {
+          ...prev.actionChain,
+          visibleSec: Math.max(0, prev.actionChain.visibleSec - dt),
+        }
+      : prev.actionChain;
 
   const effectiveTopology =
     topologyOverride ??
@@ -349,14 +360,17 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       bellGlowSec: Math.max(0, prev.chef.bellGlowSec - dt),
       activeOrder: prev.chef.activeOrder ? { ...prev.chef.activeOrder } : null,
       carryingOrder: prev.chef.carryingOrder ? { ...prev.chef.carryingOrder } : null,
-      orderQueue: prev.chef.orderQueue.map((t) => ({ ...t })),
+      orderQueue:
+        prev.chef.orderQueue.length > 0
+          ? prev.chef.orderQueue.map((t) => ({ ...t }))
+          : [],
     },
     inLevelUpgrades: prev.inLevelUpgrades,
     server: {
       ...prev.server,
-      heldTrays: [...prev.server.heldTrays],
-      waypoints: [...prev.server.waypoints],
-      taskQueue: [...prev.server.taskQueue],
+      heldTrays: prev.server.heldTrays.length > 0 ? prev.server.heldTrays.slice() : [],
+      waypoints: prev.server.waypoints.length > 0 ? prev.server.waypoints.slice() : [],
+      taskQueue: prev.server.taskQueue.length > 0 ? prev.server.taskQueue.slice() : [],
       cameraFlashSec: Math.max(0, prev.server.cameraFlashSec - dt),
     },
     floatingPopups: nextFloatingPopups,
@@ -383,7 +397,10 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     awningExtendedSec: prev.awningExtendedSec,
     awningCooldownSec: prev.awningCooldownSec,
     pendingPhoneCalls: prev.pendingPhoneCalls,
-    phoneTriggerMilestones: prev.phoneTriggerMilestones.map((m) => ({ ...m })),
+    phoneTriggerMilestones:
+      prev.phoneTriggerMilestones.length > 0
+        ? prev.phoneTriggerMilestones.map((m) => ({ ...m }))
+        : [],
     activePhoneCall: prev.activePhoneCall ? { ...prev.activePhoneCall } : null,
     packagingSlot: prev.packagingSlot ? { ...prev.packagingSlot } : null,
     skippedPhoneCalls: 0,
@@ -449,8 +466,14 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       phoneTriggerMilestones: ctx.phoneTriggerMilestones,
       activePhoneCall: ctx.activePhoneCall,
       packagingSlot: ctx.packagingSlot,
-      floatingPopups: ctx.floatingPopups,
-      smokePuffs: ctx.smokePuffs,
+      floatingPopups:
+        ctx.floatingPopups.length === 0 && prev.floatingPopups.length === 0
+          ? prev.floatingPopups
+          : ctx.floatingPopups,
+      smokePuffs:
+        ctx.smokePuffs.length === 0 && prev.smokePuffs.length === 0
+          ? prev.smokePuffs
+          : ctx.smokePuffs,
       floorTapRing: nextFloorTapRing,
       passSlots: ctx.passSlots,
       server: ctx.server,

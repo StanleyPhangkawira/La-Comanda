@@ -2,9 +2,17 @@ import { DOMAIN_LABELS } from '../data/vocabCatalog';
 import { AlmanacSentenceExample, AlmanacVerbTable } from '../data/almanacVerbData';
 import type { AlmanacFormEntry, AlmanacWordDetails } from '../data/almanacDetails';
 import { VocabItem } from '../types/game';
-import { DE_VERBS, DeVerbEntry } from './de/deVocabData';
+import type { DeVerbEntry } from './de/deVocabData';
+import { getLoadedDeCourse } from './courseBundles';
 
-const DE_VERB_BY_ID = new Map<string, DeVerbEntry>(DE_VERBS.map((v) => [v.id, v]));
+let cachedDeVerbById: Map<string, DeVerbEntry> | null = null;
+function getDeVerbById(): Map<string, DeVerbEntry> {
+  if (cachedDeVerbById) return cachedDeVerbById;
+  const verbs = getLoadedDeCourse()?.verbs;
+  if (!verbs) return new Map();
+  cachedDeVerbById = new Map<string, DeVerbEntry>(verbs.map((v) => [v.id, v]));
+  return cachedDeVerbById;
+}
 
 function buildGermanVerbTable(v: DeVerbEntry): AlmanacVerbTable {
   const aux = v.perfektAux === 'sein' ? 'ist' : 'hat';
@@ -118,7 +126,7 @@ export function buildNonSpanishWordDetails(
       forms.push({ label: 'Article / Gender', value: genderLabel });
       usageTip = `German nouns are always capitalized. Memorize "${art}" together with "${item.headword.replace(/^(der|die|das)\s+/i, '')}" to master cases (Nominative, Accusative, Dative).`;
     } else if (item.wordType === 'verb') {
-      const deVerb = DE_VERB_BY_ID.get(item.id);
+      const deVerb = getDeVerbById().get(item.id);
       if (deVerb) {
         verbTable = buildGermanVerbTable(deVerb);
         forms.push({ label: 'Präteritum', value: deVerb.prateritum });

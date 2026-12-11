@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { BistroUpgradeId, PlayerProgressState } from '../types/game';
 import { BISTRO_UPGRADES } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
-import { Coins, Gem, Sparkles, Check, SlidersHorizontal } from 'lucide-react';
+import { Sparkles, Check, SlidersHorizontal } from 'lucide-react';
+import { CUSTOM_SHOP_UPGRADE_ART, GameArtIcon } from '../utils/customGameAssets';
 import { DiamondShopSection } from './DiamondShopSection';
 
 interface BistroShopPanelProps {
@@ -38,7 +39,7 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
                 : 'text-[#E8D8C0] hover:text-white'
             }`}
           >
-            <Coins className="w-3.5 h-3.5" />
+            <GameArtIcon name="coin" className="w-4 h-4" />
             <span>Tips Upgrades</span>
           </button>
           <button
@@ -53,7 +54,7 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
                 : 'text-[#BAE6FD] hover:text-white'
             }`}
           >
-            <Gem className="w-3.5 h-3.5" />
+            <GameArtIcon name="diamond" className="w-4 h-4" />
             <span>Diamond Shop ({progress.diamonds || 0})</span>
           </button>
         </div>
@@ -92,33 +93,50 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
                 : 'w-[74vw] max-w-[260px] shrink-0 snap-start desktop:w-auto desktop:max-w-none desktop:shrink'
             } rounded-xl desktop:rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-2.5 desktop:gap-3 min-w-0`}
           >
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display font-bold text-sm desktop:text-lg text-[#2A1824] leading-tight truncate">
-                  {spec.name}
-                </h3>
-                <div
-                  className="flex items-center gap-1 shrink-0"
-                  aria-label={`Owned ${ownedLevel} of ${spec.maxLevel}`}
-                >
-                  {[1, 2, 3, 4, 5].map((pip) => (
-                    <span
-                      key={pip}
-                      className={`w-2 h-2 desktop:w-2.5 desktop:h-2.5 rounded-full ${
-                        activeLevel >= pip
-                          ? 'bg-gradient-to-b from-[#4FD1B8] to-[#2E856E] shadow-[0_1.5px_0_#17473B]'
-                          : ownedLevel >= pip
-                          ? 'bg-[#F7BA55]/60 ring-1 ring-[#9A571A]/50'
-                          : 'bg-[#E5D7C0] shadow-[inset_0_1px_2px_rgba(42,24,36,0.2)]'
-                      }`}
-                    />
-                  ))}
+            <div className="space-y-2 min-w-0">
+              <div className="flex items-start gap-2.5">
+                <div className="relative w-14 h-14 desktop:w-16 desktop:h-16 rounded-xl desktop:rounded-2xl overflow-hidden bg-[#24121D] border-2 border-[#492C3C] shadow-[0_3px_0_#2A1824,inset_0_1px_0_rgba(255,255,255,0.18)] shrink-0">
+                  <img
+                    src={CUSTOM_SHOP_UPGRADE_ART[spec.id]}
+                    alt={spec.name}
+                    decoding="async"
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover select-none"
+                  />
+                  <span className="absolute bottom-0.5 right-0.5 px-1 py-[1px] rounded bg-[#2A1824]/90 text-[#FDE68A] font-mono font-extrabold text-[9px] leading-none">
+                    Lv.{activeLevel}
+                  </span>
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <h3 className="font-display font-bold text-sm desktop:text-base text-[#2A1824] leading-tight truncate">
+                      {spec.name}
+                    </h3>
+                  </div>
+                  <div
+                    className="flex items-center gap-1"
+                    aria-label={`Owned ${ownedLevel} of ${spec.maxLevel}`}
+                  >
+                    {[1, 2, 3, 4, 5].map((pip) => (
+                      <span
+                        key={pip}
+                        className={`w-2 h-2 desktop:w-2.5 desktop:h-2.5 rounded-full ${
+                          activeLevel >= pip
+                            ? 'bg-gradient-to-b from-[#4FD1B8] to-[#2E856E] shadow-[0_1.5px_0_#17473B]'
+                            : ownedLevel >= pip
+                            ? 'bg-[#F7BA55]/60 ring-1 ring-[#9A571A]/50'
+                            : 'bg-[#E5D7C0] shadow-[inset_0_1px_2px_rgba(42,24,36,0.2)]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[11px] desktop:text-xs font-semibold text-[#5E3E4D] leading-snug line-clamp-2">
+                    {spec.description}
+                  </p>
                 </div>
               </div>
-
-              <p className="text-[11px] desktop:text-xs font-semibold text-[#5E3E4D] leading-snug">
-                {spec.description}
-              </p>
 
               <div className="text-[11px] desktop:text-xs font-mono font-bold text-[#2E856E] flex items-center gap-1.5 pt-0.5">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -188,7 +206,7 @@ export const BistroShopPanel: React.FC<BistroShopPanelProps> = ({
                   </>
                 ) : (
                   <>
-                    <Coins className="w-4 h-4 shrink-0" />
+                    <GameArtIcon name="coin" className="w-4 h-4" />
                     <span className="truncate">
                       Buy Lv.{ownedLevel + 1} · {nextCost.toLocaleString()} Tips
                     </span>

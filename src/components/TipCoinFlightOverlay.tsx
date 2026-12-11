@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { soundFX } from '../utils/sound';
+import { subscribeMasterFrame } from '../utils/masterFrameLoop';
 
 export interface TipCoinSpawnEventDetail {
   id: string;
@@ -53,16 +54,26 @@ export const TipCoinFlightOverlay: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const coinsRef = useRef<ActiveFlyingCoin[]>([]);
   const sparklesRef = useRef<ActiveSparkle[]>([]);
-  const rafRef = useRef<number>(0);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let seq = 0;
     let lastTs = performance.now();
+    let cachedTarget: { x: number; y: number } | null = null;
+
+    const refreshTarget = () => {
+      cachedTarget = findVisibleTipJarCenter();
+    };
+
+    const stopLoop = () => {
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+    };
 
     const ensureLoop = () => {
-      if (rafRef.current) return;
+      if (unsubscribeRef.current) return;
       lastTs = performance.now();
-      rafRef.current = window.requestAnimationFrame(tick);
+      unsubscribeRef.current = subscribeMasterFrame('OVERLAY', tick);
     };
 
     const tick = (now: number) => {
@@ -73,7 +84,8 @@ export const TipCoinFlightOverlay: React.FC = () => {
       const sparkles = sparklesRef.current;
 
       if (root) {
-        const target = findVisibleTipJarCenter();
+        if (!cachedTarget) refreshTarget();
+        const target = cachedTarget ?? { x: window.innerWidth * 0.52, y: window.innerHeight - 44 };
         const children = root.children;
         let nodeIdx = 0;
 
@@ -153,16 +165,15 @@ export const TipCoinFlightOverlay: React.FC = () => {
         }
       }
 
-      if (coins.length > 0 || sparkles.length > 0) {
-        rafRef.current = window.requestAnimationFrame(tick);
-      } else {
-        rafRef.current = 0;
+      if (coins.length === 0 && sparkles.length === 0) {
+        stopLoop();
       }
     };
 
     const onSpawn = (ev: Event) => {
       const detail = (ev as CustomEvent<TipCoinSpawnEventDetail>).detail;
       if (!detail) return;
+      refreshTarget();
       const baseDelay = Math.max(0, detail.initialDelaySec ?? 0);
       const count = Math.max(2, Math.min(6, detail.coins || 4));
       for (let i = 0; i < count; i++) {
@@ -201,12 +212,11 @@ export const TipCoinFlightOverlay: React.FC = () => {
     };
 
     window.addEventListener('la-comanda-tip-spawn', onSpawn);
+    window.addEventListener('resize', refreshTarget, { passive: true });
     return () => {
       window.removeEventListener('la-comanda-tip-spawn', onSpawn);
-      if (rafRef.current) {
-        window.cancelAnimationFrame(rafRef.current);
-        rafRef.current = 0;
-      }
+      window.removeEventListener('resize', refreshTarget);
+      stopLoop();
     };
   }, []);
 

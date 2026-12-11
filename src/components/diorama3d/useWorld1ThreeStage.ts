@@ -175,6 +175,7 @@ export function useWorld1ThreeStage({
       orbitCameraRef,
       controls: mounted.controls,
       pbrRig: mounted.pbrRig,
+      ensureEditorManagers: mounted.ensureEditorManagers,
       allowOrbitRef,
       onOrbitChangeRef,
       sceneSnapshotRef,

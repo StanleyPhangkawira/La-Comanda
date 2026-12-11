@@ -6,7 +6,7 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { GameScreen, PlayerProgressState, StudyHubTab } from './types/game';
 import { CourseId, useActiveCourse } from './courses/activeCourse';
-import { getCourseCampaignLevels } from './courses/courseRegistry';
+import { ensureCourseLoaded, getCourseCampaignLevels } from './courses/courseRegistry';
 import { loadProgressState } from './utils/progressStorage';
 import { usePlaytestShiftSettings } from './hooks/usePlaytestShiftSettings';
 import { useScreenTransition } from './hooks/useScreenTransition';
@@ -14,8 +14,9 @@ import { useCampaignShiftController } from './hooks/useCampaignShiftController';
 import { ShiftProvider } from './state/shift/ShiftProvider';
 import { AppNonShiftScreens } from './components/AppNonShiftScreens';
 import { ScreenTransitionOverlay } from './components/ScreenTransitionOverlay';
+const loadPlayingShiftStage = () => import('./components/PlayingShiftStage');
 const PlayingShiftStage = lazy(() =>
-  import('./components/PlayingShiftStage').then((m) => ({ default: m.PlayingShiftStage }))
+  loadPlayingShiftStage().then((m) => ({ default: m.PlayingShiftStage }))
 );
 import { useFirebaseAuth } from './firebase/FirebaseAuthContext';
 import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
@@ -77,8 +78,33 @@ export default function App() {
     }
   }, [lastHydration, activeCourse]);
 
-  const handleSelectCourse = (nextCourse: CourseId) => {
+  const courseSwitchSeqRef = useRef(0);
+  const shiftPrefetchedRef = useRef(false);
+
+  // Warm the lazy 3D shift chunk during browser idle time on menu screens so Start Shift is instant
+  useEffect(() => {
+    if (screen === 'PLAYING' || shiftPrefetchedRef.current) return;
+    shiftPrefetchedRef.current = true;
+    const prefetch = () => {
+      void loadPlayingShiftStage();
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(prefetch, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 900);
+    return () => window.clearTimeout(timer);
+  }, [screen]);
+
+  const handleSelectCourse = async (nextCourse: CourseId) => {
     if (nextCourse === activeCourse) return;
+    const seq = ++courseSwitchSeqRef.current;
+    await ensureCourseLoaded(nextCourse);
+    if (seq !== courseSwitchSeqRef.current) return;
     setActiveCourse(nextCourse);
     const nextProgress = loadProgressState(nextCourse);
     setProgress(nextProgress);

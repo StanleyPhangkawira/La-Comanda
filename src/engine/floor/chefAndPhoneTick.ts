@@ -228,9 +228,17 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
     !electricityOutage
   ) {
     const spawnedPartiesNow = Math.max(0, totalTableParties - pendingParties.length);
-    const occupiedNow = slots.filter((s) => s.state === 'OCCUPIED' && s.party);
+    let occupiedCountNow = 0;
+    let lastParty: (typeof slots)[number]['party'] = null;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      if (s.state === 'OCCUPIED' && s.party) {
+        occupiedCountNow += 1;
+        if (!lastParty) lastParty = s.party;
+      }
+    }
     const hasLiveDineIn =
-      pendingParties.length > 0 || waitingQueue.length > 0 || occupiedNow.length > 0;
+      pendingParties.length > 0 || waitingQueue.length > 0 || occupiedCountNow > 0;
 
     if (!hasLiveDineIn) {
       ctx.skippedPhoneCalls = ctx.pendingPhoneCalls;
@@ -240,11 +248,10 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
       const milestone = ctx.phoneTriggerMilestones[0];
       if (milestone && spawnedPartiesNow >= milestone.afterParty) {
         milestone.delaySec -= spawnDt;
-        const lastParty = occupiedNow[0]?.party;
         const isLastCustomerClosing =
           pendingParties.length === 0 &&
           waitingQueue.length === 0 &&
-          occupiedNow.length <= 1 &&
+          occupiedCountNow <= 1 &&
           (!lastParty ||
             lastParty.phase === 'CELEBRATING_PAYMENT' ||
             lastParty.phase === 'WAITING_DESSERT' ||

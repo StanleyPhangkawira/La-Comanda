@@ -78,6 +78,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const lastCloudFingerprintRef = useRef<Partial<Record<CourseId, string>>>({});
   const pendingWritesRef = useRef<Partial<Record<CourseId, PlayerProgressState>>>({});
   const debounceTimerRef = useRef<number | null>(null);
+  const syncingIndicatorTimerRef = useRef<number | null>(null);
   const hydrationRevRef = useRef(0);
   const userRef = useRef<User | null>(null);
   const profileReadyUidRef = useRef<string | null>(null);
@@ -107,6 +108,10 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (debounceTimerRef.current !== null) {
       window.clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
+    }
+    if (syncingIndicatorTimerRef.current !== null) {
+      window.clearTimeout(syncingIndicatorTimerRef.current);
+      syncingIndicatorTimerRef.current = null;
     }
     const currentUser = userRef.current;
     if (!currentUser || profileReadyUidRef.current !== currentUser.uid) return;
@@ -139,7 +144,13 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
       if (lastCloudFingerprintRef.current[courseId] === nextFp) return;
 
       pendingWritesRef.current[courseId] = state;
-      setSyncStatus('syncing');
+      // Defer state update out of any synchronous setProgress(prev => saveProgressState(...)) updater
+      if (syncingIndicatorTimerRef.current === null) {
+        syncingIndicatorTimerRef.current = window.setTimeout(() => {
+          syncingIndicatorTimerRef.current = null;
+          setSyncStatus('syncing');
+        }, 0);
+      }
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
       }
@@ -151,7 +162,20 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   // Listen to every local progress save and debounce cloud push
-  useEffect(() => subscribeProgressSaved(scheduleCloudPush), [scheduleCloudPush]);
+  useEffect(() => {
+    const unsubscribe = subscribeProgressSaved(scheduleCloudPush);
+    return () => {
+      unsubscribe();
+      if (syncingIndicatorTimerRef.current !== null) {
+        window.clearTimeout(syncingIndicatorTimerRef.current);
+        syncingIndicatorTimerRef.current = null;
+      }
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [scheduleCloudPush]);
 
   // Flush pending saves when the user hides or leaves the tab
   useEffect(() => {

@@ -58,6 +58,7 @@ export interface World1FloorZones3DHandle {
     rugThemeOverride?: Diorama2DThemeSpec | null;
     waitingThemeOverride?: Diorama2DThemeSpec | null;
   }) => void;
+  getTextureRevision?: () => number;
   dispose: () => void;
 }
 
@@ -183,6 +184,7 @@ export function buildWorld1FloorZones3D(options: {
   let rugSignal = { cancelled: false };
   let waitingSignal = { cancelled: false };
   let disposed = false;
+  let textureRev = 0;
 
   const bakeRugIfNeeded = (
     isFloorUpgraded: boolean,
@@ -238,6 +240,7 @@ export function buildWorld1FloorZones3D(options: {
         rugMat.needsUpdate = true;
         prev?.dispose();
         rugMesh.visible = true;
+        textureRev += 1;
         onTextureApplied?.();
       },
       sig
@@ -303,6 +306,7 @@ export function buildWorld1FloorZones3D(options: {
         waitingMat.needsUpdate = true;
         prev?.dispose();
         waitingMesh.visible = true;
+        textureRev += 1;
         onTextureApplied?.();
       },
       sig
@@ -372,11 +376,13 @@ export function buildWorld1FloorZones3D(options: {
     const [waitWx, , waitWz] = canonToWorld3D(qX, WAITING_BASE_CY + tyOff, 0);
     waitingMesh.position.set(waitWx, 1.1, waitWz);
     bakeWaitingIfNeeded(isCarpetUpgraded, waitingThemeOverride ?? theme, waitingSlotY);
+    textureRev += 1;
   };
 
   return {
     group,
     syncLayout,
+    getTextureRevision: () => textureRev,
     dispose: () => {
       disposed = true;
       rugSignal.cancelled = true;

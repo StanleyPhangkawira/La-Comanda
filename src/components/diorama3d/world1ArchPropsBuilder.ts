@@ -25,6 +25,7 @@ import {
 } from './world1StylizedLightingOverlay';
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
 import type { WorldArchPluginHandle } from '../../worlds/worldVisualTypes';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface World1ArchPropsUpdateState {
   isDecorUpgraded: boolean;
@@ -345,7 +346,22 @@ export function buildWorld1ArchProps(
     Boolean(customArchHandle)
   );
 
+  // Batch static sub-groups (planters, range hood, porcelain plates) by material to slash arch draw calls
+  for (let i = 0; i < group.children.length; i++) {
+    const child = group.children[i];
+    if (
+      child.name.startsWith('planter_3d_') ||
+      child.name === 'cocina_range_hood' ||
+      child.name.startsWith('back_plate_')
+    ) {
+      mergeStaticMeshesByMaterial(child, trackGeo);
+    }
+  }
+
   let lastDoorOpen: boolean | null = null;
+  let lastDecorUpgraded: boolean | null = null;
+  let lastBulbOutage: boolean | null = null;
+  let lastBulbBoost = -1;
 
   const update = ({
     isDecorUpgraded,
@@ -353,9 +369,12 @@ export function buildWorld1ArchProps(
     isOutage,
     elapsedSec,
   }: World1ArchPropsUpdateState) => {
-    upgradedNodes.forEach((n) => {
-      n.visible = isDecorUpgraded;
-    });
+    if (lastDecorUpgraded !== isDecorUpgraded) {
+      lastDecorUpgraded = isDecorUpgraded;
+      for (let i = 0; i < upgradedNodes.length; i++) {
+        upgradedNodes[i].visible = isDecorUpgraded;
+      }
+    }
     customArchHandle?.update?.({ isDecorUpgraded, doorOpen, isOutage, elapsedSec });
 
     if (lastDoorOpen !== doorOpen) {
@@ -364,7 +383,8 @@ export function buildWorld1ArchProps(
       doorSignMat.needsUpdate = true;
     }
 
-    sconceGlowMats.forEach((m, idx) => {
+    for (let idx = 0; idx < sconceGlowMats.length; idx++) {
+      const m = sconceGlowMats[idx];
       if (typeof m.userData.baseOpacity !== 'number') {
         m.userData.baseOpacity = m.opacity;
       }
@@ -372,42 +392,52 @@ export function buildWorld1ArchProps(
       const baseOp = typeof lookOverride === 'number' ? lookOverride : (m.userData.baseOpacity as number);
       if (baseOp <= 0.005) {
         m.opacity = 0;
-        return;
+        continue;
       }
       const localBreath = Math.sin(elapsedSec * 2.1 + idx * 0.9) * 0.02;
       m.opacity = isOutage ? 0.05 : Math.max(0.02, baseOp + localBreath);
-    });
-    sconcePointLights.forEach((pt, idx) => {
+    }
+    for (let idx = 0; idx < sconcePointLights.length; idx++) {
+      const pt = sconcePointLights[idx];
       if (typeof pt.userData.baseIntensity !== 'number') {
         pt.userData.baseIntensity = pt.intensity;
       }
       const baseInt = pt.userData.baseIntensity as number;
       const pulse = 1 + Math.sin(elapsedSec * 2.1 + idx * 0.9) * 0.04;
       pt.intensity = isOutage ? 0.08 : baseInt * pulse;
-    });
-    sconceBulbMats.forEach((m) => {
-      if (isOutage) {
-        m.color.setHex(0x6b5b4b);
-      } else if (mats.stylizedPbr) {
-        const boost = (m.userData.lookBulbBoost as number | undefined) ?? 1.65;
-        m.color.setRGB(boost, boost * 0.9, boost * 0.62);
-      } else {
-        m.color.setHex(0xfef9c3);
+    }
+    const firstBoost =
+      (sconceBulbMats[0]?.userData.lookBulbBoost as number | undefined) ?? 1.65;
+    if (lastBulbOutage !== isOutage || lastBulbBoost !== firstBoost) {
+      lastBulbOutage = isOutage;
+      lastBulbBoost = firstBoost;
+      for (let i = 0; i < sconceBulbMats.length; i++) {
+        const m = sconceBulbMats[i];
+        if (isOutage) {
+          m.color.setHex(0x6b5b4b);
+        } else if (mats.stylizedPbr) {
+          const boost = (m.userData.lookBulbBoost as number | undefined) ?? 1.65;
+          m.color.setRGB(boost, boost * 0.9, boost * 0.62);
+        } else {
+          m.color.setHex(0xfef9c3);
+        }
       }
-    });
+    }
 
     const winPulseOffset = Math.sin(elapsedSec * 0.8) * 0.018;
-    windowHaloMats.forEach((m) => {
+    for (let i = 0; i < windowHaloMats.length; i++) {
+      const m = windowHaloMats[i];
       const lookOp = m.userData.lookOpacity as number | undefined;
       const baseOp = typeof lookOp === 'number' ? lookOp : mats.stylizedPbr ? 0.24 : 0.22;
       m.opacity = baseOp <= 0.005 ? 0 : Math.max(0, baseOp + winPulseOffset);
-    });
+    }
     const beamPulseOffset = Math.sin(elapsedSec * 0.7) * 0.012;
-    windowBeamMats.forEach((m) => {
+    for (let i = 0; i < windowBeamMats.length; i++) {
+      const m = windowBeamMats[i];
       const lookOp = m.userData.lookOpacity as number | undefined;
-      const baseOp = typeof lookOp === 'number' ? lookOp : mats.stylizedPbr ? 0.14 : 0.14;
+      const baseOp = typeof lookOp === 'number' ? lookOp : 0.14;
       m.opacity = isOutage ? 0.04 : baseOp <= 0.005 ? 0 : Math.max(0, baseOp + beamPulseOffset);
-    });
+    }
   };
 
   const dispose = () => {

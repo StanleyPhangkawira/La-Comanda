@@ -1,12 +1,20 @@
 import React from 'react';
 import { LevelIntroBrief } from '../engine/levelIntroBriefs';
-import { ServerWorkerSVG } from './VoxelCustomerSVG';
 import { Sparkles, Users, BookOpen, LayoutGrid, ChevronRight } from 'lucide-react';
 import { soundFX } from '../utils/sound';
+import { CUSTOM_PORTRAIT_ART, CustomPortraitKey } from '../utils/customGameAssets';
 
 interface ServerBriefingBubbleProps {
   brief: LevelIntroBrief;
   onAdvance: () => void;
+}
+
+function resolveBriefPortraitKey(brief: LevelIntroBrief): CustomPortraitKey {
+  const hay = `${brief.badge} ${brief.headline} ${brief.speech}`.toLowerCase();
+  if (hay.includes('stylist') || hay.includes('makeover') || hay.includes('candle')) return 'stylist';
+  if (hay.includes('critic') || hay.includes('rosette')) return 'critic';
+  if (hay.includes('chef') || hay.includes('kitchen') || hay.includes('skillet')) return 'chef';
+  return 'server';
 }
 
 export const ServerBriefingBubble: React.FC<ServerBriefingBubbleProps> = ({
@@ -17,6 +25,7 @@ export const ServerBriefingBubble: React.FC<ServerBriefingBubbleProps> = ({
     soundFX.playUiClick();
     onAdvance();
   };
+  const portraitKey = resolveBriefPortraitKey(brief);
 
   return (
     <div
@@ -27,19 +36,19 @@ export const ServerBriefingBubble: React.FC<ServerBriefingBubbleProps> = ({
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 desktop:p-6 cursor-pointer select-none"
     >
       <div className="max-w-lg w-full flex flex-col sm:flex-row items-center sm:items-end gap-3 desktop:gap-4 animate-customer-pop">
-        {/* Server Portrait Character */}
+        {/* Hand-Painted Bistro Character Portrait */}
         <div className="shrink-0 flex flex-col items-center">
-          <div className="w-20 h-20 desktop:w-28 desktop:h-28 rounded-3xl bg-gradient-to-b from-[#492C3C] to-[#2E1A26] shadow-[0_6px_0_#1A0D14,inset_0_2px_0_rgba(255,255,255,0.14)] flex items-center justify-center p-1">
-            <svg viewBox="-36 -48 72 86" className="w-full h-full overflow-visible">
-              <ServerWorkerSVG
-                x={0}
-                y={6}
-                direction="down"
-                isMoving={false}
-                heldTrays={[]}
-                isTakingPhoto={false}
+          <div className="w-24 h-24 desktop:w-32 desktop:h-32 rounded-3xl bg-gradient-to-b from-[#FDE68A] via-[#D99B4E] to-[#6B3A26] p-1 shadow-[0_6px_0_#1A0D14,0_14px_24px_rgba(0,0,0,0.45)]">
+            <div className="w-full h-full rounded-[20px] overflow-hidden bg-[#2E1A26] ring-2 ring-[#2A1824]">
+              <img
+                src={CUSTOM_PORTRAIT_ART[portraitKey]}
+                alt="Bistro staff portrait"
+                decoding="async"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover select-none"
               />
-            </svg>
+            </div>
           </div>
         </div>
 

@@ -1,40 +1,27 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import {
-  Diorama2DThemeId,
-  getDioramaThemeById,
-  getDioramaThemeForWorld,
-} from '../../diorama2d/diorama2dThemes';
+import { Diorama2DThemeId } from '../../diorama2d/diorama2dThemes';
 import { DioramaRoomSize } from '../../diorama2d/dioramaPerspective';
 import type { CustomRoomLayout } from '../../../utils/customRoomLayout';
 import type { CustomRoomShape } from '../../../utils/roomCustomizationTypes';
-import {
-  buildFloorTopologyContext,
-  FloorTopologyContext,
-  isExperimentalWorldThemeId,
-} from '../../../engine/floorTopology';
-import { resolveCanonicalFloorSlabs } from '../../../utils/editor/floorSlabModel';
-import { syncArchPropsDecorZones } from '../world1DecorZoneSync';
-import { WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
-import { PbrLightingRigHandle } from '../pbrLightingRig';
+import type { FloorTopologyContext } from '../../../engine/floorTopology';
+import type { PbrLightingRigHandle } from '../pbrLightingRig';
 import type { FloorSimStore } from '../../../state/floorSimStore';
 import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
+import { subscribeMasterFrame } from '../../../utils/masterFrameLoop';
 import {
-  syncStageEditorPostFrame,
-  syncStageEditorPreFrame,
-} from './stageEditorSyncHelper';
-import {
-  computeTableShadowSignature,
   createRealTime3DMoverTrackerState,
-  resolveDefaultFloorSwatchId,
   scheduleGpuFenceFrame,
   stepOrbitKeyboardPan,
-  syncStageActorsFrame,
-  syncStageWallPanelsAndCutaways,
 } from './stageTickHelpers';
+import { StageSceneSyncCache, syncStageSceneFrame } from './stageSceneSyncFrame';
 import { ActiveStageHandles, IS_SOFTWARE_GL, World1LiveSceneSnapshot } from './stageTypes';
 import type { StagePostProcessingHandle } from './stagePostProcessing';
 import { createRoomLookLiveTracker } from '../roomLookLiveApplier';
+import { createAdaptiveGpuGovernor } from './adaptiveGpuGovernor';
+import { createStaticBackdropCache } from './staticBackdropCache';
+import { getRoomLookRevision } from '../../../state/roomLookStore';
+import { getDevicePerfProfile } from '../../../utils/devicePerfTier';
 
 export interface StartStageTickLoopParams {
   scene: THREE.Scene;
@@ -44,6 +31,7 @@ export interface StartStageTickLoopParams {
   orbitCameraRef: React.RefObject<THREE.PerspectiveCamera>;
   controls: OrbitControls;
   pbrRig: PbrLightingRigHandle;
+  ensureEditorManagers?: () => void;
   allowOrbitRef: React.RefObject<boolean>;
   onOrbitChangeRef: React.RefObject<() => void>;
   sceneSnapshotRef: React.RefObject<World1LiveSceneSnapshot>;
@@ -65,7 +53,9 @@ export interface StartStageTickLoopParams {
 }
 
 /**
- * Starts the 60fps Three.js stage tick & render loop with GPU-fence throttling on Software WebGL.
+ * Starts the 60–120fps Three.js stage tick & render loop on the unified master frame
+ * scheduler (`RENDER` phase, right after simulation and camera pan) with GPU-fence
+ * throttling preserved on Software WebGL.
  */
 export function startStageTickLoop(params: StartStageTickLoopParams): () => void {
   const {
@@ -76,6 +66,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     orbitCameraRef,
     controls,
     pbrRig,
+    ensureEditorManagers,
     allowOrbitRef,
     onOrbitChangeRef,
     sceneSnapshotRef,
@@ -97,35 +88,45 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
   } = params;
 
   let disposed = false;
-  let timerId = 0;
+  let swTimerId = 0;
+  let unsubscribeMaster: (() => void) | null = null;
   const startMs = performance.now();
+  let prevFrameMs = startMs;
   let prevElapsedSec = 0;
   const cachedMaxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const lookTracker = createRoomLookLiveTracker();
-  let cachedFloorSlabsKey = '';
-  let cachedFloorSlabs: ReturnType<typeof resolveCanonicalFloorSlabs> | undefined;
-  let lastArchDecorKey = '';
-  let lastTableShadowSig = '';
-  let lastEditorActive = false;
-  const moverTracker = createRealTime3DMoverTrackerState();
-  const sharedCasterGroups: Array<THREE.Object3D | null | undefined> = [
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-  ];
-  const sharedTopologyBounds = { leftX: 0, rightX: 0, topY: 0, botY: 0 };
+  const perfProfile = getDevicePerfProfile(IS_SOFTWARE_GL);
+  const gpuGovernor = createAdaptiveGpuGovernor(IS_SOFTWARE_GL, renderer.getPixelRatio());
+  const lookTracker = createRoomLookLiveTracker((dpr) => gpuGovernor.setCeilingDpr(dpr));
+  const backdropCache = createStaticBackdropCache(renderer, IS_SOFTWARE_GL);
+  let lastCompiledRoomRef: unknown = null;
+  let lastCompiledTablesRef: unknown = null;
+  let lastBackdropRoomRef: unknown = null;
+  let lastBackdropArchRef: unknown = null;
+  let lastBackdropZonesRef: unknown = null;
+  let backdropObjectRev = 0;
 
-  const tick = () => {
+  const syncCache: StageSceneSyncCache = {
+    cachedFloorSlabsKey: '',
+    cachedFloorSlabs: undefined,
+    lastArchDecorKey: '',
+    lastTableShadowSig: '',
+    lastShadowSlotsRef: null,
+    lastShadowShowingPrev: false,
+    lastEditorActive: false,
+    moverTracker: createRealTime3DMoverTrackerState(),
+    sharedCasterGroups: [null, null, null, null, null, null, null],
+    sharedTopologyBounds: { leftX: 0, rightX: 0, topY: 0, botY: 0 },
+  };
+
+  const renderFrame = (nowMs: number) => {
     if (disposed) return;
     if (typeof document !== 'undefined' && document.hidden) {
-      timerId = 0;
+      swTimerId = 0;
       return;
     }
-    const elapsedSec = (performance.now() - startMs) * 0.001;
+    const rawFrameMs = nowMs - prevFrameMs;
+    prevFrameMs = nowMs;
+    const elapsedSec = (nowMs - startMs) * 0.001;
     const dt = Math.min(0.05, Math.max(0.001, elapsedSec - prevElapsedSec));
     prevElapsedSec = elapsedSec;
     const snap = sceneSnapshotRef.current;
@@ -138,272 +139,38 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
 
     let frameOutage = false;
     let hasRealTime3DMovers = false;
+    let frameDoorOpen = false;
     if (snap) {
-      const liveSim = floorSimStoreRef?.current?.getState();
-      const liveSlots =
-        snap.isStartingPeriod && snap.showingPrevLayout
-          ? snap.slots
-          : liveSim
-          ? liveSim.slots
-          : snap.slots;
-      const liveWaiting = liveSim ? liveSim.waitingQueue : snap.waitingQueue;
-      const liveServer = liveSim ? liveSim.server : snap.server;
-      const liveChef = liveSim ? liveSim.chef : snap.chef;
-      const livePassSlots = liveSim ? liveSim.passSlots : snap.passSlots;
-      const liveOutage = liveSim ? liveSim.electricityOutage : snap.electricityOutage;
-      frameOutage = liveOutage;
-      const liveCoolerReady = liveSim ? liveSim.coolerReady : snap.coolerReady;
-      const livePodiumActiveSec = liveSim ? liveSim.podiumActiveSec : snap.podiumActiveSec;
-      const liveVinylActiveSec = liveSim ? liveSim.vinylActiveSec : snap.vinylActiveSec;
-      const liveStylistAvail = snap.isStartingPeriod
-        ? snap.stylistAvailable
-        : liveSim
-        ? liveSim.stylistAvailable
-        : snap.stylistAvailable;
-      const livePhoneCall = liveSim ? liveSim.activePhoneCall : snap.activePhoneCall;
-      const livePackaging = liveSim ? liveSim.packagingSlot : snap.packagingSlot;
-      const livePatioWeather = liveSim ? liveSim.patioWeather : snap.patioWeather ?? 'CLEAR';
-      const liveAwningExt = liveSim ? liveSim.awningExtendedSec : snap.awningExtendedSec ?? 0;
-      const liveAwningCd = liveSim ? liveSim.awningCooldownSec : snap.awningCooldownSec ?? 0;
-      const liveHasMoreCustomers = liveSim
-        ? liveSim.pendingParties.length > 0 || liveSim.pendingPhoneCalls > 0
-        : snap.hasMoreCustomers;
-
-      const activeCustomLayout = customRoomLayoutRef.current;
-      pbrRig.update(elapsedSec, liveOutage);
-      h.room?.updateOpenAir?.(elapsedSec, liveOutage);
-
-      const expId = isExperimentalWorldThemeId(bonusThemeIdRef.current)
-        ? bonusThemeIdRef.current
-        : null;
-      const theme = bonusThemeIdRef.current
-        ? getDioramaThemeById(bonusThemeIdRef.current)
-        : getDioramaThemeForWorld(worldNumberRef.current);
-
-      const expWorldMode = experimentalWorldModeRef?.current ?? true;
-      const effShape = customShapeRef.current ?? theme.roomShape;
-      const topoKey = `${roomSizeRef.current}|${roomLayoutRevRef.current}|${customizationRevRef.current}|${expId ?? ''}|${effShape}|${expWorldMode ? 1 : 0}`;
-      if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
-        cachedTopologyRef.current = {
-          key: topoKey,
-          ctx: buildFloorTopologyContext(
-            roomSizeRef.current,
-            snap.customizationExtra ?? null,
-            expId,
-            effShape,
-            activeCustomLayout,
-            { roomShape: effShape, experimentalWorldId: expId }
-          ),
-        };
-      }
-      const topology = cachedTopologyRef.current.ctx;
-
-      const wallPanelsMgr = syncStageWallPanelsAndCutaways({
-        room: h.room,
-        cam,
-        allowOrbit: allowOrbitRef.current,
-        dt,
+      const syncOut = syncStageSceneFrame({
         snap,
-        theme,
-        roomSize: roomSizeRef.current,
-        activeCustomLayout,
-        isExperimental: isExperimentalRef.current,
-        topology,
-        usePbr: usePbrLightingRef.current,
-        maxAnisotropy: cachedMaxAnisotropy,
-        layoutKey: topoKey,
-        experimentalWorldMode: expWorldMode,
-      });
-
-      if (!isExperimentalRef.current) {
-        h.archProps?.update({
-          isDecorUpgraded: snap.isDecorUpgraded,
-          doorOpen: liveHasMoreCustomers || liveWaiting.length > 0,
-          isOutage: liveOutage,
-          elapsedSec,
-        });
-        const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}`;
-        if (allowOrbitRef.current || archDecorKey !== lastArchDecorKey) {
-          lastArchDecorKey = archDecorKey;
-          syncArchPropsDecorZones(
-            h.archProps?.group ?? null,
-            roomSizeRef.current,
-            theme,
-            customShapeRef.current ?? null,
-            snap.isDecorUpgraded,
-            isExperimentalRef.current,
-            activeCustomLayout,
-            snap.customizationExtra?.wallPanels,
-            wallPanelsMgr?.getWallCutawayScaleAt
-          );
-        }
-      }
-
-      h.tablesMgr?.sync({
-        slots: liveSlots,
-        isFurnitureUpgraded: snap.isFurnitureUpgraded,
-        forceStylizedTables: snap.forceStylizedTables,
-        selectedSlotIndex: snap.selectedSlotIndex,
-        hoveredSlotIndex: snap.hoveredSlotIndex,
-        elapsedSec,
-        topology,
-        dropHighlight: snap.dropHighlight,
-      });
-      const tableShadowSig = computeTableShadowSignature(liveSlots, Boolean(snap.isStartingPeriod && snap.showingPrevLayout));
-      if (tableShadowSig !== lastTableShadowSig) {
-        lastTableShadowSig = tableShadowSig;
-        pbrRig.markShadowsDirty();
-      }
-
-      const floorSlabsKey = snap.customizationExtra
-        ? `${customizationRevRef.current}|${snap.customizationExtra.floorSlabs?.length ?? 0}|${snap.customizationExtra.elevationZones?.length ?? 0}`
-        : '';
-      if (floorSlabsKey !== cachedFloorSlabsKey) {
-        cachedFloorSlabsKey = floorSlabsKey;
-        cachedFloorSlabs = snap.customizationExtra
-          ? resolveCanonicalFloorSlabs(snap.customizationExtra)
-          : undefined;
-      }
-      const floorSlabs = cachedFloorSlabs;
-      const defaultFloorSwatchId = resolveDefaultFloorSwatchId(
-        theme,
-        worldNumberRef.current,
-        Boolean(isFloorUpgradedRef?.current)
-      );
-      const latestDims = h.room?.getLatestDims?.() ?? h.room?.dims ?? null;
-
-      sharedTopologyBounds.leftX = topology.leftX;
-      sharedTopologyBounds.rightX = topology.rightX;
-      sharedTopologyBounds.topY = topology.topY;
-      sharedTopologyBounds.botY = topology.botY;
-
-      h.customExtrasMgr?.sync(
-        snap.customizationExtra?.elevationZones ?? [],
-        snap.customizationExtra?.customProps ?? [],
-        usePbrLightingRef.current,
-        customizationRevRef.current,
-        snap.customizationExtra?.floorZones ?? [],
-        snap.customizationExtra?.zonePortals ?? [],
-        snap.customizationExtra?.activeMaterials,
-        sharedTopologyBounds,
-        snap.customizationExtra?.wallPanels,
-        {
-          floorSlabs,
-          defaultFloorSwatchId,
-          staircases: snap.customizationExtra?.staircases,
-        }
-      );
-
-      h.stairsMgr?.sync(snap.customizationExtra?.staircases, usePbrLightingRef.current);
-      h.fencesMgr?.sync(snap.customizationExtra?.fences, usePbrLightingRef.current, elapsedSec);
-
-      const shadowEnabledByConfig = snap.customizationExtra?.lighting?.enableShadows !== false;
-      sharedCasterGroups[0] = h.tablesMgr?.group;
-      sharedCasterGroups[1] = h.stationsMgr?.group;
-      sharedCasterGroups[2] = h.customExtrasMgr?.group;
-      sharedCasterGroups[3] = h.stairsMgr?.group;
-      sharedCasterGroups[4] = h.fencesMgr?.group;
-      sharedCasterGroups[5] = wallPanelsMgr?.group;
-      sharedCasterGroups[6] = h.people3DMgr?.group;
-      h.shadowCatcherMgr?.sync({
-        active: !usePbrLightingRef.current && !isExperimentalRef.current && shadowEnabledByConfig,
-        dims: latestDims,
-        elevationZones: snap.customizationExtra?.elevationZones,
-        floorSlabs,
-        casterGroups: sharedCasterGroups,
-      });
-
-      if (h.room?.materials && h.room.materials.floorMat.color.getHex() !== 0xffffff) {
-        // Cross-world floor swatches swap the baked texture in bakeWorld1RoomTextures,
-        // so keep material color neutral white to preserve crisp pattern colors.
-        h.room.materials.floorMat.color.setHex(0xffffff);
-      }
-
-      const editorActive = Boolean(snap.tableEditorMode || lastEditorActive);
-      const editorSyncParams = editorActive
-        ? {
-            snap,
-            handles: h,
-            editorStore: editorInteractionStoreRef?.current ?? null,
-            wallPanelsMgr,
-            latestDims,
-            cam,
-            domElement: renderer.domElement,
-            dt,
-            elapsedSec,
-            lastEditorActive,
-          }
-        : null;
-      if (editorSyncParams) {
-        syncStageEditorPreFrame(editorSyncParams);
-      }
-
-      h.stationsMgr?.sync({
-        roomSize: roomSizeRef.current,
-        layoutRev: roomLayoutRevRef.current * 1000 + customizationRevRef.current,
-        topology,
-        showAllStations: snap.showAllStations,
-        isFurnitureUpgraded: snap.isFurnitureUpgraded,
-        hasPodium: snap.hasPodium,
-        hasDrinkCooler: snap.hasDrinkCooler,
-        hasDessertStand: snap.hasDessertStand,
-        hasTapasStand: snap.hasTapasStand,
-        hasVinylPlayer: snap.hasVinylPlayer,
-        hasPhoneOrders: snap.hasPhoneOrders,
-        hasElectricityPanel: snap.hasElectricityPanel,
-        isChefCooking: liveChef?.state === 'COOKING',
-        passSlots: livePassSlots,
-        unlockedPassSlots: liveSim?.inLevelUpgrades?.unlockedPassSlots ?? 4,
-        selectedTrayId: snap.selectedTrayId,
-        podiumActiveSec: livePodiumActiveSec,
-        coolerReady: liveCoolerReady,
-        isDrinkArmed: snap.isDrinkArmed,
-        isDessertArmed: snap.isDessertArmed,
-        isTapasArmed: snap.isTapasArmed,
-        vinylActiveSec: liveVinylActiveSec,
-        activePhoneCall: livePhoneCall,
-        packagingSlot: livePackaging,
-        electricityOutage: liveOutage,
-        dt,
-        elapsedSec,
-      });
-
-      // Hide wall-mounted electricity breaker box cleanly whenever its backing wall ducks on orbit
-      const breakerGroup = h.stationsMgr?.breakerGroup;
-      if (wallPanelsMgr && breakerGroup && breakerGroup.visible) {
-        const cx = breakerGroup.position.x + WORLD1_CANON_CX;
-        const cy = breakerGroup.position.z + WORLD1_CANON_CY;
-        if (wallPanelsMgr.getWallCutawayScaleAt(cx, cy) < 0.68) {
-          breakerGroup.visible = false;
-        }
-      }
-
-      if (editorSyncParams) {
-        lastEditorActive = syncStageEditorPostFrame(editorSyncParams);
-      }
-
-      h.patioAwningMgr?.sync({
-        hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),
-        patioWeather: livePatioWeather,
-        awningExtendedSec: liveAwningExt,
-        awningCooldownSec: liveAwningCd,
-        elapsedSec,
-      });
-
-      hasRealTime3DMovers = syncStageActorsFrame({
+        liveSim: floorSimStoreRef?.current?.getState(),
         handles: h,
-        roomSize: roomSizeRef.current,
-        topology,
-        snap,
-        liveSlots,
-        liveWaiting,
-        liveServer,
-        liveChef,
-        liveStylistAvail,
         cam,
+        renderer,
+        pbrRig,
+        ensureEditorManagers,
+        editorInteractionStore: editorInteractionStoreRef?.current ?? null,
+        allowOrbit: allowOrbitRef.current,
+        roomSize: roomSizeRef.current,
+        activeCustomLayout: customRoomLayoutRef.current,
+        roomLayoutRev: roomLayoutRevRef.current,
+        customizationRev: customizationRevRef.current,
+        isExperimental: isExperimentalRef.current,
+        usePbr: usePbrLightingRef.current,
+        bonusThemeId: bonusThemeIdRef.current,
+        worldNumber: worldNumberRef.current,
+        expWorldMode: experimentalWorldModeRef?.current ?? true,
+        customShape: customShapeRef.current,
+        isFloorUpgraded: Boolean(isFloorUpgradedRef?.current),
+        cachedMaxAnisotropy,
+        cachedTopologyRef,
+        dt,
         elapsedSec,
-        moverTracker,
+        cache: syncCache,
       });
+      frameOutage = syncOut.frameOutage;
+      hasRealTime3DMovers = syncOut.hasRealTime3DMovers;
+      frameDoorOpen = syncOut.doorOpen;
     }
 
     const enableStylizedBloom = Boolean(h.mats?.stylizedPbr && !isExperimentalRef.current);
@@ -420,14 +187,76 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       isOutage: frameOutage,
       dt,
       elapsedSec,
-      layoutKey: lastArchDecorKey,
+      layoutKey: syncCache.lastArchDecorKey,
       hasDynamicMovers: has3DMovers,
       hasRealTimeMovers: has3DMovers && hasRealTime3DMovers,
     });
-    if (postProcessing) {
-      postProcessing.render(scene, cam, enableStylizedBloom, frameOutage);
-    } else {
-      renderer.render(scene, cam);
+    if (
+      !IS_SOFTWARE_GL &&
+      h.room &&
+      h.tablesMgr &&
+      (h.room !== lastCompiledRoomRef || h.tablesMgr !== lastCompiledTablesRef)
+    ) {
+      lastCompiledRoomRef = h.room;
+      lastCompiledTablesRef = h.tablesMgr;
+      try {
+        renderer.compile(scene, cam);
+      } catch {
+        // Ignore shader pre-warm failures on constrained drivers
+      }
+    }
+    gpuGovernor.recordFrame({
+      renderer,
+      postProcessing,
+      rawFrameMs,
+      hasRealTimeMovers: has3DMovers && hasRealTime3DMovers,
+      markShadowsDirty: pbrRig.markShadowsDirty,
+    });
+    if (
+      h.room !== lastBackdropRoomRef ||
+      h.archProps !== lastBackdropArchRef ||
+      h.floorZones !== lastBackdropZonesRef
+    ) {
+      lastBackdropRoomRef = h.room;
+      lastBackdropArchRef = h.archProps;
+      lastBackdropZonesRef = h.floorZones;
+      backdropObjectRev += 1;
+    }
+    const floorTexUuid = h.room?.materials?.floorMat?.map?.uuid ?? '';
+    const floorZonesTexRev = h.floorZones?.getTextureRevision?.() ?? 0;
+    const backdropCacheKey = `${backdropObjectRev}|${syncCache.lastArchDecorKey}|${syncCache.lastTableShadowSig}|${frameDoorOpen ? 1 : 0}|${getRoomLookRevision()}|${floorTexUuid}|${floorZonesTexRev}|${isFloorUpgradedRef?.current ? 1 : 0}|${usePbrLightingRef.current ? 1 : 0}`;
+    const bloomActiveNow = Boolean(enableStylizedBloom && postProcessing?.isBloomActive());
+    // Static room backdrop caching is only safe when dynamic actors do NOT cast into the
+    // directional shadow map (`staticShadowMapOnly`). On desktop dynamic-shadow mode, actor
+    // shadow updates happen every frame/33ms, which would otherwise alternate live <-> cached.
+    const canUseBackdropCache =
+      !IS_SOFTWARE_GL &&
+      perfProfile.staticShadowMapOnly &&
+      !allowOrbitRef.current &&
+      !snap?.tableEditorMode &&
+      !isExperimentalRef.current &&
+      !frameOutage &&
+      !bloomActiveNow &&
+      !h.room?.isExperimental3D &&
+      !h.room?.updateOpenAir &&
+      !renderer.shadowMap.autoUpdate;
+
+    const usedCachedBackdrop =
+      canUseBackdropCache &&
+      backdropCache.render({
+        scene,
+        camera: lockedRenderCam,
+        handles: h,
+        cacheKey: backdropCacheKey,
+        canUseCache: canUseBackdropCache,
+      });
+
+    if (!usedCachedBackdrop) {
+      if (postProcessing) {
+        postProcessing.render(scene, cam, enableStylizedBloom, frameOutage);
+      } else {
+        renderer.render(scene, cam);
+      }
     }
 
     if (IS_SOFTWARE_GL) {
@@ -435,34 +264,46 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
         renderer,
         () => disposed,
         (id) => {
-          timerId = id;
+          swTimerId = id;
         },
-        tick
+        () => renderFrame(performance.now())
       );
-    } else {
-      timerId = window.requestAnimationFrame(tick);
     }
   };
 
   const onVisibilityChange = () => {
     if (disposed || typeof document === 'undefined') return;
-    if (!document.hidden && timerId === 0) {
-      prevElapsedSec = (performance.now() - startMs) * 0.001;
-      timerId = window.requestAnimationFrame(tick);
+    if (!document.hidden) {
+      const now = performance.now();
+      prevFrameMs = now;
+      prevElapsedSec = (now - startMs) * 0.001;
+      if (IS_SOFTWARE_GL && swTimerId === 0) {
+        swTimerId = window.requestAnimationFrame(renderFrame);
+      }
     }
   };
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
-  timerId = window.requestAnimationFrame(tick);
+  if (IS_SOFTWARE_GL) {
+    swTimerId = window.requestAnimationFrame(renderFrame);
+  } else {
+    unsubscribeMaster = subscribeMasterFrame('RENDER', renderFrame);
+  }
 
   return () => {
     disposed = true;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     }
-    window.cancelAnimationFrame(timerId);
-    window.clearTimeout(timerId);
+    unsubscribeMaster?.();
+    unsubscribeMaster = null;
+    backdropCache.dispose();
+    if (swTimerId !== 0) {
+      window.cancelAnimationFrame(swTimerId);
+      window.clearTimeout(swTimerId);
+      swTimerId = 0;
+    }
   };
 }

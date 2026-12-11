@@ -1,5 +1,6 @@
-/* Low-power device GPU guard: disables full-screen backdrop-blur readbacks over WebGL on budget mobile GPUs */
-html.perf-low-power [class*="backdrop-blur"] {
+/* Mobile / low-power GPU guard: disables costly WebView backdrop-blur readbacks over live WebGL */
+html.perf-low-power [class*="backdrop-blur"],
+html.perf-no-backdrop-blur [class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
