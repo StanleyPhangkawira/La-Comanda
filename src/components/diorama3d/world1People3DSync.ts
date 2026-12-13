@@ -292,7 +292,7 @@ export function buildWorld1People3D(
     const chWalking = chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
     const chCooking = chef?.state === 'COOKING';
     const chYaw = chCooking
-      ? directionToYaw('up')
+      ? directionToYaw('right')
       : chWalking
       ? directionToYaw(chef?.direction ?? 'left')
       : -0.24;

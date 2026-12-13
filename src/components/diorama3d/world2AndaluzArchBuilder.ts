@@ -155,7 +155,7 @@ export function buildWorld2AndaluzArch(params: {
     z: backZ + 12 + (i / Math.max(1, sideCols - 1)) * (roomD - 24),
     rx: 0,
     ry: 0,
-    rz: -Math.PI * 0.36,
+    rz: Math.PI * 0.36,
   }));
   addSlopedTileRun(sideCols, 3, (i, row) => ({
     x: rightX - 10 + row * 22,
@@ -163,7 +163,7 @@ export function buildWorld2AndaluzArch(params: {
     z: backZ + 12 + (i / Math.max(1, sideCols - 1)) * (roomD - 24),
     rx: 0,
     ry: Math.PI,
-    rz: -Math.PI * 0.36,
+    rz: Math.PI * 0.36,
   }));
 
   // Back-right kitchen pavilion 3-row sloped terracotta roof

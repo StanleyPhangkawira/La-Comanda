@@ -39,6 +39,7 @@ export interface BuildDioramaDepthItemsParams {
   isOldStartingPhase: boolean;
   showingPrevLayout: boolean;
   selectedSlotIndex: number | null;
+  inspectedEmptyTableIdx?: number | null;
   cleaningSlotIndex: number | null;
   cleaningProgress: number;
   dragState: DragState | null;
@@ -72,6 +73,7 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
     isOldStartingPhase,
     showingPrevLayout,
     selectedSlotIndex,
+    inspectedEmptyTableIdx = null,
     cleaningSlotIndex,
     cleaningProgress,
     dragState,
@@ -138,6 +140,12 @@ export function buildDioramaDepthItems(p: BuildDioramaDepthItemsParams): DepthIt
           isOldStartingPhase={isOldStartingPhase}
           showingPrevLayout={showingPrevLayout}
           isSelectedTable={isSelectedTable}
+          isInspectedEmpty={
+            inspectedEmptyTableIdx === slot.slotIndex &&
+            !slot.isLocked &&
+            slot.state === 'EMPTY' &&
+            !slot.party
+          }
           isCleaningThisTable={isCleaningThisTable}
           effectiveCleanProgress={effectiveCleanProgress}
           isHovered={isHovered}

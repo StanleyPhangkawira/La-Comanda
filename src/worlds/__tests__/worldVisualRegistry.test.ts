@@ -60,8 +60,24 @@ describe('worldVisualRegistry', () => {
     expect(resolveDecorTier(false, -3)).toBe(0);
   });
 
-  it('resolves worlds 7-12 cleanly to the default fallback without Room Look overrides', () => {
-    for (let w = 7; w <= 12; w++) {
+  it('resolves bespoke Blender-enhanced botanical conservatory visual definition for world-7', () => {
+    const w7 = getWorldVisualDefinition('world-7', true);
+    expect(w7.id).toBe('world-7');
+    expect(w7.hideGenericCenterRug).toBe(false);
+    expect(w7.perimeterWallHeight).toBe(490);
+    expect(w7.lightingEnv.id).toBe('world-7-botanical-invernadero');
+    expect(w7.pbrPalette).toBeDefined();
+    expect(w7.createFloorPbrMaps).toBeTypeOf('function');
+    expect(w7.createWallPbrMaps).toBeTypeOf('function');
+    expect(w7.createCenterRugPbrMaps).toBeTypeOf('function');
+    expect(w7.createWaitingCarpetPbrMaps).toBeTypeOf('function');
+    expect(w7.createKitchenFloorPbrMaps).toBeTypeOf('function');
+    expect(w7.buildCustomArch).toBeTypeOf('function');
+    expect(w7.getDefaultBackWallOpenings?.({ width: 1416, leftX: -708, rightX: 708 }).length).toBe(3);
+  });
+
+  it('resolves worlds 8-12 cleanly to the default fallback without Room Look overrides', () => {
+    for (let w = 8; w <= 12; w++) {
       const def = getWorldVisualDefinition(`world-${w}`, true);
       expect(def.id).toBe('default');
       expect(def.useRoomLookPaletteOverrides).toBe(false);

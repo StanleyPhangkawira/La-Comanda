@@ -310,7 +310,14 @@ export function transitionBarGroupState(
   const lead = slots[leadSlotIndex];
   if (!lead || lead.tableVariant !== 'COUNTER_BAR') {
     return slots.map((s) =>
-      s.slotIndex === leadSlotIndex ? { ...s, state: nextState, party: null } : s
+      s.slotIndex === leadSlotIndex
+        ? {
+            ...s,
+            state: nextState,
+            party: null,
+            dirtyDishes: nextState === 'EMPTY' ? undefined : s.dirtyDishes,
+          }
+        : s
     );
   }
   const groupSet = new Set(getBarGroupSlotIndices(slots, leadSlotIndex));
@@ -322,6 +329,7 @@ export function transitionBarGroupState(
         ...s,
         state: 'EMPTY' as const,
         party: null,
+        dirtyDishes: undefined,
         barSpan: undefined,
         barLeadSlotIndex: null,
       };

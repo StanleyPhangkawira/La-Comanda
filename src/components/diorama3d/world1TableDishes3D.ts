@@ -177,12 +177,16 @@ export function syncSeatDish3D(
     seatIdx: number;
     slotIndex: number;
     elapsedSec: number;
+    hideRing?: boolean;
   }
 ) {
-  const { dishMode, progress, avatarVariant, seatIdx, slotIndex, elapsedSec } = params;
+  const { dishMode, progress, avatarVariant, seatIdx, slotIndex, elapsedSec, hideRing = false } =
+    params;
 
   entry.ringMat.uniforms.uProgress.value = progress;
-  if (dishMode === 'DESSERT') {
+  if (hideRing) {
+    entry.ringMat.uniforms.uTrackOpacity.value = 0;
+  } else if (dishMode === 'DESSERT') {
     entry.ringMat.uniforms.uTrackColor.value.copy(DESSERT_TRACK_COLOR);
     entry.ringMat.uniforms.uArcColor.value.copy(DESSERT_ARC_COLOR);
     entry.ringMat.uniforms.uTrackOpacity.value = 0.72;

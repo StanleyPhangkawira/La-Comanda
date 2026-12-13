@@ -29,6 +29,7 @@ export interface DioramaTableEntitySVGProps {
   isOldStartingPhase: boolean;
   showingPrevLayout: boolean;
   isSelectedTable: boolean;
+  isInspectedEmpty?: boolean;
   isCleaningThisTable: boolean;
   effectiveCleanProgress: number;
   isHovered: boolean;
@@ -49,6 +50,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
   isOldStartingPhase,
   showingPrevLayout,
   isSelectedTable,
+  isInspectedEmpty = false,
   isCleaningThisTable,
   effectiveCleanProgress,
   isHovered,
@@ -150,6 +152,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
             isLarge={isLarge}
             isCleaning={isCleaningThisTable}
             cleanProgress={effectiveCleanProgress}
+            hideClutter={true}
           />
         </g>
       )}
@@ -163,6 +166,7 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
           topLocalX={topLocalX}
           topLocalY={topLocalY}
           isSelectedTable={isSelectedTable}
+          isInspectedEmpty={isInspectedEmpty}
           isCookingOrReady={st.isCookingOrReady}
           needsPreMealTapas={st.needsPreMealTapas}
           isCelebratingPayment={st.isCelebratingPayment}

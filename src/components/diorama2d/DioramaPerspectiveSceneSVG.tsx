@@ -103,10 +103,22 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
   const isValidPackagingTarget = hasTakeoutTray || isDraggingToGo || isSelectedToGo;
   const isHoveredPackagingTarget = isDraggingToGo && hoveredHit?.kind === 'PACKAGING';
 
+  const [inspectedEmptyTableIdx, setInspectedEmptyTableIdx] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (inspectedEmptyTableIdx === null) return;
+    const id = window.setTimeout(() => setInspectedEmptyTableIdx(null), 2800);
+    return () => window.clearTimeout(id);
+  }, [inspectedEmptyTableIdx]);
+
   const serverRefForClick = React.useRef({ x: server.x, y: server.y });
   serverRefForClick.current = { x: server.x, y: server.y };
   const handleClickTableEntity = useCallback(
     (slot: TableSlot) => {
+      if (!slot.isLocked && slot.state === 'EMPTY' && !slot.party) {
+        setInspectedEmptyTableIdx((prev) => (prev === slot.slotIndex ? null : slot.slotIndex));
+      } else {
+        setInspectedEmptyTableIdx(null);
+      }
       if (props.onSelectTable) {
         props.onSelectTable(slot);
       } else if (props.onSelectWalkTarget) {
@@ -135,7 +147,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
   const depthItems = buildDioramaDepthItems({
     proj, staticGeo, roomSize, roomLayoutRev, slots, server, heldTrays,
     tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isMobileLayout, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
-    selectedSlotIndex, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
+    selectedSlotIndex, inspectedEmptyTableIdx, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
     showVinyl, showPhone, isValidPackagingTarget, isHoveredPackagingTarget,
     hasTableClickHandler, handleClickTableEntity,
     onClickVinyl: props.onClickVinyl,

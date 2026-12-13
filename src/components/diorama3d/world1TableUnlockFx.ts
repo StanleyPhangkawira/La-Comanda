@@ -45,8 +45,8 @@ export function createTableUnlockFxManager(
   mats: World1UnlitMaterialPool
 ): TableUnlockFxManager {
   const active: ActiveTableUnlockFx[] = [];
-  const outlineBodyGeo = createRoundedBlockGeo(49, 40, 14, 7);
-  const bodyGeo = createRoundedBlockGeo(43, 34, 17, 6);
+  const outlineBodyGeo = createRoundedBlockGeo(49, 40, 14, 7).center();
+  const bodyGeo = createRoundedBlockGeo(43, 34, 17, 6).center();
   const shackleOutlineGeo = new THREE.TorusGeometry(14.0, 5.8, 10, 18, Math.PI);
   const shackleGeo = new THREE.TorusGeometry(14.0, 4.1, 10, 18, Math.PI);
   const keyholeGeo = new THREE.CylinderGeometry(4.2, 3.1, 3.6, 10);
@@ -69,6 +69,7 @@ export function createTableUnlockFxManager(
     const [wx, , wz] = canonToWorld3D(canonX, canonY, 0);
     const root = new THREE.Group();
     root.position.set(wx, elevationY + TABLE_3D_TOP_Y + 6, wz);
+    root.scale.setScalar(1.25);
 
     // 1. Rising additive golden light beam & tabletop glow disc
     const pillarMat = new THREE.MeshBasicMaterial({
@@ -80,7 +81,7 @@ export function createTableUnlockFxManager(
       depthWrite: false,
     });
     const pillarMesh = new THREE.Mesh(pillarGeo, pillarMat);
-    pillarMesh.position.y = 84;
+    pillarMesh.position.y = 84 * 1.2;
     root.add(pillarMesh);
 
     const glowDiscMat = new THREE.MeshBasicMaterial({
@@ -134,11 +135,11 @@ export function createTableUnlockFxManager(
 
     const keyhole = new THREE.Mesh(keyholeGeo, darkPlumMat);
     keyhole.rotation.x = Math.PI / 2;
-    keyhole.position.set(0, 2.2, 8.8);
+    keyhole.position.set(0, 2.5, 9.2);
     lockGroup.add(keyhole);
 
     const keyslot = new THREE.Mesh(keyslotGeo, darkPlumMat);
-    keyslot.position.set(0, -3.8, 9.0);
+    keyslot.position.set(0, -3.2, 9.2);
     lockGroup.add(keyslot);
 
     const shacklePivot = new THREE.Group();
@@ -221,7 +222,7 @@ export function createTableUnlockFxManager(
       // Golden pillar bursts up immediately then narrows and fades
       const pillarFade = p < 0.18 ? p / 0.18 : Math.max(0, 1 - (p - 0.18) / 0.52);
       fx.pillarMesh.visible = pillarFade > 0.01;
-      fx.pillarMesh.scale.set(0.45 + p * 1.15, 0.4 + Math.min(1, p * 3.2) * 0.85, 0.45 + p * 1.15);
+      fx.pillarMesh.scale.set(0.45 + p * 1.15, (0.4 + Math.min(1, p * 3.2) * 0.85) * 1.2, 0.45 + p * 1.15);
       fx.pillarMat.opacity = pillarFade * 0.42;
 
       fx.glowDiscMesh.scale.setScalar(0.65 + Math.sin(Math.min(1, p * 1.8) * Math.PI) * 1.15);
@@ -232,7 +233,7 @@ export function createTableUnlockFxManager(
       const settle = p >= 0.14 && p < 0.78 ? 1.15 - (p - 0.14) * 0.15 : 1;
       const exitScale = p > 0.78 ? Math.max(0.01, 1 - (p - 0.78) / 0.22) : 1;
       fx.lockGroup.scale.setScalar(Math.max(0.01, (p < 0.14 ? popIn : settle) * exitScale));
-      fx.lockGroup.position.y = 26 + p * 34 + (p > 0.2 ? Math.sin(Math.min(1, (p - 0.2) * 3) * Math.PI) * 10 : 0);
+      fx.lockGroup.position.y = (26 + p * 34 + (p > 0.2 ? Math.sin(Math.min(1, (p - 0.2) * 3) * Math.PI) * 10 : 0)) * 1.2;
       fx.lockGroup.rotation.y = Math.sin(p * Math.PI * 2.5) * 0.22;
       fx.lockGroup.rotation.z = p < 0.22 ? Math.sin(p * 52) * 0.16 : 0;
 
@@ -279,7 +280,7 @@ export function createTableUnlockFxManager(
         sh.mesh.visible = burstT > 0;
         if (!sh.mesh.visible) continue;
         const dist = burstT * sh.speed * 1.45;
-        const arcY = 24 + sh.lift * burstT - 54 * burstT * burstT;
+        const arcY = (24 + sh.lift * burstT - 54 * burstT * burstT) * 1.2;
         sh.mesh.position.set(
           Math.cos(sh.angle) * dist,
           Math.max(4, arcY),

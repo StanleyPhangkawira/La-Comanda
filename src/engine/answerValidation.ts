@@ -132,6 +132,12 @@ export function validateSpanishAnswer(
       const bare = t.replace(/^(to|a|an|the)\s+/i, '').trim();
       if (bare) engSet.add(bare);
     }
+    if (engSet.has('soft / mild')) {
+      ['smooth', 'gentle', 'tender', 'bland'].forEach((s) => engSet.add(s));
+    }
+    if (engSet.has('soft / tender')) {
+      ['mild', 'gentle', 'mushy', 'bland'].forEach((s) => engSet.add(s));
+    }
     const cleanInputBare = cleanInput.replace(/^(to|a|an|the)\s+/i, '').trim();
     if (engSet.has(cleanInput) || (cleanInputBare && engSet.has(cleanInputBare))) {
       return { isCorrect: true };

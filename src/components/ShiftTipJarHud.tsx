@@ -69,9 +69,9 @@ export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
   const bgPosX = TIP_JAR_SHEET_COLS > 1 ? (col / (TIP_JAR_SHEET_COLS - 1)) * 100 : 0;
   const bgPosY = TIP_JAR_SHEET_ROWS > 1 ? (row / (TIP_JAR_SHEET_ROWS - 1)) * 100 : 0;
 
-  const w = compact ? 54 : 78;
-  const h = compact ? 58 : 86;
-  const spriteSize = compact ? 54 : 78;
+  const w = compact ? 68 : 96;
+  const h = compact ? 72 : 102;
+  const spriteSize = compact ? 68 : 96;
 
   return (
     <div

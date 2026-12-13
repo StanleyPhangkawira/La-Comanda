@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CustomPracticeSession,
   CustomerParty,
@@ -220,8 +220,24 @@ export interface PlayingShiftStageProps {
   onPlaytestWinShift: () => void;
 }
 
+const SHIFT_START_HYPE_PHRASES = [
+  'Order Up!',
+  'Doors Open!',
+  'Service On!',
+  'Bon Appétit!',
+  'Fire It Up!',
+  '¡A Servir!',
+  'Tables Ready!',
+  'Rush Hour!',
+  "Chef's Ready!",
+  'Showtime!',
+] as const;
+
 export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
   const [tutorialReplayNonce, setTutorialReplayNonce] = useState(0);
+  const [startHypeText, setStartHypeText] = useState<string | null>(null);
+  const [startHypeKey, setStartHypeKey] = useState(0);
+  const prevStartingRef = useRef(props.floorState.startingPeriodSec > 0);
   const shiftCtx = useOptionalShiftContext();
   const {
     shiftStatus,
@@ -247,6 +263,28 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     onToggleVisualStyle,
     playtestMode,
   } = props;
+
+  useEffect(() => {
+    const isStartingNow = floorState.startingPeriodSec > 0;
+    const wasStarting = prevStartingRef.current;
+    prevStartingRef.current = isStartingNow;
+    if (
+      wasStarting &&
+      !isStartingNow &&
+      shiftStatus === 'PLAYING' &&
+      !showServerIntro &&
+      !isTutorialOpen
+    ) {
+      const phrase =
+        SHIFT_START_HYPE_PHRASES[
+          Math.floor(Math.random() * SHIFT_START_HYPE_PHRASES.length)
+        ];
+      setStartHypeText(phrase);
+      setStartHypeKey((k) => k + 1);
+      const timer = window.setTimeout(() => setStartHypeText(null), 1380);
+      return () => window.clearTimeout(timer);
+    }
+  }, [floorState.startingPeriodSec, shiftStatus, showServerIntro, isTutorialOpen]);
 
   const activeSlotIndex = props.selectedSlotIndex ?? shiftCtx?.selection.selectedSlotIndex ?? null;
   const commonFloorProps = buildCampaignFloorProps(
@@ -369,13 +407,34 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         onTogglePause={props.onTogglePause}
       />
 
-      {props.shiftObjective && shiftStatus === 'PLAYING' && (
-        <ShiftObjectiveHud
-          objective={props.shiftObjective}
-          isIntroActive={
-            showServerIntro || isTutorialOpen || floorState.startingPeriodSec > 0
-          }
-        />
+      {props.shiftObjective &&
+        shiftStatus === 'PLAYING' &&
+        !showServerIntro &&
+        !isTutorialOpen && (
+          <ShiftObjectiveHud
+            objective={props.shiftObjective}
+            isIntroActive={floorState.startingPeriodSec > 0}
+          />
+        )}
+
+      {startHypeText && shiftStatus === 'PLAYING' && (
+        <div
+          key={startHypeKey}
+          className="fixed inset-0 z-[36] flex items-center justify-center pointer-events-none select-none px-4"
+        >
+          <div className="animate-shift-hype-pop text-center">
+            <span
+              className="inline-block font-display font-black text-5xl sm:text-7xl desktop:text-8xl tracking-tight text-[#FFF8EB] uppercase"
+              style={{
+                WebkitTextStroke: '3px #2A1824',
+                textShadow:
+                  '0 6px 0 #2A1824, 0 12px 24px rgba(18, 8, 16, 0.55), 0 0 28px rgba(250, 204, 21, 0.5)',
+              }}
+            >
+              {startHypeText}
+            </span>
+          </div>
+        </div>
       )}
 
       <TipCoinFlightOverlay />

@@ -49,15 +49,16 @@ export class OstTrackManager {
   /**
    * Selects the deterministic shift OST track for a campaign/custom level:
    * - SRS Review levels (`type === 'Review'`) across all worlds -> `relaxing_jazz`
-   * - World Boss levels (level 32 in any world) -> `upbeat_swing`
+   * - Mid-world Rush (level 16) and World Boss levels (level 32) in any world -> `upbeat_swing`
    * - All other shifts -> `bossa_town`
    */
   public playShiftOstForLevel(level?: { levelNumber: number; type: string } | null): OstTrackInfo {
     this.isMusicPaused = false;
     let targetId: OstTrackInfo['id'] = 'bossa_town';
+    const levelInWorld = level ? getLevelInWorld(level.levelNumber) : 0;
     if (level?.type === 'Review') {
       targetId = 'relaxing_jazz';
-    } else if (level && getLevelInWorld(level.levelNumber) === 32) {
+    } else if (levelInWorld === 16 || levelInWorld === 32) {
       targetId = 'upbeat_swing';
     }
     const picked = SHIFT_OST_TRACKS.find((t) => t.id === targetId) || SHIFT_OST_TRACKS[0];

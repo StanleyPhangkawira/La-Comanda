@@ -1,5 +1,6 @@
 import React from 'react';
 import { CustomerParty, TableSlot } from '../../../types/game';
+import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
 import { AngryParticlesGroup } from '../../floor/FloorSharedWidgetsSVGs';
 import { CUSTOM_UI_ART } from '../../../utils/customGameAssets';
 
@@ -10,6 +11,7 @@ export interface DioramaTableBubblesSVGProps {
   topLocalX: number;
   topLocalY: number;
   isSelectedTable: boolean;
+  isInspectedEmpty?: boolean;
   isCookingOrReady: boolean;
   needsPreMealTapas: boolean;
   isCelebratingPayment: boolean;
@@ -30,6 +32,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
   topLocalX,
   topLocalY,
   isSelectedTable,
+  isInspectedEmpty = false,
   isCookingOrReady,
   needsPreMealTapas,
   isCelebratingPayment,
@@ -38,6 +41,56 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
   isMobileLayout = false,
 }) => {
   const renderPrimaryBubble = (): React.ReactNode => {
+    if (!party && isInspectedEmpty && !slot.isLocked) {
+      const activeColor = slot.seatColors.find((c) => Boolean(c)) ?? null;
+      const theme = activeColor ? BISTRO_COLOR_THEMES[activeColor] : null;
+      const topFill = theme?.clothHex ?? '#F7BA55';
+      const lipFill = theme?.trimHex ?? '#B45309';
+      const seatCount = slot.capacity ?? 1;
+      return (
+        <g transform="translate(0, -10)" pointerEvents="none">
+          <g className="animate-float-bubble">
+            <rect x="-24" y="-14" width="48" height="30" rx="14" fill={lipFill} />
+            <path d="M -6 14 L 0 21 L 6 14 Z" fill={lipFill} />
+            <rect
+              x="-24"
+              y="-17"
+              width="48"
+              height="30"
+              rx="14"
+              fill={topFill}
+              stroke="#2A1824"
+              strokeWidth="2"
+            />
+            <path
+              d="M -6 11 L 0 18 L 6 11 Z"
+              fill={topFill}
+              stroke="#2A1824"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            <rect x="-22" y="-15" width="44" height="26" rx="12" fill={topFill} />
+            {seatCount >= 2 && (
+              <text
+                x="0"
+                y="3.5"
+                textAnchor="middle"
+                fill="#FFFDF7"
+                stroke="#2A1824"
+                strokeWidth="3"
+                paintOrder="stroke"
+                fontSize="16"
+                fontWeight="900"
+                fontFamily="JetBrains Mono, monospace"
+              >
+                {seatCount}
+              </text>
+            )}
+          </g>
+        </g>
+      );
+    }
+
     if (!party || isCelebratingPayment) return null;
 
     if (party.phase === 'WAITING_DESSERT') {
@@ -229,15 +282,15 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
         </g>
       )}
 
-      {/* Single Primary Status Bubble (2x scale on mobile for effortless tap & read clarity) */}
-      <g transform={isMobileLayout ? 'translate(0, -14) scale(2)' : undefined}>
+      {/* Single Primary Status Bubble (approx. 1/2 to 1/3 of table width on mobile) */}
+      <g transform={isMobileLayout ? 'translate(0, -8) scale(1.05)' : undefined}>
         {renderPrimaryBubble()}
       </g>
 
       {/* Hand-Painted Food Critic Wax Rosette Seal */}
       {party?.isCritic && !isCelebratingPayment && (
         <g
-          transform={isMobileLayout ? 'translate(0, -76) scale(1.65)' : 'translate(0, -48)'}
+          transform={isMobileLayout ? 'translate(0, -48) scale(1.05)' : 'translate(0, -48)'}
           pointerEvents="none"
         >
           <image href={CUSTOM_UI_ART.bubbleCritic} x="-19" y="-19" width="38" height="38" />
@@ -249,7 +302,7 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
         <g
           transform={
             isMobileLayout
-              ? `translate(0, ${-th / 2 - 34}) scale(1.75)`
+              ? `translate(0, ${-th / 2 - 24}) scale(1.1)`
               : `translate(0, ${-th / 2 - 22})`
           }
           pointerEvents="none"

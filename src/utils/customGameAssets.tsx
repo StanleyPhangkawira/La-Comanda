@@ -69,6 +69,7 @@ export const CUSTOM_WORLD_MAP_PANORAMAS: Partial<Record<number, string>> = {
   4: '/assets/custom/maps/map_w04_market.webp',
   5: '/assets/custom/maps/map_w05_coastal.webp',
   6: '/assets/custom/maps/map_w06_studio.webp',
+  7: '/assets/custom/maps/map_w07_botanical.jpg',
 };
 
 export const CUSTOM_TIP_JAR_SKINS: Record<TipJarSkinId, string> = {

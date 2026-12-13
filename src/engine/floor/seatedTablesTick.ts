@@ -140,6 +140,7 @@ export function tickSeatedTables(
           ...slot,
           state: 'EMPTY' as const,
           party: null,
+          dirtyDishes: undefined,
         };
         continue;
       }
@@ -244,6 +245,7 @@ export function tickSeatedTables(
           ...slot,
           state: 'EMPTY' as const,
           party: null,
+          dirtyDishes: undefined,
         };
         continue;
       }
@@ -305,6 +307,9 @@ export function tickSeatedTables(
 
         slots[slotIdx] = {
           ...slot,
+          dirtyDishes: seatedList.map((cust) =>
+            cust ? { avatarVariant: cust.avatarVariant, dishMode: 'MAIN' as const } : null
+          ),
           party: {
             ...party,
             phase: 'CELEBRATING_PAYMENT' as const,
@@ -349,6 +354,7 @@ export function tickSeatedTables(
           ...slot,
           state: 'EMPTY' as const,
           party: null,
+          dirtyDishes: undefined,
         };
         continue;
       }
@@ -397,6 +403,9 @@ export function tickSeatedTables(
 
         slots[slotIdx] = {
           ...slot,
+          dirtyDishes: seatedList.map((cust) =>
+            cust ? { avatarVariant: cust.avatarVariant, dishMode: 'DESSERT' as const } : null
+          ),
           party: {
             ...party,
             phase: 'CELEBRATING_PAYMENT' as const,

@@ -189,7 +189,26 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                         : 'bg-[#2A1824] text-[#9A687E] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.45)]'
                     }`}
                   >
-                    {isLost ? 'X' : '·'}
+                    {isLost ? (
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="w-2.5 h-2.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3.5 5.2 L6.5 6.8" />
+                        <path d="M12.5 5.2 L9.5 6.8" />
+                        <circle cx="5.2" cy="8.2" r="0.9" fill="currentColor" stroke="none" />
+                        <circle cx="10.8" cy="8.2" r="0.9" fill="currentColor" stroke="none" />
+                        <path d="M5 12.2 Q8 9.6 11 12.2" />
+                      </svg>
+                    ) : (
+                      '·'
+                    )}
                   </span>
                 );
               })}
@@ -201,10 +220,10 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
       {/* MOBILE TOP-RIGHT HUD CLUSTER: LARGE TIP JAR + MONEY BANK + PAUSE */}
       <div className="flex desktop:hidden fixed top-2 right-2 z-[28] items-center gap-1.5 pointer-events-auto">
         <div className="relative flex items-center">
-          <div className="relative z-[2] -mr-4 -my-1.5">
+          <div className="relative z-[2] -mr-5 -my-3">
             <ShiftTipJarHud shiftTipsEarned={shiftTipsEarned} compact skinId={tipJarSkinId} />
           </div>
-          <div className="cozy-slab-plum rounded-xl pl-5 pr-2 py-1 min-w-[126px]">
+          <div className="cozy-slab-plum rounded-xl pl-6 pr-2 py-1 min-w-[126px]">
             <div className="flex items-center justify-between gap-1.5 text-[8px] font-display font-extrabold uppercase tracking-wide leading-none">
               <span className={isExpertAchieved ? 'text-[#FDE68A]' : 'text-[#F7BA55]'}>
                 {isExpertAchieved ? 'EXPERT!' : `EXP ${expertScore.toLocaleString()}`}
@@ -307,7 +326,26 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
                         : 'bg-[#2A1824] text-[#9A687E] shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]'
                     }`}
                   >
-                    {isLost ? 'X' : '·'}
+                    {isLost ? (
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="w-2.5 h-2.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M3.5 5.2 L6.5 6.8" />
+                        <path d="M12.5 5.2 L9.5 6.8" />
+                        <circle cx="5.2" cy="8.2" r="0.9" fill="currentColor" stroke="none" />
+                        <circle cx="10.8" cy="8.2" r="0.9" fill="currentColor" stroke="none" />
+                        <path d="M5 12.2 Q8 9.6 11 12.2" />
+                      </svg>
+                    ) : (
+                      '·'
+                    )}
                   </span>
                 );
               })}
@@ -316,10 +354,10 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
         </div>
 
         <div className="relative flex items-end">
-          <div className="relative z-[2] -mr-6 mb-[-4px]">
+          <div className="relative z-[2] -mr-7 mb-[-8px]">
             <ShiftTipJarHud shiftTipsEarned={shiftTipsEarned} skinId={tipJarSkinId} />
           </div>
-          <div className="cozy-slab-plum rounded-2xl pl-8 pr-3.5 py-1.5 min-w-[252px] sm:min-w-[292px]">
+          <div className="cozy-slab-plum rounded-2xl pl-9 pr-3.5 py-1.5 min-w-[252px] sm:min-w-[292px]">
             <div className="flex items-center justify-between gap-3 text-[10px] font-display font-extrabold uppercase tracking-wide leading-tight">
               <span className={isExpertAchieved ? 'text-[#FDE68A]' : 'text-[#F7BA55]'}>
                 {isExpertAchieved

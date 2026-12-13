@@ -67,6 +67,7 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
       {waitingQueue.map((party, wIdx) => {
         const wy = waitingSlotY[wIdx] ?? waitingSlotY[waitingSlotY.length - 1] ?? 656;
         const wp = proj.projectFloor(coords.waitingX, wy, roomSize);
+        const headPt = proj.projectFloorAtHeight(coords.waitingX, wy, 108, roomSize);
         const isBeingDragged = dragState?.type === 'PARTY' && dragState.party.id === party.id;
         const isHoveredDrinkTarget =
           dragState?.type === 'DRINK' &&
@@ -77,8 +78,8 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
         const offsets = getWaitingClusterOffsets(party.customers.length);
 
         return (
+          <React.Fragment key={party.id}>
           <g
-            key={party.id}
             transform={`translate(${wp.x.toFixed(1)}, ${wp.y.toFixed(1)}) scale(${wp.scale.toFixed(3)})`}
             data-diorama-interactive="true"
             opacity={isBeingDragged ? 0 : 1}
@@ -116,17 +117,6 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
               />
             )}
 
-            {party.isCritic && <CriticRosetteSVG x={0} y={-56} scale={0.92} />}
-            {isAngry && <AngryParticlesGroup x={0} y={-52} />}
-
-            <PatienceHeartsBarSVG
-              x={-8}
-              y={26}
-              hearts={party.hearts}
-              compact
-              calmFreezeSec={party.calmFreezeSec ?? 0}
-            />
-
             {startPartyPointerDown &&
               party.customers.map((cust, cIdx) => {
                 const count = party.customers.length;
@@ -158,6 +148,21 @@ const DioramaWaitingQueueSVGInner: React.FC<DioramaWaitingQueueSVGProps> = ({
                 );
               })}
           </g>
+          <g
+            transform={`translate(${headPt.x.toFixed(1)}, ${headPt.y.toFixed(1)}) scale(${headPt.scale.toFixed(3)})`}
+            pointerEvents="none"
+          >
+            {party.isCritic && <CriticRosetteSVG x={0} y={-24} scale={0.92} />}
+            {isAngry && <AngryParticlesGroup x={0} y={-22} />}
+            <PatienceHeartsBarSVG
+              x={0}
+              y={0}
+              hearts={party.hearts}
+              compact
+              calmFreezeSec={party.calmFreezeSec ?? 0}
+            />
+          </g>
+          </React.Fragment>
         );
       })}
 

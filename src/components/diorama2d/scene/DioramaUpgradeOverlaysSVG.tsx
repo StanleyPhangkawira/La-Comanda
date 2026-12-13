@@ -42,53 +42,56 @@ const HangPriceTag: React.FC<{
   price: number;
   affordable: boolean;
   label?: string;
+  entranceDelayMs?: number;
   onClick?: (e: React.MouseEvent) => void;
-}> = ({ price, affordable, label, onClick }) => (
+}> = ({ price, affordable, label, entranceDelayMs = 0, onClick }) => (
   <g
-    transform="rotate(-10)"
-    className={onClick ? 'cursor-pointer' : undefined}
+    className={`animate-pricetag-enter${onClick ? ' cursor-pointer' : ''}`}
+    style={{ animationDelay: `${entranceDelayMs}ms` }}
     onClick={onClick}
   >
-    <path
-      d="M -41 0 C -50 -6 -52 6 -41 1"
-      fill="none"
-      stroke="#C4A07A"
-      strokeWidth="2.4"
-      strokeLinecap="round"
-    />
-    <polygon
-      points="-40,-10 -29,-19 32,-19 37,-14 37,16 32,21 -29,21 -40,12"
-      fill="#1E1118"
-      opacity="0.34"
-      transform="translate(2, 3.5)"
-    />
-    <polygon
-      points="-40,-10 -29,-19 32,-19 37,-14 37,16 32,21 -29,21 -40,12"
-      fill="#FFF8EB"
-      stroke={affordable ? '#22C55E' : '#8C5230'}
-      strokeWidth={affordable ? '2.6' : '2.2'}
-      strokeLinejoin="round"
-    />
-    <polygon
-      points="-35,-7.5 -27,-15 29,-15 33,-11.5 33,13.5 29,17 -27,17 -35,9.5"
-      fill="none"
-      stroke={affordable ? '#86EFAC' : '#D97757'}
-      strokeWidth="1.2"
-      opacity="0.82"
-    />
-    <circle cx="-29" cy="1" r="4" fill="#FFFDF7" stroke="#B91C1C" strokeWidth="1.8" />
-    <circle cx="-29" cy="1" r="1.7" fill="#5E3E4D" />
-    <text
-      x="6"
-      y="6"
-      textAnchor="middle"
-      fill="#2A1824"
-      fontSize="14"
-      fontWeight="900"
-      fontFamily="JetBrains Mono, monospace"
-    >
-      {label ? `${label} ` : ''}{`$${price}`}
-    </text>
+    <g className="animate-pricetag-sway">
+      <path
+        d="M -41 0 C -50 -6 -52 6 -41 1"
+        fill="none"
+        stroke="#C4A07A"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+      <polygon
+        points="-40,-10 -29,-19 32,-19 37,-14 37,16 32,21 -29,21 -40,12"
+        fill="#1E1118"
+        opacity="0.34"
+        transform="translate(2, 3.5)"
+      />
+      <polygon
+        points="-40,-10 -29,-19 32,-19 37,-14 37,16 32,21 -29,21 -40,12"
+        fill="#FFF8EB"
+        stroke={affordable ? '#22C55E' : '#8C5230'}
+        strokeWidth={affordable ? '2.6' : '2.2'}
+        strokeLinejoin="round"
+      />
+      <polygon
+        points="-35,-7.5 -27,-15 29,-15 33,-11.5 33,13.5 29,17 -27,17 -35,9.5"
+        fill="none"
+        stroke={affordable ? '#86EFAC' : '#D97757'}
+        strokeWidth="1.2"
+        opacity="0.82"
+      />
+      <circle cx="-29" cy="1" r="4" fill="#FFFDF7" stroke="#B91C1C" strokeWidth="1.8" />
+      <circle cx="-29" cy="1" r="1.7" fill="#5E3E4D" />
+      <text
+        x="6"
+        y="6"
+        textAnchor="middle"
+        fill="#2A1824"
+        fontSize="14"
+        fontWeight="900"
+        fontFamily="JetBrains Mono, monospace"
+      >
+        {label ? `${label} ` : ''}{`$${price}`}
+      </text>
+    </g>
   </g>
 );
 
@@ -190,6 +193,7 @@ export const DioramaUpgradeOverlaysSVG: React.FC<DioramaUpgradeOverlaysSVGProps>
               <HangPriceTag
                 price={price}
                 affordable={affordable}
+                entranceDelayMs={(slot.slotIndex % 6) * 65}
                 onClick={handleLockedTap}
               />
             </g>
@@ -216,6 +220,7 @@ export const DioramaUpgradeOverlaysSVG: React.FC<DioramaUpgradeOverlaysSVGProps>
                 price={price}
                 affordable={true}
                 label={`${slot.sizeUpgradeTarget}p`}
+                entranceDelayMs={(slot.slotIndex % 6) * 65}
               />
             </g>
           );
@@ -249,100 +254,126 @@ export const DioramaUpgradeOverlaysSVG: React.FC<DioramaUpgradeOverlaysSVGProps>
             >
               {affordable && <GreenUpgradeArrow y={-30} scale={1.02} />}
               {isNextUnlock && (
-                <HangPriceTag price={cost} affordable={affordable} />
+                <HangPriceTag
+                  price={cost}
+                  affordable={affordable}
+                  entranceDelayMs={idx * 70}
+                />
               )}
             </g>
           );
         })}
 
-      {/* 3. Unified Icon-First Workstation Upgrade Bubbles (Chef, Cooler, Podium, Vinyl) */}
-      {unlocks.chef && speedCost !== null && (
-        <WorkstationUpgradeBubbleSVG
-          kind="CHEF"
-          x={stovePt.x}
-          y={stovePt.y}
-          scale={stovePt.scale}
-          tier={upgrades.chefSpeedTier}
-          maxTier={2}
-          cost={speedCost}
-          affordable={canAffordSpeed}
-          effectLabel={upgrades.chefSpeedTier === 0 ? '+25% SPD' : '+75% SPD'}
-          isOpen={openStation === 'CHEF'}
-          onToggleOpen={toggleOpen}
-          onPurchase={() => {
-            onPurchaseUpgrade({ type: 'CHEF_SPEED' });
-            setOpenStation(null);
-          }}
-        />
-      )}
-
-      {coolerCost !== null && (() => {
-        const pt = proj.projectFloorAtHeight(coords.coolerX, coords.coolerY, 96, roomSize);
-        return (
-          <WorkstationUpgradeBubbleSVG
-            kind="COOLER"
-            x={pt.x}
-            y={pt.y}
-            scale={pt.scale * 0.94}
-            tier={upgrades.coolerCdTier}
-            maxTier={2}
-            cost={coolerCost}
-            affordable={shiftCash >= coolerCost}
-            effectLabel={upgrades.coolerCdTier === 0 ? '-25% CD' : '-45% CD'}
-            isOpen={openStation === 'COOLER'}
-            onToggleOpen={toggleOpen}
-            onPurchase={() => {
-              onPurchaseUpgrade({ type: 'UPGRADE_COOLER_CD' });
-              setOpenStation(null);
-            }}
-          />
+      {/* 3. Unified Icon-First Workstation Upgrade Bubbles (open popover rendered last on top) */}
+      {(() => {
+        const stationBubbles: Array<{ kind: WorkstationUpgradeKind; node: React.ReactNode }> = [];
+        if (unlocks.chef && speedCost !== null) {
+          stationBubbles.push({
+            kind: 'CHEF',
+            node: (
+              <WorkstationUpgradeBubbleSVG
+                key="ws-upg-chef"
+                kind="CHEF"
+                x={stovePt.x}
+                y={stovePt.y}
+                scale={stovePt.scale}
+                tier={upgrades.chefSpeedTier}
+                maxTier={2}
+                cost={speedCost}
+                affordable={canAffordSpeed}
+                effectLabel={upgrades.chefSpeedTier === 0 ? '+25% Speed' : '+75% Speed'}
+                isOpen={openStation === 'CHEF'}
+                onToggleOpen={toggleOpen}
+                onPurchase={() => {
+                  onPurchaseUpgrade({ type: 'CHEF_SPEED' });
+                  setOpenStation(null);
+                }}
+              />
+            ),
+          });
+        }
+        if (coolerCost !== null) {
+          const pt = proj.projectFloorAtHeight(coords.coolerX, coords.coolerY, 96, roomSize);
+          stationBubbles.push({
+            kind: 'COOLER',
+            node: (
+              <WorkstationUpgradeBubbleSVG
+                key="ws-upg-cooler"
+                kind="COOLER"
+                x={pt.x}
+                y={pt.y}
+                scale={pt.scale * 0.94}
+                tier={upgrades.coolerCdTier}
+                maxTier={2}
+                cost={coolerCost}
+                affordable={shiftCash >= coolerCost}
+                effectLabel={upgrades.coolerCdTier === 0 ? '-25% Cooldown' : '-45% Cooldown'}
+                isOpen={openStation === 'COOLER'}
+                onToggleOpen={toggleOpen}
+                onPurchase={() => {
+                  onPurchaseUpgrade({ type: 'UPGRADE_COOLER_CD' });
+                  setOpenStation(null);
+                }}
+              />
+            ),
+          });
+        }
+        if (podiumCost !== null) {
+          const pt = proj.projectFloorAtHeight(coords.podiumX, coords.podiumY, 96, roomSize);
+          stationBubbles.push({
+            kind: 'PODIUM',
+            node: (
+              <WorkstationUpgradeBubbleSVG
+                key="ws-upg-podium"
+                kind="PODIUM"
+                x={pt.x}
+                y={pt.y}
+                scale={pt.scale * 0.94}
+                tier={upgrades.podiumCdTier}
+                maxTier={2}
+                cost={podiumCost}
+                affordable={shiftCash >= podiumCost}
+                effectLabel={upgrades.podiumCdTier === 0 ? '-25% Cooldown' : '-45% Cooldown'}
+                isOpen={openStation === 'PODIUM'}
+                onToggleOpen={toggleOpen}
+                onPurchase={() => {
+                  onPurchaseUpgrade({ type: 'UPGRADE_PODIUM_CD' });
+                  setOpenStation(null);
+                }}
+              />
+            ),
+          });
+        }
+        if (vinylCost !== null) {
+          const pt = proj.projectFloorAtHeight(coords.vinylX, coords.vinylY, 92, roomSize);
+          stationBubbles.push({
+            kind: 'VINYL',
+            node: (
+              <WorkstationUpgradeBubbleSVG
+                key="ws-upg-vinyl"
+                kind="VINYL"
+                x={pt.x}
+                y={pt.y}
+                scale={pt.scale * 0.94}
+                tier={upgrades.vinylCdTier}
+                maxTier={2}
+                cost={vinylCost}
+                affordable={shiftCash >= vinylCost}
+                effectLabel={upgrades.vinylCdTier === 0 ? '-25% CD' : '-45% CD'}
+                isOpen={openStation === 'VINYL'}
+                onToggleOpen={toggleOpen}
+                onPurchase={() => {
+                  onPurchaseUpgrade({ type: 'UPGRADE_VINYL_CD' });
+                  setOpenStation(null);
+                }}
+              />
+            ),
+          });
+        }
+        stationBubbles.sort((a, b) =>
+          a.kind === openStation ? 1 : b.kind === openStation ? -1 : 0
         );
-      })()}
-
-      {podiumCost !== null && (() => {
-        const pt = proj.projectFloorAtHeight(coords.podiumX, coords.podiumY, 96, roomSize);
-        return (
-          <WorkstationUpgradeBubbleSVG
-            kind="PODIUM"
-            x={pt.x}
-            y={pt.y}
-            scale={pt.scale * 0.94}
-            tier={upgrades.podiumCdTier}
-            maxTier={2}
-            cost={podiumCost}
-            affordable={shiftCash >= podiumCost}
-            effectLabel={upgrades.podiumCdTier === 0 ? '-25% CD' : '-45% CD'}
-            isOpen={openStation === 'PODIUM'}
-            onToggleOpen={toggleOpen}
-            onPurchase={() => {
-              onPurchaseUpgrade({ type: 'UPGRADE_PODIUM_CD' });
-              setOpenStation(null);
-            }}
-          />
-        );
-      })()}
-
-      {vinylCost !== null && (() => {
-        const pt = proj.projectFloorAtHeight(coords.vinylX, coords.vinylY, 92, roomSize);
-        return (
-          <WorkstationUpgradeBubbleSVG
-            kind="VINYL"
-            x={pt.x}
-            y={pt.y}
-            scale={pt.scale * 0.94}
-            tier={upgrades.vinylCdTier}
-            maxTier={2}
-            cost={vinylCost}
-            affordable={shiftCash >= vinylCost}
-            effectLabel={upgrades.vinylCdTier === 0 ? '-25% CD' : '-45% CD'}
-            isOpen={openStation === 'VINYL'}
-            onToggleOpen={toggleOpen}
-            onPurchase={() => {
-              onPurchaseUpgrade({ type: 'UPGRADE_VINYL_CD' });
-              setOpenStation(null);
-            }}
-          />
-        );
+        return stationBubbles.map((item) => item.node);
       })()}
     </g>
   );

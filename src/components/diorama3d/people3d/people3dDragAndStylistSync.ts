@@ -331,8 +331,8 @@ export function syncDraggedParty3D(params: SyncDraggedParty3DParams): void {
     rig.leftLeg.rotation.x = legSwing;
     rig.rightLeg.rotation.x = -legSwing;
     // Raise both hands cleanly overhead while being dragged!
-    rig.leftArm.rotation.set(-2.55 * armK + armWiggle, 0, 0.18 + 0.16 * armK);
-    rig.rightArm.rotation.set(-2.55 * armK - armWiggle, 0, -0.18 - 0.16 * armK);
+    rig.leftArm.rotation.set(-3.02 * armK + armWiggle, 0, 0.18 - 0.42 * armK);
+    rig.rightArm.rotation.set(-3.02 * armK - armWiggle, 0, -0.18 + 0.42 * armK);
     rig.menuBookGrp.visible = false;
     rig.forkProp.visible = false;
     if (rig.shadowMesh) {

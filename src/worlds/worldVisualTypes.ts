@@ -109,6 +109,7 @@ export interface WorldVisualDefinition {
   ) => WorldWallPbrResult | null;
   createCenterRugPbrMaps?: (ctx: WorldSurfacePbrContext) => StylizedPbrTextureSet | null;
   createWaitingCarpetPbrMaps?: (ctx: WorldSurfacePbrContext) => StylizedPbrTextureSet | null;
+  createKitchenFloorPbrMaps?: (ctx: WorldSurfacePbrContext) => StylizedPbrTextureSet | null;
   buildCustomArch?: (ctx: WorldArchBuildContext) => {
     arch: WorldArchPluginHandle;
     includeSunlitOverlay?: boolean;

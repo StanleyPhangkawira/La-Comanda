@@ -94,16 +94,24 @@ export function buildWorld1FloorZones3D(options: {
   // 1. 3D Kitchen Floor Slab + Curb Trim
   const kitchenGroup = new THREE.Group();
   kitchenGroup.name = 'kitchen_floor_3d';
-  const kitchenTex = createKitchenCheckerTexture(
-    worldTheme.kitchenTileA,
-    worldTheme.kitchenTileB,
-    maxAnisotropy
-  );
+  const customKitchenPbr = worldVisual.createKitchenFloorPbrMaps?.({
+    theme,
+    maxAnisotropy,
+  });
+  const kitchenTex =
+    customKitchenPbr?.map ??
+    createKitchenCheckerTexture(
+      worldTheme.kitchenTileA,
+      worldTheme.kitchenTileB,
+      maxAnisotropy
+    );
   const kitchenSlabMat = trackMat(
     usePbr
       ? new THREE.MeshStandardMaterial({
           map: kitchenTex,
-          roughness: 0.72,
+          normalMap: customKitchenPbr?.normalMap ?? null,
+          roughnessMap: customKitchenPbr?.roughnessMap ?? null,
+          roughness: customKitchenPbr ? 0.85 : 0.72,
           metalness: 0.04,
           envMapIntensity: 0.45,
           polygonOffset: true,
@@ -205,6 +213,34 @@ export function buildWorld1FloorZones3D(options: {
     const sig = { cancelled: false };
     rugSignal = sig;
 
+    const customRugPbr =
+      rugTheme.id === theme.id
+        ? worldVisual.createCenterRugPbrMaps?.({
+            theme: rugTheme,
+            maxAnisotropy,
+            isFloorUpgraded,
+          }) ?? null
+        : null;
+    if (customRugPbr) {
+      const prev = rugMat.map;
+      rugMat.map = customRugPbr.map;
+      if (rugMat instanceof THREE.MeshStandardMaterial) {
+        rugMat.normalMap?.dispose();
+        rugMat.roughnessMap?.dispose();
+        rugMat.normalMap = customRugPbr.normalMap;
+        rugMat.roughnessMap = customRugPbr.roughnessMap;
+      } else {
+        customRugPbr.normalMap.dispose();
+        customRugPbr.roughnessMap.dispose();
+      }
+      rugMat.needsUpdate = true;
+      prev?.dispose();
+      rugMesh.visible = true;
+      textureRev += 1;
+      onTextureApplied?.();
+      return;
+    }
+
     const rugNode = renderCenterRugByWorld(rugTheme, 'STANDARD', 0, 0, FLAT_PROJ_OVERRIDES);
     if (!rugNode) {
       rugMesh.visible = false;
@@ -262,6 +298,34 @@ export function buildWorld1FloorZones3D(options: {
     waitingSignal.cancelled = true;
     const sig = { cancelled: false };
     waitingSignal = sig;
+
+    const customWaitingPbr =
+      waitingTheme.id === theme.id
+        ? worldVisual.createWaitingCarpetPbrMaps?.({
+            theme: waitingTheme,
+            maxAnisotropy,
+            isCarpetUpgraded,
+          }) ?? null
+        : null;
+    if (customWaitingPbr) {
+      const prev = waitingMat.map;
+      waitingMat.map = customWaitingPbr.map;
+      if (waitingMat instanceof THREE.MeshStandardMaterial) {
+        waitingMat.normalMap?.dispose();
+        waitingMat.roughnessMap?.dispose();
+        waitingMat.normalMap = customWaitingPbr.normalMap;
+        waitingMat.roughnessMap = customWaitingPbr.roughnessMap;
+      } else {
+        customWaitingPbr.normalMap.dispose();
+        customWaitingPbr.roughnessMap.dispose();
+      }
+      waitingMat.needsUpdate = true;
+      prev?.dispose();
+      waitingMesh.visible = true;
+      textureRev += 1;
+      onTextureApplied?.();
+      return;
+    }
 
     const canonicalSlots = DEFAULT_WAITING_SLOT_Y.slice(0, Math.max(1, slotCount));
     const waitingNode = renderProjectedWaitingCarpetByWorld(
@@ -337,6 +401,10 @@ export function buildWorld1FloorZones3D(options: {
     const kRepX = Math.max(0.5, kW / kTilePeriod);
     const kRepZ = Math.max(0.5, kD / kTilePeriod);
     kitchenTex.repeat.set(kRepX, kRepZ);
+    if (customKitchenPbr) {
+      customKitchenPbr.normalMap.repeat.set(kRepX, kRepZ);
+      customKitchenPbr.roughnessMap.repeat.set(kRepX, kRepZ);
+    }
 
     const curbThick = 7;
     const showFullPerimeter = Boolean(bounds.isCustomLayout || customLayout?.decorZones?.kitchenFloor);

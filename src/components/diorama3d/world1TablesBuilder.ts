@@ -356,7 +356,8 @@ export function buildWorld1TablesManager(
           bundle.stylistFlameMeshes[f].scale.set(flicker, 1.12 * flicker, flicker);
         }
       }
-      bundle.dirtyGroup.visible = isDirty;
+      // Keep legacy messy-table clutter hidden; finished food-decay plates represent dirty tables
+      bundle.dirtyGroup.visible = false;
 
       const outlineVisual = computeTableDropHighlightVisual({
         slot,
@@ -409,29 +410,54 @@ export function buildWorld1TablesManager(
           : 0;
       const seatedList = party ? party.seatedSlots ?? party.customers : null;
 
+      const isCelebrating = party?.phase === 'CELEBRATING_PAYMENT';
+      const showFinishedPlates = !showDishes && (isCelebrating || isDirty);
+      const dirtyDishes = dishOwnerSlot.dirtyDishes;
+
       bundle.dishEntries.forEach((entry, sIdx) => {
         const custIdx = isBar
           ? (slot.barSeatIndex ?? 0) - (dishOwnerSlot.barSeatIndex ?? 0)
           : sIdx;
         const cust = seatedList && custIdx >= 0 ? seatedList[custIdx] : null;
-        if (!showDishes || !cust || !party) {
-          entry.root.visible = false;
+        if (showDishes && cust && party) {
+          entry.root.visible = true;
+          const dishMode: 'TAPAS' | 'DESSERT' | 'MAIN' = isEatingTapas
+            ? 'TAPAS'
+            : isEatingDessert
+            ? 'DESSERT'
+            : 'MAIN';
+          syncSeatDish3D(entry, {
+            dishMode,
+            progress: dishMode === 'TAPAS' ? tapasProgress : eatProgress,
+            avatarVariant: cust.avatarVariant,
+            seatIdx: custIdx,
+            slotIndex: dishOwnerSlot.slotIndex,
+            elapsedSec,
+          });
           return;
         }
-        entry.root.visible = true;
-        const dishMode: 'TAPAS' | 'DESSERT' | 'MAIN' = isEatingTapas
-          ? 'TAPAS'
-          : isEatingDessert
-          ? 'DESSERT'
-          : 'MAIN';
-        syncSeatDish3D(entry, {
-          dishMode,
-          progress: dishMode === 'TAPAS' ? tapasProgress : eatProgress,
-          avatarVariant: cust.avatarVariant,
-          seatIdx: custIdx,
-          slotIndex: dishOwnerSlot.slotIndex,
-          elapsedSec,
-        });
+        if (showFinishedPlates) {
+          const snap =
+            dirtyDishes && custIdx >= 0
+              ? dirtyDishes[custIdx]
+              : cust
+              ? { avatarVariant: cust.avatarVariant, dishMode: 'MAIN' as const }
+              : null;
+          if (snap) {
+            entry.root.visible = true;
+            syncSeatDish3D(entry, {
+              dishMode: snap.dishMode,
+              progress: 1,
+              avatarVariant: snap.avatarVariant,
+              seatIdx: custIdx,
+              slotIndex: dishOwnerSlot.slotIndex,
+              elapsedSec,
+              hideRing: true,
+            });
+            return;
+          }
+        }
+        entry.root.visible = false;
       });
 
       const showReadyMenus = Boolean(

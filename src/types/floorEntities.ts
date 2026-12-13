@@ -20,6 +20,11 @@ export type PartyPhase =
 
 export type TableState = 'EMPTY' | 'OCCUPIED' | 'DIRTY';
 
+export interface DirtyDishSnapshot {
+  avatarVariant: number;
+  dishMode: 'TAPAS' | 'DESSERT' | 'MAIN';
+}
+
 export interface SeatedCustomer {
   id: string;
   name: string;
@@ -120,6 +125,8 @@ export interface TableSlot {
   surfaceElevationY?: number;
   state: TableState;
   party: CustomerParty | null;
+  /** Snapshot of finished customer dishes (`stateIdx = 4` empty plates) kept until table is bussed */
+  dirtyDishes?: Array<DirtyDishSnapshot | null>;
 }
 
 export interface CookingTicket {

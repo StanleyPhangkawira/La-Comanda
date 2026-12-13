@@ -156,9 +156,14 @@ export const DirtyTableClutterSVG: React.FC<{
   isLarge: boolean;
   isCleaning?: boolean;
   cleanProgress?: number;
-}> = ({ isLarge, isCleaning = false, cleanProgress = 0 }) => {
+  hideClutter?: boolean;
+}> = ({ isLarge, isCleaning = false, cleanProgress = 0, hideClutter = false }) => {
   const clampedProgress = Math.max(0, Math.min(1, cleanProgress));
-  const clutterOpacity = isCleaning ? Math.max(0, 1 - clampedProgress * 1.12) : 1;
+  const clutterOpacity = hideClutter
+    ? 0
+    : isCleaning
+    ? Math.max(0, 1 - clampedProgress * 1.12)
+    : 1;
   const clutterScale = isCleaning ? Math.max(0.55, 1 - clampedProgress * 0.42) : 1;
   const barTrackW = 72;
   const barFillW = clampedProgress > 0.005 ? Math.max(4, clampedProgress * barTrackW) : 0;

@@ -16,7 +16,7 @@ const ZERO_EXPANSION: World36ShellExpansion = {
   padFront: 0,
 };
 
-const WORLD36_IDS = new Set(['world-3', 'world-4', 'world-5', 'world-6']);
+const WORLD36_IDS = new Set(['world-3', 'world-4', 'world-5', 'world-6', 'world-7']);
 
 /**
  * Computes pure outward room-shell expansion margins for Worlds 3–6 based on the active
@@ -87,6 +87,22 @@ function createExpansionApronTex(themeId: string): THREE.CanvasTexture {
           ctx.strokeStyle = 'rgba(148, 114, 76, 0.30)';
           ctx.lineWidth = 2;
           ctx.strokeRect(x + 2, y + 2, tile - 4, tile - 4);
+        }
+      }
+    } else if (themeId === 'world-7') {
+      // World 7: Sunlit Botanical Invernadero mossy terracotta & stone conservatory promenade
+      ctx.fillStyle = '#5C6C49';
+      ctx.fillRect(0, 0, size, size);
+      const tile = 64;
+      for (let y = 0; y < size; y += tile) {
+        for (let x = 0; x < size; x += tile) {
+          ctx.fillStyle = ((x + y) / tile) % 2 === 0 ? '#C87D5B' : '#BC7150';
+          ctx.beginPath();
+          ctx.roundRect(x + 3, y + 3, tile - 6, tile - 6, 6);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(72, 96, 54, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
         }
       }
     } else {
@@ -182,6 +198,8 @@ export function buildWorld36ExpansionFloorApron(params: {
       ? '#1D6FA5'
       : themeId === 'world-5'
       ? '#0891B2'
+      : themeId === 'world-7'
+      ? '#3B664A'
       : '#2C2A2E';
   const trimMat = trackMat(
     usePbr

@@ -98,6 +98,10 @@ export const SPANISH_SYNONYM_GROUPS: string[][] = [
   ['todavía', 'aún'],
   ['listo', 'preparado'],
   ['lista', 'preparada'],
+  ['blando', 'suave'],
+  ['blanda', 'suave'],
+  ['blandos', 'suaves'],
+  ['blandas', 'suaves'],
 ];
 
 const SYNONYM_LOOKUP: Map<string, Set<string>> = (() => {

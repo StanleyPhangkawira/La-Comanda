@@ -113,18 +113,18 @@ function resolvePopoverPlacement(x: number, y: number): {
   if (y < 320 && x > 920) {
     return {
       dir: 'left',
-      cardCenterX: -94,
-      cardCenterY: 20,
-      pointerPath: 'M -34 10 L -23 0 L -34 -10 Z',
+      cardCenterX: -144,
+      cardCenterY: 22,
+      pointerPath: 'M -37 -10 L -23 0 L -37 10 Z',
     };
   }
   // Top-left corner (Host Podium near OPEN/ANGRY/Objective HUD) -> open right & lower
   if (y < 320 && x < 460) {
     return {
       dir: 'right',
-      cardCenterX: 94,
-      cardCenterY: 20,
-      pointerPath: 'M 34 10 L 23 0 L 34 -10 Z',
+      cardCenterX: 144,
+      cardCenterY: 22,
+      pointerPath: 'M 37 -10 L 23 0 L 37 10 Z',
     };
   }
   // Top-center stations -> open downward clear of top HUD
@@ -132,34 +132,34 @@ function resolvePopoverPlacement(x: number, y: number): {
     return {
       dir: 'bottom',
       cardCenterX: 0,
-      cardCenterY: 64,
-      pointerPath: 'M -9 29 L 0 20 L 9 29 Z',
+      cardCenterY: 82,
+      pointerPath: 'M -10 30 L 0 18 L 10 30 Z',
     };
   }
   // Near right edge (e.g., Cooler) -> open left
   if (x > 1130) {
     return {
       dir: 'left',
-      cardCenterX: -94,
-      cardCenterY: -4,
-      pointerPath: 'M -34 6 L -23 -2 L -34 -10 Z',
+      cardCenterX: -144,
+      cardCenterY: 0,
+      pointerPath: 'M -37 -10 L -23 0 L -37 10 Z',
     };
   }
   // Near left edge -> open right
   if (x < 250) {
     return {
       dir: 'right',
-      cardCenterX: 94,
-      cardCenterY: -4,
-      pointerPath: 'M 34 6 L 23 -2 L 34 -10 Z',
+      cardCenterX: 144,
+      cardCenterY: 0,
+      pointerPath: 'M 37 -10 L 23 0 L 37 10 Z',
     };
   }
   // Default -> open upward above bubble
   return {
     dir: 'top',
     cardCenterX: 0,
-    cardCenterY: -66,
-    pointerPath: 'M -9 -31 L 0 -22 L 9 -31 Z',
+    cardCenterY: -84,
+    pointerPath: 'M -10 -30 L 0 -19 L 10 -30 Z',
   };
 }
 
@@ -182,11 +182,12 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
   onToggleOpen,
   onPurchase,
 }) => {
-  const segGap = 4;
-  const barWidth = 88;
+  const segGap = 5;
+  const barWidth = 128;
   const segCount = Math.max(1, maxTier);
   const segW = (barWidth - segGap * (segCount - 1)) / segCount;
   const placement = resolvePopoverPlacement(x, y);
+  const popoverScale = Math.max(1.12, 1.08 / Math.max(0.68, scale));
 
   const topFill = affordable ? '#F7BA55' : '#D6D3D1';
   const lipFill = affordable ? '#B45309' : '#78716C';
@@ -208,7 +209,7 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
         }}
       >
         {!isOpen && affordable && <GreenUpgradeArrow y={-36} scale={0.96} />}
-        <g className={affordable && !isOpen ? 'animate-float-bubble' : undefined}>
+        <g className={!isOpen ? (affordable ? 'animate-float-bubble' : 'animate-bubble-idle-breathe') : undefined}>
           <rect x="-21" y="-14" width="42" height="32" rx="14" fill={lipFill} />
           <path d="M -6 16 L 0 23 L 6 16 Z" fill={lipFill} />
           <rect x="-21" y="-17" width="42" height="32" rx="14" fill={topFill} />
@@ -221,59 +222,59 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
 
       {/* Expanded Details Popover — Smart Overlap-Free Cozy Double-Framed Plum/Cream Slab */}
       {isOpen && (
-        <g>
+        <g transform={`scale(${popoverScale.toFixed(3)})`}>
           <path d={placement.pointerPath} fill="#2A1824" />
           <g transform={`translate(${placement.cardCenterX}, ${placement.cardCenterY})`}>
             {/* Outer Dark Plum 3D Bevel Frame */}
             <rect
-              x="-64"
-              y="-37.5"
-              width="128"
-              height="75"
-              rx="16"
+              x="-108"
+              y="-53"
+              width="216"
+              height="106"
+              rx="20"
               fill="#160A11"
-              transform="translate(0, 4)"
+              transform="translate(0, 5)"
             />
             <rect
-              x="-64"
-              y="-37.5"
-              width="128"
-              height="75"
-              rx="16"
+              x="-108"
+              y="-53"
+              width="216"
+              height="106"
+              rx="20"
               fill="#2A1824"
               stroke="#5A394C"
-              strokeWidth="1.5"
+              strokeWidth="1.8"
             />
             {/* Inner Warm Cream Card */}
             <rect
-              x="-59"
-              y="-32.5"
-              width="118"
-              height="65"
-              rx="12"
+              x="-102"
+              y="-47"
+              width="204"
+              height="94"
+              rx="15"
               fill="#FFF8EB"
               stroke="#F3E2C6"
-              strokeWidth="1.2"
+              strokeWidth="1.4"
             />
 
             {/* Header Row: Golden Circular Icon Medallion + Effect Boost */}
             <circle
-              cx="-38"
-              cy="-14.5"
-              r="11"
+              cx="-74"
+              cy="-24"
+              r="14"
               fill={affordable ? '#FEF08A' : '#E5E7EB'}
               stroke={affordable ? '#D97706' : '#9CA3AF'}
-              strokeWidth="1.6"
+              strokeWidth="1.8"
             />
-            <g transform="translate(-38, -14.5) scale(0.84)">
+            <g transform="translate(-74, -24) scale(1.05)">
               <WorkstationIconGlyph kind={kind} color={affordable ? '#9A3412' : '#6B7280'} />
             </g>
             <text
-              x="10"
-              y="-10"
+              x="16"
+              y="-18"
               textAnchor="middle"
               fill="#2A1824"
-              fontSize="13.5"
+              fontSize="15.5"
               fontWeight="900"
               fontFamily="JetBrains Mono, monospace"
             >
@@ -281,7 +282,7 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
             </text>
 
             {/* Plum-Framed Segmented Level Progress Bar */}
-            <g transform={`translate(${(-barWidth * 0.5).toFixed(1)}, 1.5)`}>
+            <g transform={`translate(${(-barWidth * 0.5).toFixed(1)}, -2)`}>
               {Array.from({ length: segCount }, (_, idx) => {
                 const segX = idx * (segW + segGap);
                 const isOwned = idx < tier;
@@ -299,11 +300,11 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
                     x={segX}
                     y="0"
                     width={segW}
-                    height="7"
-                    rx="3.5"
+                    height="9.5"
+                    rx="4.75"
                     fill={segFill}
                     stroke="#2A1824"
-                    strokeWidth="1.2"
+                    strokeWidth="1.4"
                   />
                 );
               })}
@@ -319,30 +320,30 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
               }}
             >
               <rect
-                x="-46"
-                y="14.5"
-                width="92"
-                height="21"
-                rx="10.5"
+                x="-64"
+                y="15"
+                width="128"
+                height="25"
+                rx="12.5"
                 fill={affordable ? '#17473B' : '#78716C'}
-                transform="translate(0, 2.5)"
+                transform="translate(0, 3)"
               />
               <rect
-                x="-46"
-                y="14.5"
-                width="92"
-                height="21"
-                rx="10.5"
+                x="-64"
+                y="15"
+                width="128"
+                height="25"
+                rx="12.5"
                 fill={affordable ? '#2E856E' : '#D6D3D1'}
                 stroke={affordable ? '#39A086' : '#A8A29E'}
-                strokeWidth="1.4"
+                strokeWidth="1.6"
               />
               <text
                 x="0"
-                y="29"
+                y="32"
                 textAnchor="middle"
                 fill={affordable ? '#FFFDF7' : '#57534E'}
-                fontSize="12"
+                fontSize="15"
                 fontWeight="900"
                 fontFamily="JetBrains Mono, monospace"
               >

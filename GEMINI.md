@@ -13,8 +13,6 @@ Whenever you add, move, or modify any level's gameplay mechanics, table layouts,
 
 Never build "artificial" look-alike workarounds that diverge in behavior, visuals, or hitboxes from an existing game system — unify on the real underlying system (e.g., all long tables/bars use the single multi-stool `COUNTER_BAR` model with `barGroupId`, 4–8 seats, identical 3D geometry, bounding box, and multi-party seating).
 
-3D Hybrid (`THREE_D`) is the only active renderer. Keep legacy 2D compiling without deleting it, and do not add new features to 2D-only renderers.
-
 For Room Editor & customization features: prioritize live visual miniature previews over text, keep room/object dragging at 60fps with zero texture re-bakes (seamless repeating floor/wall textures + independent 3D floor-zone meshes), and keep Booth/Barista table styles removed.
 
 For in-level upgrades & table mechanics: locked/extra tables must expand using canonical table grid layouts (`shiftTableLayouts`), show hang-tag prices rather than plus icons, dim the table surface + disable drag-hover/drop highlights while locked, and require a 2-tap waitress walk-and-unlock confirmation (walk on tap 1 even if cash is low, unlock on tap 2 once standing at the table).

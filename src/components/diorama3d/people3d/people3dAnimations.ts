@@ -86,10 +86,10 @@ export function animateWaitingCustomer3D(params: {
     if (armRaise > 0.005) {
       const k = Math.min(1, armRaise);
       const wiggle = Math.sin(elapsedSec * 9.5 + phase) * 0.1 * k;
-      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-2.55 + wiggle) * k;
-      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + 0.34 * k;
-      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-2.55 - wiggle) * k;
-      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) - 0.34 * k;
+      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-3.02 + wiggle) * k;
+      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + -0.24 * k;
+      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-3.02 - wiggle) * k;
+      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) + 0.24 * k;
     }
   };
 
@@ -103,8 +103,8 @@ export function animateWaitingCustomer3D(params: {
       Math.sin(elapsedSec * 3.6 + phase) * 0.08,
       Math.sin(elapsedSec * 7.2 + phase) * 0.06
     );
-    rig.leftArm.rotation.set(-2.25 + Math.sin(elapsedSec * 14 + phase) * 0.18, 0, 0.24);
-    rig.rightArm.rotation.set(-2.25 - Math.sin(elapsedSec * 14 + phase) * 0.18, 0, -0.24);
+    rig.leftArm.rotation.set(-3.0 + Math.sin(elapsedSec * 14 + phase) * 0.14, 0, -0.22);
+    rig.rightArm.rotation.set(-3.0 - Math.sin(elapsedSec * 14 + phase) * 0.14, 0, 0.22);
     applySlideOverlay();
     return;
   }
@@ -134,7 +134,7 @@ export function animateWaitingCustomer3D(params: {
       0.06
     );
     rig.leftArm.rotation.set(0.06, 0, 0.18);
-    rig.rightArm.rotation.set(-2.35, 0, -0.28 + Math.sin(elapsedSec * 11.5) * 0.3);
+    rig.rightArm.rotation.set(-3.02, 0, 0.24 + Math.sin(elapsedSec * 11.5) * 0.26);
     applySlideOverlay();
     return;
   }
@@ -212,10 +212,10 @@ export function animateSeatedCustomer3D(params: {
     if (armRaise > 0.005) {
       const k = Math.min(1, armRaise);
       const wiggle = Math.sin(elapsedSec * 10 + phase) * 0.1 * k;
-      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-2.55 + wiggle) * k;
-      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + 0.34 * k;
-      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-2.55 - wiggle) * k;
-      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) - 0.34 * k;
+      rig.leftArm.rotation.x = rig.leftArm.rotation.x * (1 - k) + (-3.02 + wiggle) * k;
+      rig.leftArm.rotation.z = rig.leftArm.rotation.z * (1 - k) + -0.24 * k;
+      rig.rightArm.rotation.x = rig.rightArm.rotation.x * (1 - k) + (-3.02 - wiggle) * k;
+      rig.rightArm.rotation.z = rig.rightArm.rotation.z * (1 - k) + 0.24 * k;
     }
     if (dropFactor > 0.35) {
       applyCharacterFaceMode(rig.face, 'dragged');
@@ -226,8 +226,8 @@ export function animateSeatedCustomer3D(params: {
     applyCharacterFaceMode(rig.face, 'happy');
     const jump = Math.abs(Math.sin(elapsedSec * 7.2 + phase));
     rig.bodyGrp.position.y = jump * 3.2;
-    rig.leftArm.rotation.set(-2.15 + Math.sin(elapsedSec * 14 + phase) * 0.16, 0, 0.22);
-    rig.rightArm.rotation.set(-2.15 - Math.sin(elapsedSec * 14 + phase) * 0.16, 0, -0.22);
+    rig.leftArm.rotation.set(-3.0 + Math.sin(elapsedSec * 14 + phase) * 0.14, 0, -0.22);
+    rig.rightArm.rotation.set(-3.0 - Math.sin(elapsedSec * 14 + phase) * 0.14, 0, 0.22);
     rig.headGrp.rotation.set(
       seatHeadPitch - 0.04,
       headYaw,

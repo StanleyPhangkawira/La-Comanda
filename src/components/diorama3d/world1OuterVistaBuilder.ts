@@ -30,6 +30,7 @@ function createOuterVistaBackdropTex(
   const isStudioSunset = themeId === 'world-6';
   const isClockworkPlaza = themeId === 'world-3';
   const isMarketAtrium = themeId === 'world-4';
+  const isBotanicalGarden = themeId === 'world-7';
 
   const topCol = isCoastal
     ? '#38BDF8'
@@ -290,6 +291,16 @@ function createOuterVistaBackdropTex(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
+
+  if (isBotanicalGarden && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, w, h);
+      tex.needsUpdate = true;
+    };
+    img.src = '/assets/worlds/w7/w7_backdrop_garden.jpg';
+  }
   return tex;
 }
 
@@ -307,8 +318,15 @@ export function buildOuterVistaBackdrop3D(params: {
   const { theme, dims, forceIndoorCourtyardWalls = false, perimeterWallHeight } = params;
   const wallH = perimeterWallHeight ?? 488;
   const isCoastal = theme.id === 'world-5';
-  const baseW = Math.max(80, isCoastal ? dims.width + 3200 : dims.width - 14);
-  const baseH = Math.max(120, isCoastal ? wallH + 140 : Math.min(548, wallH - 6));
+  const isBotanical = theme.id === 'world-7';
+  const baseW = Math.max(
+    80,
+    isCoastal ? dims.width + 3200 : isBotanical ? dims.width + 1400 : dims.width - 14
+  );
+  const baseH = Math.max(
+    120,
+    isCoastal ? wallH + 140 : isBotanical ? wallH + 220 : Math.min(548, wallH - 6)
+  );
 
   const tex = createOuterVistaBackdropTex(
     theme.id,
@@ -340,12 +358,15 @@ export function buildOuterVistaBackdrop3D(params: {
     const rightWx = d.rightX - WORLD1_CANON_CX;
     const backWz = d.topY - WORLD1_CANON_CY;
     const centerWx = (leftWx + rightWx) * 0.5;
-    const nextW = Math.max(80, isCoastal ? d.width + 3200 : d.width - 14);
+    const nextW = Math.max(
+      80,
+      isCoastal ? d.width + 3200 : isBotanical ? d.width + 1400 : d.width - 14
+    );
     mesh.scale.set(nextW / baseW, 1, 1);
     mesh.position.set(
       centerWx,
-      (isCoastal ? 0 : 8) + baseH * 0.5,
-      backWz - (isCoastal ? 1480 : 24)
+      (isCoastal ? 0 : isBotanical ? -20 : 8) + baseH * 0.5,
+      backWz - (isCoastal ? 1480 : isBotanical ? 260 : 24)
     );
   };
 
