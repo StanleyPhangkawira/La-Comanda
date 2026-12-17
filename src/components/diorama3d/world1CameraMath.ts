@@ -91,6 +91,7 @@ export interface Active3DRoomDims {
   botY: number;
   width: number;
   depth: number;
+  wallH: number;
   centerX: number;
   centerY: number;
   halfW: number;
@@ -111,6 +112,7 @@ export function getActive3DRoomDims(
     botY: b.canonBotY,
     width,
     depth,
+    wallH: WORLD1_WALL_H,
     centerX: (b.canonLeftX + b.canonRightX) * 0.5,
     centerY: (b.canonTopY + b.canonBotY) * 0.5,
     halfW: width * 0.5,

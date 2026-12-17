@@ -7,6 +7,7 @@ import { FloorTopologyContext, getFloorElevationAt } from '../../engine/floorTop
 import { canonToWorld3D, STATION_TABLE_3D_TOP_Y } from './world1CameraMath';
 import { createFloorOutline } from './world1FloorOutline';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 import { buildWorld1TakeoutStations } from './world1TakeoutStationsBuilder';
 
 export interface World1FrontStationsSyncState {
@@ -346,8 +347,25 @@ export function buildWorld1FrontStations(
     goldMat,
   });
 
+  // Mark animated/dynamic sub-objects noMerge, then merge static station parts to slash draw calls
+  podiumGlow.userData.noMerge = true;
+  vinylPlatter.traverse((o) => { o.userData.noMerge = true; });
+  tonearmPivot.traverse((o) => { o.userData.noMerge = true; });
+  phoneBody.traverse((o) => { o.userData.noMerge = true; });
+  handsetGrp.traverse((o) => { o.userData.noMerge = true; });
+  phoneBeacon.userData.noMerge = true;
+  phoneOutline.mesh.userData.noMerge = true;
+  phoneRingWaves.forEach((w) => { w.userData.noMerge = true; });
+  activeBag.traverse((o) => { o.userData.noMerge = true; });
+  trimMeshes.forEach((m) => { m.userData.noMerge = true; });
+  mergeStaticMeshesByMaterial(podiumGrp, trackGeo);
+  mergeStaticMeshesByMaterial(vinylGrp, trackGeo);
+  mergeStaticMeshesByMaterial(packagingGrp, trackGeo);
+  mergeStaticMeshesByMaterial(phoneGrp, trackGeo);
+
   let lastLayoutKey = '';
   let lastElapsedSec = 0;
+  let lastTopologyRef: FloorTopologyContext | undefined = undefined;
 
   const sync = (state: World1FrontStationsSyncState) => {
     const {
@@ -372,7 +390,10 @@ export function buildWorld1FrontStations(
         : 0.016;
     lastElapsedSec = elapsedSec;
 
-    {
+    const nextLayoutKey = `${roomSize}|${layoutRev}`;
+    if (nextLayoutKey !== lastLayoutKey || topology !== lastTopologyRef) {
+      lastLayoutKey = nextLayoutKey;
+      lastTopologyRef = topology;
       const liveCoords = getDioramaStationCoords(roomSize, topology?.customLayout);
       const setPos = (grp: THREE.Group, cx: number, cy: number) => {
         const elev = topology ? getFloorElevationAt(cx, cy, topology) : 0;

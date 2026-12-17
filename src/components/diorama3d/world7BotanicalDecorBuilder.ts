@@ -407,7 +407,12 @@ export function buildWorld7BotanicalDecor(params: {
   });
 
   // Twinkling warm golden fairy lights draped along the upper perimeter eaves (open center!)
+  // Share 4 staggered-phase materials across all 32 bulbs so mergeAllStatics batches them into 4 draw calls.
   const bulbGeo = tracker.trackGeo(new THREE.SphereGeometry(3.4, 7, 6));
+  for (let p = 0; p < 4; p++) {
+    fairyBulbMats.push(tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef08a })));
+  }
+  let bulbIdx = 0;
   const addFairyStrand = (
     count: number,
     posFn: (t: number) => [number, number, number]
@@ -415,8 +420,8 @@ export function buildWorld7BotanicalDecor(params: {
     for (let i = 0; i < count; i++) {
       const t = (i + 0.5) / count;
       const [fx, fy, fz] = posFn(t);
-      const bMat = tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      fairyBulbMats.push(bMat);
+      const bMat = fairyBulbMats[bulbIdx % fairyBulbMats.length];
+      bulbIdx += 1;
       const bulb = new THREE.Mesh(bulbGeo, bMat);
       bulb.position.set(fx, fy, fz);
       t4Static.add(bulb);

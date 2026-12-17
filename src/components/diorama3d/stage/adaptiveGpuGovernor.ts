@@ -100,7 +100,8 @@ export function createAdaptiveGpuGovernor(
     if (emaFrameMs > pressureThresholdMs) {
       underPressure = true;
       headroomMs = 0;
-      if (sinceAdjustMs >= 2500 && currentDpr > minDpr + 0.04) {
+      const stepWaitMs = emaFrameMs > 26.0 ? 1400 : 2500;
+      if (sinceAdjustMs >= stepWaitMs && currentDpr > minDpr + 0.04) {
         sinceAdjustMs = 0;
         applyDpr(renderer, postProcessing, currentDpr - 0.1);
       }
@@ -116,26 +117,12 @@ export function createAdaptiveGpuGovernor(
       headroomMs = Math.max(0, headroomMs - clampedMs * 0.5);
     }
 
-    // Intelligent shadow-map refresh cadence for cached shadow maps when 3D actors walk
-    // (skipped on mobile staticShadowMapOnly devices where actors use crisp grounded contact shadows)
-    if (
-      !profile.staticShadowMapOnly &&
-      hasRealTimeMovers &&
-      renderer.shadowMap.enabled &&
-      !renderer.shadowMap.autoUpdate
-    ) {
-      sinceShadowMs += clampedMs;
-      const shadowIntervalMs =
-        underPressure || profile.tier === 'LOW_POWER'
-          ? 50
-          : profile.tier === 'HIGH'
-          ? 16
-          : 33;
-      if (sinceShadowMs >= shadowIntervalMs) {
-        sinceShadowMs = 0;
-        markShadowsDirty();
-      }
-    }
+    // Directional shadow maps are baked on room/table/decor changes only.
+    // All 3D actors use grounded contact shadows (`skipPbrShadowCast = true`), so
+    // re-rendering the 2048x2048 PCF shadow map at 60Hz on movement wastes ~40-50% GPU time.
+    void hasRealTimeMovers;
+    void sinceShadowMs;
+    void markShadowsDirty;
   };
 
   return {

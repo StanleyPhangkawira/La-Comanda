@@ -106,7 +106,6 @@ export function createWorldEnvTexture(
     });
 
     pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
     const envRT = pmrem.fromScene(envScene, 0.035);
     pmrem.dispose();
     geos.forEach((g) => g.dispose());

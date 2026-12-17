@@ -61,7 +61,7 @@ function getSharedBlobShadowAssets(): {
   return { geo: sharedBlobShadowGeo, mat: sharedBlobShadowMat };
 }
 
-function normalizePrototype(scene: THREE.Group): THREE.Group {
+function normalizePrototype(scene: THREE.Group, castShadows: boolean): THREE.Group {
   const wrapper = new THREE.Group();
   wrapper.add(scene);
   const box = new THREE.Box3().setFromObject(scene);
@@ -78,7 +78,7 @@ function normalizePrototype(scene: THREE.Group): THREE.Group {
   scene.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
-    mesh.castShadow = true;
+    mesh.castShadow = castShadows;
     mesh.receiveShadow = true;
     const mat = mesh.material;
     if (mat instanceof THREE.MeshStandardMaterial) {
@@ -104,7 +104,10 @@ function loadWorld7Prototype(id: World7GlbId): Promise<THREE.Group | null> {
     gltfLoader.load(
       W7_GLB_URLS[id],
       (gltf) => {
-        const normalized = normalizePrototype(gltf.scene);
+        // Only hero floor props cast directional shadows; wall sconces/baskets/windows skip shadow pass
+        const castShadows =
+          id === 'fountain' || id === 'garden_bench' || id === 'botanical_planter';
+        const normalized = normalizePrototype(gltf.scene, castShadows);
         protoCache.set(id, normalized);
         inflight.delete(id);
         resolve(normalized);

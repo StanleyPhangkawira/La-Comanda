@@ -116,12 +116,17 @@ export function createStaticBackdropCache(
     bakedPxH = 0;
   };
 
+  let rtValidated = false;
+  const prevDynVisBuf: boolean[] = [];
+  const prevStaticVisBuf: boolean[] = [];
+
   const ensureRT = (pxW: number, pxH: number): boolean => {
     if (pxW <= 0 || pxH <= 0 || pxW > maxTexSize || pxH > maxTexSize) {
       return false;
     }
     if (rt && bakedPxW === pxW && bakedPxH === pxH) return true;
     disposeRT();
+    rtValidated = false;
     try {
       const depthTex = new THREE.DepthTexture(pxW, pxH, THREE.UnsignedIntType);
       depthTex.minFilter = THREE.NearestFilter;
@@ -215,8 +220,9 @@ export function createStaticBackdropCache(
 
     // Hide dynamic groups while preserving the freshly baked shadow map (which includes table shadows)
     const dynGroups = getDynamicGroups(handles);
-    const prevDynVis = dynGroups.map((g) => (g ? g.visible : false));
+    prevDynVisBuf.length = dynGroups.length;
     for (let i = 0; i < dynGroups.length; i++) {
+      prevDynVisBuf[i] = dynGroups[i] ? dynGroups[i]!.visible : false;
       if (dynGroups[i]) dynGroups[i]!.visible = false;
     }
 
@@ -230,11 +236,15 @@ export function createStaticBackdropCache(
       renderer.setRenderTarget(rt);
       renderer.clear(true, true, false);
       renderer.render(scene, bakeCamera);
-      const fbStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      if (fbStatus !== gl.FRAMEBUFFER_COMPLETE) {
-        disabled = true;
-        disposeRT();
-        return false;
+      // Only run synchronous gl.checkFramebufferStatus once per RT allocation (never on every rebake)
+      if (!rtValidated) {
+        const fbStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        if (fbStatus !== gl.FRAMEBUFFER_COMPLETE) {
+          disabled = true;
+          disposeRT();
+          return false;
+        }
+        rtValidated = true;
       }
       bakedKey = cacheKey;
       return true;
@@ -247,7 +257,7 @@ export function createStaticBackdropCache(
       renderer.shadowMap.autoUpdate = prevShadowAuto;
       renderer.shadowMap.needsUpdate = prevShadowNeeds;
       for (let i = 0; i < dynGroups.length; i++) {
-        if (dynGroups[i]) dynGroups[i]!.visible = prevDynVis[i];
+        if (dynGroups[i]) dynGroups[i]!.visible = prevDynVisBuf[i];
       }
     }
   };
@@ -314,7 +324,10 @@ export function createStaticBackdropCache(
     renderer.getClearColor(prevClearColor);
     const prevClearAlpha = renderer.getClearAlpha();
     const staticGroups = getStaticGroups(handles);
-    const prevStaticVis = staticGroups.map((g) => (g ? g.visible : false));
+    prevStaticVisBuf.length = staticGroups.length;
+    for (let i = 0; i < staticGroups.length; i++) {
+      prevStaticVisBuf[i] = staticGroups[i] ? staticGroups[i]!.visible : false;
+    }
 
     try {
       renderer.autoClear = false;
@@ -335,7 +348,7 @@ export function createStaticBackdropCache(
       scene.background = prevBg;
       renderer.setClearColor(prevClearColor, prevClearAlpha);
       for (let i = 0; i < staticGroups.length; i++) {
-        if (staticGroups[i]) staticGroups[i]!.visible = prevStaticVis[i];
+        if (staticGroups[i]) staticGroups[i]!.visible = prevStaticVisBuf[i];
       }
       renderer.autoClear = prevAutoClear;
     }

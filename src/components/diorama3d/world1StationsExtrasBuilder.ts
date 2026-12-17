@@ -6,6 +6,7 @@ import {
   World1SolidMaterial,
   World1UnlitMaterialPool,
 } from './world1LightingAndMats';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
 
 export interface StationsExtrasBuildParams {
   group: THREE.Group;
@@ -340,6 +341,25 @@ export function buildWorld1StationsExtras({
     panelGrp.add(line);
     return line;
   });
+
+  // Batch static sub-meshes per station while preserving animated/mutable indicators
+  coolerGrp.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material === coolerBarMat) o.userData.noMerge = true;
+  });
+  panelGrp.traverse((o) => {
+    if (
+      o === ledMesh ||
+      o === sparkHalo ||
+      o instanceof THREE.Line ||
+      (o instanceof THREE.Mesh && o.material === panelFaceMat)
+    ) {
+      o.userData.noMerge = true;
+    }
+  });
+  mergeStaticMeshesByMaterial(coolerGrp, trackGeo);
+  mergeStaticMeshesByMaterial(dessertGrp, trackGeo);
+  mergeStaticMeshesByMaterial(tapasGrp, trackGeo);
+  mergeStaticMeshesByMaterial(panelGrp, trackGeo);
 
   group.add(panelGrp);
 

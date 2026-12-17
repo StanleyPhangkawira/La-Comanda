@@ -247,9 +247,12 @@ export function useWorld1ThreeStage({
     }
   }, [liveRoomDimsKey, roomSize]);
 
+  const lastAppliedContourKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    lastAppliedContourKeyRef.current = floorGeometryKey;
     return rebuildStageRoomAndArchProps({
       scene,
       renderer: rendererRef.current,
@@ -277,8 +280,10 @@ export function useWorld1ThreeStage({
     forceRoomRebuildRev,
   ]);
 
-  // 3a. Zero-reload 60fps in-place floor contour & hole sculpting (floor + fascia + plinth only; walls untouched)
+  // 3a. Zero-reload 60fps in-place floor contour & hole sculpting (skip redundant initial mount rebuild)
   useEffect(() => {
+    if (lastAppliedContourKeyRef.current === floorGeometryKey) return;
+    lastAppliedContourKeyRef.current = floorGeometryKey;
     handlesRef.current.room?.updateFloorContourInPlace?.(
       customContourRef.current ?? null,
       groundHolesRef.current

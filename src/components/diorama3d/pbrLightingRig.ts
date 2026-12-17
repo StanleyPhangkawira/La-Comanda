@@ -259,14 +259,32 @@ export function createPbrLightingRig(
     hemiLight.intensity = isOutage ? activeBaseHemiIntensity * 0.32 : activeBaseHemiIntensity;
     rimLight.intensity = isOutage ? look.rimIntensity * 0.25 : look.rimIntensity;
 
-    // Warm overhead chandelier/pendant PointLights (auto-enabled on roofed indoor worlds,
-    // or manually toggled via Look Lab sconceLightMode)
+    // Warm overhead chandelier/pendant PointLights:
+    // Gate auto PointLights by device GPU tier so mobile tile GPUs don't evaluate 4 extra
+    // per-pixel PointLights across every MeshStandardMaterial fragment.
     const manualCount =
       look.sconceLightMode === 'FOUR' ? 4 : look.sconceLightMode === 'TWO' ? 2 : 0;
-    const activeCount = manualCount > 0 ? manualCount : indoorLampSpec ? 4 : 0;
+    const autoIndoorCount = !indoorLampSpec
+      ? 0
+      : perfProfile.isMobile || perfProfile.tier === 'LOW_POWER'
+      ? 0
+      : perfProfile.tier === 'BALANCED'
+      ? 2
+      : 4;
+    const activeCount = manualCount > 0 ? manualCount : autoIndoorCount;
     const lampColor = manualCount > 0 ? look.sconceGlowColor : indoorLampSpec?.color ?? look.sconceGlowColor;
     activeBaseFixtureIntensity =
       activeCount > 0 ? (indoorLampSpec ? indoorLampSpec.intensity : 320) : 0;
+
+    // When mobile/low-power disables auto PointLights on indoor worlds, add a subtle warm
+    // hemisphere + env boost so the room retains its cozy golden-hour brightness at 0 ALU cost.
+    if (indoorLampSpec && activeCount === 0 && !isOutage) {
+      hemiLight.intensity = activeBaseHemiIntensity * 1.16;
+      if (envTex) {
+        scene.environmentIntensity = look.envIntensity * 1.12;
+      }
+    }
+
     fixtureLights.forEach((pt, idx) => {
       const enabled = idx < activeCount;
       pt.visible = enabled;

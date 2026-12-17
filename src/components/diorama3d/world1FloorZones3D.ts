@@ -458,6 +458,18 @@ export function buildWorld1FloorZones3D(options: {
       kitchenTex.dispose();
       rugMat.map?.dispose();
       waitingMat.map?.dispose();
+      if (kitchenSlabMat instanceof THREE.MeshStandardMaterial) {
+        kitchenSlabMat.normalMap?.dispose();
+        kitchenSlabMat.roughnessMap?.dispose();
+      }
+      if (rugMat instanceof THREE.MeshStandardMaterial) {
+        rugMat.normalMap?.dispose();
+        rugMat.roughnessMap?.dispose();
+      }
+      if (waitingMat instanceof THREE.MeshStandardMaterial) {
+        waitingMat.normalMap?.dispose();
+        waitingMat.roughnessMap?.dispose();
+      }
       materials.forEach((m) => m.dispose());
       geometries.forEach((g) => g.dispose());
     },

@@ -89,22 +89,27 @@ function createWindowFloorPoolsTexture(windowNormXs: readonly number[]): THREE.C
     const xs = windowNormXs.length > 0 ? windowNormXs : [0.24, 0.46, 0.68];
     xs.forEach((nx) => {
       const cx = nx * w;
-      // Soft slanted trapezoidal window sun patch falling down-right onto the tiles
-      ctx.save();
-      ctx.filter = 'blur(14px)';
-      const grad = ctx.createLinearGradient(cx, 10, cx + 52, h * 0.62);
-      grad.addColorStop(0, 'rgba(255, 224, 132, 0.32)');
-      grad.addColorStop(0.42, 'rgba(255, 206, 108, 0.18)');
-      grad.addColorStop(1, 'rgba(255, 196, 92, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(cx - 32, 10);
-      ctx.lineTo(cx + 34, 10);
-      ctx.lineTo(cx + 92, h * 0.6);
-      ctx.lineTo(cx + 4, h * 0.6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      // Feathered slanted trapezoidal sun patch via layered soft gradients (avoids costly
+      // synchronous ctx.filter = 'blur(14px)' CPU stalls on 512x512 mobile canvases).
+      const layers: Array<{ pad: number; a0: number; a1: number }> = [
+        { pad: 22, a0: 0.08, a1: 0.04 },
+        { pad: 11, a0: 0.12, a1: 0.06 },
+        { pad: 0, a0: 0.16, a1: 0.09 },
+      ];
+      for (const layer of layers) {
+        const grad = ctx.createLinearGradient(cx, 10, cx + 52, h * 0.62);
+        grad.addColorStop(0, `rgba(255, 224, 132, ${layer.a0})`);
+        grad.addColorStop(0.45, `rgba(255, 206, 108, ${layer.a1})`);
+        grad.addColorStop(1, 'rgba(255, 196, 92, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(cx - 32 - layer.pad, 10);
+        ctx.lineTo(cx + 34 + layer.pad, 10);
+        ctx.lineTo(cx + 92 + layer.pad, h * 0.62);
+        ctx.lineTo(cx + 4 - layer.pad, h * 0.62);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
   }
   const tex = new THREE.CanvasTexture(canvas);
