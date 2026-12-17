@@ -213,7 +213,7 @@ export const ShiftObjectiveHud: React.FC<ShiftObjectiveHudProps> = React.memo(
         onClick={() => setIsHovered((v) => !v)}
       >
         <div
-          className={`flex items-center gap-1.5 desktop:gap-2 rounded-xl desktop:rounded-2xl bg-[#2A1824]/92 backdrop-blur-sm border border-[#724D61] px-2 py-1 desktop:px-3 desktop:py-2 text-[#FFFDF7] cursor-help ${ringClass}`}
+          className={`flex items-center gap-1.5 desktop:gap-2 rounded-xl desktop:rounded-2xl bg-[#2A1824]/96 border border-[#724D61] px-2 py-1 desktop:px-3 desktop:py-2 text-[#FFFDF7] cursor-help ${ringClass}`}
         >
           <div
             className={`w-6 h-6 desktop:w-8 desktop:h-8 rounded-lg desktop:rounded-xl bg-gradient-to-b ${meta.accentBg} flex items-center justify-center text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] shrink-0`}

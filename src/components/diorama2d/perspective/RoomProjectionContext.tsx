@@ -76,6 +76,7 @@ export function createRoomProjectionApi(
       }
     : undefined;
   const customLayoutArg = hasProvider ? env.customLayout : undefined;
+  const topologyCache = new Map<DioramaRoomSize, FloorTopologyContext>();
 
   return {
     hasProvider,
@@ -143,8 +144,10 @@ export function createRoomProjectionApi(
       getDioramaStationCoords(roomSize, customLayoutArg),
     getFloorRoomLayoutCoords: (roomSize: DioramaRoomSize = 'STANDARD', isMobile = false) =>
       getFloorRoomLayoutCoords(roomSize, isMobile, customLayoutArg),
-    buildTopologyContext: (roomSize: DioramaRoomSize = 'STANDARD'): FloorTopologyContext =>
-      hasProvider
+    buildTopologyContext: (roomSize: DioramaRoomSize = 'STANDARD'): FloorTopologyContext => {
+      const cached = topologyCache.get(roomSize);
+      if (cached) return cached;
+      const built = hasProvider
         ? buildFloorTopologyContext(
             roomSize,
             env.customizationExtra,
@@ -153,7 +156,10 @@ export function createRoomProjectionApi(
             env.customLayout,
             env.topologyMeta
           )
-        : buildFloorTopologyContext(roomSize),
+        : buildFloorTopologyContext(roomSize);
+      topologyCache.set(roomSize, built);
+      return built;
+    },
   };
 }
 

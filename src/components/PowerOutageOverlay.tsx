@@ -82,6 +82,7 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
   };
 
   useEffect(() => {
+    if (!active) return;
     const handleResize = () => {
       setViewport({ w: window.innerWidth, h: window.innerHeight });
     };
@@ -104,7 +105,7 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
       window.removeEventListener('pointermove', updatePointer);
       window.removeEventListener('pointerdown', updatePointer);
     };
-  }, []);
+  }, [active]);
 
   useLayoutEffect(() => {
     if (active) {

@@ -24,7 +24,7 @@ const loadPlayingShiftStage = () => import('./components/PlayingShiftStage');
 const PlayingShiftStage = lazy(() =>
   loadPlayingShiftStage().then((m) => ({ default: m.PlayingShiftStage }))
 );
-import { useFirebaseAuth } from './firebase/FirebaseAuthContext';
+import { useCloudHydration } from './firebase/FirebaseAuthContext';
 import { useIsMobileViewport, useTransientScrollListener } from './utils/mobileViewport';
 
 export default function App() {
@@ -35,7 +35,7 @@ export default function App() {
     isMobileViewportRef.current = isMobileViewport;
   }, [isMobileViewport]);
 
-  const { lastHydration } = useFirebaseAuth();
+  const lastHydration = useCloudHydration();
   const [activeCourse] = useActiveCourse();
   const courseBundleVersion = useCourseBundleVersion();
   const [progress, setProgress] = useState<PlayerProgressState>(() => loadProgressState());

@@ -85,6 +85,7 @@ export function useFloorDragController({
 }: UseFloorDragControllerParams) {
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
+  const dragCommitRafRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const pendingDragRef = useRef<PendingDrag | null>(null);
   const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{ partyId: string; memberIdx: number } | null>(null);
@@ -97,9 +98,30 @@ export function useFloorDragController({
     pushWrongTableHint,
   } = useFloorDragHoverFeedback(slots);
 
-  const commitDragState = useCallback((next: DragState | null) => {
+  const commitDragState = useCallback((next: DragState | null, immediate = false) => {
     dragStateRef.current = next;
-    setDragState(next);
+    if (immediate || next === null) {
+      if (dragCommitRafRef.current !== null) {
+        window.cancelAnimationFrame(dragCommitRafRef.current);
+        dragCommitRafRef.current = null;
+      }
+      setDragState(next);
+      return;
+    }
+    if (dragCommitRafRef.current === null) {
+      dragCommitRafRef.current = window.requestAnimationFrame(() => {
+        dragCommitRafRef.current = null;
+        setDragState(dragStateRef.current);
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (dragCommitRafRef.current !== null) {
+        window.cancelAnimationFrame(dragCommitRafRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {

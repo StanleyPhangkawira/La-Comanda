@@ -61,6 +61,7 @@ interface FirebaseAuthContextValue {
 }
 
 const FirebaseAuthContext = createContext<FirebaseAuthContextValue | null>(null);
+const CloudHydrationContext = createContext<CloudHydrationEvent | null>(null);
 
 const CLOUD_SAVE_DEBOUNCE_MS = 2000;
 
@@ -348,8 +349,20 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     ]
   );
 
-  return <FirebaseAuthContext.Provider value={value}>{children}</FirebaseAuthContext.Provider>;
+  return (
+    <CloudHydrationContext.Provider value={lastHydration}>
+      <FirebaseAuthContext.Provider value={value}>{children}</FirebaseAuthContext.Provider>
+    </CloudHydrationContext.Provider>
+  );
 };
+
+/**
+ * Lightweight subscription for root `<App>` so cloud `syncStatus` flips (`idle` -> `syncing` -> `synced`)
+ * during gameplay do NOT trigger full-app React re-renders.
+ */
+export function useCloudHydration(): CloudHydrationEvent | null {
+  return useContext(CloudHydrationContext);
+}
 
 export function useFirebaseAuth(): FirebaseAuthContextValue {
   const ctx = useContext(FirebaseAuthContext);

@@ -77,7 +77,7 @@ const GoalProgressBar: React.FC<GoalProgressBarProps> = ({
         {/* Continuous flowing liquid stripes */}
         {hasFill && (
           <div
-            className={`absolute inset-0 goal-bar-flow-stripes ${
+            className={`absolute inset-y-0 -left-5 right-0 goal-bar-flow-stripes ${
               isExpertAchieved ? 'opacity-35' : 'opacity-30'
             }`}
           />

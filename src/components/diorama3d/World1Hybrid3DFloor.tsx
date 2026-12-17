@@ -122,20 +122,37 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     onPanelAnchorChange,
   });
 
-  const upgradeFlags = computeFloorUpgradeVisualFlags({
-    isStartingPeriod,
-    startingPeriodSec,
-    slots,
-    floorDiff: p.floorDiff,
-    levelNumber,
-    roomSize,
-    hasPodium: p.hasPodium,
-    hasVinylPlayer,
-    hasTapasStand,
-    hasElectricityPanel,
-    hasPhoneOrders,
-    stylistAvailable,
-  });
+  const upgradeFlags = useMemo(
+    () =>
+      computeFloorUpgradeVisualFlags({
+        isStartingPeriod,
+        startingPeriodSec,
+        slots,
+        floorDiff: p.floorDiff,
+        levelNumber,
+        roomSize,
+        hasPodium: p.hasPodium,
+        hasVinylPlayer,
+        hasTapasStand,
+        hasElectricityPanel,
+        hasPhoneOrders,
+        stylistAvailable,
+      }),
+    [
+      isStartingPeriod,
+      startingPeriodSec,
+      slots,
+      p.floorDiff,
+      levelNumber,
+      roomSize,
+      p.hasPodium,
+      hasVinylPlayer,
+      hasTapasStand,
+      hasElectricityPanel,
+      hasPhoneOrders,
+      stylistAvailable,
+    ]
+  );
 
   const pickEditorTargetRef = useRef<
     ((clientX: number, clientY: number) => ReturnType<ReturnType<typeof useWorld1ThreeStage>['pickEditorTargetAtClient']>) | null

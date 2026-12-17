@@ -50,7 +50,7 @@ function findVisibleTipJarCenter(): { x: number; y: number } {
  * 60fps 3D-perspective tumbling gold coins + glowing star sparkles
  * bursting from tables and bezier-arcing directly into the HUD Glass Tip Jar.
  */
-export const TipCoinFlightOverlay: React.FC = () => {
+export const TipCoinFlightOverlay: React.FC = React.memo(() => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const coinsRef = useRef<ActiveFlyingCoin[]>([]);
   const sparklesRef = useRef<ActiveSparkle[]>([]);
@@ -225,7 +225,7 @@ export const TipCoinFlightOverlay: React.FC = () => {
     <div
       key={`c-${idx}`}
       style={{ display: 'none', willChange: 'transform, opacity' }}
-      className="fixed top-0 left-0 w-[34px] h-[34px] pointer-events-none drop-shadow-[0_4px_5px_rgba(88,42,10,0.48)]"
+      className="fixed top-0 left-0 w-[34px] h-[34px] pointer-events-none"
     >
       <svg width="34" height="34" viewBox="0 0 38 38">
         <defs>
@@ -259,7 +259,7 @@ export const TipCoinFlightOverlay: React.FC = () => {
     <div
       key={`s-${idx}`}
       style={{ display: 'none', willChange: 'transform, opacity' }}
-      className="fixed top-0 left-0 w-[20px] h-[20px] pointer-events-none drop-shadow-[0_0_5px_rgba(254,240,138,0.9)]"
+      className="fixed top-0 left-0 w-[20px] h-[20px] pointer-events-none"
     >
       <svg width="20" height="20" viewBox="0 0 24 24">
         <path
@@ -283,4 +283,4 @@ export const TipCoinFlightOverlay: React.FC = () => {
       {sparkleNodes}
     </div>
   );
-};
+});
