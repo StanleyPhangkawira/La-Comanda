@@ -105,6 +105,7 @@ jobs:
             'import androidx.core.view.WindowInsetsControllerCompat;' \
             'import com.getcapacitor.BridgeActivity;' \
             'public class MainActivity extends BridgeActivity {' \
+            '    private int lastReportedImeCssPx = -1;' \
             '    @Override' \
             '    protected void onCreate(Bundle savedInstanceState) {' \
             '        super.onCreate(savedInstanceState);' \
@@ -112,6 +113,7 @@ jobs:
             '        enableHighRefreshRate();' \
             '        configureWebViewHardwareLayer();' \
             '        hideSystemBars();' \
+            '        installImeInsetBridge();' \
             '    }' \
             '    @Override' \
             '    public void onWindowFocusChanged(boolean hasFocus) {' \
@@ -148,6 +150,31 @@ jobs:
             '                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);' \
             '                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);' \
             '            }' \
+            '        } catch (Throwable ignored) {}' \
+            '    }' \
+            '    private void installImeInsetBridge() {' \
+            '        View decor = getWindow().getDecorView();' \
+            '        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {' \
+            '            boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());' \
+            '            int imeBottomPx = imeVisible ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;' \
+            '            float density = getResources().getDisplayMetrics().density;' \
+            '            int cssPx = imeBottomPx > 0 ? Math.round(imeBottomPx / Math.max(1f, density)) : 0;' \
+            '            if (cssPx != lastReportedImeCssPx) {' \
+            '                lastReportedImeCssPx = cssPx;' \
+            '                dispatchImeInsetToWebView(cssPx);' \
+            '            }' \
+            '            return ViewCompat.onApplyWindowInsets(v, insets);' \
+            '        });' \
+            '        ViewCompat.requestApplyInsets(decor);' \
+            '    }' \
+            '    private void dispatchImeInsetToWebView(int cssPx) {' \
+            '        try {' \
+            '            if (getBridge() == null || getBridge().getWebView() == null) return;' \
+            '            WebView webView = getBridge().getWebView();' \
+            '            final String js = "window.__LA_COMANDA_IME_INSET__=" + cssPx + ";" +' \
+            '                "document.documentElement.style.setProperty(\x27--native-keyboard-inset\x27,\x27" + cssPx + "px\x27);" +' \
+            '                "window.dispatchEvent(new CustomEvent(\x27la-comanda-ime-inset\x27,{detail:{insetPx:" + cssPx + "}}));";' \
+            '            webView.post(() -> webView.evaluateJavascript(js, null));' \
             '        } catch (Throwable ignored) {}' \
             '    }' \
             '    private boolean isKeyboardVisible() {' \

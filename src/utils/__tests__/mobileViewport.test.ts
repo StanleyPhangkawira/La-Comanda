@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { computeEffectiveKeyboardInsetPx } from '../../hooks/useMobileKeyboardInset';
 import {
   isSoftKeyboardViewportResize,
   isTextInputElement,
@@ -63,5 +64,24 @@ describe('mobileViewport soft-keyboard resize guard', () => {
         withinBlurGrace: true,
       })
     ).toBe(false);
+  });
+
+  it('detects keyboard inset from both visualViewport and native Android IME bridge', () => {
+    vi.stubGlobal('window', {
+      innerHeight: 390,
+      visualViewport: { height: 170, offsetTop: 0 },
+      __LA_COMANDA_IME_INSET__: 0,
+    });
+    expect(computeEffectiveKeyboardInsetPx()).toBe(220);
+
+    // Android adjustNothing where visualViewport stays 390, but native IME bridge reports 215px
+    vi.stubGlobal('window', {
+      innerHeight: 390,
+      visualViewport: { height: 390, offsetTop: 0 },
+      __LA_COMANDA_IME_INSET__: 215,
+    });
+    expect(computeEffectiveKeyboardInsetPx()).toBe(215);
+
+    vi.unstubAllGlobals();
   });
 });

@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  getSpecialCharsForActiveCourse,
   PASTEL_BUTTON_STYLES,
   REVEAL_ANSWER_COST,
 } from '../engine/shiftTicketHelpers';
@@ -31,6 +30,10 @@ import {
 import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { useMobileKeyboardInset } from '../hooks/useMobileKeyboardInset';
+import {
+  OrderTicketClozeInput,
+  OrderTicketCompactKeyboardView,
+} from './order/OrderTicketClozeSection';
 
 export interface FeedbackBannerState {
   type: 'SUCCESS' | 'ERROR' | 'SOFT_ACCENT';
@@ -80,7 +83,7 @@ interface OrderTicketDrawerProps {
   onOpenShiftGuide: () => void;
 }
 
-export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
+export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   isMenuOpen,
   isPenaltyLocked,
   activeTicketQuestion,
@@ -119,7 +122,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
   onOpenShiftGuide,
 }) => {
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
-  const { drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
+  const { isCompactKeyboardOpen, drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
     isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
   );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
@@ -276,17 +279,68 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
       }`}
     >
       <div
-        className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] p-1.5 desktop:p-3 flex flex-col ${
-          isPenaltyLocked ? 'animate-shake-penalty' : ''
-        }`}
+        className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] ${
+          isCompactKeyboardOpen ? 'p-1' : 'p-1.5 desktop:p-3'
+        } flex flex-col ${isPenaltyLocked ? 'animate-shake-penalty' : ''}`}
       >
-        <div className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-2.5 desktop:p-5 flex flex-col justify-between overflow-y-auto bistro-scroll-transient">
+        <div
+          className={`flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] ${
+            isCompactKeyboardOpen ? 'p-2' : 'p-2.5 desktop:p-5'
+          } flex flex-col justify-between overflow-y-auto bistro-scroll-transient`}
+        >
           {activeTicketQuestion &&
             ((activeMenuSource === 'TABLE' &&
               activeParty &&
               selectedSlotIndex !== null &&
               leadCustomer) ||
-              (activeMenuSource === 'PHONE' && activePhoneCall)) && (
+              (activeMenuSource === 'PHONE' && activePhoneCall)) &&
+            (isCompactKeyboardOpen && activeTicketQuestion.inputMode === 'CLOZE' ? (
+              <OrderTicketCompactKeyboardView
+                question={activeTicketQuestion}
+                headerLabel={
+                  activeMenuSource === 'TABLE' && activeParty && selectedSlotIndex !== null
+                    ? `Table ${selectedSlotIndex + 1} · ${activeParty.size}p`
+                    : 'Phone TO-GO'
+                }
+                stepBadge={partyStepTotal > 1 ? `${partyStepIndex + 1}/${partyStepTotal}` : null}
+                promptNode={
+                  activeTicketQuestion.isWordTranslation ? (
+                    renderWordTranslationInstruction(activeTicketQuestion.englishPrompt)
+                  ) : (
+                    <HighlightableSpanishText
+                      text={activeTicketQuestion.englishPrompt}
+                      language="en"
+                      discoveredWordIds={discoveredWordIds}
+                      shiftNewWordIds={currentShiftNewWordIds}
+                      suppressWordIds={suppressedHintWordIds}
+                      disableHints={disableEnglishPromptHints}
+                      allowNewWordSpoilers={!isAlmanacDrill}
+                      hideGenderHint={hideNounGenderHints}
+                    />
+                  )
+                }
+                sentenceNode={renderSpanishSentence(activeTicketQuestion.spanishPrompt)}
+                showSentenceStrip={Boolean(
+                  activeTicketQuestion.spanishPrompt &&
+                    activeTicketQuestion.spanishPrompt.trim() !==
+                      activeTicketQuestion.englishPrompt.trim() &&
+                    !activeTicketQuestion.isWordTranslation
+                )}
+                feedbackBanner={feedbackBanner}
+                canAffordReveal={canAffordReveal}
+                revealPriceLabel={revealPriceLabel}
+                revealTokens={revealTokens}
+                onRevealWrongAnswer={onRevealWrongAnswer}
+                onCloseMenu={onCloseMenu}
+                clozeInput={clozeInput}
+                setClozeInput={setClozeInput}
+                clozeInputRef={clozeInputRef}
+                isPenaltyLocked={isPenaltyLocked}
+                handleInputFocus={handleInputFocus}
+                onAnswerSubmit={onAnswerSubmit}
+                onInsertAccent={onInsertAccent}
+              />
+            ) : (
               <>
                 <div className="flex items-center justify-between gap-2 pb-2 desktop:pb-3 border-b-2 border-dashed border-[#DFCEB2]">
                   {activeMenuSource === 'TABLE' &&
@@ -433,22 +487,6 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                     )}
 
                   <div className="space-y-2 desktop:space-y-3">
-                    {activeTicketQuestion.inputMode === 'CLOZE' &&
-                      activeTicketQuestion.answerLanguage !== 'en' && (
-                        <div className="flex flex-wrap items-center justify-center gap-1 desktop:gap-1.5 bg-[#F2E7D4] px-2 desktop:px-3 py-1.5 desktop:py-2 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
-                          {getSpecialCharsForActiveCourse().map((ch) => (
-                            <button
-                              key={ch}
-                              type="button"
-                              onClick={() => onInsertAccent(ch)}
-                              className="min-w-[28px] desktop:min-w-[34px] h-7 desktop:h-8 px-1.5 desktop:px-2 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#EFE4D1] hover:from-[#FDE68A] hover:to-[#F7BA55] text-[#2A1824] font-mono text-xs desktop:text-sm font-bold shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1px_0_rgba(255,255,255,0.9)] active:translate-y-[2px] active:shadow-[0_1px_0_#BEA986] transition-all cursor-pointer"
-                            >
-                              {ch}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
                     {(activeTicketQuestion.inputMode === 'BINARY_TOGGLE' ||
                       activeTicketQuestion.inputMode === 'FOUR_CHOICE' ||
                       activeTicketQuestion.inputMode === 'MESSAGE_CLOZE') &&
@@ -572,37 +610,16 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                       )}
 
                     {activeTicketQuestion.inputMode === 'CLOZE' && (
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          if (clozeInput.trim()) {
-                            onAnswerSubmit(clozeInput);
-                          }
-                        }}
-                        className="flex flex-col gap-2 desktop:gap-2.5"
-                      >
-                        <input
-                          ref={clozeInputRef}
-                          type="text"
-                          disabled={isPenaltyLocked}
-                          value={clozeInput}
-                          onFocus={handleInputFocus}
-                          onChange={(e) => setClozeInput(e.target.value)}
-                          placeholder={
-                            activeTicketQuestion.answerLanguage === 'en'
-                              ? 'Type English translation...'
-                              : getActiveCourseMeta().inputHint
-                          }
-                          className="w-full px-3 py-2 desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_2px_0_#E4B45E] desktop:shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-sm desktop:text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!clozeInput.trim() || isPenaltyLocked}
-                          className="w-full py-2.5 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-gradient-to-b from-[#39A086] via-[#2E856E] to-[#246E5A] hover:brightness-105 shadow-[0_4px_0_#17473B] desktop:shadow-[0_6px_0_#17473B,inset_0_2px_0_rgba(255,255,255,0.35)] active:translate-y-[4px] active:shadow-[0_2px_0_#17473B] disabled:opacity-40 text-white text-sm desktop:text-base font-display font-bold transition-all cursor-pointer"
-                        >
-                          Send Order to Chef
-                        </button>
-                      </form>
+                      <OrderTicketClozeInput
+                        question={activeTicketQuestion}
+                        clozeInput={clozeInput}
+                        setClozeInput={setClozeInput}
+                        clozeInputRef={clozeInputRef}
+                        isPenaltyLocked={isPenaltyLocked}
+                        handleInputFocus={handleInputFocus}
+                        onAnswerSubmit={onAnswerSubmit}
+                        onInsertAccent={onInsertAccent}
+                      />
                     )}
                   </div>
                 </div>
@@ -625,9 +642,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = ({
                   onOpenShiftGuide={onOpenShiftGuide}
                 />
               </>
-            )}
+            ))}
         </div>
       </div>
     </aside>
   );
-};
+});
