@@ -6,7 +6,13 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { GameScreen, PlayerProgressState, StudyHubTab } from './types/game';
 import { CourseId, useActiveCourse } from './courses/activeCourse';
-import { ensureCourseLoaded, getCourseCampaignLevels } from './courses/courseRegistry';
+import {
+  ensureCourseLoaded,
+  getCourseCampaignLevels,
+  isCourseLoaded,
+  switchActiveCourse,
+  useCourseBundleVersion,
+} from './courses/courseRegistry';
 import { loadProgressState } from './utils/progressStorage';
 import { usePlaytestShiftSettings } from './hooks/usePlaytestShiftSettings';
 import { useScreenTransition } from './hooks/useScreenTransition';
@@ -30,7 +36,8 @@ export default function App() {
   }, [isMobileViewport]);
 
   const { lastHydration } = useFirebaseAuth();
-  const [activeCourse, setActiveCourse] = useActiveCourse();
+  const [activeCourse] = useActiveCourse();
+  const courseBundleVersion = useCourseBundleVersion();
   const [progress, setProgress] = useState<PlayerProgressState>(() => loadProgressState());
   const [screen, setScreen] = useState<GameScreen>('MAIN_MENU');
   const [studyHubTab, setStudyHubTab] = useState<StudyHubTab>('SHOP');
@@ -78,8 +85,26 @@ export default function App() {
     }
   }, [lastHydration, activeCourse]);
 
-  const courseSwitchSeqRef = useRef(0);
+  const syncedCourseRef = useRef<CourseId>(activeCourse);
   const shiftPrefetchedRef = useRef(false);
+
+  // React to ANY active course switch (Main Menu, Service Map/Study Hub pill, or Cloud Profile)
+  // so progress, currentLevel, and difficulty never stay stuck on the previous language.
+  useEffect(() => {
+    if (!isCourseLoaded(activeCourse)) {
+      void ensureCourseLoaded(activeCourse);
+      return;
+    }
+    if (syncedCourseRef.current === activeCourse) return;
+    syncedCourseRef.current = activeCourse;
+    const nextProgress = loadProgressState(activeCourse);
+    setProgress(nextProgress);
+    const nextLevels = getCourseCampaignLevels(activeCourse);
+    const idx = Math.min(nextLevels.length - 1, Math.max(0, nextProgress.lastShiftNumber - 1));
+    campaign.setCustomSession(null);
+    campaign.setCurrentLevel(nextLevels[idx]);
+    campaign.setSelectedDifficulty(nextProgress.preferredDifficulty);
+  }, [activeCourse, courseBundleVersion]);
 
   // Warm the lazy 3D shift chunk during browser idle time on menu screens so Start Shift is instant
   useEffect(() => {
@@ -101,18 +126,7 @@ export default function App() {
   }, [screen]);
 
   const handleSelectCourse = async (nextCourse: CourseId) => {
-    if (nextCourse === activeCourse) return;
-    const seq = ++courseSwitchSeqRef.current;
-    await ensureCourseLoaded(nextCourse);
-    if (seq !== courseSwitchSeqRef.current) return;
-    setActiveCourse(nextCourse);
-    const nextProgress = loadProgressState(nextCourse);
-    setProgress(nextProgress);
-    const nextLevels = getCourseCampaignLevels(nextCourse);
-    const idx = Math.min(nextLevels.length - 1, Math.max(0, nextProgress.lastShiftNumber - 1));
-    campaign.setCustomSession(null);
-    campaign.setCurrentLevel(nextLevels[idx]);
-    campaign.setSelectedDifficulty(nextProgress.preferredDifficulty);
+    await switchActiveCourse(nextCourse);
   };
 
   return (

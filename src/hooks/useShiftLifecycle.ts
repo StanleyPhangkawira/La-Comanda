@@ -1,4 +1,11 @@
 import React, { useCallback } from 'react';
+import { getActiveCourseId } from '../courses/activeCourse';
+import {
+  getCourseCampaignLevels,
+  hasPendingCourseSwitch,
+  isCourseLoaded,
+  waitForActiveCourseReady,
+} from '../courses/courseRegistry';
 import { createBadgeFloatingPopup } from '../engine/floatingPopups';
 import { FloorSimState, PendingPartySpec } from '../engine/floorSimHelpers';
 import { PartyFactoryContext, buildShiftSetup } from '../engine/shiftInitialization';
@@ -23,6 +30,7 @@ import {
 import {
   consumeOpeningCapital,
   getUpgradeEffects,
+  loadProgressState,
 } from '../utils/progressStorage';
 import { OstTrackInfo, soundFX } from '../utils/sound';
 import { useShiftOutcomeMonitor } from './useShiftOutcomeMonitor';
@@ -167,17 +175,21 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
     ) => {
       const showEntryIntro = options?.showEntryIntro ?? true;
       const withTransition = options?.withTransition ?? showEntryIntro;
+      const courseAtCall = getActiveCourseId();
 
-      const executeStart = () => {
-        const effects = getUpgradeEffects(progress.activeUpgrades);
-        const effConfig = buildEffectiveLevelConfig(levelToRun, sessionToRun);
+      const executeStartWithResolvedCourse = (
+        resolvedLevel: LevelConfig,
+        resolvedProgress: PlayerProgressState
+      ) => {
+        const effects = getUpgradeEffects(resolvedProgress.activeUpgrades);
+        const effConfig = buildEffectiveLevelConfig(resolvedLevel, sessionToRun);
 
         partyCounterRef.current = 1;
         prevAngryCountRef.current = 0;
         victoryRecordedRef.current = false;
 
         const setup = buildShiftSetup({
-          levelToRun,
+          levelToRun: resolvedLevel,
           effConfig,
           sessionToRun,
           difficulty,
@@ -193,8 +205,8 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
           : getShiftObjectiveForLevel(effConfig, difficulty, sessionToRun);
         const useOpeningCapital =
           !playtestMode &&
-          progress.activeOpeningCapital &&
-          (progress.boosters.opening_capital || 0) > 0;
+          resolvedProgress.activeOpeningCapital &&
+          (resolvedProgress.boosters.opening_capital || 0) > 0;
         const startingCash = useOpeningCapital ? 250 : 0;
 
         if (useOpeningCapital) {
@@ -269,20 +281,44 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
         }
       };
 
-      if (withTransition) {
-        const label =
-          options?.transitionLabel ||
-          (sessionToRun
-            ? sessionToRun.kind === 'TOPIC'
-              ? `Opening Topic ${sessionToRun.topic.topicNumber}...`
-              : sessionToRun.kind === 'RECIPE'
-              ? `Opening Recipe #${sessionToRun.step.stepNumber}...`
-              : 'Starting Almanac Drill...'
-            : `Opening Shift ${levelToRun.levelNumber}...`);
-        runBlackTransition(label, executeStart, true);
-      } else {
-        executeStart();
+      const launchPreparedShift = (
+        resolvedLevel: LevelConfig,
+        resolvedProgress: PlayerProgressState
+      ) => {
+        const runStart = () => executeStartWithResolvedCourse(resolvedLevel, resolvedProgress);
+        if (withTransition) {
+          const label =
+            options?.transitionLabel ||
+            (sessionToRun
+              ? sessionToRun.kind === 'TOPIC'
+                ? `Opening Topic ${sessionToRun.topic.topicNumber}...`
+                : sessionToRun.kind === 'RECIPE'
+                ? `Opening Recipe #${sessionToRun.step.stepNumber}...`
+                : 'Starting Almanac Drill...'
+              : `Opening Shift ${resolvedLevel.levelNumber}...`);
+          runBlackTransition(label, runStart, true);
+        } else {
+          runStart();
+        }
+      };
+
+      if (hasPendingCourseSwitch() || !isCourseLoaded(courseAtCall)) {
+        void waitForActiveCourseReady().then((readyCourse) => {
+          const nextLevels = getCourseCampaignLevels(readyCourse);
+          const resolvedProgress =
+            readyCourse !== courseAtCall ? loadProgressState(readyCourse) : progress;
+          const resolvedLevel =
+            readyCourse !== courseAtCall
+              ? nextLevels.find((l) => l.levelNumber === resolvedProgress.lastShiftNumber) ||
+                nextLevels[0] ||
+                levelToRun
+              : nextLevels.find((l) => l.levelNumber === levelToRun.levelNumber) || levelToRun;
+          launchPreparedShift(resolvedLevel, resolvedProgress);
+        });
+        return;
       }
+
+      launchPreparedShift(levelToRun, progress);
     },
     [
       currentLevel,

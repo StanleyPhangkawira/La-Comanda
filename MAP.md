@@ -67,7 +67,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `VictoryBillModal.tsx` — Animated guest-check receipt with rolling totals, PAID stamp, and Review Mistakes button.
   - `MistakeReviewModal.tsx` — Post-shift mistake breakdown modal (prompt, user answer/revealed, correct answer, explanation).
   - `OrderTicketDrawer.tsx` + `OrderTicketFeedbackBanner.tsx` + `OrderTicketRevealFooter.tsx` — Bilingual order ticket UI, highlightable vocab, MC/Scramble/Cloze/Multi-blank inputs, accent bar, cash/Reveal Token choice reveal banner, Shift Guide shortcut.
-  - `TutorialRecipeModal.tsx` — Two-page open-book Shift Briefing with visual grammar rules and vocab cards.
+  - `TutorialRecipeModal.tsx` + `/src/components/tutorial/useTutorialRecipeData.ts` — Two-page open-book Shift Briefing with course-reactive visual grammar rules and vocab cards.
   - `ServerBriefingBubble.tsx` — Tap-to-advance shift intro bubble from server.
   - `AlmanacCaptureOverlay.tsx` — Flying newly discovered word chips HUD.
   - `ElectricityWiringModal.tsx` + `wiringModalLogic.ts` & `PowerOutageOverlay.tsx` — Breaker panel wire-matching modal (3/4/5 wire pairs by world) & cursor-flashlight blackout mask (`z-[25]`).

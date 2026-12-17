@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { GameArtIcon } from '../utils/customGameAssets';
 import { useActiveCourse } from '../courses/activeCourse';
-import { getCourseCampaignLevels, getCourseWorlds } from '../courses/courseRegistry';
+import {
+  getCourseCampaignLevels,
+  getCourseWorlds,
+  useCourseBundleVersion,
+} from '../courses/courseRegistry';
 import { CampaignTour, LEVELS_PER_WORLD } from '../data/curriculum/worldScale';
 import {
   getRequiredStarsForWorldTour,
@@ -55,8 +59,15 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
   onBack,
 }) => {
   const [activeCourse] = useActiveCourse();
-  const courseLevels = getCourseCampaignLevels(activeCourse);
-  const courseWorlds = getCourseWorlds(activeCourse);
+  const bundleVersion = useCourseBundleVersion();
+  const courseLevels = useMemo(
+    () => getCourseCampaignLevels(activeCourse),
+    [activeCourse, bundleVersion]
+  );
+  const courseWorlds = useMemo(
+    () => getCourseWorlds(activeCourse),
+    [activeCourse, bundleVersion]
+  );
   const initialWorld = resolveWorldForCampaignLevel(currentLevelNumber, courseLevels);
   const [selectedSector, setSelectedSector] = useState<number>(initialWorld);
   const [selectedNodeShift, setSelectedNodeShift] = useState<number>(currentLevelNumber);
@@ -80,7 +91,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
       grouped[lvl.sector].push(lvl);
     }
     return grouped;
-  }, []);
+  }, [courseLevels]);
 
   const worldLevels = useMemo(
     () => levelsByWorld[selectedSector] || [],
@@ -98,7 +109,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
       map[w.worldNumber] = { earned, max };
     }
     return map;
-  }, [levelsByWorld, starsByShift]);
+  }, [courseWorlds, levelsByWorld, starsByShift]);
 
   const unlockedByWorld = useMemo(() => {
     const map: Record<number, boolean> = {};
@@ -106,7 +117,7 @@ export const ServiceMapView: React.FC<ServiceMapViewProps> = ({
       map[w.worldNumber] = unlockAllLevels || isWorldTourUnlocked(w.worldNumber, 1, starsByShift);
     }
     return map;
-  }, [unlockAllLevels, starsByShift]);
+  }, [courseWorlds, unlockAllLevels, starsByShift]);
 
   const nodeRefs = useRef<Record<number, HTMLDivElement | null>>({});
 

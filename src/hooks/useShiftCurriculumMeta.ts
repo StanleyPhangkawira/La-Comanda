@@ -5,6 +5,7 @@ import {
   getCourseCurriculumSteps,
   getCourseVocabById,
   getCourseVocabItemsForShift,
+  useCourseBundleVersion,
 } from '../courses/courseRegistry';
 import { getDifficultyProfile } from '../data/curriculum';
 import { CURRICULUM_TOPICS } from '../data/topics';
@@ -53,8 +54,15 @@ export function useShiftCurriculumMeta({
   score,
 }: UseShiftCurriculumMetaParams) {
   const [activeCourse] = useActiveCourse();
-  const courseSteps = useMemo(() => getCourseCurriculumSteps(activeCourse), [activeCourse]);
-  const courseVocabById = useMemo(() => getCourseVocabById(activeCourse), [activeCourse]);
+  const bundleVersion = useCourseBundleVersion();
+  const courseSteps = useMemo(
+    () => getCourseCurriculumSteps(activeCourse),
+    [activeCourse, bundleVersion]
+  );
+  const courseVocabById = useMemo(
+    () => getCourseVocabById(activeCourse),
+    [activeCourse, bundleVersion]
+  );
 
   const upgradeEffects = useMemo(
     () => getUpgradeEffects(progress.activeUpgrades),
@@ -131,7 +139,7 @@ export function useShiftCurriculumMeta({
     if (featuredVerbs.length === 0) return baseItems;
     const seen = new Set(baseItems.map((item) => item.id));
     return [...baseItems, ...featuredVerbs.filter((v) => !seen.has(v.id))];
-  }, [customSession, currentLevel.vocabFocusShift, tutorialStep]);
+  }, [customSession, currentLevel.vocabFocusShift, tutorialStep, activeCourse, courseVocabById, bundleVersion]);
 
   const currentShiftNewWordIds: string[] = useMemo(() => {
     if (customSession?.kind === 'ALMANAC') return [];
@@ -147,7 +155,7 @@ export function useShiftCurriculumMeta({
     }
     for (const item of tutorialVocabItems) ids.add(item.id);
     return Array.from(ids);
-  }, [customSession, effectiveLevelConfig, tutorialVocabItems]);
+  }, [customSession, effectiveLevelConfig, tutorialVocabItems, activeCourse, bundleVersion]);
 
   const shiftHasNewMaterial = computeShiftHasNewMaterial({
     customSession,
@@ -168,7 +176,7 @@ export function useShiftCurriculumMeta({
         shiftVocabItems: tutorialVocabItems,
         hasTutorialGuide: shiftHasNewMaterial,
       }),
-    [effectiveLevelConfig, customSession, tutorialVocabItems, shiftHasNewMaterial]
+    [effectiveLevelConfig, customSession, tutorialVocabItems, shiftHasNewMaterial, activeCourse, bundleVersion]
   );
 
   const isExpertAchieved = score >= shiftProfile.expertScore;
@@ -268,10 +276,13 @@ export function useShiftLiveMeta(params: {
     activeTicketQuestion && [1, 2, 17, 33].includes(activeTicketQuestion.stepId)
   );
 
+  const [liveActiveCourse] = useActiveCourse();
+  const liveBundleVersion = useCourseBundleVersion();
+
   const suppressedHintWordIds: string[] = useMemo(() => {
     const q = activeTicketQuestion;
     if (!q) return [];
-    const activeCourse = getActiveCourseId();
+    const activeCourse = liveActiveCourse || getActiveCourseId();
     const ids = new Set<string>();
     for (const item of extractCourseVocabItemsFromText(q.correctAnswer, activeCourse)) ids.add(item.id);
     if (q.messageBlanks) {
@@ -285,7 +296,7 @@ export function useShiftLiveMeta(params: {
       }
     }
     return activeCourse === 'es' ? expandSuppressedVocabIds(ids) : Array.from(ids);
-  }, [activeTicketQuestion]);
+  }, [activeTicketQuestion, liveActiveCourse, liveBundleVersion]);
 
   return {
     coolerCooldownProgress,

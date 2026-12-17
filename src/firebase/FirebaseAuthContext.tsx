@@ -12,11 +12,11 @@ import {
   CourseId,
   getActiveCourseId,
   getShowJaRomaji,
-  setActiveCourseId,
   setShowJaRomaji,
   subscribeActiveCourse,
   useShowJaRomaji,
 } from '../courses/activeCourse';
+import { getUserCourseSwitchSeq, switchActiveCourse } from '../courses/courseBundles';
 import { PlayerProgressState } from '../types/game';
 import {
   loadProgressState,
@@ -215,15 +215,22 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setSyncStatus('syncing');
     setSyncError(null);
 
+    const switchSeqAtStart = getUserCourseSwitchSeq();
     ensureUserProfileDoc(user, getActiveCourseId(), getShowJaRomaji())
-      .then((prefs) => {
+      .then(async (prefs) => {
         if (cancelled) return;
         if (prefs.showJaRomaji !== getShowJaRomaji()) {
           setShowJaRomaji(prefs.showJaRomaji);
         }
-        if (prefs.activeCourse !== getActiveCourseId()) {
-          setActiveCourseId(prefs.activeCourse);
+        // Only apply cloud activeCourse if the user didn't manually switch courses while loading,
+        // and ALWAYS load the course bundle before committing the switch.
+        if (
+          getUserCourseSwitchSeq() === switchSeqAtStart &&
+          prefs.activeCourse !== getActiveCourseId()
+        ) {
+          await switchActiveCourse(prefs.activeCourse, { isUserInitiated: false });
         }
+        if (cancelled) return;
         setProfileReadyUid(user.uid);
       })
       .catch((err) => {

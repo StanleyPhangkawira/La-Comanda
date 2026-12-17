@@ -62,12 +62,14 @@ const EN_COLLATOR = new Intl.Collator('en');
 
 const VERB_ENTRY_BY_ID = new Map<string, VerbEntry>(ALL_VERBS.map((v) => [v.id, v]));
 
-/** Pre-lowercased search index cached lazily per course. */
+/** Pre-lowercased search index cached lazily per course (never caches an unloaded empty bundle). */
 const SEARCHABLE_BY_COURSE = new Map<CourseId, IndexedAlmanacEntry[]>();
 function getSearchableCatalog(courseId: CourseId = getActiveCourseId()): IndexedAlmanacEntry[] {
+  const catalog = getCourseVocabCatalog(courseId);
+  if (catalog.length === 0) return [];
   let cached = SEARCHABLE_BY_COURSE.get(courseId);
-  if (!cached) {
-    cached = getCourseVocabCatalog(courseId).map((item) => ({
+  if (!cached || cached.length !== catalog.length) {
+    cached = catalog.map((item) => ({
       item,
       headwordLower: item.headword.toLowerCase(),
       englishLower: item.english.toLowerCase(),

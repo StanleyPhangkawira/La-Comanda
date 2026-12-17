@@ -1,5 +1,9 @@
 import { useActiveCourse } from '../courses/activeCourse';
-import { getCourseVocabById, getCourseVocabCatalog } from '../courses/courseRegistry';
+import {
+  getCourseVocabById,
+  getCourseVocabCatalog,
+  useCourseBundleVersion,
+} from '../courses/courseRegistry';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   DOMAIN_LABELS,
@@ -89,17 +93,27 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
   }, [weakWordIds.length, weakOnly]);
 
   const [activeCourse] = useActiveCourse();
-  const courseCatalog = useMemo(() => getCourseVocabCatalog(activeCourse), [activeCourse]);
-  const courseVocabById = useMemo(() => getCourseVocabById(activeCourse), [activeCourse]);
+  const bundleVersion = useCourseBundleVersion();
+  const courseCatalog = useMemo(
+    () => getCourseVocabCatalog(activeCourse),
+    [activeCourse, bundleVersion]
+  );
+  const courseVocabById = useMemo(
+    () => getCourseVocabById(activeCourse),
+    [activeCourse, bundleVersion]
+  );
   const totalCatalog = courseCatalog.length;
   const allDiscoveredItems = useMemo(
     () => courseCatalog.filter((item) => discoveredSet.has(item.id)),
-    [discoveredSet]
+    [courseCatalog, discoveredSet]
   );
   const totalDiscovered = allDiscoveredItems.length;
   const pct = totalCatalog > 0 ? Math.round((totalDiscovered / totalCatalog) * 100) : 0;
 
-  const worldCounts = useMemo(() => computeWorldWordCounts(discoveredSet), [discoveredSet]);
+  const worldCounts = useMemo(
+    () => computeWorldWordCounts(discoveredSet),
+    [discoveredSet, activeCourse, bundleVersion]
+  );
   const domainOptions = useMemo(
     () => Object.entries(DOMAIN_LABELS) as Array<[VocabDomain, string]>,
     []
@@ -120,6 +134,8 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
         sortBy,
       }),
     [
+      activeCourse,
+      bundleVersion,
       selectedWorld,
       selectedType,
       selectedDomain,
@@ -181,7 +197,7 @@ export const AlmanacView: React.FC<AlmanacViewProps> = ({
 
   const selectedItem = useMemo(
     () => (selectedWordId && discoveredSet.has(selectedWordId) ? courseVocabById[selectedWordId] || null : null),
-    [selectedWordId, discoveredSet]
+    [selectedWordId, discoveredSet, courseVocabById]
   );
   const selectedDetails = useMemo(
     () => (selectedItem ? getAlmanacWordDetails(selectedItem) : null),

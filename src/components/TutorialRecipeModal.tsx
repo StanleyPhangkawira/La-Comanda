@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { getActiveCourseId, getActiveCourseMeta } from '../courses/activeCourse';
 import { LevelConfig, StepDefinition, TopicDefinition, VocabItem } from '../types/game';
-import { buildSituationalVerbCard, SituationalVerbCardData } from '../engine/verbShiftCards';
+import { SituationalVerbCardData } from '../engine/verbShiftCards';
 import {
-  getVisualGuideForShift,
   HighlightRole,
   HighlightToken,
   ShiftMenuExample,
   ShiftVisualGuide,
   VisualRuleBlock,
 } from '../data/shiftGuides';
+import { useTutorialRecipeData } from './tutorial/useTutorialRecipeData';
 import { ServerWorkerSVG } from './VoxelCustomerSVG';
 import { soundFX } from '../utils/sound';
 import {
@@ -148,26 +148,13 @@ export const TutorialRecipeModal: React.FC<TutorialRecipeModalProps> = ({
     };
   }, []);
 
-  const visualGuide = useMemo(
-    () =>
-      getVisualGuideForShift({
-        step,
-        topic,
-        level,
-        vocabItems,
-        almanacTitle,
-      }),
-    [step, topic, level, vocabItems, almanacTitle]
-  );
-
-  const { verbCards, nonVerbItems } = useMemo(() => {
-    const verbs = vocabItems.filter((item) => item.wordType === 'verb');
-    const others = vocabItems.filter((item) => item.wordType !== 'verb');
-    return {
-      verbCards: verbs.map((item) => buildSituationalVerbCard(item, step)),
-      nonVerbItems: others,
-    };
-  }, [vocabItems, step]);
+  const { visualGuide, verbCards, nonVerbItems } = useTutorialRecipeData({
+    step,
+    topic,
+    level,
+    vocabItems,
+    almanacTitle,
+  });
 
   const spreads: BookSpread[] = useMemo(() => {
     const built: BookPage[] = [];

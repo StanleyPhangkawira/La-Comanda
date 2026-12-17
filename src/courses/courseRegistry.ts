@@ -11,10 +11,23 @@ import {
   ensureCourseLoaded,
   getLoadedDeCourse,
   getLoadedJaCourse,
+  getUserCourseSwitchSeq,
+  hasPendingCourseSwitch,
   isCourseLoaded,
+  switchActiveCourse,
+  useCourseBundleVersion,
+  waitForActiveCourseReady,
 } from './courseBundles';
 
-export { ensureCourseLoaded, isCourseLoaded };
+export {
+  ensureCourseLoaded,
+  getUserCourseSwitchSeq,
+  hasPendingCourseSwitch,
+  isCourseLoaded,
+  switchActiveCourse,
+  useCourseBundleVersion,
+  waitForActiveCourseReady,
+};
 
 export function getCourseCampaignLevels(courseId: CourseId = getActiveCourseId()): LevelConfig[] {
   if (courseId === 'de') return getLoadedDeCourse()?.levels ?? CAMPAIGN_LEVELS;

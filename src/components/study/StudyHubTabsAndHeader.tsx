@@ -1,6 +1,7 @@
 import React from 'react';
+import { useActiveCourse } from '../../courses/activeCourse';
 import { CURRICULUM_TOPICS } from '../../data/topics';
-import { getCourseVocabCatalog } from '../../courses/courseRegistry';
+import { getCourseVocabCatalog, useCourseBundleVersion } from '../../courses/courseRegistry';
 import { StudyHubTab } from '../../types/game';
 import { soundFX } from '../../utils/sound';
 import { CourseSwitcherPill } from '../CourseSwitcherPill';
@@ -23,6 +24,9 @@ export const StudyHubTabsAndHeader: React.FC<StudyHubTabsAndHeaderProps> = ({
   discoveredCount,
   onBack,
 }) => {
+  const [activeCourse] = useActiveCourse();
+  useCourseBundleVersion();
+  const catalogCount = getCourseVocabCatalog(activeCourse).length;
   const hubTabs: Array<{ id: StudyHubTab; shortLabel: string; fullLabel: string }> = [
     { id: 'SHOP', shortLabel: 'Shop', fullLabel: 'Bistro Shop' },
     { id: 'ALMANAC', shortLabel: 'Almanac', fullLabel: 'Almanac' },
@@ -105,7 +109,7 @@ export const StudyHubTabsAndHeader: React.FC<StudyHubTabsAndHeaderProps> = ({
             </h1>
             <div className="text-xs font-mono font-semibold text-[#E8D8C0] mt-0.5 tabular-nums">
               Tips: {tips.toLocaleString()} · Stars: {totalStars}★ · Almanac:{' '}
-              {discoveredCount} / {getCourseVocabCatalog().length} Words
+              {discoveredCount} / {catalogCount} Words
             </div>
           </div>
         </div>

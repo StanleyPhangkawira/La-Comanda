@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
-import { getCourseVocabCatalog } from '../courses/courseRegistry';
+import { useActiveCourse } from '../courses/activeCourse';
+import { getCourseVocabCatalog, useCourseBundleVersion } from '../courses/courseRegistry';
 import { soundFX } from '../utils/sound';
 import { Zap, X, Check } from 'lucide-react';
 import {
@@ -23,9 +24,11 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
   onSolved,
   onClose,
 }) => {
+  const [activeCourse] = useActiveCourse();
+  const bundleVersion = useCourseBundleVersion();
   const { leftPairs, rightItems } = useMemo(
-    () => buildWirePuzzlePairs(levelNumber, discoveredWordIds, getCourseVocabCatalog()),
-    [levelNumber, discoveredWordIds]
+    () => buildWirePuzzlePairs(levelNumber, discoveredWordIds, getCourseVocabCatalog(activeCourse)),
+    [levelNumber, discoveredWordIds, activeCourse, bundleVersion]
   );
 
   const boardRef = useRef<HTMLDivElement | null>(null);
