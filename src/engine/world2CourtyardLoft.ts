@@ -1,14 +1,14 @@
 import { getLevelInWorld, getWorldForLevel } from '../data/curriculum/worldScale';
 import {
-  DEFAULT_WALL_HEIGHT,
-  DEFAULT_WALL_THICKNESS,
-} from '../utils/editor/wallFixtureAttachment';
-import {
   createDefaultRoomCustomizationExtra,
   RoomCustomizationExtra,
   RoomElevationZone,
   RoomWallPanel,
 } from '../utils/roomCustomizationTypes';
+
+// Kept inline to avoid statically pulling the Room Editor chunk into the entry bundle.
+const DEFAULT_WALL_THICKNESS = 24;
+const DEFAULT_WALL_HEIGHT = 1120;
 
 /**
  * World 2 (Patio Andaluz Courtyard) architectural upgrade:

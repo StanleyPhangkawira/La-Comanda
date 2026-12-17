@@ -156,38 +156,22 @@ export const COOKING_VARIATION_KEYS: SfxKey[] = [
   'cookChop2',
 ];
 
+/**
+ * Lightweight UI & immediate gameplay SFX preloaded on boot.
+ * Heavy music-length / rare SFX (`victoryJazz` 912 KB, `defeatJazz` 233 KB,
+ * `electricLoop` 163 KB, cooking/cashier MP3 loops) load lazily on demand so
+ * startup avoids decoding ~20+ MB of uncompressed Web Audio PCM on Main Menu.
+ */
 export const PRELOAD_CORE_SFX_KEYS: SfxKey[] = [
   'uiClick',
   'uiNode',
   'uiBack',
   'seatPop',
   'platePut1',
-  'platePut2',
   'dishTake1',
-  'dishTake2',
   'orderBell',
-  'guestArrive',
-  'cookFry1',
-  'cookFry2',
-  'cookBoil1',
-  'cookBoil2',
-  'cookChop1',
-  'cookChop2',
-  'cashierKaChing',
-  'vintageCashDrawer',
-  'seatMatchBling',
-  'coinClink4',
-  'coinClink7',
-  'coinDrop',
-  'electricLoop',
   'menuOpen',
   'menuClose',
-  'drinkClink1',
-  'drinkClink2',
-  'seasoning',
-  'stylistFinish',
-  'victoryJazz',
-  'defeatJazz',
 ];
 
 export const AUDIO_PREFS_KEY = 'la_comanda_audio_prefs_v1';

@@ -15,7 +15,38 @@ import {
   VocabItem,
 } from '../types/game';
 
-const FORM_TO_VOCAB_MAP: Map<string, VocabItem> = (() => {
+const EXTRA_SPANISH_FORMS: Array<[string, string]> = [
+  ['buen', 'a_bueno'],
+  ['mal', 'a_malo'],
+  ['gran', 'a20'],
+  ['sábados', 'p_sabado'],
+  ['domingos', 'p_domingo'],
+  ['médica', 'nx_medico'],
+  ['médicas', 'nx_medico'],
+  ['profesora', 'nx_profesor'],
+  ['profesoras', 'nx_profesor'],
+  ['abogada', 'nx_abogado'],
+  ['abogadas', 'nx_abogado'],
+  ['ingeniera', 'nx_ingeniero'],
+  ['ingenieras', 'nx_ingeniero'],
+  ['camarera', 'n48'],
+  ['camareras', 'n48'],
+];
+
+const DISTINCT_SEMANTIC_PAIRS = new Set([
+  'p_saber|p_conocer',
+  'p_conocer|p_saber',
+  'v7|vx_traer',
+  'vx_traer|v7',
+  'v_ser|v_estar',
+  'v_estar|v_ser',
+]);
+
+let cachedFormToVocabMap: Map<string, VocabItem> | null = null;
+let cachedMultiwordPhrases: Array<{ item: VocabItem; headwordLower: string }> | null = null;
+
+function getFormToVocabMap(): Map<string, VocabItem> {
+  if (cachedFormToVocabMap) return cachedFormToVocabMap;
   const map = new Map<string, VocabItem>();
   // Prefer earlier-shift items when forms overlap
   const sorted = [...ALMANAC_CATALOG].sort((a, b) => a.unlockShift - b.unlockShift);
@@ -27,41 +58,28 @@ const FORM_TO_VOCAB_MAP: Map<string, VocabItem> = (() => {
       }
     }
   }
-  // Extra surface variants (apocopation, plural weekdays, feminine role nouns)
-  const extraSpanishForms: Array<[string, string]> = [
-    ['buen', 'a_bueno'],
-    ['mal', 'a_malo'],
-    ['gran', 'a20'],
-    ['sábados', 'p_sabado'],
-    ['domingos', 'p_domingo'],
-    ['médica', 'nx_medico'],
-    ['médicas', 'nx_medico'],
-    ['profesora', 'nx_profesor'],
-    ['profesoras', 'nx_profesor'],
-    ['abogada', 'nx_abogado'],
-    ['abogadas', 'nx_abogado'],
-    ['ingeniera', 'nx_ingeniero'],
-    ['ingenieras', 'nx_ingeniero'],
-    ['camarera', 'n48'],
-    ['camareras', 'n48'],
-  ];
-  for (const [surface, id] of extraSpanishForms) {
+  for (const [surface, id] of EXTRA_SPANISH_FORMS) {
     const target = VOCAB_BY_ID[id];
     if (target && !map.has(surface)) {
       map.set(surface, target);
     }
   }
+  cachedFormToVocabMap = map;
   return map;
-})();
+}
 
-const MULTIWORD_PHRASES = ALMANAC_CATALOG.filter((item) => item.headword.includes(' ')).sort(
-  (a, b) => b.headword.length - a.headword.length
-);
+function getMultiwordPhrases(): Array<{ item: VocabItem; headwordLower: string }> {
+  if (cachedMultiwordPhrases) return cachedMultiwordPhrases;
+  cachedMultiwordPhrases = ALMANAC_CATALOG.filter((item) => item.headword.includes(' '))
+    .sort((a, b) => b.headword.length - a.headword.length)
+    .map((item) => ({ item, headwordLower: item.headword.toLowerCase() }));
+  return cachedMultiwordPhrases;
+}
 
 export function findVocabItemForToken(token: string): VocabItem | undefined {
   const cleaned = cleanVocabToken(token);
   if (!cleaned) return undefined;
-  return FORM_TO_VOCAB_MAP.get(cleaned);
+  return getFormToVocabMap().get(cleaned);
 }
 
 export function extractVocabItemsFromText(text: string): VocabItem[] {
@@ -69,9 +87,9 @@ export function extractVocabItemsFromText(text: string): VocabItem[] {
   const found = new Map<string, VocabItem>();
   const lower = text.toLowerCase();
 
-  for (const phrase of MULTIWORD_PHRASES) {
-    if (lower.includes(phrase.headword.toLowerCase())) {
-      found.set(phrase.id, phrase);
+  for (const entry of getMultiwordPhrases()) {
+    if (lower.includes(entry.headwordLower)) {
+      found.set(entry.item.id, entry.item);
     }
   }
 
@@ -104,27 +122,64 @@ export function getUnlockedVerbsUpToShift(shiftNumber: number): VerbEntry[] {
   return list.length > 0 ? list : ALL_VERBS.slice(0, 6);
 }
 
+function normalizeSpanishHeadStem(headword: string): string {
+  return headword.replace(/^(el|la|los|las|un|una)\s+/i, '').trim().toLowerCase();
+}
+
+function getNormalizedEnglishTokens(english: string): string[] {
+  return getEnglishMeaningVariants(english)
+    .map((s) => s.replace(/^to\s+/, ''))
+    .filter((token) => token.length > 0);
+}
+
+interface EquivalenceLookupIndex {
+  byEsStem: Map<string, VocabItem[]>;
+  byEnToken: Map<string, VocabItem[]>;
+}
+
+let cachedEquivalenceIndex: EquivalenceLookupIndex | null = null;
+
+function getEquivalenceLookupIndex(): EquivalenceLookupIndex {
+  if (cachedEquivalenceIndex) return cachedEquivalenceIndex;
+  const byEsStem = new Map<string, VocabItem[]>();
+  const byEnToken = new Map<string, VocabItem[]>();
+
+  for (const item of ALMANAC_CATALOG) {
+    const stem = normalizeSpanishHeadStem(item.headword);
+    if (stem) {
+      let bucket = byEsStem.get(stem);
+      if (!bucket) {
+        bucket = [];
+        byEsStem.set(stem, bucket);
+      }
+      bucket.push(item);
+    }
+    for (const token of getNormalizedEnglishTokens(item.english)) {
+      let bucket = byEnToken.get(token);
+      if (!bucket) {
+        bucket = [];
+        byEnToken.set(token, bucket);
+      }
+      bucket.push(item);
+    }
+  }
+
+  cachedEquivalenceIndex = { byEsStem, byEnToken };
+  return cachedEquivalenceIndex;
+}
+
 export function areVocabItemsEquivalent(a: VocabItem, b: VocabItem): boolean {
   if (a.id === b.id) return true;
-  // Explicit semantic distinctions that must stay separate even if English glosses overlap
-  const distinctPairs = new Set([
-    'p_saber|p_conocer',
-    'p_conocer|p_saber',
-    'v7|vx_traer',
-    'vx_traer|v7',
-    'v_ser|v_estar',
-    'v_estar|v_ser',
-  ]);
-  if (distinctPairs.has(`${a.id}|${b.id}`)) return false;
+  if (DISTINCT_SEMANTIC_PAIRS.has(`${a.id}|${b.id}`)) return false;
 
-  const aEs = a.headword.replace(/^(el|la|los|las|un|una)\s+/i, '').trim().toLowerCase();
-  const bEs = b.headword.replace(/^(el|la|los|las|un|una)\s+/i, '').trim().toLowerCase();
+  const aEs = normalizeSpanishHeadStem(a.headword);
+  const bEs = normalizeSpanishHeadStem(b.headword);
   if (aEs === bEs) return true;
   if (getSpanishSynonyms(aEs).includes(bEs)) return true;
 
-  const aEn = getEnglishMeaningVariants(a.english).map((s) => s.replace(/^to\s+/, ''));
-  const bEn = new Set(getEnglishMeaningVariants(b.english).map((s) => s.replace(/^to\s+/, '')));
-  return aEn.some((token) => token.length > 0 && bEn.has(token));
+  const aEn = getNormalizedEnglishTokens(a.english);
+  const bEn = new Set(getNormalizedEnglishTokens(b.english));
+  return aEn.some((token) => bEn.has(token));
 }
 
 export function expandSuppressedVocabIds(seedIds: Iterable<string>): string[] {
@@ -133,12 +188,27 @@ export function expandSuppressedVocabIds(seedIds: Iterable<string>): string[] {
   const seeds = Array.from(expanded)
     .map((id) => VOCAB_BY_ID[id])
     .filter((item): item is VocabItem => Boolean(item));
+  if (seeds.length === 0) return Array.from(expanded);
 
-  for (const seed of seeds) {
-    for (const candidate of ALMANAC_CATALOG) {
-      if (!expanded.has(candidate.id) && areVocabItemsEquivalent(seed, candidate)) {
+  const { byEsStem, byEnToken } = getEquivalenceLookupIndex();
+
+  const addBucket = (seedId: string, bucket: VocabItem[] | undefined) => {
+    if (!bucket) return;
+    for (const candidate of bucket) {
+      if (!expanded.has(candidate.id) && !DISTINCT_SEMANTIC_PAIRS.has(`${seedId}|${candidate.id}`)) {
         expanded.add(candidate.id);
       }
+    }
+  };
+
+  for (const seed of seeds) {
+    const stem = normalizeSpanishHeadStem(seed.headword);
+    addBucket(seed.id, byEsStem.get(stem));
+    for (const syn of getSpanishSynonyms(stem)) {
+      addBucket(seed.id, byEsStem.get(syn));
+    }
+    for (const enToken of getNormalizedEnglishTokens(seed.english)) {
+      addBucket(seed.id, byEnToken.get(enToken));
     }
   }
   return Array.from(expanded);

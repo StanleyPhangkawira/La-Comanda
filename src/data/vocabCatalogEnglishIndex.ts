@@ -89,7 +89,16 @@ function toEnglish3rdSg(base: string): string {
   return parts.length > 1 ? `${inflected} ${parts.slice(1).join(' ')}` : inflected;
 }
 
-const { ENGLISH_FORM_TO_VOCAB_MAP, ENGLISH_MULTIWORD_PHRASES } = (() => {
+let cachedEnglishIndex: {
+  singleMap: Map<string, VocabItem>;
+  phrases: Array<{ phrase: string; item: VocabItem }>;
+} | null = null;
+
+function getEnglishVocabIndex(): {
+  singleMap: Map<string, VocabItem>;
+  phrases: Array<{ phrase: string; item: VocabItem }>;
+} {
+  if (cachedEnglishIndex) return cachedEnglishIndex;
   const singleMap = new Map<string, VocabItem>();
   const phraseMap = new Map<string, VocabItem>();
   const nounById = new Map(ALL_NOUNS.map((n) => [n.id, n]));
@@ -214,20 +223,18 @@ const { ENGLISH_FORM_TO_VOCAB_MAP, ENGLISH_MULTIWORD_PHRASES } = (() => {
     .map(([phrase, item]) => ({ phrase, item }))
     .sort((a, b) => b.phrase.length - a.phrase.length);
 
-  return {
-    ENGLISH_FORM_TO_VOCAB_MAP: singleMap,
-    ENGLISH_MULTIWORD_PHRASES: phrases,
-  };
-})();
+  cachedEnglishIndex = { singleMap, phrases };
+  return cachedEnglishIndex;
+}
 
 export function findVocabItemForEnglishToken(token: string): VocabItem | undefined {
   const cleaned = cleanVocabToken(token);
   if (!cleaned || ENGLISH_HINT_STOPWORDS.has(cleaned)) return undefined;
-  return ENGLISH_FORM_TO_VOCAB_MAP.get(cleaned);
+  return getEnglishVocabIndex().singleMap.get(cleaned);
 }
 
 export function getEnglishMultiwordPhrases(): Array<{ phrase: string; item: VocabItem }> {
-  return ENGLISH_MULTIWORD_PHRASES;
+  return getEnglishVocabIndex().phrases;
 }
 
 export function getEnglishMeaningVariants(english: string): string[] {

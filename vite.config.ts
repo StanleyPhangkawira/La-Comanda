@@ -14,31 +14,48 @@ export default defineConfig(() => {
     },
     build: {
       chunkSizeWarningLimit: 900,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(id) {
-            if (id.includes('node_modules')) {
-              if (id.includes('three')) return 'vendor-three';
-              if (id.includes('howler')) return 'vendor-howler';
-              if (id.includes('lucide-react')) return 'vendor-icons';
-              if (id.includes('react')) return 'vendor-react';
-              return 'vendor';
-            }
-            if (id.includes('/src/courses/de/')) return 'course-de';
-            if (id.includes('/src/courses/ja/')) return 'course-ja';
-            if (id.includes('/src/components/diorama3d/experimental/')) return 'worlds-experimental';
-            if (
-              id.includes('/src/components/diorama3d/editor/') ||
-              id.includes('/src/utils/editor/') ||
-              id.includes('/src/components/diorama2d/viewer/editor/')
-            ) {
-              return 'room-editor';
-            }
-            if (id.includes('/src/components/diorama3d/')) return 'engine-3d';
-            if (id.includes('/src/data/vocab/') || id.includes('/src/data/vocabCatalog')) {
-              return 'course-es-vocab';
-            }
-            return undefined;
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-firebase',
+                test: /[\\/]node_modules[\\/](@?firebase)[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-three',
+                test: /[\\/]node_modules[\\/]three[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'vendor-howler',
+                test: /[\\/]node_modules[\\/]howler[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-icons',
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'course-de',
+                test: /[\\/]src[\\/]courses[\\/]de[\\/]/,
+                includeDependenciesRecursively: false,
+                priority: 15,
+              },
+              {
+                name: 'course-ja',
+                test: /[\\/]src[\\/]courses[\\/]ja[\\/]/,
+                includeDependenciesRecursively: false,
+                priority: 15,
+              },
+            ],
           },
         },
       },
