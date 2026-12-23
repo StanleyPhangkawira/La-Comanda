@@ -30,10 +30,7 @@ import {
 import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { useMobileKeyboardInset } from '../hooks/useMobileKeyboardInset';
-import {
-  OrderTicketClozeInput,
-  OrderTicketCompactKeyboardView,
-} from './order/OrderTicketClozeSection';
+import { OrderTicketClozeInput } from './order/OrderTicketClozeSection';
 import {
   renderTicketMessageClozeNote,
   renderTicketSpanishSentence,
@@ -130,7 +127,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   onOpenShiftGuide,
 }) => {
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
-  const { isCompactKeyboardOpen, drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
+  const { drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
     isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
   );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
@@ -175,69 +172,17 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
       }`}
     >
       <div
-        className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] ${
-          isCompactKeyboardOpen ? 'p-1' : 'p-1.5 desktop:p-3'
-        } flex flex-col ${isPenaltyLocked ? 'animate-shake-penalty' : ''}`}
+        className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] p-1.5 desktop:p-3 flex flex-col ${isPenaltyLocked ? 'animate-shake-penalty' : ''}`}
       >
         <div
-          className={`flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] ${
-            isCompactKeyboardOpen ? 'p-2' : 'p-2.5 desktop:p-5'
-          } flex flex-col justify-between overflow-y-auto bistro-scroll-transient`}
+          className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-2.5 desktop:p-5 flex flex-col justify-between overflow-y-auto bistro-scroll-transient"
         >
           {activeTicketQuestion &&
             ((activeMenuSource === 'TABLE' &&
               activeParty &&
               selectedSlotIndex !== null &&
               leadCustomer) ||
-              (activeMenuSource === 'PHONE' && activePhoneCall)) &&
-            (isCompactKeyboardOpen && activeTicketQuestion.inputMode === 'CLOZE' ? (
-              <OrderTicketCompactKeyboardView
-                question={activeTicketQuestion}
-                headerLabel={
-                  activeMenuSource === 'TABLE' && activeParty && selectedSlotIndex !== null
-                    ? `Table ${selectedSlotIndex + 1} · ${activeParty.size}p`
-                    : 'Phone TO-GO'
-                }
-                stepBadge={partyStepTotal > 1 ? `${partyStepIndex + 1}/${partyStepTotal}` : null}
-                promptNode={
-                  activeTicketQuestion.isWordTranslation ? (
-                    renderWordTranslationInstruction(activeTicketQuestion.englishPrompt)
-                  ) : (
-                    <HighlightableSpanishText
-                      text={activeTicketQuestion.englishPrompt}
-                      language="en"
-                      discoveredWordIds={discoveredWordIds}
-                      shiftNewWordIds={currentShiftNewWordIds}
-                      suppressWordIds={suppressedHintWordIds}
-                      disableHints={disableEnglishPromptHints}
-                      allowNewWordSpoilers={!isAlmanacDrill}
-                      hideGenderHint={hideNounGenderHints}
-                    />
-                  )
-                }
-                sentenceNode={renderSpanishSentence(activeTicketQuestion.spanishPrompt)}
-                showSentenceStrip={Boolean(
-                  activeTicketQuestion.spanishPrompt &&
-                    activeTicketQuestion.spanishPrompt.trim() !==
-                      activeTicketQuestion.englishPrompt.trim() &&
-                    !activeTicketQuestion.isWordTranslation
-                )}
-                feedbackBanner={feedbackBanner}
-                canAffordReveal={canAffordReveal}
-                revealPriceLabel={revealPriceLabel}
-                revealTokens={revealTokens}
-                isPracticeMode={isPracticeMode}
-                onRevealWrongAnswer={onRevealWrongAnswer}
-                onCloseMenu={onCloseMenu}
-                clozeInput={clozeInput}
-                setClozeInput={setClozeInput}
-                clozeInputRef={clozeInputRef}
-                isPenaltyLocked={isPenaltyLocked}
-                handleInputFocus={handleInputFocus}
-                onAnswerSubmit={onAnswerSubmit}
-                onInsertAccent={onInsertAccent}
-              />
-            ) : (
+              (activeMenuSource === 'PHONE' && activePhoneCall)) && (
               <>
                 <div className="flex items-center justify-between gap-2 pb-2 desktop:pb-3 border-b-2 border-dashed border-[#DFCEB2]">
                   {activeMenuSource === 'TABLE' &&
@@ -542,7 +487,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                   onOpenShiftGuide={onOpenShiftGuide}
                 />
               </>
-            ))}
+            )}
         </div>
       </div>
     </aside>

@@ -1,12 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 const KEYBOARD_MIN_INSET_PX = 80;
-/**
- * When the visible vertical band above the keyboard is at most this tall (e.g. phones in
- * landscape where Gboard occupies 55–65% of a 360–420px screen), switch OrderTicketDrawer
- * into a wide single-band compact typing bar pinned cleanly above the keyboard.
- */
-const COMPACT_KEYBOARD_BAND_MAX_PX = 285;
 
 export const NATIVE_IME_INSET_EVENT = 'la-comanda-ime-inset';
 
@@ -56,9 +50,6 @@ export function computeEffectiveKeyboardInsetPx(): number {
  */
 export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetResult {
   const [keyboardInsetPx, setKeyboardInsetPx] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState<number>(() =>
-    typeof window !== 'undefined' ? window.innerHeight : 800
-  );
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
@@ -68,7 +59,6 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
 
     const syncInset = () => {
       const next = computeEffectiveKeyboardInsetPx();
-      setViewportHeight(window.innerHeight);
       setKeyboardInsetPx((prev) => (prev === next ? prev : next));
     };
 
@@ -118,28 +108,16 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
     }, 220);
   }, []);
 
-  const availableHeightPx = Math.max(0, viewportHeight - keyboardInsetPx);
-  const isCompactKeyboardOpen =
-    enabled && keyboardInsetPx > 0 && availableHeightPx <= COMPACT_KEYBOARD_BAND_MAX_PX;
+  // Keep the menu book in its normal vertical shape and never swap/unmount the focused input;
+  // simply lift the drawer's bottom edge cleanly above the soft keyboard.
+  const isCompactKeyboardOpen = false;
 
   const drawerKeyboardStyle: React.CSSProperties | undefined =
     keyboardInsetPx > 0
-      ? isCompactKeyboardOpen
-        ? {
-            top: '4px',
-            bottom: `${keyboardInsetPx + 4}px`,
-            left: '8px',
-            right: '8px',
-            width: 'auto',
-            maxWidth: '720px',
-            maxHeight: 'none',
-            marginLeft: 'auto',
-            marginRight: 'auto',
-          }
-        : {
-            bottom: `${keyboardInsetPx + 6}px`,
-            maxHeight: `calc(100% - ${keyboardInsetPx + 12}px)`,
-          }
+      ? {
+          top: 'auto',
+          bottom: `${keyboardInsetPx + 6}px`,
+        }
       : undefined;
 
   return { keyboardInsetPx, isCompactKeyboardOpen, drawerKeyboardStyle, handleInputFocus };
