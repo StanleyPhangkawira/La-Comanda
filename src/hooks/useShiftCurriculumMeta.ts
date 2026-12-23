@@ -102,19 +102,27 @@ export function useShiftCurriculumMeta({
     hasVinylPlayer,
     hasDessertStand,
     hasTapasStand,
-  } = getStationUnlocksForLevel(
-    currentLevel.levelNumber,
-    Boolean(customSession),
-    upgradeEffects.coolerUnlockedFromStart
+  } = useMemo(
+    () =>
+      getStationUnlocksForLevel(
+        currentLevel.levelNumber,
+        Boolean(customSession),
+        upgradeEffects.coolerUnlockedFromStart
+      ),
+    [currentLevel.levelNumber, customSession, upgradeEffects.coolerUnlockedFromStart]
   );
 
-  const tutorialStep: StepDefinition | null = customSession
-    ? customSession.kind === 'RECIPE'
-      ? customSession.step
-      : null
-    : currentLevel.primaryStep
-    ? courseSteps.find((s) => s.stepNumber === currentLevel.primaryStep) || null
-    : null;
+  const tutorialStep: StepDefinition | null = useMemo(
+    () =>
+      customSession
+        ? customSession.kind === 'RECIPE'
+          ? customSession.step
+          : null
+        : currentLevel.primaryStep
+        ? courseSteps.find((s) => s.stepNumber === currentLevel.primaryStep) || null
+        : null,
+    [customSession, currentLevel.primaryStep, courseSteps]
+  );
 
   const tutorialTopic: TopicDefinition | null =
     customSession?.kind === 'TOPIC' ? customSession.topic : null;
@@ -157,12 +165,16 @@ export function useShiftCurriculumMeta({
     return Array.from(ids);
   }, [customSession, effectiveLevelConfig, tutorialVocabItems, activeCourse, bundleVersion]);
 
-  const shiftHasNewMaterial = computeShiftHasNewMaterial({
-    customSession,
-    tutorialStep,
-    tutorialTopic,
-    tutorialVocabItems,
-  });
+  const shiftHasNewMaterial = useMemo(
+    () =>
+      computeShiftHasNewMaterial({
+        customSession,
+        tutorialStep,
+        tutorialTopic,
+        tutorialVocabItems,
+      }),
+    [customSession, tutorialStep, tutorialTopic, tutorialVocabItems]
+  );
   const showShiftGuideNewBadge = shouldShowShiftGuideNewBadge({
     shiftHasNewMaterial,
     hasViewedShiftGuide,

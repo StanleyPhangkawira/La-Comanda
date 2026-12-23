@@ -1,12 +1,13 @@
 import React from 'react';
 import { BISTRO_COLOR_THEMES } from '../engine/tableProgression';
-import { FloatingTipPopup, SmokePuffParticle } from '../engine/floatingPopups';
+import { FloatingTipPopup } from '../engine/floatingPopups';
+export { SmokePuffLayerSVG } from './SmokePuffLayerSVG';
 
 interface FloatingTipPopupLayerProps {
   popups: FloatingTipPopup[];
 }
 
-function hashPopupSeed(id: string): number {
+export function hashPopupSeed(id: string): number {
   let h = 2166136261;
   for (let i = 0; i < id.length; i += 1) {
     h ^= id.charCodeAt(i);
@@ -36,7 +37,7 @@ interface FloatingNumberTextProps {
   letterSpacing?: number;
 }
 
-const FloatingNumberText: React.FC<FloatingNumberTextProps> = ({
+export const FloatingNumberText: React.FC<FloatingNumberTextProps> = React.memo(({
   label,
   x = 0,
   y = 10,
@@ -105,7 +106,7 @@ const FloatingNumberText: React.FC<FloatingNumberTextProps> = ({
       {label}
     </text>
   </g>
-);
+));
 
 interface SparkleBurstProps {
   progress: number;
@@ -152,34 +153,11 @@ const SparkleBurst: React.FC<SparkleBurstProps> = ({
   );
 };
 
-export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = ({ popups }) => {
+export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = React.memo(({ popups }) => {
   if (popups.length === 0) return null;
 
   return (
     <g pointerEvents="none">
-      <defs>
-        <linearGradient id="tip-grad-checkout" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#D1FAE5" />
-          <stop offset="48%" stopColor="#34D399" />
-          <stop offset="100%" stopColor="#10B981" />
-        </linearGradient>
-        <linearGradient id="tip-grad-gold" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FEF9C3" />
-          <stop offset="50%" stopColor="#FACC15" />
-          <stop offset="100%" stopColor="#EA9A35" />
-        </linearGradient>
-        <linearGradient id="tip-grad-heart" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FFE4E6" />
-          <stop offset="48%" stopColor="#FB7185" />
-          <stop offset="100%" stopColor="#E11D48" />
-        </linearGradient>
-        <linearGradient id="tip-grad-alert" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#FECDD3" />
-          <stop offset="45%" stopColor="#F43F5E" />
-          <stop offset="100%" stopColor="#BE123C" />
-        </linearGradient>
-      </defs>
-
       {popups.map((popup) => {
         const progress = Math.min(1, Math.max(0, popup.elapsedSec / Math.max(0.1, popup.durationSec)));
 
@@ -454,86 +432,4 @@ export const FloatingTipPopupLayerSVG: React.FC<FloatingTipPopupLayerProps> = ({
       })}
     </g>
   );
-};
-
-interface SmokePuffLayerProps {
-  puffs: SmokePuffParticle[];
-}
-
-const PUFF_LOBES = [
-  { angle: -2.55, dist: 24, r: 17, delay: 0 },
-  { angle: -1.65, dist: 28, r: 20, delay: 0.02 },
-  { angle: -0.7, dist: 24, r: 18, delay: 0.04 },
-  { angle: 0.15, dist: 22, r: 15, delay: 0.03 },
-  { angle: 2.35, dist: 22, r: 15, delay: 0.02 },
-  { angle: 1.45, dist: 16, r: 14, delay: 0.05 },
-];
-
-export const SmokePuffLayerSVG: React.FC<SmokePuffLayerProps> = ({ puffs }) => {
-  if (puffs.length === 0) return null;
-
-  return (
-    <g pointerEvents="none">
-      {puffs.map((puff) => {
-        const t = Math.min(1, Math.max(0, puff.elapsedSec / Math.max(0.1, puff.durationSec)));
-        const easeOut = 1 - Math.pow(1 - t, 3);
-        const opacity = t < 0.1 ? t / 0.1 : Math.max(0, 1 - Math.pow((t - 0.1) / 0.9, 1.5));
-        const baseScale = puff.scale * (0.62 + easeOut * 0.8);
-        const liftY = -24 * easeOut;
-
-        return (
-          <g
-            key={puff.id}
-            transform={`translate(${puff.x}, ${puff.y + liftY})`}
-            opacity={opacity}
-          >
-            {/* Outer warm-slate cloud rim for depth */}
-            {PUFF_LOBES.map((lobe, idx) => {
-              const localT = Math.max(0, t - lobe.delay);
-              const spread = lobe.dist * (0.34 + easeOut * 1.02);
-              const lx = Math.cos(lobe.angle) * spread;
-              const ly = Math.sin(lobe.angle) * spread - localT * 10;
-              const lr = lobe.r * baseScale * (1 - localT * 0.22);
-              return (
-                <g key={idx}>
-                  <circle cx={lx} cy={ly + 2} r={Math.max(1, lr)} fill="#CBD5E1" fillOpacity="0.9" />
-                  <circle cx={lx} cy={ly} r={Math.max(1, lr * 0.92)} fill="#F8FAFC" />
-                </g>
-              );
-            })}
-
-            {/* Core plump cloud center */}
-            <circle cx="0" cy="2" r={Math.max(2, 23 * baseScale * (1 - t * 0.24))} fill="#D6D3D1" />
-            <circle cx="0" cy="-1" r={Math.max(2, 21 * baseScale * (1 - t * 0.26))} fill="#FFFDF7" />
-
-            {/* Cartoon swirl wisps & little star pop */}
-            <path
-              d="M -18 -14 Q -24 -22 -14 -28"
-              fill="none"
-              stroke="#E2E8F0"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              opacity={Math.max(0, 1 - t * 1.4)}
-            />
-            <path
-              d="M 18 -12 Q 25 -20 15 -27"
-              fill="none"
-              stroke="#E2E8F0"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              opacity={Math.max(0, 1 - t * 1.4)}
-            />
-            {t < 0.45 && (
-              <circle
-                cx={14 * (0.4 + easeOut)}
-                cy={-26 - easeOut * 16}
-                r={3.5 * (1 - t / 0.45)}
-                fill="#FDE68A"
-              />
-            )}
-          </g>
-        );
-      })}
-    </g>
-  );
-};
+});

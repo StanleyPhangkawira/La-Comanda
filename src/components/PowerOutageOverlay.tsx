@@ -12,7 +12,12 @@ interface PowerOutageOverlayProps {
   panelAnchor: PanelScreenAnchor | null;
 }
 
-export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
+/**
+ * GPU-composited blackout & cursor-flashlight overlay:
+ * Uses a single oversized static radial-gradient mask shifted exclusively via
+ * `translate3d(x, y, 0)` (zero 60fps CSS background/gradient repaints on pointermove!).
+ */
+export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = React.memo(({
   active,
   wiringModalOpen,
   panelAnchor,
@@ -28,56 +33,24 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
     y: typeof window !== 'undefined' ? window.innerHeight * 0.5 : 360,
   });
 
-  const blackoutDivRef = useRef<HTMLDivElement | null>(null);
-  const beamGlowRef = useRef<SVGCircleElement | null>(null);
-  const beamRingRef = useRef<SVGCircleElement | null>(null);
-  const beamCenterRef = useRef<SVGCircleElement | null>(null);
+  const flashlightMaskRef = useRef<HTMLDivElement | null>(null);
+  const beamGroupRef = useRef<SVGGElement | null>(null);
   const rafPendingRef = useRef(false);
 
   const beamRadius = Math.max(145, Math.min(235, Math.min(viewport.w, viewport.h) * 0.27));
+  const maskSpanPx = Math.max(viewport.w, viewport.h) * 2 + Math.ceil(beamRadius * 2) + 120;
+  const maskHalfPx = Math.ceil(maskSpanPx * 0.5);
   const s = panelAnchor?.scale ?? 1;
-
-  const buildBlackoutGradient = (x: number, y: number) => {
-    const layers: string[] = [];
-    if (!wiringModalOpen) {
-      const r = beamRadius.toFixed(1);
-      const px = x.toFixed(1);
-      const py = y.toFixed(1);
-      layers.push(
-        `radial-gradient(circle ${r}px at ${px}px ${py}px, rgba(2,1,8,0) 0%, rgba(2,1,8,0.03) 42%, rgba(2,1,8,0.3) 68%, rgba(2,1,8,0.78) 88%, rgba(2,1,8,0.985) 100%)`
-      );
-    }
-    if (panelAnchor) {
-      const ax = (panelAnchor.x - 4 * s).toFixed(1);
-      const ay = (panelAnchor.y - 20 * s).toFixed(1);
-      const ar = (68 * s).toFixed(1);
-      layers.push(
-        `radial-gradient(circle ${ar}px at ${ax}px ${ay}px, rgba(2,1,8,0.08) 0%, rgba(2,1,8,0.28) 38%, rgba(2,1,8,0.72) 72%, rgba(2,1,8,0.985) 100%)`
-      );
-    }
-    if (layers.length === 0) return 'rgba(2, 1, 8, 0.985)';
-    if (layers.length === 1) return layers[0];
-    return `${layers.join(', ')}`;
-  };
 
   const syncBeamDom = () => {
     const { x, y } = pointerPosRef.current;
     const xStr = x.toFixed(1);
     const yStr = y.toFixed(1);
-    if (blackoutDivRef.current) {
-      blackoutDivRef.current.style.background = buildBlackoutGradient(x, y);
+    if (flashlightMaskRef.current) {
+      flashlightMaskRef.current.style.transform = `translate3d(${xStr}px, ${yStr}px, 0)`;
     }
-    if (beamGlowRef.current) {
-      beamGlowRef.current.setAttribute('cx', xStr);
-      beamGlowRef.current.setAttribute('cy', yStr);
-    }
-    if (beamRingRef.current) {
-      beamRingRef.current.setAttribute('cx', xStr);
-      beamRingRef.current.setAttribute('cy', yStr);
-    }
-    if (beamCenterRef.current) {
-      beamCenterRef.current.setAttribute('cx', xStr);
-      beamCenterRef.current.setAttribute('cy', yStr);
+    if (beamGroupRef.current) {
+      beamGroupRef.current.setAttribute('transform', `translate(${xStr}, ${yStr})`);
     }
   };
 
@@ -97,7 +70,7 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
       }
     };
 
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('pointermove', updatePointer, { passive: true });
     window.addEventListener('pointerdown', updatePointer, { passive: true });
     return () => {
@@ -111,27 +84,37 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
     if (active) {
       syncBeamDom();
     }
-  }, [active, wiringModalOpen, viewport.w, viewport.h, panelAnchor?.x, panelAnchor?.y, panelAnchor?.scale]);
+  }, [active, wiringModalOpen, viewport.w, viewport.h]);
 
   if (!active) return null;
 
   const initX = pointerPosRef.current.x;
   const initY = pointerPosRef.current.y;
+  const rFixed = beamRadius.toFixed(1);
 
   return (
     <div
       className="fixed inset-0 z-[25] pointer-events-none select-none overflow-hidden"
       aria-hidden="true"
     >
-      {/* GPU-composited blackout layer with radial cutouts (zero SVG mask CPU rasterization) */}
-      <div
-        ref={blackoutDivRef}
-        className="absolute inset-0"
-        style={{
-          background: buildBlackoutGradient(initX, initY),
-          backgroundBlendMode: panelAnchor && !wiringModalOpen ? 'darken' : undefined,
-        }}
-      />
+      {/* Pure GPU-composited blackout mask: static radial gradient translated via translate3d */}
+      {wiringModalOpen ? (
+        <div className="absolute inset-0 bg-[#020108]/98" />
+      ) : (
+        <div
+          ref={flashlightMaskRef}
+          className="absolute top-0 left-0 will-change-transform"
+          style={{
+            width: `${maskSpanPx}px`,
+            height: `${maskSpanPx}px`,
+            marginLeft: `-${maskHalfPx}px`,
+            marginTop: `-${maskHalfPx}px`,
+            transform: `translate3d(${initX.toFixed(1)}px, ${initY.toFixed(1)}px, 0)`,
+            background: `radial-gradient(circle ${rFixed}px at 50% 50%, rgba(2,1,8,0) 0%, rgba(2,1,8,0.03) 42%, rgba(2,1,8,0.3) 68%, rgba(2,1,8,0.78) 88%, rgba(2,1,8,0.985) 100%)`,
+          }}
+        />
+      )}
+
       <svg
         width={viewport.w}
         height={viewport.h}
@@ -139,7 +122,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
         className="relative w-full h-full block"
       >
         <defs>
-          {/* Warm Tungsten Flashlight Beam Tint */}
           <radialGradient id="flashlightWarmBeam" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#FFFBEB" stopOpacity="0.16" />
             <stop offset="44%" stopColor="#FDE68A" stopOpacity="0.09" />
@@ -147,28 +129,25 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
             <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
           </radialGradient>
 
-          {/* Electric Current Ambient Corona */}
           <radialGradient id="electricCoronaGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.46" />
-            <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.22" />
-            <stop offset="72%" stopColor="#0284C7" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.52" />
+            <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.26" />
+            <stop offset="72%" stopColor="#0284C7" stopOpacity="0.08" />
             <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
           </radialGradient>
         </defs>
 
         {/* LIVE ELECTRIC CURRENT LAYER (Pierces Directly Through The Darkness) */}
         {panelAnchor && (
-          <g transform={`translate(${panelAnchor.x}, ${panelAnchor.y}) scale(${s})`}>
-            {/* Subtle Electric Corona Centered on Breaker */}
+          <g transform={`translate(${panelAnchor.x.toFixed(1)}, ${panelAnchor.y.toFixed(1)}) scale(${s.toFixed(3)})`}>
             <circle
               cx="-4"
               cy="-20"
-              r="58"
+              r="64"
               fill="url(#electricCoronaGrad)"
               className="animate-spark-flicker"
             />
 
-            {/* Energized Copper Conduit Current Flow (Strictly Along Actual Conduit Pipes y=-82..34) */}
             <g>
               <path
                 d="M -3 -82 L -3 -46"
@@ -196,8 +175,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
                 strokeDasharray="5 16"
                 className="animate-electric-flow-fast"
               />
-
-              {/* Lower Conduit Live Current */}
               <path
                 d="M -3 10 L -3 34"
                 fill="none"
@@ -217,7 +194,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Upper Conduit Short-Circuit Snap */}
             <g className="animate-electric-arc-b">
               <path
                 d="M -3 -70 L -16 -62 L -10 -53 L -22 -45"
@@ -237,7 +213,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Primary Left Breaker Terminal Plasma Arc */}
             <g className="animate-electric-arc-a">
               <path
                 d="M -21 -26 L -36 -33 L -30 -18 L -46 -11 L -35 0 L -44 10"
@@ -263,7 +238,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              {/* Fork Spark Branch */}
               <path
                 d="M -30 -18 L -43 -25 L -50 -21"
                 fill="none"
@@ -274,7 +248,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Secondary Right Short-Circuit Arc */}
             <g className="animate-electric-arc-c">
               <path
                 d="M 12 -36 L 23 -44 L 17 -26 L 27 -17 L 15 -6"
@@ -302,7 +275,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Cross-Latch Snap Arc */}
             <g className="animate-electric-arc-b">
               <path
                 d="M -18 4 L -6 -4 L 4 8 L 16 -2"
@@ -322,15 +294,8 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Glowing Tripped Breaker Diode & Lightning Emblem */}
             <g>
-              <circle
-                cx="-4"
-                cy="-31.4"
-                r="5.2"
-                fill="#FB7185"
-                className="animate-spark-flicker"
-              />
+              <circle cx="-4" cy="-31.4" r="5.2" fill="#FB7185" className="animate-spark-flicker" />
               <circle cx="-4" cy="-31.4" r="2.3" fill="#FFF1F2" />
               <path
                 d="M -2 -22 L -10 -10 L -3 -10 L -6 1 L 4 -12 L -3 -12 Z"
@@ -341,7 +306,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               />
             </g>
 
-            {/* Crisp Four-Point Electric Spark Motes */}
             <g className="animate-spark-flicker">
               <path
                 d="M -40 -40 L -38.5 -35 L -33.5 -33.5 L -38.5 -32 L -40 -27 L -41.5 -32 L -46.5 -33.5 L -41.5 -35 Z"
@@ -355,7 +319,6 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               <circle cx="22" cy="4" r="1.7" fill="#FACC15" />
             </g>
 
-            {/* Subtle Breaker Outline Pulse */}
             <rect
               x="-27"
               y="-50"
@@ -372,20 +335,13 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
           </g>
         )}
 
-        {/* CURSOR FLASHLIGHT WARM BEAM & LENS RING */}
+        {/* CURSOR FLASHLIGHT WARM BEAM & LENS RING (single group transform mutation) */}
         {!wiringModalOpen && (
-          <g>
+          <g ref={beamGroupRef} transform={`translate(${initX.toFixed(1)}, ${initY.toFixed(1)})`}>
+            <circle cx="0" cy="0" r={beamRadius} fill="url(#flashlightWarmBeam)" />
             <circle
-              ref={beamGlowRef}
-              cx={initX}
-              cy={initY}
-              r={beamRadius}
-              fill="url(#flashlightWarmBeam)"
-            />
-            <circle
-              ref={beamRingRef}
-              cx={initX}
-              cy={initY}
+              cx="0"
+              cy="0"
               r={beamRadius * 0.62}
               fill="none"
               stroke="#FDE68A"
@@ -394,9 +350,8 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
               strokeDasharray="6 5"
             />
             <circle
-              ref={beamCenterRef}
-              cx={initX}
-              cy={initY}
+              cx="0"
+              cy="0"
               r="9"
               fill="none"
               stroke="#FFFBEB"
@@ -408,4 +363,4 @@ export const PowerOutageOverlay: React.FC<PowerOutageOverlayProps> = ({
       </svg>
     </div>
   );
-};
+});

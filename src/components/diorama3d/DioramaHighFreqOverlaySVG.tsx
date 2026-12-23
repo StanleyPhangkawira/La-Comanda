@@ -1,33 +1,24 @@
 import React, { useEffect, useRef } from 'react';
 import { InLevelUpgradeAction, QuizComboBurst, TableSlot } from '../../types/game';
-import { BUS_CLEAN_SECONDS, PODIUM_RECHARGE_SEC } from '../../engine/floorSimHelpers';
-import {
-  createInitialInLevelUpgrades,
-  getStationCooldownMultiplier,
-} from '../../engine/inLevelUpgrades';
+import { BUS_CLEAN_SECONDS } from '../../engine/floorSimHelpers';
+import { createInitialInLevelUpgrades } from '../../engine/inLevelUpgrades';
 import { getBusCleanDurationForSlot } from '../../engine/worldMechanics';
 import { getBarSpanCenterOffsetX, isCounterBarCompanion } from '../../engine/counterBarLogic';
 import { getFloorElevationAt, resolveTableSurfaceElevationY } from '../../engine/floorTopology';
-import { DIORAMA_3D_ELEVATIONS } from '../diorama2d/dioramaPerspective';
+import { DIORAMA_3D_ELEVATIONS, DioramaRoomSize } from '../diorama2d/dioramaPerspective';
 import { DirtyTableClutterSVG } from '../floor/FloorSharedWidgetsSVGs';
+import { FloorSimStore, useFloorSimDiscrete } from '../../state/floorSimStore';
 import {
-  computeStationCooldownProgress,
-  FloorSimStore,
-  useFloorSimDiscrete,
-  useFloorSimOverlayFrame,
-} from '../../state/floorSimStore';
-import { DioramaRoomSize } from '../diorama2d/dioramaPerspective';
+  shallowEqualRecord,
+  useFloorSimAdaptiveSelector,
+} from '../../state/useFloorSimSelector';
 import { useRoomProjection } from '../diorama2d/perspective/RoomProjectionContext';
-import {
-  DioramaFloorRingsSVG,
-  DioramaStylistTimerBadgesSVG,
-} from '../diorama2d/scene/DioramaFloorRingsAndDragSVG';
-import { Diorama3DStationStatusSVG } from '../diorama2d/scene/Diorama3DStationStatusSVG';
-import { DioramaPatioWeatherOverlaySVG } from '../diorama2d/scene/DioramaPatioWeatherOverlaySVG';
+import { DioramaFloorRingsSVG } from '../diorama2d/scene/DioramaFloorRingsAndDragSVG';
+import { DioramaStationTimersLeafSVG } from '../diorama2d/scene/DioramaStationTimersLeafSVG';
 import { DioramaUpgradeOverlaysSVG } from '../diorama2d/scene/DioramaUpgradeOverlaysSVG';
 import { DragState } from '../floor/floorCoords';
 import { ServerHeadComboSVG } from '../FloorVisualEffectsSVG';
-import { FloatingTipPopupLayerSVG, SmokePuffLayerSVG } from '../FloatingTipPopupSVG';
+import { DioramaImperativePopupsAndPuffsSVG } from '../FloatingTipPopupImperativeSVG';
 import { buildDioramaServerActor } from './world1SnapshotBuilder';
 import type { TipCoinSpawnEventDetail } from '../TipCoinFlightOverlay';
 
@@ -106,70 +97,174 @@ const DioramaDiscreteUpgradeOverlaySVG: React.FC<{
   );
 });
 
-const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(({
-  floorSimStore,
-  roomSize,
-  drinkCooldownSec,
-  aiScreenshotMode,
-  tableEditorMode,
-  use3DCharacters = false,
-  isBaseGameInteractive,
-  showingPrevLayout,
-  isStartingPeriod,
-  hasDrinkCooler,
-  hasPodium,
-  hasVinylPlayer,
-  hasPhoneOrders,
-  isDrinkArmed,
-  selectedTrayId,
-  dragState,
-  quizComboBurst,
-  onClickAwning,
-}) => {
-  const live = useFloorSimOverlayFrame(floorSimStore, Boolean(quizComboBurst));
+/**
+ * Leaf 1: Dispatches 3D tip-coin flights on popup/chain spawns using zero-layout
+ * `proj.svgToClientCoords` (0 `svg.getScreenCTM()` calls, 0 SVG rendering).
+ */
+const DioramaTipCoinDispatcher: React.FC<{
+  floorSimStore: FloorSimStore;
+  roomSize: DioramaRoomSize;
+  use3DCharacters: boolean;
+  disabled: boolean;
+}> = React.memo(({ floorSimStore, roomSize, use3DCharacters, disabled }) => {
   const proj = useRoomProjection();
-  const anchorGroupRef = useRef<SVGGElement | null>(null);
   const seenTipPopupsRef = useRef<Set<string>>(new Set());
   const lastActionChainKeyRef = useRef<string>('');
-  const serverActor = buildDioramaServerActor(live.server);
-  const upgrades = live.inLevelUpgrades ?? DEFAULT_IN_LEVEL_UPGRADES;
+
+  const eventSig = useFloorSimAdaptiveSelector(
+    floorSimStore,
+    (s) => ({
+      popupCount: s.floatingPopups.length,
+      lastPopupId: s.floatingPopups[s.floatingPopups.length - 1]?.id ?? '',
+      chainType: s.actionChain.type,
+      chainCount: s.actionChain.count,
+      chainVisible: s.actionChain.visibleSec > 0,
+    }),
+    (prev, next) =>
+      prev.floatingPopups.length !== next.floatingPopups.length ||
+      prev.floatingPopups[prev.floatingPopups.length - 1]?.id !==
+        next.floatingPopups[next.floatingPopups.length - 1]?.id ||
+      prev.actionChain.count !== next.actionChain.count ||
+      prev.actionChain.type !== next.actionChain.type
+        ? 0
+        : Number.POSITIVE_INFINITY,
+    shallowEqualRecord
+  );
 
   useEffect(() => {
-    if (aiScreenshotMode || tableEditorMode || live.floatingPopups.length === 0) return;
-    const unseen = live.floatingPopups.filter(
-      (p) =>
-        (p.variant === 'CHECKOUT' || p.variant === 'SEAT_MATCH') &&
-        !seenTipPopupsRef.current.has(p.id)
-    );
-    if (unseen.length === 0) return;
-    const svg = anchorGroupRef.current?.ownerSVGElement;
-    if (!svg) return;
-    const ctm = svg.getScreenCTM();
-    if (!ctm) return;
+    if (disabled) return;
+    const live = floorSimStore.getState();
 
-    for (let batchIdx = 0; batchIdx < unseen.length; batchIdx++) {
-      const pop = unseen[batchIdx];
-      seenTipPopupsRef.current.add(pop.id);
-      if (seenTipPopupsRef.current.size > 160) {
-        seenTipPopupsRef.current.clear();
+    if (live.floatingPopups.length > 0) {
+      const unseen = live.floatingPopups.filter(
+        (p) =>
+          (p.variant === 'CHECKOUT' || p.variant === 'SEAT_MATCH') &&
+          !seenTipPopupsRef.current.has(p.id)
+      );
+      for (let batchIdx = 0; batchIdx < unseen.length; batchIdx++) {
+        const pop = unseen[batchIdx];
         seenTipPopupsRef.current.add(pop.id);
+        if (seenTipPopupsRef.current.size > 160) {
+          seenTipPopupsRef.current.clear();
+          seenTipPopupsRef.current.add(pop.id);
+        }
+        const pp = proj.projectFloor(pop.x, pop.y, roomSize);
+        const clientPt = proj.svgToClientCoords(pp.x, pp.y);
+        if (!clientPt) continue;
+        const detail: TipCoinSpawnEventDetail = {
+          id: pop.id,
+          x: clientPt.x,
+          y: clientPt.y,
+          coins: unseen.length > 1 ? 3 : pop.variant === 'CHECKOUT' ? 5 : 3,
+          initialDelaySec: batchIdx * 0.16,
+        };
+        window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
       }
-      const pp = proj.projectFloor(pop.x, pop.y, roomSize);
-      const pt = svg.createSVGPoint();
-      pt.x = pp.x;
-      pt.y = pp.y;
-      const screenPt = pt.matrixTransform(ctm);
-      const detail: TipCoinSpawnEventDetail = {
-        id: pop.id,
-        x: screenPt.x,
-        y: screenPt.y,
-        coins: unseen.length > 1 ? 3 : pop.variant === 'CHECKOUT' ? 5 : 3,
-        initialDelaySec: batchIdx * 0.16,
-      };
-      window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
     }
-  }, [live.floatingPopups, aiScreenshotMode, tableEditorMode, proj, roomSize]);
 
+    const { type, count, visibleSec } = live.actionChain;
+    if (!type || count < 2 || visibleSec <= 0) {
+      lastActionChainKeyRef.current = '';
+      return;
+    }
+    const chainKey = `${type}_${count}`;
+    if (lastActionChainKeyRef.current === chainKey) return;
+    lastActionChainKeyRef.current = chainKey;
+    const elevY =
+      typeof live.server.elevationY === 'number' && Number.isFinite(live.server.elevationY)
+        ? live.server.elevationY
+        : getFloorElevationAt(live.server.x, live.server.y, proj.buildTopologyContext(roomSize));
+    const headPt = use3DCharacters
+      ? proj.projectFloorAtHeight(live.server.x, live.server.y, elevY + 158, roomSize)
+      : proj.projectFloorAtHeight(live.server.x, live.server.y, elevY + 76, roomSize);
+    const clientPt = proj.svgToClientCoords(headPt.x, headPt.y);
+    if (!clientPt) return;
+    const detail: TipCoinSpawnEventDetail = {
+      id: `chain_${chainKey}_${Date.now()}`,
+      x: clientPt.x,
+      y: clientPt.y,
+      coins: Math.min(4, Math.max(2, count)),
+    };
+    window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
+  }, [eventSig, disabled, floorSimStore, proj, roomSize, use3DCharacters]);
+
+  return null;
+});
+
+/**
+ * Leaf 3: Floor tap ring, active table scrubbing progress, and server head combo badge.
+ * Subscribes at ~30Hz ONLY while one of these 3 transient animations is active (0Hz idle).
+ */
+const DioramaFloorRingsAndCleanLeafSVG: React.FC<{
+  floorSimStore: FloorSimStore;
+  roomSize: DioramaRoomSize;
+  aiScreenshotMode: boolean;
+  tableEditorMode: boolean;
+  use3DCharacters: boolean;
+  isBaseGameInteractive: boolean;
+  showingPrevLayout: boolean;
+  quizComboBurst: QuizComboBurst | null;
+}> = React.memo(({
+  floorSimStore,
+  roomSize,
+  aiScreenshotMode,
+  tableEditorMode,
+  use3DCharacters,
+  isBaseGameInteractive,
+  showingPrevLayout,
+  quizComboBurst,
+}) => {
+  const proj = useRoomProjection();
+  const hasQuizBurstRef = useRef(Boolean(quizComboBurst));
+  hasQuizBurstRef.current = Boolean(quizComboBurst);
+
+  const live = useFloorSimAdaptiveSelector(
+    floorSimStore,
+    (s) => {
+      const activeTask = s.server.activeTask;
+      const isBusCleaning =
+        !aiScreenshotMode &&
+        !tableEditorMode &&
+        !showingPrevLayout &&
+        activeTask?.type === 'BUS' &&
+        (s.server.taskWaitSec ?? 0) > 0;
+      const showCombo = !aiScreenshotMode && (s.actionChain.visibleSec > 0 || hasQuizBurstRef.current);
+      const hasRing = !aiScreenshotMode && s.floorTapRing !== null;
+      if (!isBusCleaning && !showCombo && !hasRing) return IDLE_RINGS_SLICE;
+      return {
+        floorTapRing: s.floorTapRing,
+        ringElapsed: s.floorTapRing ? Math.round(s.floorTapRing.elapsedSec * 30) : -1,
+        actionChain: s.actionChain,
+        actionChainVis: Math.round(s.actionChain.visibleSec * 30),
+        serverX: Math.round(s.server.x * 2),
+        serverY: Math.round(s.server.y * 2),
+        serverElev: s.server.elevationY ?? 0,
+        server: s.server,
+        cleanSlot:
+          isBusCleaning && activeTask?.type === 'BUS'
+            ? s.slots[activeTask.slotIndex] ?? null
+            : null,
+        cleanWait: isBusCleaning ? Math.round((s.server.taskWaitSec ?? 0) * 30) : -1,
+      };
+    },
+    (prev, next) => {
+      if (Boolean(prev.floorTapRing) !== Boolean(next.floorTapRing)) return 0;
+      if (
+        hasQuizBurstRef.current ||
+        next.floorTapRing !== null ||
+        next.actionChain.visibleSec > 0 ||
+        (next.server.activeTask?.type === 'BUS' && (next.server.taskWaitSec ?? 0) > 0)
+      ) {
+        return 32;
+      }
+      return Number.POSITIVE_INFINITY;
+    },
+    shallowEqualRecord
+  );
+
+  if (live === IDLE_RINGS_SLICE) return null;
+
+  const serverActor = buildDioramaServerActor(live.server);
   const showServerHeadCombo =
     !aiScreenshotMode && (live.actionChain.visibleSec > 0 || quizComboBurst !== null);
 
@@ -193,82 +288,6 @@ const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = Reac
     serverHeadScale = serverBasePt.scale;
   }
 
-  useEffect(() => {
-    if (aiScreenshotMode || tableEditorMode) return;
-    const { type, count, visibleSec } = live.actionChain;
-    if (!type || count < 2 || visibleSec <= 0) {
-      lastActionChainKeyRef.current = '';
-      return;
-    }
-    const chainKey = `${type}_${count}`;
-    if (lastActionChainKeyRef.current === chainKey) return;
-    const svg = anchorGroupRef.current?.ownerSVGElement;
-    const ctm = svg?.getScreenCTM();
-    if (!svg || !ctm) return;
-    lastActionChainKeyRef.current = chainKey;
-    const pt = svg.createSVGPoint();
-    pt.x = serverHeadX;
-    pt.y = serverHeadY;
-    const screenPt = pt.matrixTransform(ctm);
-    const detail: TipCoinSpawnEventDetail = {
-      id: `chain_${chainKey}_${Date.now()}`,
-      x: screenPt.x,
-      y: screenPt.y,
-      coins: Math.min(4, Math.max(2, count)),
-    };
-    window.dispatchEvent(new CustomEvent('la-comanda-tip-spawn', { detail }));
-  }, [
-    live.actionChain.type,
-    live.actionChain.count,
-    live.actionChain.visibleSec,
-    serverHeadX,
-    serverHeadY,
-    aiScreenshotMode,
-    tableEditorMode,
-  ]);
-
-  const effCoolerMax =
-    drinkCooldownSec * getStationCooldownMultiplier(upgrades.coolerCdTier);
-  const effPodiumMax =
-    PODIUM_RECHARGE_SEC * getStationCooldownMultiplier(upgrades.podiumCdTier);
-  const coolerCooldownProgress = computeStationCooldownProgress(
-    hasDrinkCooler,
-    live.coolerReady,
-    live.coolerCooldownSec,
-    effCoolerMax
-  );
-  const podiumCooldownProgress = computeStationCooldownProgress(
-    hasPodium,
-    live.podiumReady,
-    live.podiumCooldownSec,
-    effPodiumMax
-  );
-
-  const hasTakeoutTray = live.server.heldTrays.some((t) => t.targetType === 'PACKAGING');
-  const isDraggingToGo =
-    dragState?.type === 'TRAY' && dragState.ticket.targetType === 'PACKAGING';
-  const isSelectedToGo =
-    selectedTrayId !== null &&
-    live.passSlots.some((t) => t && t.id === selectedTrayId && t.targetType === 'PACKAGING');
-  const isValidPackagingTarget =
-    !aiScreenshotMode && (hasTakeoutTray || isDraggingToGo || isSelectedToGo);
-
-  const projectedPopups =
-    !aiScreenshotMode && !showingPrevLayout && live.floatingPopups.length > 0
-      ? live.floatingPopups.map((pop) => {
-          const pp = proj.projectFloor(pop.x, pop.y, roomSize);
-          return { ...pop, x: pp.x, y: pp.y };
-        })
-      : null;
-  const projectedPuffs =
-    !aiScreenshotMode && !showingPrevLayout && live.smokePuffs.length > 0
-      ? live.smokePuffs.map((puff) => {
-          const pp = proj.projectFloor(puff.x, puff.y, roomSize);
-          return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
-        })
-      : null;
-
-  // Live table cleaning progress bar & scrubbing animation
   let activeCleaningOverlay: {
     slotIndex: number;
     x: number;
@@ -277,39 +296,31 @@ const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = Reac
     isLarge: boolean;
     progress: number;
   } | null = null;
-  if (
-    !aiScreenshotMode &&
-    !tableEditorMode &&
-    !showingPrevLayout &&
-    live.server.activeTask?.type === 'BUS' &&
-    (live.server.taskWaitSec ?? 0) > 0
-  ) {
-    const cleanSlot = live.slots[live.server.activeTask.slotIndex];
-    if (cleanSlot && cleanSlot.state === 'DIRTY' && !isCounterBarCompanion(cleanSlot)) {
-      const busDurationSec = Math.max(0.1, getBusCleanDurationForSlot(cleanSlot, BUS_CLEAN_SECONDS));
-      const progress = Math.max(0, Math.min(1, 1 - live.server.taskWaitSec / busDurationSec));
-      const isCounterBar = cleanSlot.tableVariant === 'COUNTER_BAR';
-      const barOffsetX = isCounterBar ? getBarSpanCenterOffsetX(cleanSlot.barSpan ?? 1) : 0;
-      const floorElevY = resolveTableSurfaceElevationY(cleanSlot, proj.buildTopologyContext(roomSize));
-      const topPt = proj.projectFloorAtHeight(
-        cleanSlot.x + barOffsetX,
-        isCounterBar ? cleanSlot.y - 24 : cleanSlot.y,
-        floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
-        roomSize
-      );
-      activeCleaningOverlay = {
-        slotIndex: cleanSlot.slotIndex,
-        x: topPt.x,
-        y: topPt.y,
-        scale: topPt.scale,
-        isLarge: cleanSlot.capacity >= 4,
-        progress,
-      };
-    }
+  const cleanSlot = live.cleanSlot;
+  if (cleanSlot && cleanSlot.state === 'DIRTY' && !isCounterBarCompanion(cleanSlot)) {
+    const busDurationSec = Math.max(0.1, getBusCleanDurationForSlot(cleanSlot, BUS_CLEAN_SECONDS));
+    const progress = Math.max(0, Math.min(1, 1 - (live.server.taskWaitSec ?? 0) / busDurationSec));
+    const isCounterBar = cleanSlot.tableVariant === 'COUNTER_BAR';
+    const barOffsetX = isCounterBar ? getBarSpanCenterOffsetX(cleanSlot.barSpan ?? 1) : 0;
+    const floorElevY = resolveTableSurfaceElevationY(cleanSlot, proj.buildTopologyContext(roomSize));
+    const topPt = proj.projectFloorAtHeight(
+      cleanSlot.x + barOffsetX,
+      isCounterBar ? cleanSlot.y - 24 : cleanSlot.y,
+      floorElevY + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+      roomSize
+    );
+    activeCleaningOverlay = {
+      slotIndex: cleanSlot.slotIndex,
+      x: topPt.x,
+      y: topPt.y,
+      scale: topPt.scale,
+      isLarge: cleanSlot.capacity >= 4,
+      progress,
+    };
   }
 
   return (
-    <g ref={anchorGroupRef}>
+    <g>
       <DioramaFloorRingsSVG
         roomSize={roomSize}
         aiScreenshotMode={aiScreenshotMode}
@@ -317,43 +328,6 @@ const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = Reac
         server={serverActor}
         floorTapRing={live.floorTapRing}
       />
-
-      {!aiScreenshotMode && !tableEditorMode && (
-        <Diorama3DStationStatusSVG
-          roomSize={roomSize}
-          hasDrinkCooler={hasDrinkCooler}
-          coolerReady={live.coolerReady}
-          coolerCooldownProgress={coolerCooldownProgress}
-          isDrinkArmed={isDrinkArmed}
-          hasPodium={hasPodium}
-          podiumReady={live.podiumReady}
-          podiumCooldownProgress={podiumCooldownProgress}
-          podiumActiveSec={live.podiumActiveSec}
-          hasVinylPlayer={hasVinylPlayer}
-          vinylUsesRemaining={live.vinylUsesRemaining}
-          vinylActiveSec={live.vinylActiveSec}
-          vinylCooldownSec={live.vinylCooldownSec}
-          hasPhoneOrders={hasPhoneOrders}
-          activePhoneCall={live.activePhoneCall}
-          packagingSlot={live.packagingSlot}
-          isValidPackagingTarget={isValidPackagingTarget}
-          isDraggingDrink={dragState?.type === 'DRINK'}
-        />
-      )}
-
-      {live.hasIndoorPatio && (
-        <DioramaPatioWeatherOverlaySVG
-          roomSize={roomSize}
-          hasIndoorPatio={live.hasIndoorPatio}
-          patioWeather={live.patioWeather}
-          awningExtendedSec={live.awningExtendedSec}
-          awningCooldownSec={live.awningCooldownSec}
-          isStartingPeriod={isStartingPeriod}
-          aiScreenshotMode={aiScreenshotMode}
-          tableEditorMode={tableEditorMode}
-          onClickAwning={onClickAwning}
-        />
-      )}
 
       {showServerHeadCombo && (
         <ServerHeadComboSVG
@@ -364,13 +338,6 @@ const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = Reac
           quizComboBurst={quizComboBurst}
         />
       )}
-
-      <DioramaStylistTimerBadgesSVG
-        slots={live.slots}
-        roomSize={roomSize}
-        aiScreenshotMode={aiScreenshotMode}
-        showingPrevLayout={showingPrevLayout}
-      />
 
       {activeCleaningOverlay && (
         <g
@@ -385,24 +352,37 @@ const DioramaAnimatedOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = Reac
           />
         </g>
       )}
-
-      {projectedPuffs && <SmokePuffLayerSVG puffs={projectedPuffs} />}
-      {projectedPopups && <FloatingTipPopupLayerSVG popups={projectedPopups} />}
     </g>
   );
 });
 
+const IDLE_RINGS_SLICE = {
+  floorTapRing: null,
+  ringElapsed: -1,
+  actionChain: { type: null, count: 0, visibleSec: 0 },
+  actionChainVis: 0,
+  serverX: 0,
+  serverY: 0,
+  serverElev: 0,
+  server: null as unknown as ReturnType<FloorSimStore['getState']>['server'],
+  cleanSlot: null as TableSlot | null,
+  cleanWait: -1,
+};
+
 /**
- * Split SVG subscription layer:
- * - Animated HUD layer uses adaptive zero-idle throttling (`useFloorSimOverlayFrame`).
- * - Upgrade/lock hang-tag layer subscribes ONLY to discrete store state (`useFloorSimDiscrete`),
- *   completely eliminating per-frame reconciliation of interactive table/workstation bubbles.
+ * Fully decoupled high-frequency SVG overlay composed of independent zero-idle leaves:
+ * 1. Tip-coin dispatcher (discrete popup/chain spawns, 0 `getScreenCTM()` calls)
+ * 2. Station/patio/stylist cooldown bars (~12Hz only while ticking, 0Hz idle)
+ * 3. Floor tap rings / cleaning / combo (~30Hz only while active, 0Hz idle)
+ * 4. Floating tip popups & smoke puffs (60–120fps imperative rAF, 0Hz React during flight)
+ * 5. Upgrade & lock hang-tags (strictly discrete store updates)
  */
 export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps> = React.memo(
   (props) => {
     const {
       floorSimStore,
       roomSize,
+      drinkCooldownSec,
       levelNumber = 1,
       isCustomSession = false,
       forceAllUpgrades = false,
@@ -410,16 +390,65 @@ export const DioramaHighFreqOverlaySVG: React.FC<DioramaHighFreqOverlaySVGProps>
       onSelectTable,
       aiScreenshotMode,
       tableEditorMode,
+      use3DCharacters = false,
+      isBaseGameInteractive,
       showingPrevLayout,
       isStartingPeriod,
       hasDrinkCooler,
       hasPodium,
       hasVinylPlayer,
+      hasPhoneOrders,
+      isDrinkArmed,
+      selectedTrayId,
+      dragState,
+      quizComboBurst,
+      onClickAwning,
     } = props;
 
     return (
       <>
-        <DioramaAnimatedOverlaySVG {...props} />
+        <DioramaTipCoinDispatcher
+          floorSimStore={floorSimStore}
+          roomSize={roomSize}
+          use3DCharacters={use3DCharacters}
+          disabled={aiScreenshotMode || tableEditorMode}
+        />
+
+        <DioramaFloorRingsAndCleanLeafSVG
+          floorSimStore={floorSimStore}
+          roomSize={roomSize}
+          aiScreenshotMode={aiScreenshotMode}
+          tableEditorMode={tableEditorMode}
+          use3DCharacters={use3DCharacters}
+          isBaseGameInteractive={isBaseGameInteractive}
+          showingPrevLayout={showingPrevLayout}
+          quizComboBurst={quizComboBurst}
+        />
+
+        <DioramaStationTimersLeafSVG
+          floorSimStore={floorSimStore}
+          roomSize={roomSize}
+          drinkCooldownSec={drinkCooldownSec}
+          aiScreenshotMode={aiScreenshotMode}
+          tableEditorMode={tableEditorMode}
+          showingPrevLayout={showingPrevLayout}
+          isStartingPeriod={isStartingPeriod}
+          hasDrinkCooler={hasDrinkCooler}
+          hasPodium={hasPodium}
+          hasVinylPlayer={hasVinylPlayer}
+          hasPhoneOrders={hasPhoneOrders}
+          isDrinkArmed={isDrinkArmed}
+          selectedTrayId={selectedTrayId}
+          dragState={dragState}
+          onClickAwning={onClickAwning}
+        />
+
+        <DioramaImperativePopupsAndPuffsSVG
+          floorSimStore={floorSimStore}
+          roomSize={roomSize}
+          hidden={aiScreenshotMode || showingPrevLayout}
+        />
+
         {!aiScreenshotMode && !tableEditorMode && !showingPrevLayout && (
           <DioramaDiscreteUpgradeOverlaySVG
             floorSimStore={floorSimStore}

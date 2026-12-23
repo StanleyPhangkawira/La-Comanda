@@ -8,8 +8,11 @@ export interface TicketPromptRenderContext {
   activeBlankIdx: number;
   filledBlanks: string[];
   discoveredWordIds: string[];
+  discoveredWordSet?: ReadonlySet<string>;
   currentShiftNewWordIds: string[];
+  currentShiftNewWordSet?: ReadonlySet<string>;
   suppressedHintWordIds: string[];
+  suppressedHintWordSet?: ReadonlySet<string>;
   disableInlineHints: boolean;
   disableEnglishPromptHints: boolean;
   isAlmanacDrill: boolean;
@@ -24,8 +27,11 @@ export function renderTicketSpanishSentence(
     activeTicketQuestion,
     clozeInput,
     discoveredWordIds,
+    discoveredWordSet,
     currentShiftNewWordIds,
+    currentShiftNewWordSet,
     suppressedHintWordIds,
+    suppressedHintWordSet,
     disableInlineHints,
     isAlmanacDrill,
     hideNounGenderHints,
@@ -58,8 +64,11 @@ export function renderTicketSpanishSentence(
         text={sentence}
         language={promptLang}
         discoveredWordIds={discoveredWordIds}
+        discoveredWordSet={discoveredWordSet}
         shiftNewWordIds={currentShiftNewWordIds}
+        shiftNewWordSet={currentShiftNewWordSet}
         suppressWordIds={suppressedHintWordIds}
+        suppressWordSet={suppressedHintWordSet}
         disableHints={disableInlineHints}
         allowNewWordSpoilers={!isAlmanacDrill}
         hideGenderHint={hideNounGenderHints}
@@ -73,8 +82,11 @@ export function renderTicketSpanishSentence(
         text={parts[0]}
         language={promptLang}
         discoveredWordIds={discoveredWordIds}
+        discoveredWordSet={discoveredWordSet}
         shiftNewWordIds={currentShiftNewWordIds}
+        shiftNewWordSet={currentShiftNewWordSet}
         suppressWordIds={suppressedHintWordIds}
+        suppressWordSet={suppressedHintWordSet}
         disableHints={disableInlineHints}
         allowNewWordSpoilers={!isAlmanacDrill}
         hideGenderHint={hideNounGenderHints}
@@ -86,8 +98,11 @@ export function renderTicketSpanishSentence(
         text={parts.slice(1).join('___')}
         language={promptLang}
         discoveredWordIds={discoveredWordIds}
+        discoveredWordSet={discoveredWordSet}
         shiftNewWordIds={currentShiftNewWordIds}
+        shiftNewWordSet={currentShiftNewWordSet}
         suppressWordIds={suppressedHintWordIds}
+        suppressWordSet={suppressedHintWordSet}
         disableHints={disableInlineHints}
         allowNewWordSpoilers={!isAlmanacDrill}
         hideGenderHint={hideNounGenderHints}
@@ -102,8 +117,11 @@ export function renderTicketWordTranslationInstruction(
 ): React.ReactNode {
   const {
     discoveredWordIds,
+    discoveredWordSet,
     currentShiftNewWordIds,
+    currentShiftNewWordSet,
     suppressedHintWordIds,
+    suppressedHintWordSet,
     disableEnglishPromptHints,
     isAlmanacDrill,
     hideNounGenderHints,
@@ -121,8 +139,11 @@ export function renderTicketWordTranslationInstruction(
                 text={inner}
                 language="en"
                 discoveredWordIds={discoveredWordIds}
+                discoveredWordSet={discoveredWordSet}
                 shiftNewWordIds={currentShiftNewWordIds}
+                shiftNewWordSet={currentShiftNewWordSet}
                 suppressWordIds={suppressedHintWordIds}
+                suppressWordSet={suppressedHintWordSet}
                 disableHints={disableEnglishPromptHints}
                 allowNewWordSpoilers={!isAlmanacDrill}
                 hideGenderHint={hideNounGenderHints}
@@ -146,8 +167,11 @@ export function renderTicketMessageClozeNote(
     activeBlankIdx,
     filledBlanks,
     discoveredWordIds,
+    discoveredWordSet,
     currentShiftNewWordIds,
+    currentShiftNewWordSet,
     suppressedHintWordIds,
+    suppressedHintWordSet,
     disableInlineHints,
     isAlmanacDrill,
     hideNounGenderHints,
@@ -165,8 +189,11 @@ export function renderTicketMessageClozeNote(
               text={segment}
               language="es"
               discoveredWordIds={discoveredWordIds}
+              discoveredWordSet={discoveredWordSet}
               shiftNewWordIds={currentShiftNewWordIds}
+              shiftNewWordSet={currentShiftNewWordSet}
               suppressWordIds={suppressedHintWordIds}
+              suppressWordSet={suppressedHintWordSet}
               disableHints={disableInlineHints}
               allowNewWordSpoilers={!isAlmanacDrill}
               hideGenderHint={hideNounGenderHints}

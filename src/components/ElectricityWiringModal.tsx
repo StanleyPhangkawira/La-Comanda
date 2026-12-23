@@ -48,12 +48,15 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
     right: Record<string, WirePoint>;
   }>({ left: {}, right: {} });
 
+  const boardMetricsRef = useRef<{ left: number; top: number; scaleX: number; scaleY: number } | null>(null);
+
   const measureCenters = useCallback(() => {
     const board = boardRef.current;
     if (!board) return;
     const bRect = board.getBoundingClientRect();
     const scaleX = board.offsetWidth > 0 ? bRect.width / board.offsetWidth : 1;
     const scaleY = board.offsetHeight > 0 ? bRect.height / board.offsetHeight : 1;
+    boardMetricsRef.current = { left: bRect.left, top: bRect.top, scaleX, scaleY };
     const left: Record<string, WirePoint> = {};
     const right: Record<string, WirePoint> = {};
 
@@ -130,14 +133,22 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
   useEffect(() => {
     if (!dragWire) return;
     const toLocalCoords = (clientX: number, clientY: number) => {
-      const board = boardRef.current;
-      if (!board) return { x: 0, y: 0 };
-      const bRect = board.getBoundingClientRect();
-      const scaleX = board.offsetWidth > 0 ? bRect.width / board.offsetWidth : 1;
-      const scaleY = board.offsetHeight > 0 ? bRect.height / board.offsetHeight : 1;
+      let m = boardMetricsRef.current;
+      if (!m) {
+        const board = boardRef.current;
+        if (!board) return { x: 0, y: 0 };
+        const bRect = board.getBoundingClientRect();
+        m = {
+          left: bRect.left,
+          top: bRect.top,
+          scaleX: board.offsetWidth > 0 ? bRect.width / board.offsetWidth : 1,
+          scaleY: board.offsetHeight > 0 ? bRect.height / board.offsetHeight : 1,
+        };
+        boardMetricsRef.current = m;
+      }
       return {
-        x: (clientX - bRect.left) / scaleX,
-        y: (clientY - bRect.top) / scaleY,
+        x: (clientX - m.left) / m.scaleX,
+        y: (clientY - m.top) / m.scaleY,
       };
     };
 
@@ -307,12 +318,25 @@ export const ElectricityWiringModal: React.FC<ElectricityWiringModalProps> = ({
                       onPointerDown={(e) => {
                         if (isMatched) return;
                         e.preventDefault();
-                        const board = boardRef.current;
-                        if (board) {
+                        const m = boardMetricsRef.current;
+                        if (m) {
+                          setDragWire({
+                            leftId: pair.id,
+                            x: (e.clientX - m.left) / m.scaleX,
+                            y: (e.clientY - m.top) / m.scaleY,
+                          });
+                        } else if (boardRef.current) {
+                          const board = boardRef.current;
                           const bRect = board.getBoundingClientRect();
                           const scaleX = board.offsetWidth > 0 ? bRect.width / board.offsetWidth : 1;
                           const scaleY =
                             board.offsetHeight > 0 ? bRect.height / board.offsetHeight : 1;
+                          boardMetricsRef.current = {
+                            left: bRect.left,
+                            top: bRect.top,
+                            scaleX,
+                            scaleY,
+                          };
                           setDragWire({
                             leftId: pair.id,
                             x: (e.clientX - bRect.left) / scaleX,

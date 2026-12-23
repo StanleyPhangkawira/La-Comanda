@@ -112,6 +112,8 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
 
   const serverRefForClick = React.useRef({ x: server.x, y: server.y });
   serverRefForClick.current = { x: server.x, y: server.y };
+  const slotsRefForClick = React.useRef(slots);
+  slotsRefForClick.current = slots;
   const handleClickTableEntity = useCallback(
     (slot: TableSlot) => {
       if (!slot.isLocked && slot.state === 'EMPTY' && !slot.party) {
@@ -130,7 +132,7 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
           serverRefForClick.current.x,
           serverRefForClick.current.y,
           slot,
-          slots,
+          slotsRefForClick.current,
           extraObstacles,
           roomSize,
           true
@@ -139,22 +141,33 @@ const DioramaPerspectiveSceneSVGInner: React.FC<DioramaPerspectiveSceneSVGProps>
         props.onSelectWalkTarget(anchor.x, anchor.y, faceDir);
       }
     },
-    [props.onSelectTable, props.onSelectWalkTarget, shiftWalkCoords, showPhone, showVinyl, hasIndoorPatio, slots, roomSize]
+    [props.onSelectTable, props.onSelectWalkTarget, shiftWalkCoords, showPhone, showVinyl, hasIndoorPatio, roomSize]
   );
 
   const hasTableClickHandler = Boolean(props.onSelectTable || props.onSelectWalkTarget);
 
-  const depthItems = buildDioramaDepthItems({
-    proj, staticGeo, roomSize, roomLayoutRev, slots, server, heldTrays,
-    tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isMobileLayout, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
-    selectedSlotIndex, inspectedEmptyTableIdx, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
-    showVinyl, showPhone, isValidPackagingTarget, isHoveredPackagingTarget,
-    hasTableClickHandler, handleClickTableEntity,
-    onClickVinyl: props.onClickVinyl,
-    onClickPackaging: props.onClickPackaging,
-    onClickPhone: props.onClickPhone,
-    onSelectWalkTarget: props.onSelectWalkTarget,
-  });
+  const depthItems = useMemo(
+    () =>
+      buildDioramaDepthItems({
+        proj, staticGeo, roomSize, roomLayoutRev, slots, server, heldTrays,
+        tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isMobileLayout, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
+        selectedSlotIndex, inspectedEmptyTableIdx, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
+        showVinyl, showPhone, isValidPackagingTarget, isHoveredPackagingTarget,
+        hasTableClickHandler, handleClickTableEntity,
+        onClickVinyl: props.onClickVinyl,
+        onClickPackaging: props.onClickPackaging,
+        onClickPhone: props.onClickPhone,
+        onSelectWalkTarget: props.onSelectWalkTarget,
+      }),
+    [
+      proj, staticGeo, roomSize, roomLayoutRev, slots, server, heldTrays,
+      tablePerspective, hideHighFreqInScene, hide2DCharacterDragGhosts, isMobileLayout, isStartingPeriod, isOldStartingPhase, showingPrevLayout,
+      selectedSlotIndex, inspectedEmptyTableIdx, cleaningSlotIndex, cleaningProgress, dragState, hoveredHit,
+      showVinyl, showPhone, isValidPackagingTarget, isHoveredPackagingTarget,
+      hasTableClickHandler, handleClickTableEntity,
+      props.onClickVinyl, props.onClickPackaging, props.onClickPhone, props.onSelectWalkTarget,
+    ]
+  );
 
   const stationHitboxProps = {
     staticGeo, roomSize, hideHighFreqInScene, isStartingPeriod, isBaseGameInteractive,

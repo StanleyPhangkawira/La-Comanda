@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { GameScreen, TicketQuestion } from '../types/game';
 import { soundFX } from '../utils/sound';
 
@@ -19,17 +19,13 @@ export interface UseOrderTicketKeyboardParams {
   activeTicketQuestion: TicketQuestion | null;
   activeBlankIdx: number;
   isPenaltyLocked: boolean;
-  clozeInput: string;
-  setClozeInput: React.Dispatch<React.SetStateAction<string>>;
-  clozeInputRef: React.RefObject<HTMLInputElement | null>;
   setSelectedSlotIndex: React.Dispatch<React.SetStateAction<number | null>>;
   setIsPhoneMenuOpen: React.Dispatch<React.SetStateAction<boolean>>;
   handleAnswerSubmit: (submittedAnswer: string, choiceIdx?: number) => void;
 }
 
 /**
- * Provides Spanish accent insertion and global keyboard shortcuts (1-4 / A-D / Esc / Enter)
- * for order tickets and shift modals.
+ * Provides global keyboard shortcuts (1-4 / A-D / Esc / Enter) for order tickets and shift modals.
  */
 export function useOrderTicketKeyboard({
   screen,
@@ -46,36 +42,10 @@ export function useOrderTicketKeyboard({
   activeTicketQuestion,
   activeBlankIdx,
   isPenaltyLocked,
-  clozeInput,
-  setClozeInput,
-  clozeInputRef,
   setSelectedSlotIndex,
   setIsPhoneMenuOpen,
   handleAnswerSubmit,
-}: UseOrderTicketKeyboardParams) {
-  const handleInsertAccent = useCallback(
-    (char: string) => {
-      if (activeTicketQuestion?.inputMode !== 'CLOZE') {
-        setClozeInput((prev) => prev + char);
-        clozeInputRef.current?.focus();
-        return;
-      }
-      const inputEl = clozeInputRef.current;
-      if (!inputEl) {
-        setClozeInput((prev) => prev + char);
-        return;
-      }
-      const start = inputEl.selectionStart ?? clozeInput.length;
-      const end = inputEl.selectionEnd ?? clozeInput.length;
-      const nextVal = clozeInput.slice(0, start) + char + clozeInput.slice(end);
-      setClozeInput(nextVal);
-      setTimeout(() => {
-        inputEl.focus();
-        inputEl.setSelectionRange(start + char.length, start + char.length);
-      }, 10);
-    },
-    [activeTicketQuestion?.inputMode, clozeInput, setClozeInput, clozeInputRef]
-  );
+}: UseOrderTicketKeyboardParams): void {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -175,6 +145,4 @@ export function useOrderTicketKeyboard({
     setSelectedSlotIndex,
     setIsPhoneMenuOpen,
   ]);
-
-  return { handleInsertAccent };
 }

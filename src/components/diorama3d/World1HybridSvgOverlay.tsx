@@ -1,4 +1,5 @@
 import React from 'react';
+import type { FloatingTipPopup, SmokePuffParticle } from '../../engine/floatingPopups';
 import { FloorSharedSvgDefs } from '../floor/FloorSharedSvgDefs';
 import { DioramaPerspectiveSceneSVG } from '../diorama2d/DioramaPerspectiveSceneSVG';
 import { DioramaTableEditorOverlaySVG } from '../diorama2d/DioramaTableEditorOverlaySVG';
@@ -7,6 +8,10 @@ import type { World1HybridSvgOverlayProps } from './World1HybridSvgOverlayProps'
 import { useEditorHideOsCursor } from '../../state/roomEditorInteractionStore';
 
 export type { World1HybridSvgOverlayProps };
+
+const EMPTY_POPUPS: FloatingTipPopup[] = [];
+const EMPTY_PUFFS: SmokePuffParticle[] = [];
+const IDLE_ACTION_CHAIN = { type: null, count: 0, visibleSec: 0 };
 
 export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = React.memo(({
   floorSimStore,
@@ -191,7 +196,7 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
       }`}
     >
       <FloorSharedSvgDefs
-        variant="DIORAMA"
+        variant="DIORAMA_3D"
         skyTop={worldTheme.skyTop}
         skyBottom={worldTheme.skyBottom}
         accentGlow={dioramaTheme.exterior.accentGlow}
@@ -226,34 +231,34 @@ export const World1HybridSvgOverlay: React.FC<World1HybridSvgOverlayProps> = Rea
         packagingSlot={packagingSlot}
         electricityOutage={electricityOutage}
         coolerReady={coolerReady}
-        coolerCooldownProgress={coolerCooldownProgress}
+        coolerCooldownProgress={floorSimStore ? 100 : coolerCooldownProgress}
         isDrinkArmed={isDrinkArmed}
         isDessertArmed={isDessertArmed}
         isTapasArmed={isTapasArmed}
         isStylistArmed={isStylistArmed}
         stylistAvailable={showAllStations || upgradeFlags.effectiveStylistAvailable}
         podiumReady={podiumReady}
-        podiumCooldownProgress={podiumCooldownProgress}
-        podiumActiveSec={podiumActiveSec}
+        podiumCooldownProgress={floorSimStore ? 100 : podiumCooldownProgress}
+        podiumActiveSec={floorSimStore ? 0 : podiumActiveSec}
         vinylUsesRemaining={vinylUsesRemaining}
-        vinylActiveSec={vinylActiveSec}
-        vinylCooldownSec={vinylCooldownSec}
+        vinylActiveSec={floorSimStore ? 0 : vinylActiveSec}
+        vinylCooldownSec={floorSimStore ? 0 : vinylCooldownSec}
         hasIndoorPatio={hasIndoorPatio}
         patioWeather={patioWeather}
-        awningExtendedSec={awningExtendedSec}
-        awningCooldownSec={awningCooldownSec}
+        awningExtendedSec={floorSimStore ? 0 : awningExtendedSec}
+        awningCooldownSec={floorSimStore ? 0 : awningCooldownSec}
         selectedSlotIndex={selectedSlotIndex}
         selectedTrayId={selectedTrayId}
-        actionChain={actionChain}
-        quizComboBurst={quizComboBurst}
+        actionChain={floorSimStore ? IDLE_ACTION_CHAIN : actionChain}
+        quizComboBurst={floorSimStore ? null : quizComboBurst}
         hoverSeatSparkles={hoverSeatSparkles}
         wrongTableHints={wrongTableHints}
-        floorTapRing={floorTapRing}
+        floorTapRing={floorSimStore ? null : floorTapRing}
         dragState={dragState}
         hoveredHit={hoveredHit}
         setHoveredWaitingMember={setHoveredWaitingMember}
-        baseFloatingPopups={floatingPopups}
-        baseSmokePuffs={smokePuffs}
+        baseFloatingPopups={floorSimStore ? EMPTY_POPUPS : floatingPopups}
+        baseSmokePuffs={floorSimStore ? EMPTY_PUFFS : smokePuffs}
         startPartyPointerDown={startPartyPointerDown}
         startTrayPointerDown={startTrayPointerDown}
         startDrinkPointerDown={startDrinkPointerDown}

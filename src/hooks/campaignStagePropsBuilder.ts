@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo, useRef } from 'react';
 import type { PlayingShiftStageProps } from '../components/PlayingShiftStage';
 import type { FloorRoomSize } from '../components/floor/floorCoords';
 import type { RoomCustomizationExtra } from '../utils/roomCustomizationTypes';
@@ -153,25 +153,141 @@ export interface BuildCampaignStagePropsArgs {
   ) => void;
 }
 
+export interface StableCampaignStageCallbacks {
+  onCycleVisualMode: () => void;
+  onAdvanceServerIntro: () => void;
+  onCloseTutorial: () => void;
+  onSolvedWiring: () => void;
+  onCloseWiring: () => void;
+  onCloseMenu: () => void;
+  onOpenShiftGuide: () => void;
+  onTogglePause: () => void;
+  onResumeService: () => void;
+  onRestartShift: () => void;
+  onStartNextLevel: (nextLvl: LevelConfig) => void;
+  onNavigateToServiceMap: () => void;
+  onNavigateToStudyHub: (tab: StudyHubTab, label: string) => void;
+  onNavigateToMainMenu: () => void;
+  onTogglePlaytestBarOpen: () => void;
+  onTogglePlaytestInfPatience: () => void;
+  onTogglePlaytestAutoFill: () => void;
+  onTogglePlaytestSpeed: () => void;
+  onTogglePlaytestAllUpgrades: () => void;
+}
+
+/**
+ * Returns ref-backed stable callback identities for `PlayingShiftStage` so `React.memo`
+ * on `ShiftHudConsole`, `OrderTicketDrawer`, `ShiftOverlays`, and `World1HybridSvgOverlay`
+ * is never broken by freshly allocated inline arrow functions on every controller render.
+ */
+export function useStableCampaignStageCallbacks(
+  args: BuildCampaignStagePropsArgs
+): StableCampaignStageCallbacks {
+  const argsRef = useRef(args);
+  argsRef.current = args;
+
+  return useMemo<StableCampaignStageCallbacks>(
+    () => ({
+      onCycleVisualMode: () => {
+        const a = argsRef.current;
+        a.playtest.handleCycleVisualMode(a.shiftMeta.effectiveLevelConfig.sector >= 2);
+      },
+      onAdvanceServerIntro: () => {
+        const a = argsRef.current;
+        a.setShowServerIntro(false);
+        if (a.shiftMeta.shiftHasNewMaterial) {
+          a.setIsPreShiftTutorial(true);
+          a.setIsTutorialOpen(true);
+        }
+      },
+      onCloseTutorial: () => argsRef.current.setIsTutorialOpen(false),
+      onSolvedWiring: () => {
+        const a = argsRef.current;
+        soundFX.playPowerRestore();
+        const prev = a.floorCtrl.floorStateRef.current;
+        const bonus = Math.floor(75 / 6);
+        a.floorCtrl.commitFloorState({
+          ...prev,
+          electricityOutage: false,
+          shiftCash: (prev.shiftCash ?? 0) + bonus,
+        });
+        a.setScore((s) => s + bonus);
+        a.setShiftTipsEarned(
+          (t) => t + Math.floor((12 * a.shiftMeta.upgradeEffects.tipMultiplier) / 6)
+        );
+        a.floorCtrl.setIsWiringModalOpen(false);
+      },
+      onCloseWiring: () => argsRef.current.floorCtrl.setIsWiringModalOpen(false),
+      onCloseMenu: () => {
+        const a = argsRef.current;
+        soundFX.playMenuClose();
+        a.floorCtrl.setSelectedSlotIndex(null);
+        a.floorCtrl.setIsPhoneMenuOpen(false);
+      },
+      onOpenShiftGuide: () => {
+        const a = argsRef.current;
+        soundFX.playMenuOpen();
+        a.setIsPreShiftTutorial(false);
+        a.setIsTutorialOpen(true);
+      },
+      onTogglePause: () =>
+        argsRef.current.setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING')),
+      onResumeService: () => {
+        soundFX.playUiClick();
+        argsRef.current.setShiftStatus('PLAYING');
+      },
+      onRestartShift: () => {
+        const a = argsRef.current;
+        a.lifecycle.startNewShift(a.currentLevel, a.customSession, a.selectedDifficulty, {
+          showEntryIntro: false,
+          withTransition: false,
+        });
+      },
+      onStartNextLevel: (nextLvl) => {
+        const a = argsRef.current;
+        a.setCustomSession(null);
+        a.setCurrentLevel(nextLvl);
+        a.lifecycle.startNewShift(nextLvl, null, a.selectedDifficulty, {
+          showEntryIntro: true,
+          withTransition: true,
+          transitionLabel: `Opening Shift ${nextLvl.levelNumber}...`,
+        });
+      },
+      onNavigateToServiceMap: () =>
+        argsRef.current.navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' }),
+      onNavigateToStudyHub: (tab, label) =>
+        argsRef.current.navigateWithTransition('STUDY_HUB', { studyTab: tab, label }),
+      onNavigateToMainMenu: () =>
+        argsRef.current.navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' }),
+      onTogglePlaytestBarOpen: () =>
+        argsRef.current.playtest.setPlaytestBarOpen((v) => !v),
+      onTogglePlaytestInfPatience: () =>
+        argsRef.current.playtest.setPlaytestInfPatience((v) => !v),
+      onTogglePlaytestAutoFill: () =>
+        argsRef.current.playtest.setPlaytestAutoFill((v) => !v),
+      onTogglePlaytestSpeed: () =>
+        argsRef.current.playtest.setPlaytestSpeed((s) => (s === 1 ? 2 : 1)),
+      onTogglePlaytestAllUpgrades: () =>
+        argsRef.current.playtest.setPlaytestAllUpgrades((v) => !v),
+    }),
+    []
+  );
+}
+
 /** Assembles `<PlayingShiftStage>` props from the campaign shift controllers. */
 export function buildCampaignStageProps(
-  args: BuildCampaignStagePropsArgs
+  args: BuildCampaignStagePropsArgs,
+  stableCallbacks: StableCampaignStageCallbacks
 ): PlayingShiftStageProps {
   const {
     shiftStatus,
-    setShiftStatus,
     showServerIntro,
-    setShowServerIntro,
     isTutorialOpen,
-    setIsTutorialOpen,
     isPreShiftTutorial,
-    setIsPreShiftTutorial,
     quizComboBurst,
     shiftMistakes,
     customSession,
-    setCustomSession,
     currentLevel,
-    setCurrentLevel,
     selectedDifficulty,
     progress,
     campaignRoomSize,
@@ -188,9 +304,7 @@ export function buildCampaignStageProps(
     customersServed,
     dailyTotalParties,
     score,
-    setScore,
     shiftTipsEarned,
-    setShiftTipsEarned,
     combo,
     maxCombo,
     sessionNewWordsCount,
@@ -204,7 +318,6 @@ export function buildCampaignStageProps(
     onUseCalmBell,
     isPracticeMode = false,
     onEnablePracticeMode,
-    navigateWithTransition,
   } = args;
 
   return {
@@ -237,7 +350,7 @@ export function buildCampaignStageProps(
     customizationRev: campaignCustomizationExtra ? currentLevel.levelNumber : 0,
     visualStyle: playtest.visualStyle,
     onToggleVisualStyle: playtest.handleToggleVisualStyle,
-    onCycleVisualMode: () => playtest.handleCycleVisualMode(shiftMeta.effectiveLevelConfig.sector >= 2),
+    onCycleVisualMode: stableCallbacks.onCycleVisualMode,
     experimentalWorldMode: playtest.experimentalWorldMode,
     onToggleExperimentalWorldMode: playtest.handleToggleExperimentalWorldMode,
     hasDrinkCooler: shiftMeta.hasDrinkCooler,
@@ -249,28 +362,10 @@ export function buildCampaignStageProps(
     hasVinylPlayer: shiftMeta.hasVinylPlayer,
     hasElectricityPanel: shiftMeta.hasElectricityPanel,
     hasPhoneOrders: shiftMeta.hasPhoneOrders,
-    onAdvanceServerIntro: () => {
-      setShowServerIntro(false);
-      if (shiftMeta.shiftHasNewMaterial) {
-        setIsPreShiftTutorial(true);
-        setIsTutorialOpen(true);
-      }
-    },
-    onCloseTutorial: () => setIsTutorialOpen(false),
-    onSolvedWiring: () => {
-      soundFX.playPowerRestore();
-      const prev = floorCtrl.floorStateRef.current;
-      const bonus = Math.floor(75 / 6);
-      floorCtrl.commitFloorState({
-        ...prev,
-        electricityOutage: false,
-        shiftCash: (prev.shiftCash ?? 0) + bonus,
-      });
-      setScore((s) => s + bonus);
-      setShiftTipsEarned((t) => t + Math.floor((12 * shiftMeta.upgradeEffects.tipMultiplier) / 6));
-      floorCtrl.setIsWiringModalOpen(false);
-    },
-    onCloseWiring: () => floorCtrl.setIsWiringModalOpen(false),
+    onAdvanceServerIntro: stableCallbacks.onAdvanceServerIntro,
+    onCloseTutorial: stableCallbacks.onCloseTutorial,
+    onSolvedWiring: stableCallbacks.onSolvedWiring,
+    onCloseWiring: stableCallbacks.onCloseWiring,
     capturedAlmanacItems,
     customersServed,
     dailyTotalParties,
@@ -308,49 +403,22 @@ export function buildCampaignStageProps(
     disableEnglishPromptHints: liveMeta.disableEnglishPromptHints,
     isAlmanacDrill: liveMeta.isAlmanacDrill,
     hideNounGenderHints: liveMeta.hideNounGenderHints,
-    clozeInput: ticketCtrl.clozeInput,
-    setClozeInput: ticketCtrl.setClozeInput,
-    clozeInputRef: ticketCtrl.clozeInputRef,
-    selectedScrambleIndices: ticketCtrl.selectedScrambleIndices,
-    setSelectedScrambleIndices: ticketCtrl.setSelectedScrambleIndices,
     activeBlankIdx: ticketCtrl.activeBlankIdx,
     filledBlanks: ticketCtrl.filledBlanks,
-    pressedChoiceIdx: ticketCtrl.pressedChoiceIdx,
-    showCluelessConfirm: ticketCtrl.showCluelessConfirm,
-    setShowCluelessConfirm: ticketCtrl.setShowCluelessConfirm,
-    onCloseMenu: () => {
-      soundFX.playMenuClose();
-      floorCtrl.setSelectedSlotIndex(null);
-      floorCtrl.setIsPhoneMenuOpen(false);
-    },
+    draftResetNonce: ticketCtrl.draftResetNonce,
+    clozeRefocusNonce: ticketCtrl.clozeRefocusNonce,
+    onCloseMenu: stableCallbacks.onCloseMenu,
     onRevealWrongAnswer: ticketCtrl.handleRevealWrongAnswer,
     onConfirmCluelessReveal: ticketCtrl.handleCluelessReveal,
     onAnswerSubmit: ticketCtrl.handleAnswerSubmit,
-    onInsertAccent: ticketCtrl.handleInsertAccent,
-    onOpenShiftGuide: () => {
-      soundFX.playMenuOpen();
-      setIsPreShiftTutorial(false);
-      setIsTutorialOpen(true);
-    },
-    onTogglePause: () => setShiftStatus((prev) => (prev === 'PLAYING' ? 'PAUSED' : 'PLAYING')),
-    onResumeService: () => { soundFX.playUiClick(); setShiftStatus('PLAYING'); },
-    onRestartShift: () =>
-      lifecycle.startNewShift(currentLevel, customSession, selectedDifficulty, {
-        showEntryIntro: false,
-        withTransition: false,
-      }),
-    onStartNextLevel: (nextLvl) => {
-      setCustomSession(null);
-      setCurrentLevel(nextLvl);
-      lifecycle.startNewShift(nextLvl, null, selectedDifficulty, {
-        showEntryIntro: true,
-        withTransition: true,
-        transitionLabel: `Opening Shift ${nextLvl.levelNumber}...`,
-      });
-    },
-    onNavigateToServiceMap: () => navigateWithTransition('SERVICE_MAP', { label: 'Opening Service Map...' }),
-    onNavigateToStudyHub: (tab, label) => navigateWithTransition('STUDY_HUB', { studyTab: tab, label }),
-    onNavigateToMainMenu: () => navigateWithTransition('MAIN_MENU', { label: 'Returning to Main Menu...' }),
+    onOpenShiftGuide: stableCallbacks.onOpenShiftGuide,
+    onTogglePause: stableCallbacks.onTogglePause,
+    onResumeService: stableCallbacks.onResumeService,
+    onRestartShift: stableCallbacks.onRestartShift,
+    onStartNextLevel: stableCallbacks.onStartNextLevel,
+    onNavigateToServiceMap: stableCallbacks.onNavigateToServiceMap,
+    onNavigateToStudyHub: stableCallbacks.onNavigateToStudyHub,
+    onNavigateToMainMenu: stableCallbacks.onNavigateToMainMenu,
     onUpdateProgress: setProgress,
     shiftObjective,
     gameOverReason,
@@ -361,15 +429,15 @@ export function buildCampaignStageProps(
     onEnablePracticeMode,
     playtestMode: playtest.playtestMode,
     playtestBarOpen: playtest.playtestBarOpen,
-    onTogglePlaytestBarOpen: () => playtest.setPlaytestBarOpen((v) => !v),
+    onTogglePlaytestBarOpen: stableCallbacks.onTogglePlaytestBarOpen,
     playtestInfPatience: playtest.playtestInfPatience,
-    onTogglePlaytestInfPatience: () => playtest.setPlaytestInfPatience((v) => !v),
+    onTogglePlaytestInfPatience: stableCallbacks.onTogglePlaytestInfPatience,
     playtestAutoFill: playtest.playtestAutoFill,
-    onTogglePlaytestAutoFill: () => playtest.setPlaytestAutoFill((v) => !v),
+    onTogglePlaytestAutoFill: stableCallbacks.onTogglePlaytestAutoFill,
     playtestSpeed: playtest.playtestSpeed,
-    onTogglePlaytestSpeed: () => playtest.setPlaytestSpeed((s) => (s === 1 ? 2 : 1)),
+    onTogglePlaytestSpeed: stableCallbacks.onTogglePlaytestSpeed,
     playtestAllUpgrades: playtest.playtestAllUpgrades,
-    onTogglePlaytestAllUpgrades: () => playtest.setPlaytestAllUpgrades((v) => !v),
+    onTogglePlaytestAllUpgrades: stableCallbacks.onTogglePlaytestAllUpgrades,
     forceAllInLevelUpgrades: playtest.playtestMode && playtest.playtestAllUpgrades,
     onPlaytestSpawnGuest: lifecycle.handlePlaytestSpawnGuest,
     onPlaytestFastCook: lifecycle.handlePlaytestFastCook,

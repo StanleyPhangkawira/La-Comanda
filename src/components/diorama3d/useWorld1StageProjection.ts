@@ -33,9 +33,71 @@ interface UseWorld1StageProjectionArgs {
   onPanelAnchorChange?: (anchor: PanelScreenAnchor | null) => void;
 }
 
+const LOCKED_OVERSCAN_FRAC = 0.14;
+const TRANSLATE3D_RE = /translate3d\(\s*([-\d.]+)px\s*,\s*([-\d.]+)px/;
+
+interface SvgAffine {
+  elLeft: number;
+  elTop: number;
+  vbX: number;
+  vbY: number;
+  scaleX: number;
+  scaleY: number;
+}
+
+/**
+ * Pure zero-layout affine derivation from ResizeObserver-cached stage rect, SVG viewBox
+ * attribute, and CSS `translate3d` pan transform — eliminates `svg.getScreenCTM()` forced
+ * synchronous layout flushes during pointer drags, camera panning, and coin spawns.
+ */
+function computeSvgAffineNoLayout(
+  svg: SVGSVGElement | null,
+  stageRect: { left: number; top: number; width: number; height: number } | null,
+  allowOrbit: boolean
+): SvgAffine | null {
+  if (!svg || !stageRect || stageRect.width <= 0 || stageRect.height <= 0) return null;
+  const vbAttr = svg.getAttribute('viewBox');
+  if (!vbAttr) return null;
+  const parts = vbAttr.trim().split(/[\s,]+/);
+  if (parts.length < 4) return null;
+  const vbX = Number(parts[0]);
+  const vbY = Number(parts[1]);
+  const vbW = Number(parts[2]);
+  const vbH = Number(parts[3]);
+  if (!Number.isFinite(vbW) || !Number.isFinite(vbH) || vbW <= 0 || vbH <= 0) return null;
+
+  let tx = 0;
+  let ty = 0;
+  if (!allowOrbit) {
+    const tr = svg.style.transform;
+    if (tr) {
+      const m = TRANSLATE3D_RE.exec(tr);
+      if (m) {
+        tx = Number(m[1]) || 0;
+        ty = Number(m[2]) || 0;
+      }
+    }
+  }
+
+  const overscan = allowOrbit ? 0 : LOCKED_OVERSCAN_FRAC;
+  const elLeft = stageRect.left - overscan * stageRect.width + tx;
+  const elTop = stageRect.top - overscan * stageRect.height + ty;
+  const elW = stageRect.width * (1 + 2 * overscan);
+  const elH = stageRect.height * (1 + 2 * overscan);
+  return {
+    elLeft,
+    elTop,
+    vbX,
+    vbY,
+    scaleX: elW / vbW,
+    scaleY: elH / vbH,
+  };
+}
+
 /**
  * Manages stage resize tracking, coarse-pointer detection, Three.js perspective cameras,
- * 3D->SVG projector delegate lifecycle, and breaker panel screen anchor alignment.
+ * 3D->SVG projector delegate lifecycle, zero-layout SVG<->client coordinate transforms,
+ * and breaker panel screen anchor alignment.
  */
 export function useWorld1StageProjection({
   stageRef,
@@ -59,6 +121,10 @@ export function useWorld1StageProjection({
   const [keyboardLockedHeight, setKeyboardLockedHeight] = useState<number | null>(null);
   const stageSizeRef = useRef(stageSize);
   stageSizeRef.current = stageSize;
+
+  const stageRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(
+    null
+  );
 
   const allowOrbitRef = useRef(allowOrbitInspect);
   allowOrbitRef.current = allowOrbitInspect;
@@ -105,27 +171,44 @@ export function useWorld1StageProjection({
 
   useEffect(() => {
     const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     ensureTextInputBlurTracker();
-    const ro = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (!rect || rect.width <= 0 || rect.height <= 0) return;
-      const nextW = Math.max(1, Math.round(rect.width));
-      const nextH = Math.max(1, Math.round(rect.height));
-      const prev = stageSizeRef.current;
-      if (isSoftKeyboardViewportResize(prev.width, prev.height, nextW, nextH)) {
-        setKeyboardLockedHeight((cur) => (cur === prev.height ? cur : prev.height));
-        return;
+
+    const syncStageRect = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        stageRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height };
       }
-      setKeyboardLockedHeight((cur) => (cur === null ? cur : null));
-      setStageSize((cur) =>
-        cur.width === nextW && cur.height === nextH
-          ? cur
-          : { width: nextW, height: nextH }
-      );
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
+    };
+    syncStageRect();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const rect = entries[0]?.contentRect;
+            if (!rect || rect.width <= 0 || rect.height <= 0) return;
+            syncStageRect();
+            const nextW = Math.max(1, Math.round(rect.width));
+            const nextH = Math.max(1, Math.round(rect.height));
+            const prev = stageSizeRef.current;
+            if (isSoftKeyboardViewportResize(prev.width, prev.height, nextW, nextH)) {
+              setKeyboardLockedHeight((cur) => (cur === prev.height ? cur : prev.height));
+              return;
+            }
+            setKeyboardLockedHeight((cur) => (cur === null ? cur : null));
+            setStageSize((cur) =>
+              cur.width === nextW && cur.height === nextH
+                ? cur
+                : { width: nextW, height: nextH }
+            );
+          })
+        : null;
+    ro?.observe(el);
+    window.addEventListener('resize', syncStageRect, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', syncStageRect);
+    };
   }, [stageRef]);
 
   const [isCoarsePointer, setIsCoarsePointer] = useState<boolean>(() => {
@@ -142,8 +225,27 @@ export function useWorld1StageProjection({
 
   const followServerMode = isMobileLayout || isCoarsePointer;
 
+  const resolveAffine = useCallback((): SvgAffine | null => {
+    let rect = stageRectRef.current;
+    if (!rect && stageRef.current) {
+      const r = stageRef.current.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        rect = { left: r.left, top: r.top, width: r.width, height: r.height };
+        stageRectRef.current = rect;
+      }
+    }
+    return computeSvgAffineNoLayout(svgRef.current, rect, allowOrbitRef.current);
+  }, [stageRef, svgRef]);
+
   const clientToSvgCoords = useCallback(
     (clientX: number, clientY: number) => {
+      const aff = resolveAffine();
+      if (aff) {
+        return {
+          x: aff.vbX + (clientX - aff.elLeft) / aff.scaleX,
+          y: aff.vbY + (clientY - aff.elTop) / aff.scaleY,
+        };
+      }
       const svg = svgRef.current;
       if (!svg) return { x: clientX, y: clientY };
       const ctm = svg.getScreenCTM();
@@ -154,7 +256,29 @@ export function useWorld1StageProjection({
       const svgPt = pt.matrixTransform(ctm.inverse());
       return { x: svgPt.x, y: svgPt.y };
     },
-    [svgRef]
+    [resolveAffine, svgRef]
+  );
+
+  const svgToClientCoords = useCallback(
+    (svgX: number, svgY: number): { x: number; y: number; scale: number } | null => {
+      const aff = resolveAffine();
+      if (aff) {
+        return {
+          x: aff.elLeft + (svgX - aff.vbX) * aff.scaleX,
+          y: aff.elTop + (svgY - aff.vbY) * aff.scaleY,
+          scale: aff.scaleX,
+        };
+      }
+      const svg = svgRef.current;
+      const ctm = svg?.getScreenCTM();
+      if (!svg || !ctm) return null;
+      const pt = svg.createSVGPoint();
+      pt.x = svgX;
+      pt.y = svgY;
+      const t = pt.matrixTransform(ctm);
+      return { x: t.x, y: t.y, scale: ctm.a || 1 };
+    },
+    [resolveAffine, svgRef]
   );
 
   const clientToCanonCoords = useCallback(
@@ -182,11 +306,8 @@ export function useWorld1StageProjection({
     }
     const updateAnchor = () => {
       const emit = onPanelAnchorChangeRef.current;
-      const svg = svgRef.current;
       const proj = projectorRef.current;
-      if (!emit || !svg || !proj) return;
-      const ctm = svg.getScreenCTM();
-      if (!ctm) return;
+      if (!emit || !proj) return;
       const panelElevY =
         dioramaTheme.layoutMode === 'OPEN_AIR'
           ? DIORAMA_3D_ELEVATIONS.BREAKER_OPEN_AIR_Y
@@ -194,14 +315,12 @@ export function useWorld1StageProjection({
       const panelProj = proj.projectPoint3D
         ? proj.projectPoint3D(panelX, panelY, panelElevY, 'STANDARD')
         : proj.projectFloor(panelX, panelY, 'STANDARD');
-      const pt = svg.createSVGPoint();
-      pt.x = panelProj.x;
-      pt.y = panelProj.y;
-      const t = pt.matrixTransform(ctm);
+      const clientPt = svgToClientCoords(panelProj.x, panelProj.y);
+      if (!clientPt) return;
       const next: PanelScreenAnchor = {
-        x: t.x,
-        y: t.y,
-        scale: (ctm.a || 1) * panelProj.scale,
+        x: clientPt.x,
+        y: clientPt.y,
+        scale: clientPt.scale * panelProj.scale,
       };
       if (
         !Number.isFinite(next.x) ||
@@ -230,7 +349,7 @@ export function useWorld1StageProjection({
       window.removeEventListener('resize', updateAnchor);
     };
   }, [
-    svgRef,
+    svgToClientCoords,
     hasElectricityPanel,
     electricityOutage,
     panelX,
@@ -249,6 +368,7 @@ export function useWorld1StageProjection({
     updatePanelAnchorRef,
     handleOrbitCameraChange,
     clientToSvgCoords,
+    svgToClientCoords,
     clientToCanonCoords,
   };
 }

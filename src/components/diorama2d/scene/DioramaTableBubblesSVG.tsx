@@ -25,7 +25,7 @@ export interface DioramaTableBubblesSVGProps {
  * Enforces a strict single-bubble-per-table priority so one request must finish
  * before another bubble appears on the same table.
  */
-export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
+export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = React.memo(({
   slot,
   party,
   th,
@@ -271,4 +271,4 @@ export const DioramaTableBubblesSVG: React.FC<DioramaTableBubblesSVGProps> = ({
       )}
     </g>
   );
-};
+});

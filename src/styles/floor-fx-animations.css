@@ -1,0 +1,189 @@
+/* Active 3D Floor SVG Overlay Animations (bubbles, cleaning, electric arcs, radar, combos) */
+
+@keyframes floatBubble {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes angryParticleFloat {
+  0% { opacity: 0.95; transform: translateY(0px) scale(0.85) rotate(-6deg); }
+  50% { opacity: 1; transform: translateY(-7px) scale(1.1) rotate(6deg); }
+  100% { opacity: 0; transform: translateY(-15px) scale(0.75) rotate(-4deg); }
+}
+
+@keyframes drinkPulse {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-3px) scale(1.06); }
+}
+
+@keyframes stationReadyGlow {
+  0%, 100% { opacity: 0.52; }
+  50% { opacity: 0.96; }
+}
+
+@keyframes tableCleanScrub {
+  0%, 100% { transform: translate(-13px, 1px) rotate(-14deg) scale(1.04, 0.94); }
+  20% { transform: translate(-3px, -6px) rotate(6deg) scale(0.96, 1.06); }
+  45% { transform: translate(13px, -1px) rotate(14deg) scale(1.05, 0.94); }
+  70% { transform: translate(2px, 5px) rotate(-6deg) scale(0.96, 1.05); }
+}
+
+@keyframes cleanSudsPop {
+  0%, 100% { opacity: 0.55; transform: scale(0.82) rotate(-8deg); }
+  50% { opacity: 1; transform: scale(1.18) rotate(8deg); }
+}
+
+@keyframes cleanBubbleRiseA {
+  0% { opacity: 0; transform: translate(0px, 5px) scale(0.6); }
+  30% { opacity: 0.95; transform: translate(-2px, -2px) scale(1.05); }
+  85% { opacity: 0.8; transform: translate(2px, -10px) scale(1.15); }
+  100% { opacity: 0; transform: translate(3px, -14px) scale(0.85); }
+}
+
+@keyframes cleanBubbleRiseB {
+  0% { opacity: 0; transform: translate(0px, 4px) scale(0.55); }
+  35% { opacity: 0.92; transform: translate(2px, -3px) scale(1.08); }
+  80% { opacity: 0.75; transform: translate(-2px, -11px) scale(1.14); }
+  100% { opacity: 0; transform: translate(-3px, -15px) scale(0.8); }
+}
+
+@keyframes passOutlineDash {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -36; }
+}
+
+@keyframes passOutlineBreath {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes passOutlineSelected {
+  0%, 100% { stroke-opacity: 0.85; transform: scale(1); }
+  50% { stroke-opacity: 1; transform: scale(1.03); }
+}
+
+@keyframes sparkFlicker {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  25% { opacity: 0.45; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.08); }
+  75% { opacity: 0.65; transform: scale(0.98); }
+}
+
+@keyframes annoyedTickPop {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(0, -2.5px) scale(1.18); }
+}
+
+@keyframes electricFlow {
+  0% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -48; }
+}
+
+@keyframes electricArcA {
+  0%, 100% { opacity: 1; }
+  18% { opacity: 0.25; }
+  32% { opacity: 0.95; }
+  54% { opacity: 0.15; }
+  68% { opacity: 1; }
+  85% { opacity: 0.4; }
+}
+
+@keyframes electricArcB {
+  0%, 100% { opacity: 0.35; }
+  22% { opacity: 1; }
+  41% { opacity: 0.2; }
+  63% { opacity: 0.95; }
+  79% { opacity: 0.15; }
+  92% { opacity: 0.9; }
+}
+
+@keyframes electricArcC {
+  0%, 100% { opacity: 0.85; }
+  14% { opacity: 0.15; }
+  36% { opacity: 1; }
+  52% { opacity: 0.3; }
+  74% { opacity: 0.95; }
+  88% { opacity: 0.1; }
+}
+
+@keyframes phoneRadarPulse {
+  0% { opacity: 0.92; transform: scale(0.42); }
+  55% { opacity: 0.56; }
+  100% { opacity: 0; transform: scale(3.45); }
+}
+
+@keyframes comboHeadPop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.62); }
+  28% { opacity: 1; transform: translateY(-6px) scale(1.14); }
+  52% { opacity: 1; transform: translateY(0px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(-2px) scale(1); }
+}
+
+@keyframes seatHoverSparkle {
+  0% { opacity: 0; transform: scale(0.35) rotate(-18deg); }
+  25% { opacity: 1; transform: scale(1.15) rotate(8deg); }
+  100% { opacity: 0; transform: translateY(-16px) scale(1.45) rotate(28deg); }
+}
+
+@keyframes wrongTablePop {
+  0% { opacity: 0; transform: translate(0px, 6px) scale(0.72); }
+  15% { opacity: 1; transform: translate(-7px, -2px) scale(1.1); }
+  30% { opacity: 1; transform: translate(7px, -4px) scale(1.04); }
+  46% { opacity: 1; transform: translate(-4px, -6px) scale(1); }
+  65% { opacity: 1; transform: translate(0px, -8px) scale(1); }
+  100% { opacity: 0; transform: translate(0px, -18px) scale(0.9); }
+}
+
+.animate-float-bubble { animation: floatBubble 2.4s ease-in-out infinite; }
+.animate-angry-particle { animation: angryParticleFloat 1.25s ease-out infinite; }
+.animate-drink-pulse { animation: drinkPulse 1.8s ease-in-out infinite; }
+.animate-station-ready { animation: stationReadyGlow 1.75s ease-in-out infinite; }
+.animate-table-clean-scrub { animation: tableCleanScrub 0.48s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-clean-suds { animation: cleanSudsPop 0.62s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-clean-bubble-a { animation: cleanBubbleRiseA 0.85s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-clean-bubble-b { animation: cleanBubbleRiseB 0.95s ease-out 0.35s infinite; transform-box: fill-box; transform-origin: center; }
+.animate-pass-outline-dash { animation: passOutlineDash 0.85s linear infinite; }
+.animate-pass-outline-breath { animation: passOutlineBreath 1.3s ease-in-out infinite; }
+.animate-pass-outline-selected { animation: passOutlineSelected 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-spark-flicker { animation: sparkFlicker 0.65s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-annoyed-tick { animation: annoyedTickPop 0.42s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.animate-electric-flow { animation: electricFlow 0.75s linear infinite; }
+.animate-electric-flow-fast { animation: electricFlow 0.42s linear infinite; }
+.animate-electric-arc-a { animation: electricArcA 0.52s steps(2, end) infinite; }
+.animate-electric-arc-b { animation: electricArcB 0.44s steps(2, end) infinite; }
+.animate-electric-arc-c { animation: electricArcC 0.61s steps(2, end) infinite; }
+.animate-phone-radar-a { animation: phoneRadarPulse 1.5s cubic-bezier(0.14, 0.72, 0.34, 1) infinite; transform-box: fill-box; transform-origin: center; }
+.animate-phone-radar-b { animation: phoneRadarPulse 1.5s cubic-bezier(0.14, 0.72, 0.34, 1) 0.5s infinite; transform-box: fill-box; transform-origin: center; }
+.animate-phone-radar-c { animation: phoneRadarPulse 1.5s cubic-bezier(0.14, 0.72, 0.34, 1) 1.0s infinite; transform-box: fill-box; transform-origin: center; }
+.animate-combo-head-pop { animation: comboHeadPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; transform-box: fill-box; transform-origin: center bottom; }
+.animate-seat-hover-sparkle { animation: seatHoverSparkle 0.54s cubic-bezier(0.16, 1, 0.3, 1) forwards; transform-box: fill-box; transform-origin: center; }
+.animate-wrong-table-pop { animation: wrongTablePop 0.86s cubic-bezier(0.22, 1, 0.36, 1) forwards; transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-bubble,
+  .animate-angry-particle,
+  .animate-drink-pulse,
+  .animate-spark-flicker,
+  .animate-electric-flow,
+  .animate-electric-flow-fast,
+  .animate-electric-arc-a,
+  .animate-electric-arc-b,
+  .animate-electric-arc-c,
+  .animate-annoyed-tick,
+  .animate-table-clean-scrub,
+  .animate-clean-suds,
+  .animate-clean-bubble-a,
+  .animate-clean-bubble-b,
+  .animate-pass-outline-dash,
+  .animate-pass-outline-breath,
+  .animate-pass-outline-selected,
+  .animate-phone-radar-a,
+  .animate-phone-radar-b,
+  .animate-phone-radar-c,
+  .animate-combo-head-pop,
+  .animate-seat-hover-sparkle,
+  .animate-wrong-table-pop {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

@@ -64,7 +64,7 @@ export interface DioramaSceneOverlaysSVGProps {
   baseSmokePuffs: SmokePuffParticle[];
 }
 
-export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = ({
+export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = React.memo(({
   staticGeo,
   roomSize,
   isOpenAir = false,
@@ -88,44 +88,59 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
 }) => {
   const proj = useRoomProjection();
   const { coords, phoneHeartsPt } = staticGeo;
-  const topoCtx = proj.buildTopologyContext(roomSize);
-  const serverElevY =
-    typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
-      ? server.elevationY
-      : getFloorElevationAt(server.x, server.y, topoCtx);
-  const serverBasePt =
-    serverElevY !== 0
-      ? proj.projectFloorAtHeight(server.x, server.y, serverElevY, roomSize)
-      : proj.projectFloor(server.x, server.y, roomSize);
-  const serverHeadPt = hide2DCharacterDragGhosts
-    ? proj.projectFloorAtHeight(server.x, server.y, serverElevY + 158, roomSize)
-    : null;
-  const serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
-  const serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
-
-  const projectedHoverSparkles = hoverSeatSparkles.map((sp) => {
-    const pp = proj.projectFloorAtHeight(
-      sp.x,
-      sp.y,
-      (sp.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y * 0.55,
-      roomSize
-    );
-    return { ...sp, px: pp.x, py: pp.y, pScale: pp.scale };
-  });
-  const projectedWrongHints = wrongTableHints.map((hint) => {
-    const pp = proj.projectFloorAtHeight(
-      hint.x,
-      hint.y,
-      (hint.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
-      roomSize
-    );
-    return { ...hint, px: pp.x, py: pp.y, pScale: pp.scale };
-  });
 
   const allQueuedTasks: ServerTask[] = [
     ...(server.activeTask ? [server.activeTask] : []),
     ...(server.taskQueue ?? []),
   ].filter((t) => t.type !== 'MOVE_TO' && t.type !== 'WALK_STATION');
+
+  const needsTopoCtx = !hideHighFreqInScene || allQueuedTasks.length > 0;
+  const topoCtx = needsTopoCtx ? proj.buildTopologyContext(roomSize) : undefined;
+
+  let serverHeadX = 0;
+  let serverHeadY = 0;
+  let serverBaseScale = 1;
+  if (!hideHighFreqInScene) {
+    const serverElevY =
+      typeof server.elevationY === 'number' && Number.isFinite(server.elevationY)
+        ? server.elevationY
+        : getFloorElevationAt(server.x, server.y, topoCtx);
+    const serverBasePt =
+      serverElevY !== 0
+        ? proj.projectFloorAtHeight(server.x, server.y, serverElevY, roomSize)
+        : proj.projectFloor(server.x, server.y, roomSize);
+    const serverHeadPt = hide2DCharacterDragGhosts
+      ? proj.projectFloorAtHeight(server.x, server.y, serverElevY + 158, roomSize)
+      : null;
+    serverHeadX = serverHeadPt ? serverHeadPt.x : serverBasePt.x;
+    serverHeadY = serverHeadPt ? serverHeadPt.y : serverBasePt.y - 76 * serverBasePt.scale;
+    serverBaseScale = serverBasePt.scale;
+  }
+
+  const projectedHoverSparkles =
+    hoverSeatSparkles.length > 0
+      ? hoverSeatSparkles.map((sp) => {
+          const pp = proj.projectFloorAtHeight(
+            sp.x,
+            sp.y,
+            (sp.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y * 0.55,
+            roomSize
+          );
+          return { ...sp, px: pp.x, py: pp.y, pScale: pp.scale };
+        })
+      : [];
+  const projectedWrongHints =
+    wrongTableHints.length > 0
+      ? wrongTableHints.map((hint) => {
+          const pp = proj.projectFloorAtHeight(
+            hint.x,
+            hint.y,
+            (hint.elevationY ?? 0) + DIORAMA_3D_ELEVATIONS.TABLE_TOP_Y,
+            roomSize
+          );
+          return { ...hint, px: pp.x, py: pp.y, pScale: pp.scale };
+        })
+      : [];
 
   const getTaskTickCoord = (t: ServerTask): { x: number; y: number; elevY: number } => {
     if (
@@ -179,14 +194,20 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
     return { x: coords.waitingX + 46, y: waitingSlotY[qIdx >= 0 ? qIdx : 0] ?? coords.waitingSlotY[0], elevY: 0 };
   };
 
-  const projectedBasePopups: FloatingTipPopup[] = baseFloatingPopups.map((pop) => {
-    const pp = proj.projectFloor(pop.x, pop.y, roomSize);
-    return { ...pop, x: pp.x, y: pp.y };
-  });
-  const projectedBasePuffs: SmokePuffParticle[] = baseSmokePuffs.map((puff) => {
-    const pp = proj.projectFloor(puff.x, puff.y, roomSize);
-    return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
-  });
+  const projectedBasePopups: FloatingTipPopup[] =
+    !hideHighFreqInScene && !showingPrevLayout && baseFloatingPopups.length > 0
+      ? baseFloatingPopups.map((pop) => {
+          const pp = proj.projectFloor(pop.x, pop.y, roomSize);
+          return { ...pop, x: pp.x, y: pp.y };
+        })
+      : [];
+  const projectedBasePuffs: SmokePuffParticle[] =
+    !hideHighFreqInScene && !showingPrevLayout && baseSmokePuffs.length > 0
+      ? baseSmokePuffs.map((puff) => {
+          const pp = proj.projectFloor(puff.x, puff.y, roomSize);
+          return { ...puff, x: pp.x, y: pp.y, scale: puff.scale * pp.scale };
+        })
+      : [];
 
   return (
     <>
@@ -230,7 +251,7 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
         <ServerHeadComboSVG
           x={serverHeadX}
           y={serverHeadY}
-          scale={serverBasePt.scale}
+          scale={serverBaseScale}
           actionChain={actionChain ?? { type: null, count: 0, visibleSec: 0 }}
           quizComboBurst={quizComboBurst}
         />
@@ -262,4 +283,4 @@ export const DioramaSceneOverlaysSVG: React.FC<DioramaSceneOverlaysSVGProps> = (
       )}
     </>
   );
-};
+});

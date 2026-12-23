@@ -33,6 +33,7 @@ import { buildShiftContextValueFromController } from '../state/shift/ShiftProvid
 import {
   buildCampaignPartyFactoryContext,
   buildCampaignStageProps,
+  useStableCampaignStageCallbacks,
   wireCampaignAutoFillCallbacks,
 } from './campaignStagePropsBuilder';
 import { useCampaignMetrics } from './useCampaignMetrics';
@@ -433,7 +434,7 @@ export function useCampaignShiftController({
     handleSkipStartingPeriod
   );
 
-  const playingStageProps = buildCampaignStageProps({
+  const stagePropsArgs = {
     shiftStatus,
     setShiftStatus,
     showServerIntro,
@@ -481,7 +482,9 @@ export function useCampaignShiftController({
     isPracticeMode,
     onEnablePracticeMode: handleEnablePracticeMode,
     navigateWithTransition,
-  });
+  };
+  const stableStageCallbacks = useStableCampaignStageCallbacks(stagePropsArgs);
+  const playingStageProps = buildCampaignStageProps(stagePropsArgs, stableStageCallbacks);
 
   return {
     currentLevel,

@@ -135,11 +135,26 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     ? passSlots.find((t) => t && t.id === selectedTrayId) ?? null
     : null;
 
-  const entriesBySlot: Record<number, 'SAME' | 'ADDED' | 'UPGRADED' | 'RESIZED'> = {};
-  if (floorDiff?.entries) {
-    floorDiff.entries.forEach((entry) => {
-      entriesBySlot[entry.slotIndex] = entry.status;
-    });
+  let introDiff: TableDropHighlightInfo['introDiff'];
+  if (isStartingPeriod) {
+    const entriesBySlot: Record<number, 'SAME' | 'ADDED' | 'UPGRADED' | 'RESIZED'> = {};
+    if (floorDiff?.entries) {
+      for (let i = 0; i < floorDiff.entries.length; i++) {
+        const entry = floorDiff.entries[i];
+        entriesBySlot[entry.slotIndex] = entry.status;
+      }
+    }
+    introDiff = {
+      isOldStartingPhase: upgradeFlags.isOldStartingPhase,
+      didFurnitureUpgrade: upgradeFlags.didFurnitureUpgrade,
+      entriesBySlot,
+    };
+  }
+
+  const heldTraySlotIndices: number[] = [];
+  for (let i = 0; i < server.heldTrays.length; i++) {
+    const t = server.heldTrays[i];
+    if (t.targetType !== 'PACKAGING') heldTraySlotIndices.push(t.slotIndex);
   }
 
   const dropHighlight: TableDropHighlightInfo = {
@@ -154,22 +169,14 @@ export function buildWorld1SceneSnapshot(input: SnapshotBuildInput): World1LiveS
     isStylistArmed: input.isStylistArmed,
     serverCarryingDessert: server.carryingDessert,
     serverCarryingTapas: server.carryingTapas,
-    heldTraySlotIndices: server.heldTrays
-      .filter((t) => t.targetType !== 'PACKAGING')
-      .map((t) => t.slotIndex),
+    heldTraySlotIndices,
     selectedTraySlotIndex:
       selectedTrayTicket && selectedTrayTicket.targetType !== 'PACKAGING'
         ? selectedTrayTicket.slotIndex
         : null,
     isStartingPeriod,
     tableEditorMode,
-    introDiff: isStartingPeriod
-      ? {
-          isOldStartingPhase: upgradeFlags.isOldStartingPhase,
-          didFurnitureUpgrade: upgradeFlags.didFurnitureUpgrade,
-          entriesBySlot,
-        }
-      : undefined,
+    introDiff,
   };
 
   return {

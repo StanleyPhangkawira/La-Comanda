@@ -144,7 +144,7 @@ export const StudyHubTopicsAndRecipes: React.FC<StudyHubTopicsAndRecipesProps> =
             {filteredTopics.map((topic) => (
               <div
                 key={topic.topicNumber}
-                className="shrink-0 w-[82vw] max-w-[330px] mobile-landscape:w-[300px] h-full snap-start rounded-2xl desktop:rounded-3xl p-3.5 desktop:p-5 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-2.5 desktop:gap-3.5 desktop:w-auto desktop:max-w-none desktop:h-auto min-w-0"
+                className="cozy-contain-card shrink-0 w-[82vw] max-w-[330px] mobile-landscape:w-[300px] h-full snap-start rounded-2xl desktop:rounded-3xl p-3.5 desktop:p-5 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-2.5 desktop:gap-3.5 desktop:w-auto desktop:max-w-none desktop:h-auto min-w-0"
               >
                 <div className="space-y-1.5 desktop:space-y-2 min-h-0 overflow-hidden">
                   <div className="flex items-center justify-between gap-2 text-[11px] desktop:text-xs font-mono font-bold text-[#694656]">
@@ -234,7 +234,7 @@ export const StudyHubTopicsAndRecipes: React.FC<StudyHubTopicsAndRecipesProps> =
             {filteredSteps.map((step) => (
               <div
                 key={step.stepNumber}
-                className="shrink-0 w-[84vw] max-w-[340px] mobile-landscape:w-[320px] h-full snap-start rounded-2xl desktop:rounded-3xl p-3.5 desktop:p-6 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-2 desktop:gap-3 desktop:w-auto desktop:max-w-none desktop:h-auto min-w-0"
+                className="cozy-contain-card shrink-0 w-[84vw] max-w-[340px] mobile-landscape:w-[320px] h-full snap-start rounded-2xl desktop:rounded-3xl p-3.5 desktop:p-6 cozy-slab-cream text-[#2A1824] flex flex-col justify-between gap-2 desktop:gap-3 desktop:w-auto desktop:max-w-none desktop:h-auto min-w-0"
               >
                 <div className="space-y-1.5 desktop:space-y-3 min-h-0 overflow-hidden">
                   <div className="flex items-center justify-between gap-2 text-[11px] desktop:text-xs font-mono font-bold">

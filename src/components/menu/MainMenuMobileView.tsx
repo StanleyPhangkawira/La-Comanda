@@ -1,9 +1,10 @@
 import React from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../../types/game';
 import { COURSE_METAS, COURSE_ORDER, CourseId } from '../../courses/activeCourse';
-import { CURRICULUM_TOPICS } from '../../data/topics';
 import { soundFX } from '../../utils/sound';
 import { CUSTOM_UI_ART, GameArtIcon } from '../../utils/customGameAssets';
+
+const TOTAL_CURRICULUM_TOPICS = 70;
 import {
   Music,
   Play,
@@ -68,14 +69,19 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
   onOpenMobileSettings,
   children,
 }) => (
-  <div className="flex flex-col justify-between h-[100dvh] overflow-hidden desktop:hidden relative z-10 px-3 py-2.5 mobile-landscape:px-4 mobile-landscape:py-2.5">
-    {/* Full-Bleed Bistro Interior Background Image (Mobile Only) */}
-    <img
-      src="./assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
-      alt="La Comanda bistro dining room"
-      referrerPolicy="no-referrer"
-      className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
-    />
+  <div className="flex flex-col justify-between h-[100dvh] overflow-hidden relative z-10 px-3 py-2.5 mobile-landscape:px-4 mobile-landscape:py-2.5">
+    {/* Full-Bleed Bistro Interior Background Image (WebP 251 KiB vs 2.63 MiB JPG) */}
+    <picture>
+      <source srcSet="./assets/aistudio/menu-backdrop.webp" type="image/webp" />
+      <img
+        src="./assets/aistudio/menu-backdrop.webp"
+        alt="La Comanda bistro dining room"
+        decoding="async"
+        fetchPriority="high"
+        referrerPolicy="no-referrer"
+        className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+      />
+    </picture>
     {/* Measured Edge Scrims for Button & Text Legibility (keeps center scene vibrant) */}
     <div
       aria-hidden="true"
@@ -230,8 +236,8 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
             soundFX.playUiClick();
             onOpenStudyHub('STEPS');
           }}
-          title={`${CURRICULUM_TOPICS.length} Topics`}
-          aria-label={`${CURRICULUM_TOPICS.length} Topics`}
+          title={`${TOTAL_CURRICULUM_TOPICS} Topics`}
+          aria-label={`${TOTAL_CURRICULUM_TOPICS} Topics`}
           className="w-11 h-11 mobile-landscape:w-10 mobile-landscape:h-10 rounded-xl bg-gradient-to-b from-[#FFFDF7] to-[#F3E8D4] shadow-[0_4px_0_#B79F79,inset_0_1.5px_0_rgba(255,255,255,0.9)] active:shadow-[0_1px_0_#B79F79] active:translate-y-[3px] transition-all flex items-center justify-center cursor-pointer"
         >
           <GameArtIcon name="navTopics" className="w-7 h-7" />

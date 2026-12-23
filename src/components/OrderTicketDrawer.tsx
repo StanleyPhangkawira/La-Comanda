@@ -1,14 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { getActiveCourseMeta } from '../courses/activeCourse';
 import {
-  AlertTriangle,
-  BookOpen,
-  Check,
   Delete,
-  Eye,
-  HelpCircle,
   Phone,
-  Sparkles,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +24,7 @@ import {
 import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
 import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { useMobileKeyboardInset } from '../hooks/useMobileKeyboardInset';
+import { useOrderTicketDraftState } from '../hooks/useOrderTicketDraftState';
 import { OrderTicketClozeInput } from './order/OrderTicketClozeSection';
 import {
   renderTicketMessageClozeNote,
@@ -60,8 +55,6 @@ interface OrderTicketDrawerProps {
   tipsBalance?: number;
   revealTokens?: number;
   isPracticeMode?: boolean;
-  showCluelessConfirm?: boolean;
-  setShowCluelessConfirm?: React.Dispatch<React.SetStateAction<boolean>>;
   discoveredWordIds: string[];
   currentShiftNewWordIds: string[];
   suppressedHintWordIds: string[];
@@ -70,19 +63,14 @@ interface OrderTicketDrawerProps {
   isAlmanacDrill: boolean;
   hideNounGenderHints: boolean;
   shiftHasNewMaterial: boolean;
-  clozeInput: string;
-  setClozeInput: React.Dispatch<React.SetStateAction<string>>;
-  clozeInputRef: React.RefObject<HTMLInputElement | null>;
-  selectedScrambleIndices: number[];
-  setSelectedScrambleIndices: React.Dispatch<React.SetStateAction<number[]>>;
   activeBlankIdx: number;
   filledBlanks: string[];
-  pressedChoiceIdx: number | null;
+  draftResetNonce?: number;
+  clozeRefocusNonce?: number;
   onCloseMenu: () => void;
   onRevealWrongAnswer: (mode?: 'CASH' | 'TOKEN') => void;
   onConfirmCluelessReveal?: (mode?: 'CASH' | 'TOKEN') => void;
   onAnswerSubmit: (submittedAnswer: string, choiceIdx?: number) => void;
-  onInsertAccent: (char: string) => void;
   onPlayTileTap: () => void;
   onOpenShiftGuide: () => void;
 }
@@ -100,8 +88,6 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   tipsBalance = 0,
   revealTokens = 0,
   isPracticeMode = false,
-  showCluelessConfirm = false,
-  setShowCluelessConfirm,
   discoveredWordIds,
   currentShiftNewWordIds,
   suppressedHintWordIds,
@@ -110,22 +96,48 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   isAlmanacDrill,
   hideNounGenderHints,
   shiftHasNewMaterial,
-  clozeInput,
-  setClozeInput,
-  clozeInputRef,
-  selectedScrambleIndices,
-  setSelectedScrambleIndices,
   activeBlankIdx,
   filledBlanks,
-  pressedChoiceIdx,
+  draftResetNonce = 0,
+  clozeRefocusNonce = 0,
   onCloseMenu,
   onRevealWrongAnswer,
   onConfirmCluelessReveal,
   onAnswerSubmit,
-  onInsertAccent,
   onPlayTileTap,
   onOpenShiftGuide,
 }) => {
+  const {
+    clozeInput,
+    setClozeInput,
+    clozeInputRef,
+    selectedScrambleIndices,
+    setSelectedScrambleIndices,
+    pressedChoiceIdx,
+    showCluelessConfirm,
+    setShowCluelessConfirm,
+    handleInsertAccent,
+  } = useOrderTicketDraftState({
+    isMenuOpen,
+    isPenaltyLocked,
+    activeTicketQuestion,
+    selectedSlotIndex,
+    activeMenuSource,
+    draftResetNonce,
+    clozeRefocusNonce,
+    isRevealed: Boolean(feedbackBanner?.revealed),
+  });
+
+  const discoveredWordSet = useMemo(() => new Set(discoveredWordIds), [discoveredWordIds]);
+  const currentShiftNewWordSet = useMemo(
+    () => new Set(currentShiftNewWordIds),
+    [currentShiftNewWordIds]
+  );
+  const suppressedHintWordSet = useMemo(
+    () => new Set(suppressedHintWordIds),
+    [suppressedHintWordIds]
+  );
+
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
   const { answerBoxRef, drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
     isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
@@ -147,8 +159,11 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
     activeBlankIdx,
     filledBlanks,
     discoveredWordIds,
+    discoveredWordSet,
     currentShiftNewWordIds,
+    currentShiftNewWordSet,
     suppressedHintWordIds,
+    suppressedHintWordSet,
     disableInlineHints,
     disableEnglishPromptHints,
     isAlmanacDrill,
@@ -303,8 +318,11 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                           text={activeTicketQuestion.englishPrompt}
                           language="en"
                           discoveredWordIds={discoveredWordIds}
+                          discoveredWordSet={discoveredWordSet}
                           shiftNewWordIds={currentShiftNewWordIds}
+                          shiftNewWordSet={currentShiftNewWordSet}
                           suppressWordIds={suppressedHintWordIds}
+                          suppressWordSet={suppressedHintWordSet}
                           disableHints={disableEnglishPromptHints}
                           allowNewWordSpoilers={!isAlmanacDrill}
                           hideGenderHint={hideNounGenderHints}
@@ -465,7 +483,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                         isPenaltyLocked={isPenaltyLocked}
                         handleInputFocus={handleInputFocus}
                         onAnswerSubmit={onAnswerSubmit}
-                        onInsertAccent={onInsertAccent}
+                        onInsertAccent={handleInsertAccent}
                       />
                     )}
                   </div>

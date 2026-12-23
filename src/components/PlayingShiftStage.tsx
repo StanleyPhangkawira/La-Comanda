@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalShiftContext } from '../state/shift/useShiftSelectors';
 import { soundFX } from '../utils/sound';
 import { ServerBriefingBubble } from './ServerBriefingBubble';
@@ -31,6 +31,8 @@ const SHIFT_START_HYPE_PHRASES = [
   "Chef's Ready!",
   'Showtime!',
 ] as const;
+
+const playUiClickStable = () => soundFX.playUiClick();
 
 export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
   const [tutorialReplayNonce, setTutorialReplayNonce] = useState(0);
@@ -85,13 +87,29 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
     }
   }, [floorState.startingPeriodSec, shiftStatus, showServerIntro, isTutorialOpen]);
 
+  const handleReplayInteractiveTutorial = useCallback(() => {
+    setTutorialReplayNonce((n) => n + 1);
+  }, []);
+
+  const tutorialCoachEnabled =
+    shiftStatus === 'PLAYING' &&
+    !showServerIntro &&
+    !isTutorialOpen &&
+    !isWiringModalOpen &&
+    (tutorialReplayNonce > 0 ||
+      (!customSession && !playtestMode && currentLevel.levelNumber === 1));
+
   const activeSlotIndex = props.selectedSlotIndex ?? shiftCtx?.selection.selectedSlotIndex ?? null;
-  const commonFloorProps = buildCampaignFloorProps(
-    props,
-    effectiveLevelConfig,
-    floorState,
-    currentFloorDiff,
-    shiftCtx
+  const commonFloorProps = useMemo(
+    () =>
+      buildCampaignFloorProps(
+        props,
+        effectiveLevelConfig,
+        floorState,
+        currentFloorDiff,
+        shiftCtx
+      ),
+    [props, effectiveLevelConfig, floorState, currentFloorDiff, shiftCtx]
   );
 
   return (
@@ -161,21 +179,17 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         <World1Hybrid3DFloor {...commonFloorProps} />
       </main>
 
-      <FirstShiftTutorialCoach
-        enabled={
-          shiftStatus === 'PLAYING' &&
-          !showServerIntro &&
-          !isTutorialOpen &&
-          !isWiringModalOpen &&
-          (tutorialReplayNonce > 0 ||
-            (!customSession && !playtestMode && currentLevel.levelNumber === 1))
-        }
-        floorState={floorState}
-        isMenuOpen={props.isMenuOpen}
-        replayNonce={tutorialReplayNonce}
-      />
+      {tutorialCoachEnabled && (
+        <FirstShiftTutorialCoach
+          enabled={tutorialCoachEnabled}
+          floorState={floorState}
+          isMenuOpen={props.isMenuOpen}
+          replayNonce={tutorialReplayNonce}
+        />
+      )}
 
       <ShiftHudConsole
+        isMobileViewport={isMobileViewport}
         hasIncomingCustomers={
           floorState.pendingParties.length > 0 || floorState.pendingPhoneCalls > 0
         }
@@ -273,8 +287,6 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         tipsBalance={progress.tips}
         revealTokens={progress.revealTokens || 0}
         isPracticeMode={props.isPracticeMode}
-        showCluelessConfirm={props.showCluelessConfirm}
-        setShowCluelessConfirm={props.setShowCluelessConfirm}
         discoveredWordIds={progress.discoveredWordIds}
         currentShiftNewWordIds={props.currentShiftNewWordIds}
         suppressedHintWordIds={props.suppressedHintWordIds}
@@ -283,20 +295,15 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         isAlmanacDrill={props.isAlmanacDrill}
         hideNounGenderHints={props.hideNounGenderHints}
         shiftHasNewMaterial={props.showShiftGuideNewBadge}
-        clozeInput={props.clozeInput}
-        setClozeInput={props.setClozeInput}
-        clozeInputRef={props.clozeInputRef}
-        selectedScrambleIndices={props.selectedScrambleIndices}
-        setSelectedScrambleIndices={props.setSelectedScrambleIndices}
         activeBlankIdx={props.activeBlankIdx}
         filledBlanks={props.filledBlanks}
-        pressedChoiceIdx={props.pressedChoiceIdx}
+        draftResetNonce={props.draftResetNonce}
+        clozeRefocusNonce={props.clozeRefocusNonce}
         onCloseMenu={props.onCloseMenu}
         onRevealWrongAnswer={props.onRevealWrongAnswer}
         onConfirmCluelessReveal={props.onConfirmCluelessReveal}
         onAnswerSubmit={props.onAnswerSubmit}
-        onInsertAccent={props.onInsertAccent}
-        onPlayTileTap={() => soundFX.playUiClick()}
+        onPlayTileTap={playUiClickStable}
         onOpenShiftGuide={props.onOpenShiftGuide}
       />
 
@@ -328,7 +335,7 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
         onChangeMusicVolume={props.onChangeMusicVolume}
         onChangeSfxVolume={props.onChangeSfxVolume}
         onOpenShiftGuide={props.onOpenShiftGuide}
-        onReplayInteractiveTutorial={() => setTutorialReplayNonce((n) => n + 1)}
+        onReplayInteractiveTutorial={handleReplayInteractiveTutorial}
         onResumeService={props.onResumeService}
         onRestartShift={props.onRestartShift}
         onStartNextLevel={props.onStartNextLevel}

@@ -41,7 +41,7 @@ export type { World1Hybrid3DFloorProps };
  * - Layer 2 (SVG Overlay driven by Three.js camera projection): Untouched 2D SVG people (when peopleMode='2D'),
  *   hitboxes, drag ghosts, patience hearts, menus, popups, and puffs.
  */
-export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps) => {
+export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = React.memo((rawProps) => {
   const shiftCtx = useOptionalShiftContext();
   const p = resolveFloorPropsWithShiftContext(rawProps, shiftCtx);
   const {
@@ -91,10 +91,17 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
   const suppressNextSvgClickRef = useRef(false);
   const isStartingPeriod = startingPeriodSec > 0;
 
-  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{
-    partyId: string;
-    memberIdx: number;
-  } | null>(null);
+  // Ref-backed waiting hover avoids re-rendering the entire 3D/SVG tree on mouseover
+  const hoveredWaitingMemberRef = useRef<{ partyId: string; memberIdx: number } | null>(null);
+  const setHoveredWaitingMember = useCallback<
+    React.Dispatch<React.SetStateAction<{ partyId: string; memberIdx: number } | null>>
+  >((next) => {
+    const res = typeof next === 'function' ? next(hoveredWaitingMemberRef.current) : next;
+    const prev = hoveredWaitingMemberRef.current;
+    if (prev === res || (prev && res && prev.partyId === res.partyId && prev.memberIdx === res.memberIdx)) return;
+    hoveredWaitingMemberRef.current = res;
+    if (sceneSnapshotRef.current) sceneSnapshotRef.current.hoveredWaitingMember = res;
+  }, []);
 
   const {
     stageSize,
@@ -106,6 +113,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     updatePanelAnchorRef,
     handleOrbitCameraChange,
     clientToSvgCoords,
+    svgToClientCoords,
     clientToCanonCoords,
   } = useWorld1StageProjection({
     stageRef,
@@ -294,7 +302,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
     activeDrag: dragCtrl.dragState,
     hoveredHit: dragCtrl.hoveredHit,
     upgradeFlags,
-    hoveredWaitingMember,
+    hoveredWaitingMember: hoveredWaitingMemberRef.current,
     editorGhostOverride: p.editorGhostOverride,
     editorTactileFx: p.editorTactileFx,
     editorDragGuides: p.editorDragGuides,
@@ -371,6 +379,9 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
   const handleSelectTable = useCallback((slot: TableSlot) => onClickTable(slot.slotIndex), [onClickTable]);
   const handleClickPass = useCallback((passIdx: number) => onClickPassSlot?.(passIdx), [onClickPassSlot]);
 
+  const editorCbsRef = useRef(p);
+  editorCbsRef.current = p;
+
   const expId = isExperimentalWorldThemeId(bonusThemeId) ? bonusThemeId : null;
   const effShape = customizationExtra?.roomShape ?? dioramaTheme.roomShape;
   const projectionEnv = useMemo(
@@ -380,22 +391,17 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       customLayout: customRoomLayout ?? null,
       customizationExtra: customizationExtra ?? null,
       topologyMeta: { roomShape: effShape, experimentalWorldId: expId },
+      svgToClientCoords,
       raycastPlaneAtClient: (cx: number, cy: number, ey: number) =>
         raycastPlaneRef.current?.(cx, cy, ey) ?? null,
-      onUpdatePropTransform: p.onEditorUpdatePropTransform,
-      onUpdateStaircase: p.onEditorUpdateStaircase,
-      onDragUndoGroupChange: p.onEditorDragUndoGroupChange,
+      onUpdatePropTransform: (...args: Parameters<NonNullable<World1Hybrid3DFloorProps['onEditorUpdatePropTransform']>>) =>
+        editorCbsRef.current.onEditorUpdatePropTransform?.(...args),
+      onUpdateStaircase: (...args: Parameters<NonNullable<World1Hybrid3DFloorProps['onEditorUpdateStaircase']>>) =>
+        editorCbsRef.current.onEditorUpdateStaircase?.(...args),
+      onDragUndoGroupChange: (active: boolean) =>
+        editorCbsRef.current.onEditorDragUndoGroupChange?.(active),
     }),
-    [
-      projectionRev,
-      customRoomLayout,
-      customizationExtra,
-      effShape,
-      expId,
-      p.onEditorUpdatePropTransform,
-      p.onEditorUpdateStaircase,
-      p.onEditorDragUndoGroupChange,
-    ]
+    [projectionRev, customRoomLayout, customizationExtra, effShape, expId, svgToClientCoords]
   );
 
   useWorld1EditorAnchorSync({
@@ -460,7 +466,7 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
           pendingDragRef={dragCtrl.pendingDragRef}
           suppressNextSvgClickRef={suppressNextSvgClickRef}
           hoveredHit={dragCtrl.hoveredHit}
-          hoveredWaitingMember={hoveredWaitingMember}
+          hoveredWaitingMember={hoveredWaitingMemberRef.current}
           setHoveredWaitingMember={setHoveredWaitingMember}
           isDraggingEditorTarget={editorDrag.isDraggingEditorTarget}
           handleEditorPointerMove={editorDrag.handleSvgPointerMove}
@@ -494,4 +500,4 @@ export const World1Hybrid3DFloor: React.FC<World1Hybrid3DFloorProps> = (rawProps
       </div>
     </div>
   );
-};
+});

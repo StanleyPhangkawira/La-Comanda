@@ -13,13 +13,18 @@ interface HighlightableSpanishTextProps {
   text: string;
   language?: 'es' | 'en';
   discoveredWordIds: string[];
+  discoveredWordSet?: ReadonlySet<string>;
   shiftNewWordIds?: string[];
+  shiftNewWordSet?: ReadonlySet<string>;
   suppressWordIds?: string[];
+  suppressWordSet?: ReadonlySet<string>;
   disableHints?: boolean;
   allowNewWordSpoilers?: boolean;
   hideGenderHint?: boolean;
   className?: string;
 }
+
+const EMPTY_STRING_LIST: string[] = [];
 
 function formatPartOfSpeech(item: VocabItem, hideGenderHint: boolean): string {
   if (hideGenderHint && item.wordType === 'noun') {
@@ -28,12 +33,15 @@ function formatPartOfSpeech(item: VocabItem, hideGenderHint: boolean): string {
   return item.partOfSpeechLabel;
 }
 
-export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> = ({
+export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> = React.memo(({
   text,
   language = 'es',
   discoveredWordIds,
-  shiftNewWordIds = [],
-  suppressWordIds = [],
+  discoveredWordSet,
+  shiftNewWordIds = EMPTY_STRING_LIST,
+  shiftNewWordSet,
+  suppressWordIds = EMPTY_STRING_LIST,
+  suppressWordSet,
   disableHints = false,
   allowNewWordSpoilers = true,
   hideGenderHint = false,
@@ -100,9 +108,18 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
     setPlaceBelow(wordRect.top - tipRect.height - 14 < bounds.top + 4);
   }, [openKey]);
 
-  const discSet = React.useMemo(() => new Set(discoveredWordIds), [discoveredWordIds]);
-  const shiftNewSet = React.useMemo(() => new Set(shiftNewWordIds), [shiftNewWordIds]);
-  const suppressSet = React.useMemo(() => new Set(suppressWordIds), [suppressWordIds]);
+  const discSet = React.useMemo(
+    () => discoveredWordSet ?? new Set(discoveredWordIds),
+    [discoveredWordSet, discoveredWordIds]
+  );
+  const shiftNewSet = React.useMemo(
+    () => shiftNewWordSet ?? new Set(shiftNewWordIds),
+    [shiftNewWordSet, shiftNewWordIds]
+  );
+  const suppressSet = React.useMemo(
+    () => suppressWordSet ?? new Set(suppressWordIds),
+    [suppressWordSet, suppressWordIds]
+  );
   const activeCourse = getActiveCourseId();
   const courseMeta = getActiveCourseMeta();
   const segments = React.useMemo(
@@ -212,4 +229,4 @@ export const HighlightableSpanishText: React.FC<HighlightableSpanishTextProps> =
       })}
     </span>
   );
-};
+});
