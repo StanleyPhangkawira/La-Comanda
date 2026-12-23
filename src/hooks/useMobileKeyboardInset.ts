@@ -48,31 +48,46 @@ export function computeEffectiveKeyboardInsetPx(): number {
 
 /**
  * Tracks mobile soft-keyboard occlusion across Web (`visualViewport` + `virtualKeyboard`)
- * and Capacitor Android (`la-comanda-ime-inset` native WindowInsets bridge), lifting the
- * vertical Order Ticket drawer by ONLY the exact pixels needed so the live answer blank
- * box (`answerBoxRef`) sits cleanly above the keyboard on any phone/keyboard height.
+ * and Capacitor Android (`la-comanda-ime-inset` native WindowInsets bridge), smoothly
+ * sliding ONLY the vertical Order Ticket drawer upward by the exact pixels needed so the
+ * live answer blank box (`answerBoxRef`) sits cleanly above the keyboard without shifting
+ * the 3D restaurant behind it.
  */
 export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetResult {
   const [keyboardInsetPx, setKeyboardInsetPx] = useState(0);
   const [liftPx, setLiftPx] = useState(0);
   const liftPxRef = useRef(0);
   const answerBoxRef = useRef<HTMLDivElement | null>(null);
+  const focusTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
     liftPxRef.current = liftPx;
   }, [liftPx]);
 
+  const clearFocusTimers = useCallback(() => {
+    for (const id of focusTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    focusTimersRef.current = [];
+  }, []);
+
+  const syncInset = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    // Prevent Android WebView from panning/lifting the whole viewport behind the drawer
+    if (window.scrollY !== 0 || window.scrollX !== 0) {
+      window.scrollTo(0, 0);
+    }
+    const next = computeEffectiveKeyboardInsetPx();
+    setKeyboardInsetPx((prev) => (prev === next ? prev : next));
+  }, []);
+
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
+      clearFocusTimers();
       setKeyboardInsetPx(0);
       setLiftPx(0);
       return;
     }
-
-    const syncInset = () => {
-      const next = computeEffectiveKeyboardInsetPx();
-      setKeyboardInsetPx((prev) => (prev === next ? prev : next));
-    };
 
     syncInset();
     const vv = window.visualViewport;
@@ -82,20 +97,20 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
     const vk = (navigator as NavigatorWithVirtualKeyboard)?.virtualKeyboard;
     vk?.addEventListener('geometrychange', syncInset);
 
-    const onNativeIme = () => syncInset();
-    window.addEventListener(NATIVE_IME_INSET_EVENT, onNativeIme);
+    window.addEventListener(NATIVE_IME_INSET_EVENT, syncInset);
     window.addEventListener('resize', syncInset);
 
     return () => {
+      clearFocusTimers();
       vv?.removeEventListener('resize', syncInset);
       vv?.removeEventListener('scroll', syncInset);
       vk?.removeEventListener('geometrychange', syncInset);
-      window.removeEventListener(NATIVE_IME_INSET_EVENT, onNativeIme);
+      window.removeEventListener(NATIVE_IME_INSET_EVENT, syncInset);
       window.removeEventListener('resize', syncInset);
     };
-  }, [enabled]);
+  }, [enabled, syncInset, clearFocusTimers]);
 
-  // Measure the live answer blank box and lift ONLY enough to clear the keyboard top edge
+  // Measure the live answer blank box immediately whenever keyboardInsetPx updates
   useEffect(() => {
     if (!enabled || keyboardInsetPx <= 0 || typeof window === 'undefined') {
       setLiftPx(0);
@@ -103,6 +118,9 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
     }
 
     const measureLift = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
       const box = answerBoxRef.current;
       if (!box) return;
       const rect = box.getBoundingClientRect();
@@ -110,31 +128,42 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
       const unliftedBottom = rect.bottom + liftPxRef.current;
       const visibleBottomY = window.innerHeight - keyboardInsetPx - KEYBOARD_CLEARANCE_PX;
       const needed = Math.max(0, Math.ceil(unliftedBottom - visibleBottomY));
-      // Never lift so far that the answer box itself goes above the top of the screen
       const unliftedTop = rect.top + liftPxRef.current;
       const maxSafeLift = Math.max(0, Math.floor(unliftedTop - 8));
       const clamped = Math.min(needed, maxSafeLift);
       setLiftPx((prev) => (prev === clamped ? prev : clamped));
     };
 
+    measureLift();
     const raf = window.requestAnimationFrame(measureLift);
-    const t1 = window.setTimeout(measureLift, 120);
+    const t1 = window.setTimeout(measureLift, 110);
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
     };
   }, [enabled, keyboardInsetPx]);
 
-  const handleInputFocus = useCallback((_e: React.FocusEvent<HTMLInputElement>) => {
-    // No forced scrollIntoView jump — drawer lift positions the answer box cleanly above IME
-  }, []);
+  // Poll inset immediately as the soft keyboard animates in on tap (before first letter is typed)
+  const handleInputFocus = useCallback(
+    (_e: React.FocusEvent<HTMLInputElement>) => {
+      if (typeof window === 'undefined') return;
+      clearFocusTimers();
+      syncInset();
+      for (const delay of [40, 110, 220, 360]) {
+        const tid = window.setTimeout(syncInset, delay);
+        focusTimersRef.current.push(tid);
+      }
+    },
+    [syncInset, clearFocusTimers]
+  );
 
-  const drawerKeyboardStyle: React.CSSProperties | undefined =
-    liftPx > 0
-      ? {
-          transform: `translateY(-${liftPx}px)`,
-        }
-      : undefined;
+  // Always provide a transform value when enabled so CSS transitions smoothly slide the book
+  const drawerKeyboardStyle: React.CSSProperties | undefined = enabled
+    ? {
+        transform: `translateY(-${liftPx}px)`,
+        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }
+    : undefined;
 
   return {
     keyboardInsetPx,

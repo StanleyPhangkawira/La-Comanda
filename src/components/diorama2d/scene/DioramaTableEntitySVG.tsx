@@ -18,6 +18,8 @@ import {
   getBarSpanCenterOffsetX,
   isCounterBarCompanion,
 } from '../../../engine/counterBarLogic';
+import { BISTRO_COLOR_THEMES } from '../../../engine/tableProgression';
+import { getSeatOffsetsForTableSlot } from '../../../engine/worldMechanics';
 
 export interface DioramaTableEntitySVGProps {
   slot: TableSlot;
@@ -154,6 +156,71 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
             cleanProgress={effectiveCleanProgress}
             hideClutter={true}
           />
+        </g>
+      )}
+
+      {/* Per-Chair Streak Bubbles (x2+) when inspecting an empty unlocked table */}
+      {!isBarCompanion && !party && isInspectedEmpty && !slot.isLocked && (
+        <g pointerEvents="none">
+          {getSeatOffsetsForTableSlot(slot).map((seat, sIdx) => {
+            const streak = slot.seatStreaks?.[sIdx] ?? 0;
+            const seatColor = slot.seatColors?.[sIdx] ?? null;
+            if (!seatColor || streak < 2) return null;
+            const theme = BISTRO_COLOR_THEMES[seatColor];
+            const topFill = theme?.clothHex ?? '#F7BA55';
+            const lipFill = theme?.trimHex ?? '#B45309';
+            const seatPt = proj.projectFloorAtHeight(
+              slot.x + seat.x,
+              slot.y + seat.y,
+              seatElevY + 18,
+              roomSize
+            );
+            const sx = (seatPt.x - p.x) * invScale;
+            const sy = (seatPt.y - p.y) * invScale;
+            return (
+              <g
+                key={sIdx}
+                transform={`translate(${sx.toFixed(1)}, ${sy.toFixed(1)})${isMobileLayout ? ' scale(1.08)' : ''}`}
+              >
+                <g className="animate-float-bubble">
+                  <rect x="-20" y="-12" width="40" height="24" rx="11" fill={lipFill} />
+                  <path d="M -5 11 L 0 17 L 5 11 Z" fill={lipFill} />
+                  <rect
+                    x="-20"
+                    y="-15"
+                    width="40"
+                    height="24"
+                    rx="11"
+                    fill={topFill}
+                    stroke="#2A1824"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M -5 8 L 0 14 L 5 8 Z"
+                    fill={topFill}
+                    stroke="#2A1824"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                  />
+                  <rect x="-18" y="-13" width="36" height="20" rx="9.5" fill={topFill} />
+                  <text
+                    x="0"
+                    y="1.5"
+                    textAnchor="middle"
+                    fill="#FFFDF7"
+                    stroke="#2A1824"
+                    strokeWidth="2.8"
+                    paintOrder="stroke"
+                    fontSize="13.5"
+                    fontWeight="900"
+                    fontFamily="JetBrains Mono, monospace"
+                  >
+                    {`x${streak}`}
+                  </text>
+                </g>
+              </g>
+            );
+          })}
         </g>
       )}
 

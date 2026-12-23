@@ -159,7 +159,7 @@ jobs:
             '                WebView webView = getBridge().getWebView();' \
             '                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);' \
             '                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);' \
-            '                webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);' \
+            '                webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);' \
             '            }' \
             '        } catch (Throwable ignored) {}' \
             '    }' \

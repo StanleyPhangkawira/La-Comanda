@@ -79,18 +79,14 @@ export function useShiftAudioLoops(params: UseShiftAudioLoopsParams) {
     document.addEventListener('pause', suspendAudio);
     document.addEventListener('resume', resumeAudio);
     window.addEventListener('pagehide', suspendAudio);
-    window.addEventListener('blur', suspendAudio);
     window.addEventListener('pageshow', resumeAudio);
-    window.addEventListener('focus', resumeAudio);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisChange);
       document.removeEventListener('pause', suspendAudio);
       document.removeEventListener('resume', resumeAudio);
       window.removeEventListener('pagehide', suspendAudio);
-      window.removeEventListener('blur', suspendAudio);
       window.removeEventListener('pageshow', resumeAudio);
-      window.removeEventListener('focus', resumeAudio);
       if (suspended) {
         Howler.mute(soundFX.isMuted);
       }
