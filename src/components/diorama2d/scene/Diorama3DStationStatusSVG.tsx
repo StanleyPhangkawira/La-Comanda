@@ -35,7 +35,7 @@ interface Diorama3DStationStatusSVGProps {
  * Clean, visual-first workstation progress bars, ready glows, active countdown badges,
  * and ringing phone sound-wave pulses projected directly onto 3D workstations in 3D mode.
  */
-export const Diorama3DStationStatusSVG: React.FC<Diorama3DStationStatusSVGProps> = ({
+export const Diorama3DStationStatusSVG: React.FC<Diorama3DStationStatusSVGProps> = React.memo(({
   roomSize,
   hasDrinkCooler,
   coolerReady,
@@ -342,4 +342,4 @@ export const Diorama3DStationStatusSVG: React.FC<Diorama3DStationStatusSVGProps>
       )}
     </g>
   );
-};
+});

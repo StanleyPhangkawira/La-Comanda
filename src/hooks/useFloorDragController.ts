@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CookingTicket, CustomerParty, SeatedCustomer, TableSlot } from '../types/game';
 import { DragState, DrinkTarget, DropHitTarget } from '../components/floor/floorCoords';
 import { findFloorDropTarget, getDragStateElevationY, setDragStateElevationY } from './dragFeedbackHelpers';
@@ -88,7 +88,6 @@ export function useFloorDragController({
   const dragCommitRafRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const pendingDragRef = useRef<PendingDrag | null>(null);
-  const [hoveredWaitingMember, setHoveredWaitingMember] = useState<{ partyId: string; memberIdx: number } | null>(null);
 
   const {
     hoverSeatSparkles,
@@ -275,7 +274,6 @@ export function useFloorDragController({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
-      setHoveredWaitingMember(null);
       pendingDragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, kind: 'PARTY', party };
     },
     [isStartingPeriod, electricityOutage]
@@ -321,17 +319,19 @@ export function useFloorDragController({
     [electricityOutage]
   );
 
-  const hoveredHit = dragState
-    ? getDropTargetAt(dragState.svgX, dragState.svgY, getDragStateElevationY(dragState))
-    : null;
+  const hoveredHit = useMemo(
+    () =>
+      dragState
+        ? getDropTargetAt(dragState.svgX, dragState.svgY, getDragStateElevationY(dragState))
+        : null,
+    [dragState, getDropTargetAt]
+  );
 
   return {
     dragState,
     dragStateRef,
     pendingDragRef,
     hoveredHit,
-    hoveredWaitingMember,
-    setHoveredWaitingMember,
     hoverSeatSparkles,
     wrongTableHints,
     handlePointerMoveEvent,

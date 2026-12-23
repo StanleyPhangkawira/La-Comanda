@@ -1,44 +1,34 @@
-import React, { useId } from 'react';
+import React from 'react';
 
 export type WorkstationUpgradeKind = 'CHEF' | 'COOLER' | 'PODIUM' | 'VINYL';
 
-export const GreenUpgradeArrow: React.FC<{ x?: number; y?: number; scale?: number }> = ({
+export const GreenUpgradeArrow: React.FC<{ x?: number; y?: number; scale?: number }> = React.memo(({
   x = 0,
   y = 0,
   scale = 1,
-}) => {
-  const uid = useId().replace(/:/g, '');
-  return (
-    <g transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
-      <defs>
-        <linearGradient id={`upArrGrad_${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#D9F99D" />
-          <stop offset="45%" stopColor="#4ADE80" />
-          <stop offset="100%" stopColor="#15803D" />
-        </linearGradient>
-      </defs>
-      <g className="animate-drink-pulse">
-        <path
-          d="M 0 -22 L 16 -5 L 8 -5 L 8 12 L -8 12 L -8 -5 L -16 -5 Z"
-          fill="#4ADE80"
-          opacity="0.34"
-        />
-        <path
-          d="M 0 -18.5 L 13.5 -4.5 L 6.2 -4.5 L 6.2 9.5 L -6.2 9.5 L -6.2 -4.5 L -13.5 -4.5 Z"
-          fill={`url(#upArrGrad_${uid})`}
-          stroke="#14532D"
-          strokeWidth="2.8"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M 0 -15 L 9 -6 L 4 -6 L 4 6.5 L -1.5 6.5 L -1.5 -6 L -8.5 -6 Z"
-          fill="#ECFCCB"
-          opacity="0.52"
-        />
-      </g>
+}) => (
+  <g transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
+    <g className="animate-drink-pulse">
+      <path
+        d="M 0 -22 L 16 -5 L 8 -5 L 8 12 L -8 12 L -8 -5 L -16 -5 Z"
+        fill="#4ADE80"
+        opacity="0.34"
+      />
+      <path
+        d="M 0 -18.5 L 13.5 -4.5 L 6.2 -4.5 L 6.2 9.5 L -6.2 9.5 L -6.2 -4.5 L -13.5 -4.5 Z"
+        fill="url(#upArrGrad_shared)"
+        stroke="#14532D"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 0 -15 L 9 -6 L 4 -6 L 4 6.5 L -1.5 6.5 L -1.5 -6 L -8.5 -6 Z"
+        fill="#ECFCCB"
+        opacity="0.52"
+      />
     </g>
-  );
-};
+  </g>
+));
 
 const WorkstationIconGlyph: React.FC<{
   kind: WorkstationUpgradeKind;
@@ -168,7 +158,7 @@ function resolvePopoverPlacement(x: number, y: number): {
  * starts as a compact icon bubble (warm gold + green arrow if affordable, greyed out
  * but still clickable if not), opening a smartly positioned inline tier-bar + buy popover.
  */
-export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps> = ({
+export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps> = React.memo(({
   kind,
   x,
   y,
@@ -355,4 +345,4 @@ export const WorkstationUpgradeBubbleSVG: React.FC<WorkstationUpgradeBubbleProps
       )}
     </g>
   );
-};
+});

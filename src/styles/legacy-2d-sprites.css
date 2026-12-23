@@ -1,0 +1,528 @@
+/* Legacy 2D sprite & character animations (retained for retired 2D renderers & menu previews) */
+
+@keyframes voxelBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes voxelWave {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-18deg);
+  }
+}
+
+@keyframes voxelBlink {
+  0%, 44%, 48%, 92%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  46%, 94% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes angryJitter {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-1.2px, 0.5px); }
+  50% { transform: translate(1.2px, -0.5px); }
+  75% { transform: translate(-0.8px, -0.5px); }
+}
+
+@keyframes hoverHandWave {
+  0% {
+    transform: translateY(3px) rotate(12deg);
+  }
+  28% {
+    transform: translateY(0px) rotate(-14deg);
+  }
+  56% {
+    transform: translateY(-1px) rotate(10deg);
+  }
+  80% {
+    transform: translateY(0px) rotate(-12deg);
+  }
+  100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+}
+
+@keyframes stylistWaveArm {
+  0%, 100% {
+    transform: rotate(-12deg);
+  }
+  25% {
+    transform: rotate(-42deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+  75% {
+    transform: rotate(-44deg);
+  }
+}
+
+@keyframes stylistProudJump {
+  0% {
+    transform: translateY(2px) scale(0.97);
+  }
+  28% {
+    transform: translateY(-13px) scale(1.05);
+  }
+  52% {
+    transform: translateY(-2px) scale(0.99);
+  }
+  74% {
+    transform: translateY(-9px) scale(1.03);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes seatedHeadIdle {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-0.7px) rotate(1.5deg);
+  }
+  70% {
+    transform: translateY(0.3px) rotate(-1.2deg);
+  }
+}
+
+@keyframes serverWalkStep {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  25% {
+    transform: translateY(-1.2px);
+  }
+  50% {
+    transform: translateY(0.4px);
+  }
+  75% {
+    transform: translateY(-1.2px);
+  }
+}
+
+@keyframes serverIdleBreath {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-0.9px);
+  }
+}
+
+@keyframes walkArmSwingAlt {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes serverWalkBounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes serverCleanBody {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(-2px, 1.5px) rotate(-3.5deg);
+  }
+  50% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  75% {
+    transform: translate(2px, 1.5px) rotate(3.5deg);
+  }
+}
+
+@keyframes serverCleanWipe {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(-18deg);
+  }
+  50% {
+    transform: translate(7px, -2px) rotate(20deg);
+  }
+}
+
+@keyframes walkStrideA {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(4px, -2.5px) rotate(-14deg);
+  }
+  75% {
+    transform: translate(-4px, 0.5px) rotate(14deg);
+  }
+}
+
+@keyframes walkStrideB {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(-4px, 0.5px) rotate(14deg);
+  }
+  75% {
+    transform: translate(4px, -2.5px) rotate(-14deg);
+  }
+}
+
+@keyframes walkVertStrideA {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  25% {
+    transform: translateY(-3.5px) scaleY(0.92);
+  }
+  75% {
+    transform: translateY(1.5px) scaleY(1.04);
+  }
+}
+
+@keyframes walkVertStrideB {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  25% {
+    transform: translateY(1.5px) scaleY(1.04);
+  }
+  75% {
+    transform: translateY(-3.5px) scaleY(0.92);
+  }
+}
+
+@keyframes walkArmSwing {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(12deg);
+  }
+  75% {
+    transform: rotate(-12deg);
+  }
+}
+
+@keyframes readingMenuTilt {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  30% {
+    transform: translateY(1.2px) rotate(-3deg);
+  }
+  65% {
+    transform: translateY(-0.5px) rotate(2.5deg);
+  }
+}
+
+@keyframes readingHeadNod {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  45% {
+    transform: translateY(1.5px) rotate(3deg);
+  }
+  80% {
+    transform: translateY(0.5px) rotate(-1.5deg);
+  }
+}
+
+@keyframes eatingArmLift {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(8deg);
+  }
+  38% {
+    transform: translate(-1.5px, -7px) rotate(-30deg);
+  }
+  56% {
+    transform: translate(-1.5px, -8px) rotate(-34deg);
+  }
+  86% {
+    transform: translate(1px, 1px) rotate(10deg);
+  }
+}
+
+@keyframes eatingChewHead {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  30% {
+    transform: translateY(1.2px) scaleY(0.96);
+  }
+  52% {
+    transform: translateY(-1px) scaleY(1.02);
+  }
+  75% {
+    transform: translateY(1px) scaleY(0.97);
+  }
+}
+
+@keyframes eatingMouthChew {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1.25);
+  }
+}
+
+@keyframes happyJump {
+  0%, 100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  18% {
+    transform: translateY(2px) scaleY(0.94);
+  }
+  42% {
+    transform: translateY(-11px) scaleY(1.04);
+  }
+  64% {
+    transform: translateY(0px) scaleY(0.95);
+  }
+  82% {
+    transform: translateY(-7px) scaleY(1.03);
+  }
+}
+
+@keyframes happyArmLift {
+  0%, 100% {
+    transform: translate(1px, -7px) rotate(-52deg);
+  }
+  50% {
+    transform: translate(2px, -10px) rotate(-72deg);
+  }
+}
+
+@keyframes happyArmLiftFront {
+  0%, 100% {
+    transform: translateY(-4px) rotate(12deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(24deg);
+  }
+}
+
+@keyframes chefCookBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-2.2px) rotate(-1.8deg);
+  }
+  75% {
+    transform: translateY(1px) rotate(1.8deg);
+  }
+}
+
+@keyframes chefStirArm {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(-8deg);
+  }
+  35% {
+    transform: translate(3px, -2.5px) rotate(16deg);
+  }
+  70% {
+    transform: translate(-2px, 1px) rotate(-18deg);
+  }
+}
+
+.animate-voxel-bob {
+  animation: voxelBob 2.2s ease-in-out infinite;
+}
+
+.animate-voxel-wave {
+  animation: voxelWave 0.9s ease-in-out infinite;
+}
+
+.animate-voxel-blink {
+  animation: voxelBlink 4.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-angry-jitter {
+  animation: angryJitter 0.35s ease-in-out infinite;
+}
+
+.animate-stylist-wave {
+  animation: stylistWaveArm 0.88s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 78% 88%;
+}
+
+.animate-stylist-proud-jump {
+  animation: stylistProudJump 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-hover-hand {
+  animation: hoverHandWave 0.72s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-seated-head-idle {
+  animation: seatedHeadIdle 2.9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-server-walk-step {
+  animation: serverWalkStep 0.34s ease-in-out infinite;
+}
+
+.animate-server-idle-breath {
+  animation: serverIdleBreath 2.6s ease-in-out infinite;
+}
+
+.animate-server-walk-bounce {
+  animation: serverWalkBounce 0.32s ease-in-out infinite;
+}
+
+.animate-server-clean-body {
+  animation: serverCleanBody 0.42s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-server-clean-wipe {
+  animation: serverCleanWipe 0.28s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.animate-stride-a {
+  animation: walkStrideA 0.34s ease-in-out infinite;
+}
+
+.animate-stride-b {
+  animation: walkStrideB 0.34s ease-in-out infinite;
+}
+
+.animate-vert-stride-a {
+  animation: walkVertStrideA 0.34s ease-in-out infinite;
+}
+
+.animate-vert-stride-b {
+  animation: walkVertStrideB 0.34s ease-in-out infinite;
+}
+
+.animate-arm-swing {
+  animation: walkArmSwing 0.34s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.animate-arm-swing-alt {
+  animation: walkArmSwingAlt 0.34s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: top center;
+}
+
+.animate-reading-menu {
+  animation: readingMenuTilt 1.9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-reading-head {
+  animation: readingHeadNod 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-eating-arm {
+  animation: eatingArmLift 1.05s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+}
+
+.animate-eating-head {
+  animation: eatingChewHead 0.55s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-eating-mouth {
+  animation: eatingMouthChew 0.55s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.animate-happy-jump {
+  animation: happyJump 0.52s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-happy-arm {
+  animation: happyArmLift 0.42s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 0% 50%;
+}
+
+.animate-happy-arm-front {
+  animation: happyArmLiftFront 0.42s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-chef-cook-bob {
+  animation: chefCookBob 0.72s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.animate-chef-stir {
+  animation: chefStirArm 0.58s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center top;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-voxel-bob,
+  .animate-voxel-wave,
+  .animate-voxel-blink,
+  .animate-angry-jitter,
+  .animate-chef-cook-bob,
+  .animate-chef-stir,
+  .animate-happy-jump,
+  .animate-happy-arm,
+  .animate-happy-arm-front,
+  .animate-server-clean-body,
+  .animate-server-clean-wipe,
+  .animate-hover-hand,
+  .animate-seated-head-idle,
+  .animate-server-walk-step,
+  .animate-server-idle-breath,
+  .animate-arm-swing-alt,
+  .animate-stylist-wave,
+  .animate-stylist-proud-jump {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

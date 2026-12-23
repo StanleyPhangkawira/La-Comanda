@@ -80,7 +80,7 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
             return (
               <div
                 key={item.id}
-                className="snap-start rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1C0E16,inset_0_2px_6px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-1.5 desktop:gap-2 min-h-0"
+                className="cozy-contain-card snap-start rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1C0E16,inset_0_2px_6px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-1.5 desktop:gap-2 min-h-0"
               >
                 <div className="flex items-center justify-between text-[11px] desktop:text-xs font-mono">
                   <span>
@@ -114,7 +114,7 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
                   onSelectWord(item.id);
                 }
               }}
-              className="snap-start text-left rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] hover:brightness-[1.02] active:translate-y-[2px] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 desktop:gap-2.5 min-h-0 cursor-pointer transition-all"
+              className="cozy-contain-card snap-start text-left rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] hover:brightness-[1.02] active:translate-y-[2px] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 desktop:gap-2.5 min-h-0 cursor-pointer transition-transform"
             >
               <div className="min-h-0 w-full">
                 <div className="flex items-center justify-between gap-1.5 text-[10px] desktop:text-[11px] font-mono font-semibold text-[#694656]">

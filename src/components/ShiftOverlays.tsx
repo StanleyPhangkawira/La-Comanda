@@ -64,7 +64,7 @@ interface ShiftOverlaysProps {
   onEnablePracticeMode?: () => void;
 }
 
-export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
+export const ShiftOverlays: React.FC<ShiftOverlaysProps> = React.memo(({
   shiftStatus,
   customSession,
   currentLevel,
@@ -118,9 +118,15 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
     : `${shiftPrefix}: ${currentLevel.title}`;
 
   const readyQuestCount =
-    progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
-    progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
-    (progress.quests.weekly && !progress.quests.weekly.claimed && progress.quests.weekly.progress >= progress.quests.weekly.target ? 1 : 0);
+    shiftStatus === 'PLAYING'
+      ? 0
+      : progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
+        progress.quests.daily.filter((q) => !q.claimed && q.progress >= q.target).length +
+        (progress.quests.weekly &&
+        !progress.quests.weekly.claimed &&
+        progress.quests.weekly.progress >= progress.quests.weekly.target
+          ? 1
+          : 0);
 
   useEffect(() => {
     if (shiftStatus === 'PLAYING') {
@@ -408,7 +414,7 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
         />
       )}
 
-      {onUpdateProgress && (
+      {onUpdateProgress && showQuestsModal && (
         <QuestsModal
           isOpen={showQuestsModal}
           progress={progress}
@@ -418,4 +424,4 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
       )}
     </>
   );
-};
+});

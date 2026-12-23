@@ -4,8 +4,10 @@ import { CustomPracticeSession, StarDifficulty, TipJarSkinId } from '../types/ga
 import { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import { ShiftTipJarHud } from './ShiftTipJarHud';
 import { GameArtIcon } from '../utils/customGameAssets';
+import { useIsMobileViewport } from '../utils/mobileViewport';
 
 interface ShiftHudConsoleProps {
+  isMobileViewport?: boolean;
   hasIncomingCustomers: boolean;
   customersServed: number;
   dailyTotalParties: number;
@@ -68,12 +70,12 @@ const GoalProgressBar: React.FC<GoalProgressBarProps> = ({
       }`}
     >
       <div
-        className={`relative h-full rounded-full overflow-hidden transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative h-full w-full rounded-full overflow-hidden origin-left transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           isExpertAchieved
             ? 'bg-gradient-to-r from-[#E59826] via-[#F7BA55] to-[#FEF3C7] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.65),0_0_8px_rgba(253,230,138,0.5)]'
             : 'bg-gradient-to-r from-[#288B73] via-[#45C7AE] to-[#99F6E4] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.5)]'
         } ${isFilling ? 'goal-bar-fill-pulse' : ''}`}
-        style={{ width: `${clampedPct}%` }}
+        style={{ transform: `scaleX(${(clampedPct / 100).toFixed(4)})` }}
       >
         {/* Continuous flowing liquid stripes */}
         {hasFill && (
@@ -118,6 +120,7 @@ const GoalProgressBar: React.FC<GoalProgressBarProps> = ({
 };
 
 export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
+  isMobileViewport: isMobileViewportProp,
   hasIncomingCustomers,
   customersServed,
   dailyTotalParties,
@@ -140,6 +143,8 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
   onUseCalmBell,
   isPracticeMode = false,
 }) => {
+  const detectedMobile = useIsMobileViewport();
+  const isMobile = isMobileViewportProp ?? detectedMobile;
   const clampedProgress = Math.max(0, Math.min(100, expertProgressPct));
   const prevProgressRef = useRef(clampedProgress);
   const [fillSurgeKey, setFillSurgeKey] = useState(0);
@@ -156,10 +161,11 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
     }
   }, [clampedProgress]);
 
-  return (
-    <>
-      {/* MOBILE TOP-LEFT HUD POD: SHRUNKEN OPEN/CLOSED + ANGRY STRIKES */}
-      <div className="flex desktop:hidden fixed top-1.5 left-2 z-[28] pointer-events-auto">
+  if (isMobile) {
+    return (
+      <>
+        {/* MOBILE TOP-LEFT HUD POD: SHRUNKEN OPEN/CLOSED + ANGRY STRIKES */}
+        <div className="flex fixed top-1.5 left-2 z-[28] pointer-events-auto cozy-contain-hud">
         <div className="cozy-slab-plum rounded-xl px-1.5 py-0.5 flex flex-col gap-0.5 min-w-[96px]">
           <div className="flex items-center justify-between gap-1.5 w-full">
             <span
@@ -228,7 +234,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
       </div>
 
       {/* MOBILE TOP-RIGHT HUD CLUSTER: LARGE TIP JAR + MONEY BANK + PAUSE */}
-      <div className="flex desktop:hidden fixed top-2 right-2 z-[28] items-center gap-1.5 pointer-events-auto">
+      <div className="flex fixed top-2 right-2 z-[28] items-center gap-1.5 pointer-events-auto cozy-contain-hud">
         <div className="relative flex items-center">
           <div className="relative z-[2] -mr-5 -my-3">
             <ShiftTipJarHud shiftTipsEarned={shiftTipsEarned} compact skinId={tipJarSkinId} />
@@ -302,9 +308,12 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
           )}
         </button>
       </div>
+      </>
+    );
+  }
 
-      {/* COZY BISTRO BOTTOM-CENTER IN-GAME HUD CONSOLE (Desktop Only) */}
-      <div className="hidden desktop:flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-[28] items-end gap-2 px-2 pointer-events-auto">
+  return (
+    <div className="flex fixed bottom-2.5 left-1/2 -translate-x-1/2 z-[28] items-end gap-2 px-2 pointer-events-auto cozy-contain-hud">
         <div className="cozy-slab-plum rounded-2xl px-3 py-1.5 flex flex-col items-center gap-1 min-w-[134px]">
           <div className="flex items-center gap-2 w-full justify-between">
             <span
@@ -465,6 +474,5 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
           </div>
         </div>
       </div>
-    </>
   );
 });

@@ -8,6 +8,7 @@ import {
   importProgressJson,
 } from '../utils/progressStorage';
 import { copyTextReliable, exportBackupReliable } from '../utils/mobileBackupTransfer';
+import { useIsMobileViewport } from '../utils/mobileViewport';
 import { MainMenuMobileView } from './menu/MainMenuMobileView';
 import { MainMenuDesktopView, MainMenuPaceOption } from './menu/MainMenuDesktopView';
 import { MainMenuSettingsModal } from './menu/MainMenuSettingsModal';
@@ -85,6 +86,7 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
   const [isPlaytestOpen, setIsPlaytestOpen] = useState(false);
   const [isQuestsOpen, setIsQuestsOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isMobileViewport = useIsMobileViewport();
 
   const readyQuestCount =
     progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
@@ -167,60 +169,61 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         onChange={handleImportFileChange}
       />
 
-      {/* MOBILE MAIN MENU VIEW */}
-      <MainMenuMobileView
-        activeCourse={activeCourse}
-        onSelectCourse={onSelectCourse}
-        progress={progress}
-        playableLevel={playableLevel}
-        activeWorldNumber={activeWorld.worldNumber}
-        totalStars={totalStars}
-        maxStars={maxStars}
-        clearedCount={clearedCount}
-        selectedDifficulty={selectedDifficulty}
-        paceOptions={PACE_OPTIONS}
-        isMusicMuted={isMusicMuted}
-        isSfxMuted={isSfxMuted}
-        readyQuestCount={readyQuestCount}
-        onOpenQuests={() => setIsQuestsOpen(true)}
-        onSelectDifficulty={onSelectDifficulty}
-        onStartPlayableShift={onStartPlayableShift}
-        onOpenServiceMap={onOpenServiceMap}
-        onOpenStudyHub={onOpenStudyHub}
-        onToggleMusicMute={onToggleMusicMute}
-        onToggleSfxMute={onToggleSfxMute}
-        onOpenMobileSettings={() => setIsSettingsOpen(true)}
-      />
-
-      {/* DESKTOP MODERN GAME TITLE SCREEN */}
-      <MainMenuDesktopView
-        activeCourse={activeCourse}
-        onSelectCourse={onSelectCourse}
-        progress={progress}
-        playableLevel={playableLevel}
-        activeWorldNumber={activeWorld.worldNumber}
-        activeWorldTitle={activeWorld.title}
-        totalStars={totalStars}
-        maxStars={maxStars}
-        clearedCount={clearedCount}
-        selectedDifficulty={selectedDifficulty}
-        paceOptions={PACE_OPTIONS}
-        isMusicMuted={isMusicMuted}
-        isSfxMuted={isSfxMuted}
-        playtestMode={playtestMode}
-        unlockAllLevels={unlockAllLevels}
-        backupFeedback={backupFeedback}
-        readyQuestCount={readyQuestCount}
-        onOpenQuests={() => setIsQuestsOpen(true)}
-        onSelectDifficulty={onSelectDifficulty}
-        onStartPlayableShift={onStartPlayableShift}
-        onOpenServiceMap={onOpenServiceMap}
-        onOpenStudyHub={onOpenStudyHub}
-        onToggleMusicMute={onToggleMusicMute}
-        onToggleSfxMute={onToggleSfxMute}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenPlaytest={() => setIsPlaytestOpen(true)}
-      />
+      {/* SINGLE-MOUNT VIEWPORT MAIN MENU (prevents duplicate backdrop decodes & parallax loops) */}
+      {isMobileViewport ? (
+        <MainMenuMobileView
+          activeCourse={activeCourse}
+          onSelectCourse={onSelectCourse}
+          progress={progress}
+          playableLevel={playableLevel}
+          activeWorldNumber={activeWorld.worldNumber}
+          totalStars={totalStars}
+          maxStars={maxStars}
+          clearedCount={clearedCount}
+          selectedDifficulty={selectedDifficulty}
+          paceOptions={PACE_OPTIONS}
+          isMusicMuted={isMusicMuted}
+          isSfxMuted={isSfxMuted}
+          readyQuestCount={readyQuestCount}
+          onOpenQuests={() => setIsQuestsOpen(true)}
+          onSelectDifficulty={onSelectDifficulty}
+          onStartPlayableShift={onStartPlayableShift}
+          onOpenServiceMap={onOpenServiceMap}
+          onOpenStudyHub={onOpenStudyHub}
+          onToggleMusicMute={onToggleMusicMute}
+          onToggleSfxMute={onToggleSfxMute}
+          onOpenMobileSettings={() => setIsSettingsOpen(true)}
+        />
+      ) : (
+        <MainMenuDesktopView
+          activeCourse={activeCourse}
+          onSelectCourse={onSelectCourse}
+          progress={progress}
+          playableLevel={playableLevel}
+          activeWorldNumber={activeWorld.worldNumber}
+          activeWorldTitle={activeWorld.title}
+          totalStars={totalStars}
+          maxStars={maxStars}
+          clearedCount={clearedCount}
+          selectedDifficulty={selectedDifficulty}
+          paceOptions={PACE_OPTIONS}
+          isMusicMuted={isMusicMuted}
+          isSfxMuted={isSfxMuted}
+          playtestMode={playtestMode}
+          unlockAllLevels={unlockAllLevels}
+          backupFeedback={backupFeedback}
+          readyQuestCount={readyQuestCount}
+          onOpenQuests={() => setIsQuestsOpen(true)}
+          onSelectDifficulty={onSelectDifficulty}
+          onStartPlayableShift={onStartPlayableShift}
+          onOpenServiceMap={onOpenServiceMap}
+          onOpenStudyHub={onOpenStudyHub}
+          onToggleMusicMute={onToggleMusicMute}
+          onToggleSfxMute={onToggleSfxMute}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenPlaytest={() => setIsPlaytestOpen(true)}
+        />
+      )}
 
       {/* Shared Audio & Save Settings Modal (Desktop & Mobile) */}
       {isSettingsOpen && (

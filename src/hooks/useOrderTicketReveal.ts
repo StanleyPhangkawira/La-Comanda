@@ -12,7 +12,7 @@ import { soundFX } from '../utils/sound';
 export interface UseOrderTicketRevealParams {
   feedbackBanner: FeedbackBannerState | null;
   setFeedbackBanner: React.Dispatch<React.SetStateAction<FeedbackBannerState | null>>;
-  setShowCluelessConfirm: React.Dispatch<React.SetStateAction<boolean>>;
+  setShowCluelessConfirm?: React.Dispatch<React.SetStateAction<boolean>>;
   activeTicketQuestion: TicketQuestion | null;
   activeBlankIdx: number;
   activeMenuSource: 'TABLE' | 'PHONE' | null;
@@ -73,7 +73,7 @@ export function useOrderTicketReveal({
       }
     }
     soundFX.playRevealAnswer();
-    setShowCluelessConfirm(false);
+    setShowCluelessConfirm?.(false);
     setFeedbackBanner((prev) => (prev ? { ...prev, revealed: true } : prev));
   }, [
     feedbackBanner,
@@ -91,12 +91,12 @@ export function useOrderTicketReveal({
     if (!isPracticeMode) {
       if (mode === 'TOKEN') {
         if (revealTokens <= 0 || !onSpendRevealToken?.()) {
-          setShowCluelessConfirm(false);
+          setShowCluelessConfirm?.(false);
           return;
         }
       } else {
         if (scoreRef.current < REVEAL_ANSWER_COST) {
-          setShowCluelessConfirm(false);
+          setShowCluelessConfirm?.(false);
           return;
         }
         scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
@@ -152,7 +152,7 @@ export function useOrderTicketReveal({
       commitFloorState({ ...prev, slots: nextSlots });
     }
 
-    setShowCluelessConfirm(false);
+    setShowCluelessConfirm?.(false);
     setFeedbackBanner({
       type: 'ERROR',
       message: isPracticeMode

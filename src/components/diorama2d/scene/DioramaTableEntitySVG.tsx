@@ -72,9 +72,10 @@ const DioramaTableEntitySVGInner: React.FC<DioramaTableEntitySVGProps> = ({
     floorElevY !== 0
       ? proj.projectFloorAtHeight(slot.x, slot.y, floorElevY, roomSize)
       : proj.projectFloor(slot.x, slot.y, roomSize);
-  const projectLocal = tablePerspective
-    ? proj.createTableLocalProjector(slot.x, slot.y, p, roomSize)
-    : undefined;
+  const projectLocal =
+    !hide2DCharacterDragGhosts && tablePerspective && st.animatedPreviewEntries.length > 0
+      ? proj.createTableLocalProjector(slot.x, slot.y, p, roomSize)
+      : undefined;
 
   const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
   const isBarCompanion = isCounterBarCompanion(slot);

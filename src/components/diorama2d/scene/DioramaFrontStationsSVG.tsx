@@ -42,6 +42,11 @@ const SimpleStationHitbox: React.FC<SimpleStationHitboxProps> = ({
   </g>
 );
 
+const VINYL_HIT_RECT = { x: -48, y: -28, width: 96, height: 64 };
+const PACKAGING_HIT_RECT = { x: -64, y: -26, width: 128, height: 60 };
+const PHONE_HIT_RECT = { x: -52, y: -28, width: 104, height: 62 };
+const PODIUM_HIT_RECT = { x: -40, y: -34, width: 80, height: 66 };
+
 export const DioramaVinylStationItemSVG: React.FC<{
   vinylPt: ProjectedPoint;
   vinylWalkX: number;
@@ -58,7 +63,7 @@ export const DioramaVinylStationItemSVG: React.FC<{
     isStartingPeriod={isStartingPeriod}
     onClick={onClickVinyl}
     onSelectWalkTarget={onSelectWalkTarget}
-    rect={{ x: -48, y: -28, width: 96, height: 64 }}
+    rect={VINYL_HIT_RECT}
   />
 ));
 
@@ -89,7 +94,7 @@ export const DioramaPackagingStationItemSVG: React.FC<{
     isStartingPeriod={isStartingPeriod}
     onClick={onClickPackaging}
     onSelectWalkTarget={onSelectWalkTarget}
-    rect={{ x: -64, y: -26, width: 128, height: 60 }}
+    rect={PACKAGING_HIT_RECT}
   >
     {(isValidPackagingTarget || isHoveredPackagingTarget) && (
       <rect
@@ -125,7 +130,7 @@ export const DioramaPhoneStationItemSVG: React.FC<{
     isStartingPeriod={isStartingPeriod}
     onClick={onClickPhone}
     onSelectWalkTarget={onSelectWalkTarget}
-    rect={{ x: -52, y: -28, width: 104, height: 62 }}
+    rect={PHONE_HIT_RECT}
   />
 ));
 
@@ -145,7 +150,7 @@ export const DioramaDoorAndPodiumSVG: React.FC<{
       isStartingPeriod={isStartingPeriod}
       onClick={onClickPodium}
       onSelectWalkTarget={onSelectWalkTarget}
-      rect={{ x: -40, y: -34, width: 80, height: 66 }}
+      rect={PODIUM_HIT_RECT}
     />
   ) : null
 );

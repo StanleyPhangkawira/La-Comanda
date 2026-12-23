@@ -127,8 +127,6 @@ export const PlaytestStudioStageArea: React.FC<PlaytestStudioStageAreaProps> = (
             feedbackBanner={ticketController.feedbackBanner}
             score={ptScore}
             tipsBalance={ptTips}
-            showCluelessConfirm={ticketController.showCluelessConfirm}
-            setShowCluelessConfirm={ticketController.setShowCluelessConfirm}
             discoveredWordIds={progressSnapshot.discoveredWordIds}
             currentShiftNewWordIds={[]}
             suppressedHintWordIds={[]}
@@ -137,14 +135,10 @@ export const PlaytestStudioStageArea: React.FC<PlaytestStudioStageAreaProps> = (
             isAlmanacDrill={false}
             hideNounGenderHints={false}
             shiftHasNewMaterial={false}
-            clozeInput={ticketController.clozeInput}
-            setClozeInput={ticketController.setClozeInput}
-            clozeInputRef={ticketController.clozeInputRef}
-            selectedScrambleIndices={ticketController.selectedScrambleIndices}
-            setSelectedScrambleIndices={ticketController.setSelectedScrambleIndices}
             activeBlankIdx={ticketController.activeBlankIdx}
             filledBlanks={ticketController.filledBlanks}
-            pressedChoiceIdx={ticketController.pressedChoiceIdx}
+            draftResetNonce={ticketController.draftResetNonce}
+            clozeRefocusNonce={ticketController.clozeRefocusNonce}
             onCloseMenu={() => {
               soundFX.playMenuClose();
               setSelectedSlotIndex(null);
@@ -154,7 +148,6 @@ export const PlaytestStudioStageArea: React.FC<PlaytestStudioStageAreaProps> = (
             onRevealWrongAnswer={ticketController.handleRevealWrongAnswer}
             onConfirmCluelessReveal={ticketController.handleCluelessReveal}
             onAnswerSubmit={ticketController.handleAnswerSubmit}
-            onInsertAccent={ticketController.handleInsertAccent}
             onPlayTileTap={() => soundFX.playUiClick()}
           />
         )}

@@ -1,0 +1,157 @@
+/* Active HUD, Menu, Price Tag & Objective Animations (GPU-composited transform/opacity) */
+
+@keyframes radialMenuPop {
+  0% { opacity: 0; scale: 0.45; }
+  70% { opacity: 1; scale: 1.08; }
+  100% { opacity: 1; scale: 1; }
+}
+
+@keyframes shakePenalty {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-9px); }
+  30% { transform: translateX(9px); }
+  45% { transform: translateX(-6px); }
+  60% { transform: translateX(6px); }
+  75% { transform: translateX(-3px); }
+  90% { transform: translateX(3px); }
+}
+
+@keyframes customerPop {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.85); }
+  70% { opacity: 1; transform: translateY(2px) scale(1.03); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes almanacBookPop {
+  0% { opacity: 0; transform: translateY(24px) scale(0.82); }
+  18% { opacity: 1; transform: translateY(-4px) scale(1.06); }
+  30%, 82% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(16px) scale(0.9); }
+}
+
+@keyframes wordJumpToBook {
+  0% { opacity: 0; transform: translate3d(42px, -96px, 0) scale(1.1); }
+  25% { opacity: 1; transform: translate3d(18px, -118px, 0) scale(1.04); }
+  78% { opacity: 1; transform: translate3d(0px, -12px, 0) scale(0.86); }
+  100% { opacity: 0; transform: translate3d(0px, 8px, 0) scale(0.42); }
+}
+
+@keyframes menuMoteFloat {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(0.85); opacity: 0.2; }
+  50% { transform: translate3d(10px, -22px, 0) scale(1.15); opacity: 0.65; }
+}
+
+@keyframes menuBtnSheen {
+  0%, 72% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  80% { opacity: 1; }
+  100% { transform: translateX(480%) skewX(-20deg); opacity: 0; }
+}
+
+@keyframes goalBarFlow {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(20px, 0, 0); }
+}
+
+@keyframes goalBarSurgeSheen {
+  0% { transform: translateX(-120%) skewX(-24deg); opacity: 0; }
+  20% { opacity: 0.95; }
+  100% { transform: translateX(260%) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes goalBarFillPulse {
+  0% { opacity: 0.88; }
+  30% { opacity: 1; }
+  100% { opacity: 0.96; }
+}
+
+@keyframes priceTagEnter {
+  0% { opacity: 0; transform: translateY(-28px) scale(0.45) rotate(-26deg); }
+  58% { opacity: 1; transform: translateY(4px) scale(1.12) rotate(7deg); }
+  80% { transform: translateY(-2px) scale(0.97) rotate(-4deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes priceTagSway {
+  0%, 100% { transform: rotate(-12deg) translateY(0px); }
+  50% { transform: rotate(-7.5deg) translateY(-2.5px); }
+}
+
+@keyframes bubbleIdleBreathe {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2.6px); }
+}
+
+@keyframes shiftHypePop {
+  0% { opacity: 0; transform: scale(0.45) rotate(-5deg); }
+  18% { opacity: 1; transform: scale(1.12) rotate(1.5deg); }
+  30% { opacity: 1; transform: scale(1) rotate(0deg); }
+  78% { opacity: 1; transform: scale(1.03) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.22) translateY(-10px); }
+}
+
+/* Pure GPU transform/opacity pop (replaces paint-heavy animated box-shadow spread) */
+@keyframes objective-complete-pop {
+  0% { transform: scale(1); opacity: 0.92; }
+  35% { transform: scale(1.09); opacity: 1; }
+  65% { transform: scale(0.97); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-radial-pop { animation: radialMenuPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-shake-penalty { animation: shakePenalty 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+.animate-customer-pop { animation: customerPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-almanac-book { animation: almanacBookPop 2.1s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-word-jump { animation: wordJumpToBook 1.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.menu-mote-float { animation: menuMoteFloat 10s ease-in-out infinite; will-change: transform, opacity; }
+.menu-btn-sheen { animation: menuBtnSheen 5.5s ease-in-out infinite; }
+.animate-pricetag-enter { animation: priceTagEnter 0.56s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.animate-pricetag-sway { animation: priceTagSway 2.8s ease-in-out infinite; }
+.animate-bubble-idle-breathe { animation: bubbleIdleBreathe 2.6s ease-in-out infinite; }
+.animate-shift-hype-pop { animation: shiftHypePop 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.animate-objective-complete { animation: objective-complete-pop 0.85s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.goal-bar-fill-pulse { animation: goalBarFillPulse 0.65s ease-out; }
+
+.goal-bar-flow-stripes {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.36) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.36) 50%,
+    rgba(255, 255, 255, 0.36) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 20px 20px;
+  will-change: transform;
+  animation: goalBarFlow 0.9s linear infinite;
+}
+
+.goal-bar-surge-sheen {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.78) 50%, transparent 100%);
+  animation: goalBarSurgeSheen 0.68s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.goal-bar-expert-sheen {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.65) 50%, transparent 100%);
+  animation: goalBarSurgeSheen 2.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-almanac-book,
+  .animate-word-jump,
+  .animate-customer-pop,
+  .menu-mote-float,
+  .menu-btn-sheen,
+  .goal-bar-flow-stripes,
+  .goal-bar-surge-sheen,
+  .goal-bar-expert-sheen,
+  .goal-bar-fill-pulse,
+  .animate-pricetag-enter,
+  .animate-pricetag-sway,
+  .animate-bubble-idle-breathe,
+  .animate-shift-hype-pop,
+  .animate-objective-complete {
+    animation: none !important;
+  }
+}

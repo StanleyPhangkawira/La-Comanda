@@ -2,11 +2,12 @@ import React from 'react';
 import { LevelConfig, PlayerProgressState, StarDifficulty, StudyHubTab } from '../../types/game';
 import { COURSE_METAS, COURSE_ORDER, CourseId } from '../../courses/activeCourse';
 import { getCourseCampaignLevels, getCourseCurriculumSteps, getCourseVocabCatalog, getCourseWorlds } from '../../courses/courseRegistry';
-import { CURRICULUM_TOPICS } from '../../data/topics';
 import { isWorldUnlocked } from '../../utils/progressStorage';
 import { soundFX } from '../../utils/sound';
 import { MainMenuSceneBackdrop } from './MainMenuSceneBackdrop';
 import { CUSTOM_UI_ART, GameArtIcon } from '../../utils/customGameAssets';
+
+const TOTAL_CURRICULUM_TOPICS = 70;
 import {
   ChevronRight,
   Music,
@@ -84,7 +85,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
   const shiftShortTitle = playableLevel.title.replace(/^Shift \d+ · /, '');
 
   return (
-    <div className="hidden desktop:flex relative h-[100dvh] w-full flex-col justify-between overflow-hidden select-none">
+    <div className="flex relative h-[100dvh] w-full flex-col justify-between overflow-hidden select-none">
       {/* Full-bleed living bistro backdrop */}
       <MainMenuSceneBackdrop enableParallax />
 
@@ -92,7 +93,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
       <header className="relative z-10 w-full px-7 xl:px-10 pt-5 flex items-center justify-between gap-4 shrink-0">
         {/* Left HUD Cluster: World Pill + Language Course Switcher */}
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#24121D]/72 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.35)] text-xs font-display font-bold text-[#F5E6CC]">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#24121D]/92 border border-[#FDE68A]/22 shadow-[0_6px_18px_rgba(16,7,13,0.42)] text-xs font-display font-bold text-[#F5E6CC]">
             <span className="w-2 h-2 rounded-full bg-[#4ADE80] shadow-[0_0_8px_#4ADE80]" />
             <span>World {activeWorldNumber}</span>
             <span className="text-[#FDE68A]/40" aria-hidden="true">
@@ -104,7 +105,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
           <div
             role="group"
             aria-label="Choose learning language"
-            className="inline-flex items-center gap-1 p-1 rounded-full bg-[#24121D]/78 backdrop-blur-md border border-[#FDE68A]/20 shadow-[0_6px_18px_rgba(16,7,13,0.35)]"
+            className="inline-flex items-center gap-1 p-1 rounded-full bg-[#24121D]/92 border border-[#FDE68A]/22 shadow-[0_6px_18px_rgba(16,7,13,0.42)]"
           >
             {COURSE_ORDER.map((cid) => {
               const meta = COURSE_METAS[cid];
@@ -133,7 +134,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
 
         {/* Right HUD Cluster: Currency, Stars, Quick Audio, Playtest, Settings */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-3 px-3.5 py-1.5 rounded-2xl bg-[#24121D]/78 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.38)] font-mono font-bold text-xs tabular-nums">
+          <div className="flex items-center gap-3 px-3.5 py-1.5 rounded-2xl bg-[#24121D]/92 border border-[#FDE68A]/22 shadow-[0_6px_18px_rgba(16,7,13,0.42)] font-mono font-bold text-xs tabular-nums">
             <span className="inline-flex items-center gap-1.5 text-[#FDE68A]">
               <GameArtIcon name="coin" className="w-4 h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
               {progress.tips.toLocaleString()}
@@ -154,10 +155,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
             }}
             aria-label={isMusicMuted ? 'Unmute music' : 'Mute music'}
             title={isMusicMuted ? 'Music Muted' : 'Music On'}
-            className={`w-9 h-9 rounded-xl backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
               isMusicMuted
-                ? 'bg-[#24121D]/75 border-white/10 text-[#9A7B88]'
-                : 'bg-[#3A2230]/85 border-[#FDE68A]/25 text-[#FDE68A] hover:brightness-110'
+                ? 'bg-[#24121D]/92 border-white/12 text-[#9A7B88]'
+                : 'bg-[#3A2230]/95 border-[#FDE68A]/28 text-[#FDE68A] hover:brightness-110'
             }`}
           >
             <Music className="w-4 h-4" />
@@ -171,10 +172,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
             }}
             aria-label={isSfxMuted ? 'Unmute sound effects' : 'Mute sound effects'}
             title={isSfxMuted ? 'SFX Muted' : 'SFX On'}
-            className={`w-9 h-9 rounded-xl backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
+            className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-transform cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
               isSfxMuted
-                ? 'bg-[#24121D]/75 border-white/10 text-[#9A7B88]'
-                : 'bg-[#3A2230]/85 border-[#83D6CB]/30 text-[#83D6CB] hover:brightness-110'
+                ? 'bg-[#24121D]/92 border-white/12 text-[#9A7B88]'
+                : 'bg-[#3A2230]/95 border-[#83D6CB]/32 text-[#83D6CB] hover:brightness-110'
             }`}
           >
             {isSfxMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -188,10 +189,10 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
             }}
             aria-label="Playtest & Debug Tools"
             title="Playtest & Studio"
-            className={`h-9 px-3 rounded-xl backdrop-blur-md border font-display font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
+            className={`h-9 px-3 rounded-xl border font-display font-bold text-xs flex items-center gap-1.5 transition-transform cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)] ${
               playtestMode
                 ? 'bg-gradient-to-b from-[#2E856E] to-[#1E5C4B] border-[#83D6CB]/40 text-white'
-                : 'bg-[#3A2230]/85 border-[#FDE68A]/20 text-[#F2E2C9] hover:brightness-110'
+                : 'bg-[#3A2230]/95 border-[#FDE68A]/24 text-[#F2E2C9] hover:brightness-110'
             }`}
           >
             <Wrench className="w-3.5 h-3.5 text-[#FDE68A]" />
@@ -206,7 +207,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
             }}
             aria-label="Audio & Save Settings"
             title="Settings & Save Data"
-            className="w-9 h-9 rounded-xl bg-[#3A2230]/85 hover:brightness-110 backdrop-blur-md border border-[#FDE68A]/20 text-[#FFFDF7] flex items-center justify-center transition-all cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)]"
+            className="w-9 h-9 rounded-xl bg-[#3A2230]/95 hover:brightness-110 border border-[#FDE68A]/24 text-[#FFFDF7] flex items-center justify-center transition-transform cursor-pointer active:translate-y-[2px] shadow-[0_4px_0_rgba(18,8,15,0.65)]"
           >
             <SlidersHorizontal className="w-4 h-4" />
           </button>
@@ -239,7 +240,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
           {/* Floating Tactile Menu Rail */}
           <div className="flex flex-col gap-2.5">
             {/* Compact Difficulty / Pace Pill */}
-            <div className="inline-flex self-start items-center gap-1 p-1 rounded-2xl bg-[#24121D]/82 backdrop-blur-md border border-[#FDE68A]/18 shadow-[0_6px_18px_rgba(16,7,13,0.4)]">
+            <div className="inline-flex self-start items-center gap-1 p-1 rounded-2xl bg-[#24121D]/92 border border-[#FDE68A]/22 shadow-[0_6px_18px_rgba(16,7,13,0.44)]">
               {paceOptions.map((opt) => {
                 const isSelected = selectedDifficulty === opt.diff;
                 return (
@@ -402,14 +403,14 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('STEPS');
                 }}
-                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/94 hover:bg-[#361E2D] border border-[#FDE68A]/22 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-transform flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <GameArtIcon name="navTopics" className="w-6 h-6 group-hover:scale-105 transition-transform" />
                   <span className="font-display font-bold text-sm truncate">Topics</span>
                 </span>
                 <span className="px-1.5 py-0.5 rounded-lg bg-white/10 font-mono font-bold text-[10px] text-[#FDE68A] tabular-nums shrink-0">
-                  {CURRICULUM_TOPICS.length}
+                  {TOTAL_CURRICULUM_TOPICS}
                 </span>
               </button>
 
@@ -419,7 +420,7 @@ export const MainMenuDesktopView: React.FC<MainMenuDesktopViewProps> = ({
                   soundFX.playUiClick();
                   onOpenStudyHub('CODEX');
                 }}
-                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/84 hover:bg-[#361E2D]/90 backdrop-blur-md border border-[#FDE68A]/18 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-all flex items-center justify-between gap-2 cursor-pointer"
+                className="group px-3 py-2 rounded-2xl bg-[#2A1723]/94 hover:bg-[#361E2D] border border-[#FDE68A]/22 hover:-translate-y-0.5 active:translate-y-[3px] text-[#FFFDF7] shadow-[0_4px_0_rgba(16,7,13,0.75)] active:shadow-[0_1px_0_rgba(16,7,13,0.75)] transition-transform flex items-center justify-between gap-2 cursor-pointer"
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <GameArtIcon name="navRecipes" className="w-6 h-6 group-hover:scale-105 transition-transform" />

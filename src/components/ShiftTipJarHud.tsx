@@ -79,28 +79,37 @@ export const ShiftTipJarHud: React.FC<ShiftTipJarHudProps> = React.memo(({
       data-tip-jar-fill-state={fillState}
       title={`Shift Tip Jar: +$${shiftTipsEarned}`}
       className={`relative shrink-0 select-none flex items-center justify-center transition-transform duration-150 ${
-        bouncing ? 'scale-115 -translate-y-1 brightness-115' : 'scale-100'
+        bouncing ? 'scale-115 -translate-y-1' : 'scale-100'
       }`}
       style={{ width: w, height: h }}
     >
-      {/* Dynamic Golden Tip Aura that intensifies as the jar fills */}
+      {/* Lightweight Radial Tip Aura (zero CSS blur filter pass over live WebGL) */}
       {hasCoins && (
         <div
           aria-hidden="true"
-          className="absolute inset-1 rounded-full pointer-events-none transition-opacity duration-300"
+          className="absolute inset-0 rounded-full pointer-events-none transition-opacity duration-300"
           style={{
-            opacity: 0.22 + fillRatio * 0.52,
-            background: `radial-gradient(circle at 50% 62%, ${skin.accentGlow} 0%, rgba(250, 204, 21, 0.32) 48%, transparent 74%)`,
-            filter: 'blur(5px)',
+            opacity: 0.24 + fillRatio * 0.54,
+            background: `radial-gradient(circle at 50% 60%, ${skin.accentGlow} 0%, rgba(250, 204, 21, 0.28) 44%, transparent 72%)`,
           }}
         />
       )}
+
+      {/* Grounded Ambient Base Shadow (replaces GPU drop-shadow alpha-channel filter pass) */}
+      <div
+        aria-hidden="true"
+        className="absolute bottom-1 left-1/2 -translate-x-1/2 w-[78%] h-[22%] rounded-full pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(ellipse at center, rgba(18, 8, 16, 0.68) 0%, rgba(18, 8, 16, 0.26) 58%, transparent 80%)',
+        }}
+      />
 
       {/* Sculptural Hand-Painted 10-State Tip Jar Sprite Sheet Cell */}
       <div
         role="img"
         aria-hidden="true"
-        className="relative z-10 pointer-events-none drop-shadow-[0_6px_9px_rgba(18,8,16,0.68)]"
+        className="relative z-10 pointer-events-none"
         style={{
           width: spriteSize,
           height: spriteSize,

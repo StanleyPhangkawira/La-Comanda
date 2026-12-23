@@ -32,6 +32,7 @@ export interface RoomProjectionEnv {
   customLayout: CustomRoomLayout | null;
   customizationExtra: RoomCustomizationExtra | null;
   topologyMeta: ActiveTopologyMeta | null;
+  svgToClientCoords?: ((svgX: number, svgY: number) => { x: number; y: number; scale: number } | null) | null;
   raycastPlaneAtClient?: ((clientX: number, clientY: number, elevationY: number) => { x: number; y: number } | null) | null;
   onUpdatePropTransform?: (
     propId: string,
@@ -65,6 +66,7 @@ export function createRoomProjectionApi(
     customLayout: partialEnv.customLayout ?? null,
     customizationExtra: partialEnv.customizationExtra ?? null,
     topologyMeta: partialEnv.topologyMeta ?? DEFAULT_TOPOLOGY_META,
+    svgToClientCoords: partialEnv.svgToClientCoords ?? null,
     raycastPlaneAtClient: partialEnv.raycastPlaneAtClient ?? null,
     onUpdatePropTransform: partialEnv.onUpdatePropTransform,
     onDragUndoGroupChange: partialEnv.onDragUndoGroupChange,
@@ -77,20 +79,50 @@ export function createRoomProjectionApi(
     : undefined;
   const customLayoutArg = hasProvider ? env.customLayout : undefined;
   const topologyCache = new Map<DioramaRoomSize, FloorTopologyContext>();
+  const floorProjCache = new Map<string, ProjectedPoint>();
+  const heightProjCache = new Map<string, ProjectedPoint>();
+
+  const cachedProjectFloor = (
+    x: number,
+    y: number,
+    roomSize: DioramaRoomSize = 'STANDARD'
+  ): ProjectedPoint => {
+    const qx = Math.round(x * 2);
+    const qy = Math.round(y * 2);
+    const key = `${roomSize}|${qx}|${qy}`;
+    const hit = floorProjCache.get(key);
+    if (hit) return hit;
+    const pt = projectFloor(x, y, roomSize, overrides);
+    if (floorProjCache.size > 512) floorProjCache.clear();
+    floorProjCache.set(key, pt);
+    return pt;
+  };
+
+  const cachedProjectFloorAtHeight = (
+    x: number,
+    y: number,
+    elevY: number,
+    roomSize: DioramaRoomSize = 'STANDARD'
+  ): ProjectedPoint => {
+    const qx = Math.round(x * 2);
+    const qy = Math.round(y * 2);
+    const qe = Math.round(elevY * 2);
+    const key = `${roomSize}|${qx}|${qy}|${qe}`;
+    const hit = heightProjCache.get(key);
+    if (hit) return hit;
+    const pt = projectFloorAtHeight(x, y, elevY, roomSize, overrides);
+    if (heightProjCache.size > 512) heightProjCache.clear();
+    heightProjCache.set(key, pt);
+    return pt;
+  };
 
   return {
     hasProvider,
     env,
     overrides,
     getRoomBounds: (roomSize: DioramaRoomSize) => getRoomBounds(roomSize, customLayoutArg),
-    projectFloor: (x: number, y: number, roomSize: DioramaRoomSize = 'STANDARD') =>
-      projectFloor(x, y, roomSize, overrides),
-    projectFloorAtHeight: (
-      x: number,
-      y: number,
-      elevY: number,
-      roomSize: DioramaRoomSize = 'STANDARD'
-    ) => projectFloorAtHeight(x, y, elevY, roomSize, overrides),
+    projectFloor: cachedProjectFloor,
+    projectFloorAtHeight: cachedProjectFloorAtHeight,
     unprojectFloor: (svgX: number, svgY: number, roomSize: DioramaRoomSize = 'STANDARD') =>
       unprojectFloor(svgX, svgY, roomSize, overrides),
     unprojectFloorAtHeight: (
@@ -99,6 +131,8 @@ export function createRoomProjectionApi(
       elevY: number,
       roomSize: DioramaRoomSize = 'STANDARD'
     ) => unprojectFloorAtHeight(svgX, svgY, elevY, roomSize, overrides),
+    svgToClientCoords: (svgX: number, svgY: number) =>
+      env.svgToClientCoords?.(svgX, svgY) ?? null,
     raycastPlaneAtClient: (clientX: number, clientY: number, elevationY: number) =>
       env.raycastPlaneAtClient?.(clientX, clientY, elevationY) ?? null,
     projectQuadPoints: (
@@ -180,6 +214,7 @@ export const RoomProjectionProvider: React.FC<{
       env.projectorVersion,
       env.customLayout,
       env.customizationExtra,
+      env.svgToClientCoords,
       env.topologyMeta?.roomShape,
       env.topologyMeta?.experimentalWorldId,
     ]
