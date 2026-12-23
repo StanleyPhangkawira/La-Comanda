@@ -71,7 +71,7 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
 }) => (
   <div className="flex flex-col justify-between h-[100dvh] overflow-hidden relative z-10 px-3 py-2.5 mobile-landscape:px-4 mobile-landscape:py-2.5">
     {/* Full-Bleed Bistro Interior Background Image (WebP 251 KiB vs 2.63 MiB JPG) */}
-    <picture>
+    <picture className="contents">
       <source srcSet="./assets/aistudio/menu-backdrop.webp" type="image/webp" />
       <img
         src="./assets/aistudio/menu-backdrop.webp"

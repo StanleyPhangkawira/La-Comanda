@@ -60,7 +60,13 @@ interface IndexedAlmanacEntry {
 const ES_COLLATOR = new Intl.Collator('es');
 const EN_COLLATOR = new Intl.Collator('en');
 
-const VERB_ENTRY_BY_ID = new Map<string, VerbEntry>(ALL_VERBS.map((v) => [v.id, v]));
+let _verbEntryById: Map<string, VerbEntry> | null = null;
+function getVerbEntryById(): Map<string, VerbEntry> {
+  if (!_verbEntryById) {
+    _verbEntryById = new Map<string, VerbEntry>(ALL_VERBS.map((v) => [v.id, v]));
+  }
+  return _verbEntryById;
+}
 
 /** Pre-lowercased search index cached lazily per course (never caches an unloaded empty bundle). */
 const SEARCHABLE_BY_COURSE = new Map<CourseId, IndexedAlmanacEntry[]>();
@@ -123,7 +129,7 @@ export function matchesVerbPattern(itemId: string, filter: VerbPatternFilter): b
   if (itemId === 'v_ser' || itemId === 'v_estar' || itemId === 'v_hay') {
     return filter === 'IRREGULAR';
   }
-  const verb = VERB_ENTRY_BY_ID.get(itemId);
+  const verb = getVerbEntryById().get(itemId);
   if (!verb) {
     return filter === 'IRREGULAR';
   }
