@@ -23,8 +23,33 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
+    <script>
+      (function () {
+        var KEY = 'lc_stale_reload_ts';
+        function recoverStaleBuild() {
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || 0);
+            if (Date.now() - last < 15000) return;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) {}
+          var url = new URL(window.location.href);
+          url.searchParams.set('_r', String(Date.now()));
+          window.location.replace(url.toString());
+        }
+        window.addEventListener(
+          'error',
+          function (ev) {
+            var t = ev && ev.target;
+            if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+            var src = t.src || t.href || '';
+            if (src.indexOf('/assets/') !== -1) recoverStaleBuild();
+          },
+          true
+        );
+      })();
+    </script>
   </head>
-  <body class="bg-[#2C1E16] text-[#2A1B12] antialiased selection:bg-[#F59E0B]/30 selection:text-[#2A1B12] overflow-x-hidden">
+  <body style="background-color:#2C1E16" class="bg-[#2C1E16] text-[#2A1B12] antialiased selection:bg-[#F59E0B]/30 selection:text-[#2A1B12] overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
