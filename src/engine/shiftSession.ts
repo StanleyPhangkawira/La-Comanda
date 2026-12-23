@@ -110,8 +110,8 @@ export function buildShiftWeightDeck(
     let minNotes = 0;
     let maxNotes = 0;
     if (level.type === 'Message') {
-      minNotes = 1;
-      maxNotes = Math.max(1, Math.min(4, Math.floor((safeTarget * 0.34) / 5)));
+      minNotes = safeTarget >= 20 ? 2 : 1;
+      maxNotes = Math.max(minNotes, Math.min(6, Math.floor((safeTarget * 0.55) / 5)));
     } else if (isMidWorldBoss(level.levelNumber)) {
       // Mid-World Boss (x16): 0–1 Weight-5 notes
       minNotes = 0;
@@ -123,7 +123,7 @@ export function buildShiftWeightDeck(
     }
 
     const chosenNotes = minNotes + Math.floor(rng() * (maxNotes - minNotes + 1));
-    for (let i = 0; i < chosenNotes && remaining >= 8; i++) {
+    for (let i = 0; i < chosenNotes && remaining >= 6; i++) {
       deck.push(5);
       remaining -= 5;
     }
@@ -204,7 +204,7 @@ export function createShiftSessionTracker(
   const worldNumber = level.sector || getWorldForLevel(level.levelNumber);
 
   const maxMessageNotesInShift = isMessageShift
-    ? Math.max(1, Math.min(5, Math.round(targetOrders * 0.35)))
+    ? Math.max(2, Math.min(6, Math.round(targetOrders * 0.55)))
     : !isCustom && level.type === 'Boss' && worldNumber >= 2
     ? isMidWorldBoss(level.levelNumber)
       ? 1

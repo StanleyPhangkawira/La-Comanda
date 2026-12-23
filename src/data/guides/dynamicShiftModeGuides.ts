@@ -154,6 +154,33 @@ export function buildMessageShiftGuide(
   const cleanTitle = level.title.replace(/^Shift \d+\s*·\s*/i, '');
   const cleanSub = level.subtitle.replace(/^Mini-Note #\d+:\s*/i, '');
 
+  if (step && step.stepNumber === 40 && level.sector === 1) {
+    return {
+      title: cleanTitle,
+      badge: 'A1 Mini-Notes',
+      serverGreeting: `Let’s read some café notes together! In ${level.title}, watch how ${cleanSub} connects across 2–3 short sentences.`,
+      rules: [
+        {
+          headline: 'Read the Whole Note Before Picking a Blank',
+          detail: 'Match gender (el/la, un/una), singular vs. plural, and adjective endings across sentences [1], [2], and [3].',
+          transformations: [
+            {
+              before: [t('Quiero '), t('un', 'article'), t(' café '), t('caliente', 'ending'), t('.')],
+              after: [t('También '), t('una', 'article'), t(' tostada '), t('rica', 'ending'), t('.')],
+              english: 'Match article + adjective gender across each sentence.',
+            },
+          ],
+        },
+      ],
+      menuExamples: [
+        { es: [t('¡Hola! Quiero '), t('un', 'article'), t(' café con leche y '), t('una', 'article'), t(' tostada.')], en: 'Hello! I want a coffee with milk and a piece of toast.' },
+        { es: [t('El', 'article'), t(' té está '), t('caliente', 'ending'), t(', pero '), t('el', 'article'), t(' agua está '), t('fría', 'ending'), t('.')], en: 'The tea is hot, but the water is cold.' },
+        { es: [t('Necesitamos '), t('dos', 'connector'), t(' mesas '), t('grandes', 'ending'), t(' por favor.')], en: 'We need two big tables, please.' },
+        { es: [t('Los', 'article'), t(' churros son '), t('deliciosos', 'ending'), t(' y muy '), t('frescos', 'ending'), t('.')], en: 'The churros are delicious and very fresh.' },
+      ],
+    };
+  }
+
   if (step && step.stepNumber === 40 && stepGuides[40]) {
     return {
       ...stepGuides[40],

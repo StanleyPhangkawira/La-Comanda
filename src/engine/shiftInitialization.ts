@@ -176,12 +176,17 @@ export function buildShiftSetup(params: {
     (shiftHasCritic || hasInspectorPriorityWord) &&
     allPending.length > 0
   ) {
-    const sizeOneIndices = allPending
-      .map((p, idx) => (p.size === 1 ? idx : -1))
+    const nonNoteSizeOneIndices = allPending
+      .map((p, idx) => (p.size === 1 && p.weightTier !== 5 ? idx : -1))
+      .filter((idx) => idx !== -1);
+    const nonNoteIndices = allPending
+      .map((p, idx) => (p.weightTier !== 5 ? idx : -1))
       .filter((idx) => idx !== -1);
     const criticIdx =
-      sizeOneIndices.length > 0
-        ? sizeOneIndices[Math.floor(rng() * sizeOneIndices.length)]
+      nonNoteSizeOneIndices.length > 0
+        ? nonNoteSizeOneIndices[Math.floor(rng() * nonNoteSizeOneIndices.length)]
+        : nonNoteIndices.length > 0
+        ? nonNoteIndices[Math.floor(rng() * nonNoteIndices.length)]
         : Math.min(
             allPending.length - 1,
             allPending.length > 2 ? 1 + Math.floor(rng() * (allPending.length - 1)) : 0
