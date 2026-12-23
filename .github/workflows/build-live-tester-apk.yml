@@ -40,11 +40,11 @@ jobs:
         run: |
           mkdir -p dist
           printf '<!doctype html><html><body style="background:#2A1824;color:#FFF8EB;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">Loading The Pass...</body></html>' > dist/index.html
-          npm install @capacitor/core @capacitor/cli @capacitor/android --legacy-peer-deps
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capgo/capacitor-social-login --legacy-peer-deps
           rm -rf android capacitor.config.ts capacitor.config.json
           cat <<EOF > capacitor.config.json
           {
-            "appId": "com.thepass.game.live",
+            "appId": "com.thepass.game",
             "appName": "The Pass Live",
             "webDir": "dist",
             "server": {
@@ -56,7 +56,43 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configure Landscape & Immersive Fullscreen
+      - name: Bump Version & Configure Persistent Signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION_CODE=$((1000 + ${{ github.run_number }}))
+          sed -i "s/versionCode 1/versionCode ${VERSION_CODE}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.0.${VERSION_CODE}-live\"/" android/app/build.gradle
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > android/app/release.jks
+            cat <<EOF >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("release.jks")
+                      storePassword System.getenv("KEYSTORE_PASS")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASS")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
+            echo "USE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure Landscape, High-Refresh-Rate, IME Bridge & Immersive Fullscreen
         run: |
           if ! grep -q 'android:hardwareAccelerated' android/app/src/main/AndroidManifest.xml; then
             sed -i 's/<application /<application android:hardwareAccelerated="true" /' android/app/src/main/AndroidManifest.xml
@@ -65,34 +101,96 @@ jobs:
           sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar"><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item><item name="android:windowFullscreen">true</item>|' android/app/src/main/res/values/styles.xml
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           printf '%s\n' \
-            'package com.thepass.game.live;' \
+            'package com.thepass.game;' \
+            'import android.os.Build;' \
             'import android.os.Bundle;' \
+            'import android.view.Display;' \
             'import android.view.View;' \
             'import android.view.WindowManager;' \
             'import android.webkit.WebSettings;' \
             'import android.webkit.WebView;' \
+            'import androidx.core.view.ViewCompat;' \
             'import androidx.core.view.WindowCompat;' \
             'import androidx.core.view.WindowInsetsCompat;' \
             'import androidx.core.view.WindowInsetsControllerCompat;' \
             'import com.getcapacitor.BridgeActivity;' \
             'public class MainActivity extends BridgeActivity {' \
+            '    private int lastReportedImeCssPx = -1;' \
             '    @Override' \
             '    protected void onCreate(Bundle savedInstanceState) {' \
             '        super.onCreate(savedInstanceState);' \
             '        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);' \
+            '        enableHighRefreshRate();' \
+            '        configureWebViewHardwareLayer();' \
             '        hideSystemBars();' \
-            '        try {' \
-            '            if (getBridge() != null && getBridge().getWebView() != null) {' \
-            '                WebView webView = getBridge().getWebView();' \
-            '                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);' \
-            '                webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);' \
-            '            }' \
-            '        } catch (Throwable ignored) {}' \
+            '        installImeInsetBridge();' \
             '    }' \
             '    @Override' \
             '    public void onWindowFocusChanged(boolean hasFocus) {' \
             '        super.onWindowFocusChanged(hasFocus);' \
-            '        if (hasFocus) hideSystemBars();' \
+            '        if (hasFocus && !isKeyboardVisible()) hideSystemBars();' \
+            '    }' \
+            '    private void enableHighRefreshRate() {' \
+            '        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return;' \
+            '        try {' \
+            '            Display display = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R' \
+            '                ? getDisplay()' \
+            '                : getWindowManager().getDefaultDisplay();' \
+            '            if (display == null) return;' \
+            '            Display.Mode current = display.getMode();' \
+            '            Display.Mode best = current;' \
+            '            for (Display.Mode mode : display.getSupportedModes()) {' \
+            '                if (mode.getPhysicalWidth() == current.getPhysicalWidth()' \
+            '                    && mode.getPhysicalHeight() == current.getPhysicalHeight()' \
+            '                    && mode.getRefreshRate() > best.getRefreshRate()) {' \
+            '                    best = mode;' \
+            '                }' \
+            '            }' \
+            '            if (best.getModeId() != current.getModeId()) {' \
+            '                WindowManager.LayoutParams lp = getWindow().getAttributes();' \
+            '                lp.preferredDisplayModeId = best.getModeId();' \
+            '                getWindow().setAttributes(lp);' \
+            '            }' \
+            '        } catch (Throwable ignored) {}' \
+            '    }' \
+            '    private void configureWebViewHardwareLayer() {' \
+            '        try {' \
+            '            if (getBridge() != null && getBridge().getWebView() != null) {' \
+            '                WebView webView = getBridge().getWebView();' \
+            '                webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);' \
+            '                webView.setOverScrollMode(View.OVER_SCROLL_NEVER);' \
+            '                webView.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);' \
+            '            }' \
+            '        } catch (Throwable ignored) {}' \
+            '    }' \
+            '    private void installImeInsetBridge() {' \
+            '        View decor = getWindow().getDecorView();' \
+            '        ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {' \
+            '            boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());' \
+            '            int imeBottomPx = imeVisible ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;' \
+            '            float density = getResources().getDisplayMetrics().density;' \
+            '            int cssPx = imeBottomPx > 0 ? Math.round(imeBottomPx / Math.max(1f, density)) : 0;' \
+            '            if (cssPx != lastReportedImeCssPx) {' \
+            '                lastReportedImeCssPx = cssPx;' \
+            '                dispatchImeInsetToWebView(cssPx);' \
+            '            }' \
+            '            return ViewCompat.onApplyWindowInsets(v, insets);' \
+            '        });' \
+            '        ViewCompat.requestApplyInsets(decor);' \
+            '    }' \
+            '    private void dispatchImeInsetToWebView(int cssPx) {' \
+            '        try {' \
+            '            if (getBridge() == null || getBridge().getWebView() == null) return;' \
+            '            WebView webView = getBridge().getWebView();' \
+            '            final String js = "window.__LA_COMANDA_IME_INSET__=" + cssPx + ";" +' \
+            '                "document.documentElement.style.setProperty(\x27--native-keyboard-inset\x27,\x27" + cssPx + "px\x27);" +' \
+            '                "window.dispatchEvent(new CustomEvent(\x27la-comanda-ime-inset\x27,{detail:{insetPx:" + cssPx + "}}));";' \
+            '            webView.post(() -> webView.evaluateJavascript(js, null));' \
+            '        } catch (Throwable ignored) {}' \
+            '    }' \
+            '    private boolean isKeyboardVisible() {' \
+            '        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());' \
+            '        return insets != null && insets.isVisible(WindowInsetsCompat.Type.ime());' \
             '    }' \
             '    private void hideSystemBars() {' \
             '        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);' \
@@ -105,11 +203,20 @@ jobs:
             '}' > "$MAIN_ACT"
 
       - name: Compile Live Tester APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/the-pass-live-tester.apk
+          if [ "$USE_RELEASE_SIGNING" = "true" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/the-pass-live-tester.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/the-pass-live-tester.apk
+          fi
 
       - name: Upload Live Tester APK
         uses: actions/upload-artifact@v4
@@ -126,5 +233,5 @@ jobs:
           else
             gh release create live-tester android/app/build/outputs/apk/the-pass-live-tester.apk \
               --title "The Pass Live Tester APK" \
-              --notes "One-time Android shell pointing to https://stanleyphangkawira.github.io/La-Comanda/ — install once and every push to main updates automatically."
+              --notes "One-time Android shell (with Native Google Sign-In) pointing to https://stanleyphangkawira.github.io/La-Comanda/ — install once and every push to main updates automatically."
           fi
