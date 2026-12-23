@@ -114,8 +114,14 @@ export const PlayingShiftStage: React.FC<PlayingShiftStageProps> = (props) => {
 
   return (
     <div
-      className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#3D2432] text-[#2A1824] select-none"
-      style={{ WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
+      className="fixed inset-0 w-full h-[100dvh] overflow-hidden bg-[#3D2432] text-[#2A1824] select-none touch-none overscroll-none"
+      style={{
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+        WebkitTouchCallout: 'none',
+        touchAction: 'none',
+        overscrollBehavior: 'none',
+      }}
     >
       {showServerIntro && shiftStatus === 'PLAYING' && (
         <ServerBriefingBubble brief={levelIntroBrief} onAdvance={props.onAdvanceServerIntro} />

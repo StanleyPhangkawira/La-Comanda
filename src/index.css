@@ -39,6 +39,9 @@
   }
 
   body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
     font-family: var(--font-sans);
     background-color: #2C1E16;
     color: #2A1B12;

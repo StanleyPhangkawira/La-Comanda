@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 const KEYBOARD_MIN_INSET_PX = 80;
-const KEYBOARD_CLEARANCE_PX = 12;
+const KEYBOARD_CLEARANCE_PX = 8;
 
 export const NATIVE_IME_INSET_EVENT = 'la-comanda-ime-inset';
 
@@ -20,6 +20,9 @@ export interface MobileKeyboardInsetResult {
   keyboardInsetPx: number;
   isKeyboardLifted: boolean;
   isCompactKeyboardOpen: boolean;
+  bookAsideRef: React.RefObject<HTMLElement | null>;
+  bookScrollRef: React.RefObject<HTMLDivElement | null>;
+  promptBlockRef: React.RefObject<HTMLDivElement | null>;
   answerBoxRef: React.RefObject<HTMLDivElement | null>;
   drawerKeyboardStyle: React.CSSProperties | undefined;
   handleInputFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
@@ -95,27 +98,33 @@ export function computeDrawerKeyboardLiftPx(args: {
   const unliftedBottom = targetBottom + currentLiftPx;
   const visibleBottomY = viewportHeight - keyboardInsetPx - clearancePx;
   const needed = Math.max(0, Math.ceil(unliftedBottom - visibleBottomY));
+  if (needed <= 0) return 0;
   const unliftedTop = targetTop + currentLiftPx;
-  const maxSafeLift = Math.max(0, Math.floor(unliftedTop - 8));
+  const maxSafeLift = Math.max(0, Math.floor(unliftedTop - 6));
   return Math.min(needed, maxSafeLift);
 }
 
 /**
  * Tracks mobile soft-keyboard occlusion across Web (`visualViewport` + `virtualKeyboard`)
  * and Capacitor Android (`la-comanda-ime-inset` native WindowInsets bridge), smoothly
- * sliding ONLY the vertical Order Ticket drawer upward so the focused text input (and the
- * live answer blank above it) sits cleanly above the keyboard. Keeping the focused input
- * above the keyboard prevents Android/Chromium's native IME caret-reveal from panning
- * the entire 3D restaurant map upward when the player starts typing.
+ * sliding ONLY the vertical Order Ticket drawer upward when (and ONLY when) the keyboard
+ * actually blocks the answer blank (`answerBoxRef`), while keeping the question prompt
+ * (`promptBlockRef`) visible on screen. Also locks touch scrolling on the Order Book so
+ * tapping or dragging the book can never scroll the whole mobile screen.
  */
 export function useMobileKeyboardInset(
   enabled: boolean,
-  inputRef?: React.RefObject<HTMLInputElement | null>
+  opts?: { isMenuOpen?: boolean; questionKey?: string | number | null }
 ): MobileKeyboardInsetResult {
+  const isMenuOpen = opts?.isMenuOpen ?? enabled;
+  const questionKey = opts?.questionKey ?? null;
   const [sensorInsetPx, setSensorInsetPx] = useState(0);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [liftPx, setLiftPx] = useState(0);
   const liftPxRef = useRef(0);
+  const bookAsideRef = useRef<HTMLElement | null>(null);
+  const bookScrollRef = useRef<HTMLDivElement | null>(null);
+  const promptBlockRef = useRef<HTMLDivElement | null>(null);
   const answerBoxRef = useRef<HTMLDivElement | null>(null);
   const focusTimersRef = useRef<number[]>([]);
 
@@ -170,6 +179,7 @@ export function useMobileKeyboardInset(
     window.addEventListener(NATIVE_IME_INSET_EVENT, syncInset);
     window.addEventListener('resize', syncInset);
     window.addEventListener('scroll', resetDocumentScroll, { passive: true });
+    document.addEventListener('scroll', resetDocumentScroll, { capture: true, passive: true });
 
     return () => {
       clearFocusTimers();
@@ -179,8 +189,52 @@ export function useMobileKeyboardInset(
       window.removeEventListener(NATIVE_IME_INSET_EVENT, syncInset);
       window.removeEventListener('resize', syncInset);
       window.removeEventListener('scroll', resetDocumentScroll);
+      document.removeEventListener('scroll', resetDocumentScroll, { capture: true });
     };
   }, [enabled, syncInset, clearFocusTimers]);
+
+  // Prevent tapping/dragging on the Order Book from ever scrolling the whole screen on mobile
+  useEffect(() => {
+    if (!isMenuOpen || typeof window === 'undefined') return;
+    const asideEl = bookAsideRef.current;
+    if (!asideEl) return;
+
+    let startY = 0;
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 1) {
+        startY = e.touches[0].clientY;
+      }
+      resetDocumentScroll();
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const scrollEl = bookScrollRef.current;
+      const targetNode = e.target as Node | null;
+      if (!scrollEl || !targetNode || !scrollEl.contains(targetNode)) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
+      if (maxScroll <= 1) {
+        // Content fits cleanly inside the book — block drag scrolling completely
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      const deltaY = e.touches[0].clientY - startY;
+      const atTop = scrollEl.scrollTop <= 0 && deltaY > 0;
+      const atBottom = scrollEl.scrollTop >= maxScroll - 1 && deltaY < 0;
+      if ((atTop || atBottom) && e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    asideEl.addEventListener('touchstart', onTouchStart, { passive: true });
+    asideEl.addEventListener('touchmove', onTouchMove, { passive: false });
+    return () => {
+      asideEl.removeEventListener('touchstart', onTouchStart);
+      asideEl.removeEventListener('touchmove', onTouchMove);
+    };
+  }, [isMenuOpen]);
 
   // Fallback estimate ONLY on touch mobile webviews without the native IME bridge when sensors report 0
   const hasNativeImeBridge =
@@ -199,7 +253,8 @@ export function useMobileKeyboardInset(
 
   const keyboardInsetPx = Math.max(sensorInsetPx, fallbackInsetPx);
 
-  // Lift ONLY the Order Ticket drawer so the focused <input> clears the keyboard top edge
+  // Lift ONLY the Order Ticket drawer when the keyboard actually blocks the answer blank (`answerBoxRef`),
+  // while protecting the question prompt (`promptBlockRef`) from ever leaving the top of the screen.
   useEffect(() => {
     if (!enabled || keyboardInsetPx <= 0 || typeof window === 'undefined') {
       setLiftPx(0);
@@ -208,14 +263,17 @@ export function useMobileKeyboardInset(
 
     const measureLift = () => {
       resetDocumentScroll();
-      const targetEl = inputRef?.current ?? answerBoxRef.current;
-      if (!targetEl) return;
-      const rect = targetEl.getBoundingClientRect();
+      const answerEl = answerBoxRef.current;
+      if (!answerEl) return;
+      const answerRect = answerEl.getBoundingClientRect();
+      const promptTop = promptBlockRef.current
+        ? promptBlockRef.current.getBoundingClientRect().top
+        : answerRect.top;
       const clamped = computeDrawerKeyboardLiftPx({
         viewportHeight: window.innerHeight,
         keyboardInsetPx,
-        targetTop: rect.top,
-        targetBottom: rect.bottom,
+        targetTop: promptTop,
+        targetBottom: answerRect.bottom,
         currentLiftPx: liftPxRef.current,
       });
       setLiftPx((prev) => (prev === clamped ? prev : clamped));
@@ -228,7 +286,7 @@ export function useMobileKeyboardInset(
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
     };
-  }, [enabled, keyboardInsetPx, isInputFocused, inputRef]);
+  }, [enabled, keyboardInsetPx, isInputFocused, questionKey]);
 
   // Poll inset immediately as the soft keyboard animates in on tap (before first letter is typed)
   const handleInputFocus = useCallback(
@@ -267,6 +325,9 @@ export function useMobileKeyboardInset(
     keyboardInsetPx,
     isKeyboardLifted: liftPx > 0,
     isCompactKeyboardOpen: false,
+    bookAsideRef,
+    bookScrollRef,
+    promptBlockRef,
     answerBoxRef,
     drawerKeyboardStyle,
     handleInputFocus,

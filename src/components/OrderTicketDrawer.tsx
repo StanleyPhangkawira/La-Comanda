@@ -135,6 +135,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
 
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
   const {
+    bookAsideRef,
+    bookScrollRef,
+    promptBlockRef,
     answerBoxRef,
     drawerKeyboardStyle,
     isKeyboardLifted,
@@ -143,7 +146,12 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
     handleInputActivity,
   } = useMobileKeyboardInset(
     isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE',
-    clozeInputRef
+    {
+      isMenuOpen,
+      questionKey: activeTicketQuestion
+        ? `${activeTicketQuestion.id}:${activeTicketQuestion.englishPrompt}:${activeTicketQuestion.spanishPrompt}`
+        : null,
+    }
   );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
   const leadCustomer = activeParty?.customers[0];
@@ -181,9 +189,10 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
 
   return (
     <aside
+      ref={bookAsideRef}
       aria-label="Table Order Menu Book"
       style={drawerKeyboardStyle}
-      className={`fixed bottom-2 left-2 right-2 top-auto mx-auto w-[calc(100vw-16px)] max-w-[380px] max-h-[68dvh] flex flex-col mobile-landscape:top-2 mobile-landscape:right-2 mobile-landscape:bottom-2 mobile-landscape:left-auto mobile-landscape:mx-0 mobile-landscape:w-[325px] mobile-landscape:max-w-[325px] mobile-landscape:max-h-none desktop:top-3 desktop:right-3 desktop:bottom-3 desktop:left-auto desktop:mx-0 desktop:w-[460px] desktop:max-w-none desktop:max-h-none desktop:block z-30 transition-transform duration-300 ease-out ${
+      className={`fixed bottom-2 left-2 right-2 top-auto mx-auto w-[calc(100vw-16px)] max-w-[380px] max-h-[68dvh] flex flex-col mobile-landscape:top-2 mobile-landscape:right-2 mobile-landscape:bottom-2 mobile-landscape:left-auto mobile-landscape:mx-0 mobile-landscape:w-[325px] mobile-landscape:max-w-[325px] mobile-landscape:max-h-none desktop:top-3 desktop:right-3 desktop:bottom-3 desktop:left-auto desktop:mx-0 desktop:w-[460px] desktop:max-w-none desktop:max-h-none desktop:block z-30 touch-none overscroll-none transition-transform duration-300 ease-out ${
         isMenuOpen
           ? 'translate-y-0 translate-x-0'
           : 'translate-y-[120%] mobile-landscape:translate-y-0 mobile-landscape:translate-x-[120%] desktop:translate-y-0 desktop:translate-x-[120%] pointer-events-none'
@@ -193,7 +202,8 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
         className={`h-full min-h-0 cozy-slab-plum rounded-[20px] desktop:rounded-[30px] p-1.5 desktop:p-3 flex flex-col ${isPenaltyLocked ? 'animate-shake-penalty' : ''}`}
       >
         <div
-          className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-2.5 desktop:p-5 flex flex-col justify-between overflow-y-auto bistro-scroll-transient"
+          ref={bookScrollRef}
+          className="flex-1 min-h-0 cozy-slab-cream rounded-[15px] desktop:rounded-[22px] p-2.5 desktop:p-5 flex flex-col justify-between overflow-y-auto overscroll-contain bistro-scroll-transient"
         >
           {activeTicketQuestion &&
             ((activeMenuSource === 'TABLE' &&
@@ -250,6 +260,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                   } desktop:py-4 desktop:space-y-4`}
                 >
                   <div
+                    ref={promptBlockRef}
                     className={`${
                       isKeyboardLifted ? 'space-y-1' : 'space-y-1.5'
                     } desktop:space-y-3 text-center`}

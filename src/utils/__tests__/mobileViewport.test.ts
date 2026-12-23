@@ -88,38 +88,61 @@ describe('mobileViewport soft-keyboard resize guard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('computes drawer-only lift so occluded cloze input clears the soft keyboard', () => {
-    // 390px landscape viewport, 215px keyboard -> visible bottom at 163px (12px clearance).
-    // Input at y=230..268 is buried behind the keyboard -> lift book by 105px so input sits above IME.
+  it('lifts drawer ONLY when keyboard blocks the answer blank, while keeping question prompt visible', () => {
+    // Case 1 (Screenshot 2): 390px viewport, 195px keyboard -> visible bottom at 187px (8px clearance).
+    // Question at y=92, answer blank [P] bottom at y=175 -> NOT blocked -> lift MUST be 0!
     expect(
       computeDrawerKeyboardLiftPx({
         viewportHeight: 390,
-        keyboardInsetPx: 215,
-        targetTop: 230,
-        targetBottom: 268,
+        keyboardInsetPx: 195,
+        targetTop: 92,
+        targetBottom: 175,
         currentLiftPx: 0,
       })
-    ).toBe(105);
+    ).toBe(0);
 
-    // Re-measuring while already lifted by 105px (visual rect now at 125..163) stays stable at 105px
+    // Case 2 (Screenshot 3): Taller keyboard (240px -> visible bottom at 142px) blocks answer blank (y=192).
+    // Question prompt starts at y=78 -> lift by 50px so blank sits cleanly above keyboard and question stays at y=28.
     expect(
       computeDrawerKeyboardLiftPx({
         viewportHeight: 390,
-        keyboardInsetPx: 215,
-        targetTop: 125,
-        targetBottom: 163,
-        currentLiftPx: 105,
+        keyboardInsetPx: 240,
+        targetTop: 78,
+        targetBottom: 192,
+        currentLiftPx: 0,
       })
-    ).toBe(105);
+    ).toBe(50);
+
+    // Re-measuring while already lifted by 50px (visual prompt top=28, blank bottom=142) stays stable at 50px
+    expect(
+      computeDrawerKeyboardLiftPx({
+        viewportHeight: 390,
+        keyboardInsetPx: 240,
+        targetTop: 28,
+        targetBottom: 142,
+        currentLiftPx: 50,
+      })
+    ).toBe(50);
+
+    // Case 3: Never push the question prompt off the top of the screen (capped at unliftedTop - 6)
+    expect(
+      computeDrawerKeyboardLiftPx({
+        viewportHeight: 390,
+        keyboardInsetPx: 280,
+        targetTop: 60,
+        targetBottom: 200,
+        currentLiftPx: 0,
+      })
+    ).toBe(54);
 
     // Keyboard closed -> lift resets to 0
     expect(
       computeDrawerKeyboardLiftPx({
         viewportHeight: 390,
         keyboardInsetPx: 0,
-        targetTop: 230,
-        targetBottom: 268,
-        currentLiftPx: 105,
+        targetTop: 78,
+        targetBottom: 192,
+        currentLiftPx: 50,
       })
     ).toBe(0);
   });
