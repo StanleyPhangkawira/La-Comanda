@@ -11,6 +11,9 @@ export {
   ALMANAC_CATALOG,
   DOMAIN_LABELS,
   VOCAB_BY_ID,
+  getAlmanacCatalog,
+  getVocabById,
+  isAlmanacCatalogBuilt,
 } from './vocabCatalogData';
 
 export {

@@ -1,5 +1,6 @@
 import { WordSrsRecord } from '../types/game';
 import { TOTAL_CAMPAIGN_LEVELS } from '../data/curriculum/worldScale';
+import { bumpSrsRevision } from '../engine/cache/vocabIndexCache';
 
 /**
  * Interval ladder (in campaign shifts) for consecutive correct no-reveal answers:
@@ -91,5 +92,6 @@ export function updateWordSrsRecords(
     }
   }
 
+  bumpSrsRevision();
   return next;
 }

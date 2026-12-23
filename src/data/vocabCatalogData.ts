@@ -227,8 +227,78 @@ function buildCatalog(): VocabItem[] {
   return items;
 }
 
-export const ALMANAC_CATALOG: VocabItem[] = buildCatalog();
+const _catalogStorage: VocabItem[] = [];
+const _vocabByIdStorage: Record<string, VocabItem> = {};
+let _catalogBuilt = false;
 
-export const VOCAB_BY_ID: Record<string, VocabItem> = Object.fromEntries(
-  ALMANAC_CATALOG.map((item) => [item.id, item])
-);
+function ensureCatalogBuilt(): void {
+  if (_catalogBuilt) return;
+  _catalogBuilt = true;
+  const built = buildCatalog();
+  for (let i = 0; i < built.length; i++) {
+    const item = built[i];
+    _catalogStorage.push(item);
+    _vocabByIdStorage[item.id] = item;
+  }
+}
+
+/** Returns whether the 4,619-item Spanish Almanac catalog has been lazily constructed. */
+export function isAlmanacCatalogBuilt(): boolean {
+  return _catalogBuilt;
+}
+
+/** Fast unproxied accessor for hot internal loops (triggers one-time lazy build). */
+export function getAlmanacCatalog(): VocabItem[] {
+  ensureCatalogBuilt();
+  return _catalogStorage;
+}
+
+/** Fast unproxied lookup map accessor (triggers one-time lazy build). */
+export function getVocabById(): Record<string, VocabItem> {
+  ensureCatalogBuilt();
+  return _vocabByIdStorage;
+}
+
+/**
+ * Lazily constructed 4,619-item Almanac catalog backed by an in-place populated Array Proxy.
+ * Avoids synchronous catalog/conjugation construction on cold boot while remaining 100%
+ * compatible with `Array.isArray`, indexing, iteration, and all array methods.
+ */
+export const ALMANAC_CATALOG: VocabItem[] = new Proxy(_catalogStorage, {
+  get(target, prop) {
+    ensureCatalogBuilt();
+    const val = Reflect.get(target, prop, target);
+    return typeof val === 'function' ? val.bind(target) : val;
+  },
+  has(target, prop) {
+    ensureCatalogBuilt();
+    return Reflect.has(target, prop);
+  },
+  ownKeys(target) {
+    ensureCatalogBuilt();
+    return Reflect.ownKeys(target);
+  },
+  getOwnPropertyDescriptor(target, prop) {
+    ensureCatalogBuilt();
+    return Reflect.getOwnPropertyDescriptor(target, prop);
+  },
+});
+
+export const VOCAB_BY_ID: Record<string, VocabItem> = new Proxy(_vocabByIdStorage, {
+  get(target, prop) {
+    ensureCatalogBuilt();
+    return Reflect.get(target, prop, target);
+  },
+  has(target, prop) {
+    ensureCatalogBuilt();
+    return Reflect.has(target, prop);
+  },
+  ownKeys(target) {
+    ensureCatalogBuilt();
+    return Reflect.ownKeys(target);
+  },
+  getOwnPropertyDescriptor(target, prop) {
+    ensureCatalogBuilt();
+    return Reflect.getOwnPropertyDescriptor(target, prop);
+  },
+});

@@ -2,8 +2,8 @@ import { VocabItem } from '../types/game';
 import {
   ALL_NOUNS,
   ALL_VERBS,
-  ALMANAC_CATALOG,
   cleanVocabToken,
+  getAlmanacCatalog,
 } from './vocabCatalogData';
 
 const ENGLISH_HINT_STOPWORDS = new Set<string>([
@@ -121,7 +121,7 @@ function getEnglishVocabIndex(): {
   };
 
   // Prefer earlier-shift items and concrete lexical entries before general phrases
-  const sorted = [...ALMANAC_CATALOG].sort((a, b) => {
+  const sorted = getAlmanacCatalog().slice().sort((a, b) => {
     if (a.unlockShift !== b.unlockShift) return a.unlockShift - b.unlockShift;
     const rank = (w: VocabItem['wordType']) => (w === 'phrase' ? 1 : 0);
     return rank(a.wordType) - rank(b.wordType);

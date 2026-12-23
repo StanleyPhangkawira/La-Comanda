@@ -204,7 +204,8 @@ export function applyShiftEventsToQuests(
     boosters: synced.boosters,
     quests: updatedQuests,
   };
-  saveProgressState(next);
+  // Flush synchronously on shift victory/clear; coalesce mid-shift incremental quest ticks
+  saveProgressState(next, undefined, { immediate: Boolean(victory) });
   return next;
 }
 

@@ -71,35 +71,36 @@ export function tickSeatedTables(
     if (isCounterBarCompanion(slot) || slot.state !== 'OCCUPIED' || !slot.party) continue;
     let party = slot.party;
     const arch = ARCHETYPE_RULES[party.archetype];
+    let dirtyBase = false;
 
-    if (party.annoyedTimerSec && party.annoyedTimerSec > 0) {
-      const nextAnnoyed = party.annoyedTimerSec - dt;
-      party = {
-        ...party,
-        annoyedTimerSec: nextAnnoyed > 0 ? nextAnnoyed : undefined,
-      };
+    let annoyedTimerSec = party.annoyedTimerSec;
+    if (annoyedTimerSec && annoyedTimerSec > 0) {
+      const nextAnnoyed = annoyedTimerSec - dt;
+      annoyedTimerSec = nextAnnoyed > 0 ? nextAnnoyed : undefined;
+      dirtyBase = true;
     }
 
-    if (party.calmFreezeSec && party.calmFreezeSec > 0) {
-      party = {
-        ...party,
-        calmFreezeSec: Math.max(0, party.calmFreezeSec - dt),
-      };
+    let calmFreezeSec = party.calmFreezeSec;
+    if (calmFreezeSec && calmFreezeSec > 0) {
+      const nextCalm = Math.max(0, calmFreezeSec - dt);
+      if (nextCalm === 0) ctx.discreteDirty = true;
+      calmFreezeSec = nextCalm;
+      dirtyBase = true;
     }
 
-    if (party.tapasEatTimerSec && party.tapasEatTimerSec > 0) {
-      const nextTapas = party.tapasEatTimerSec - activeDeviceDt;
-      party = {
-        ...party,
-        tapasEatTimerSec: nextTapas > 0 ? nextTapas : undefined,
-        tapasEatTotalSec: nextTapas > 0 ? party.tapasEatTotalSec : undefined,
-      };
+    let tapasEatTimerSec = party.tapasEatTimerSec;
+    let tapasEatTotalSec = party.tapasEatTotalSec;
+    if (tapasEatTimerSec && tapasEatTimerSec > 0) {
+      const nextTapas = tapasEatTimerSec - activeDeviceDt;
+      tapasEatTimerSec = nextTapas > 0 ? nextTapas : undefined;
+      tapasEatTotalSec = nextTapas > 0 ? tapasEatTotalSec : undefined;
+      dirtyBase = true;
     }
 
     const isFrozen =
       ctx.infinitePatience ||
-      (party.calmFreezeSec ?? 0) > 0 ||
-      (party.tapasEatTimerSec ?? 0) > 0;
+      (calmFreezeSec ?? 0) > 0 ||
+      (tapasEatTimerSec ?? 0) > 0;
     const baseArchDrain =
       party.archetype === 'COUPLE'
         ? slot.isDecorated
@@ -117,14 +118,16 @@ export function tickSeatedTables(
       ? 0
       : baseArchDrain * vinylDrainMult * worldSeatingDrainMult;
 
+    let baseHearts = party.hearts;
     if (!ctx.infinitePatience && triggerRingAnnoyance && party.phase !== 'CELEBRATING_PAYMENT') {
       const isEatingPhase =
         party.phase === 'EATING' ||
         party.phase === 'EATING_DESSERT';
       const heartDrop = arch.phoneAnnoyanceHearts ?? 1;
-      const reducedHearts = party.hearts - heartDrop;
+      const reducedHearts = baseHearts - heartDrop;
       if (!isEatingPhase && reducedHearts <= 0) {
         ctx.angryDepartures += 1;
+        ctx.discreteDirty = true;
         const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
@@ -144,25 +147,44 @@ export function tickSeatedTables(
         };
         continue;
       }
-      party = {
-        ...party,
-        hearts: Math.max(1, reducedHearts),
-        annoyedTimerSec: ANNOYED_FACE_DURATION_SEC,
-      };
+      const clampedHearts = Math.max(1, reducedHearts);
+      if (clampedHearts !== baseHearts) ctx.discreteDirty = true;
+      baseHearts = clampedHearts;
+      annoyedTimerSec = ANNOYED_FACE_DURATION_SEC;
+      dirtyBase = true;
     }
 
-    if (party.seatMatchPopups) {
+    let seatMatchPopups = party.seatMatchPopups;
+    if (seatMatchPopups) {
       let anyActivePopup = false;
-      const tickedPopups = party.seatMatchPopups.map((mp) => {
-        if (!mp) return null;
+      const tickedPopups = new Array(seatMatchPopups.length);
+      for (let mpIdx = 0; mpIdx < seatMatchPopups.length; mpIdx++) {
+        const mp = seatMatchPopups[mpIdx];
+        if (!mp) {
+          tickedPopups[mpIdx] = null;
+          continue;
+        }
         const nextT = mp.timerSec - dt;
-        if (nextT <= 0) return null;
-        anyActivePopup = true;
-        return { ...mp, timerSec: nextT };
-      });
+        if (nextT <= 0) {
+          tickedPopups[mpIdx] = null;
+        } else {
+          anyActivePopup = true;
+          tickedPopups[mpIdx] = { ...mp, timerSec: nextT };
+        }
+      }
+      seatMatchPopups = anyActivePopup ? tickedPopups : undefined;
+      dirtyBase = true;
+    }
+
+    if (dirtyBase) {
       party = {
         ...party,
-        seatMatchPopups: anyActivePopup ? tickedPopups : undefined,
+        hearts: baseHearts,
+        annoyedTimerSec,
+        calmFreezeSec,
+        tapasEatTimerSec,
+        tapasEatTotalSec,
+        seatMatchPopups,
       };
     }
 
@@ -190,6 +212,7 @@ export function tickSeatedTables(
     if (party.phase === 'READING_MENU') {
       const nextTimer = party.phaseTimerSec - slowPatienceDt;
       if (nextTimer <= 0) {
+        ctx.discreteDirty = true;
         soundEvents.push(() => soundFX.playMenuDoneReading());
         slots[slotIdx] = {
           ...slot,
@@ -227,9 +250,12 @@ export function tickSeatedTables(
       if (!ctx.infinitePatience && timeLeft <= 0) {
         hearts -= 1;
         timeLeft += activeHeartIntervalSec;
+        ctx.discreteDirty = true;
       }
+      if (hearts !== party.hearts) ctx.discreteDirty = true;
       if (hearts <= 0) {
         ctx.angryDepartures += 1;
+        ctx.discreteDirty = true;
         const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
@@ -265,6 +291,7 @@ export function tickSeatedTables(
     if (party.phase === 'EATING') {
       const nextTimer = party.phaseTimerSec - activeDeviceDt;
       if (nextTimer <= 0) {
+        ctx.discreteDirty = true;
         if (party.wantsDessert && !party.dessertServed) {
           slots[slotIdx] = {
             ...slot,
@@ -337,9 +364,12 @@ export function tickSeatedTables(
       if (!ctx.infinitePatience && timeLeft <= 0) {
         hearts -= 1;
         timeLeft += activeHeartIntervalSec;
+        ctx.discreteDirty = true;
       }
+      if (hearts !== party.hearts) ctx.discreteDirty = true;
       if (hearts <= 0) {
         ctx.angryDepartures += 1;
+        ctx.discreteDirty = true;
         const seats = getSeatOffsetsForTableSlot(slot);
         const seatedList =
           party.seatedSlots ?? createInitialSeatedSlots(party.customers, slot.capacity);
@@ -372,6 +402,7 @@ export function tickSeatedTables(
     if (party.phase === 'EATING_DESSERT') {
       const nextTimer = party.phaseTimerSec - activeDeviceDt;
       if (nextTimer <= 0) {
+        ctx.discreteDirty = true;
         const perCust = party.perCustomerPayment ?? Math.floor(85 / 6);
         const sideBonus = Math.floor(80 / 6);
         const finalPerCust = perCust + Math.floor(sideBonus / Math.max(1, party.size));
@@ -429,6 +460,7 @@ export function tickSeatedTables(
     if (party.phase === 'CELEBRATING_PAYMENT') {
       const nextTimer = party.phaseTimerSec - activeDeviceDt;
       if (nextTimer <= 0) {
+        ctx.discreteDirty = true;
         if (isCounterBarSlot(slot)) {
           barTransitions.push({ leadSlotIndex: slot.slotIndex, nextState: 'DIRTY' });
         }

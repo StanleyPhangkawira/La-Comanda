@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { flushAllPendingStorageWrites } from '../utils/storageWriteCoalescer';
 
 export type CourseId = 'es' | 'de' | 'ja';
 
@@ -79,6 +80,7 @@ export function getActiveCourseMeta(): CourseMeta {
 
 export function setActiveCourseId(next: CourseId): void {
   if (next === activeCourse) return;
+  flushAllPendingStorageWrites();
   activeCourse = next;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {

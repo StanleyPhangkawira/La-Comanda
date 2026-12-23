@@ -11,6 +11,7 @@ import {
   ZoneEdgeSide,
   ZonePortal,
 } from './floorZoneGraphTypes';
+import { getTopologyZoneMap } from '../cache/pathfindingCache';
 
 const zoneHolesByNode = new WeakMap<FloorZoneNode, Array<Array<[number, number]>>>();
 
@@ -342,7 +343,7 @@ export function getZoneGraphElevationAt(
   y: number,
   graph: FloorZoneGraph
 ): number {
-  const zoneById = new Map(graph.zones.map((z) => [z.id, z]));
+  const zoneById = getTopologyZoneMap(graph);
   for (const p of graph.portals) {
     if (p.kind === 'archway') continue;
     const fromZ = zoneById.get(p.fromZoneId);

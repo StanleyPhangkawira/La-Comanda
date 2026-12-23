@@ -104,12 +104,17 @@ export class OstTrackManager {
     const track = OST_TRACKS.find((t) => t.id === trackId) || SHIFT_OST_TRACKS[0];
 
     if (this.activeOstId && this.activeOstId !== track.id) {
-      const prev = this.ostCache[this.activeOstId];
+      const prevId = this.activeOstId;
+      const prev = this.ostCache[prevId];
       if (prev) {
         prev.fade(prev.volume(), 0, 450);
         window.setTimeout(() => {
-          if (this.activeOstId !== trackId) {
+          if (this.activeOstId !== prevId) {
             prev.stop();
+            prev.unload();
+            if (this.ostCache[prevId] === prev) {
+              delete this.ostCache[prevId];
+            }
           }
         }, 470);
       }
@@ -163,6 +168,10 @@ export class OstTrackManager {
     window.setTimeout(() => {
       if (this.activeOstId !== idToStop) {
         howl.stop();
+        howl.unload();
+        if (this.ostCache[idToStop] === howl) {
+          delete this.ostCache[idToStop];
+        }
       }
     }, fadeMs + 40);
   }

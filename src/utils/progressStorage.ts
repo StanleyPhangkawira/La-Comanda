@@ -19,12 +19,20 @@ import {
   sanitizeProgressState,
 } from './progressMigration';
 import { SRS_INTERVALS, sanitizeWordSrsById, updateWordSrsRecords } from './srsStorageHelpers';
+import {
+  flushAllPendingStorageWrites,
+  getStorageKeySaveRevision,
+  readHotProgressState,
+  seedHotProgressState,
+  writeCoalescedProgressState,
+} from './storageWriteCoalescer';
 
 export type { BistroUpgradeSpec, ResolvedUpgradeEffects };
 export {
   BISTRO_UPGRADES, CURRENT_PROGRESS_VERSION, DEFAULT_PROGRESS_STATE, DEFAULT_UPGRADES,
-  LEGACY_STORAGE_KEY_V1, SRS_INTERVALS, STORAGE_KEY, getUpgradeEffects,
-  mapLegacy120ShiftTo384, sanitizeProgressState, sanitizeWordSrsById, updateWordSrsRecords,
+  LEGACY_STORAGE_KEY_V1, SRS_INTERVALS, STORAGE_KEY, flushAllPendingStorageWrites,
+  getStorageKeySaveRevision, getUpgradeEffects, mapLegacy120ShiftTo384, sanitizeProgressState,
+  sanitizeWordSrsById, updateWordSrsRecords,
 };
 
 function getLocalStorageSafe(): Storage | null {
@@ -56,13 +64,12 @@ export function getStorageKeyForCourse(courseId: CourseId = getActiveCourseId())
 export function saveProgressState(
   state: PlayerProgressState,
   courseId: CourseId = getActiveCourseId(),
-  options?: { skipCloudNotify?: boolean }
+  options?: { skipCloudNotify?: boolean; immediate?: boolean }
 ): void {
-  try {
-    getLocalStorageSafe()?.setItem(getStorageKeyForCourse(courseId), JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
+  const storage = getLocalStorageSafe();
+  const key = getStorageKeyForCourse(courseId);
+  const immediate = options?.immediate ?? true;
+  writeCoalescedProgressState(storage, key, state, immediate);
   if (!options?.skipCloudNotify) {
     for (const listener of progressSavedListeners) {
       listener(state, courseId);
@@ -78,14 +85,21 @@ export function loadProgressState(
     if (!storage) return createFreshProgressState();
 
     const key = getStorageKeyForCourse(courseId);
+    const hot = readHotProgressState(storage, key);
+    if (hot) return hot;
+
     const rawV2 = storage.getItem(key);
-    if (rawV2) return sanitizeProgressState(JSON.parse(rawV2));
+    if (rawV2) {
+      const sanitized = sanitizeProgressState(JSON.parse(rawV2));
+      seedHotProgressState(storage, key, sanitized);
+      return sanitized;
+    }
 
     if (courseId === 'es') {
       const legacyV1 = storage.getItem(LEGACY_STORAGE_KEY_V1);
       if (legacyV1) {
         const migrated = sanitizeProgressState(JSON.parse(legacyV1));
-        saveProgressState(migrated, 'es');
+        saveProgressState(migrated, 'es', { immediate: true });
         return migrated;
       }
     }
@@ -290,7 +304,7 @@ export function addDiscoveredWords(
   }
   if (!changed) return prev;
   const next: PlayerProgressState = { ...prev, discoveredWordIds: Array.from(set) };
-  saveProgressState(next);
+  saveProgressState(next, getActiveCourseId(), { immediate: false });
   return next;
 }
 
@@ -308,7 +322,7 @@ export function recordWordSrsOutcome(
     wasCorrectWithoutReveal
   );
   const next: PlayerProgressState = { ...prev, wordSrsById: nextWordSrs };
-  saveProgressState(next);
+  saveProgressState(next, getActiveCourseId(), { immediate: false });
   return next;
 }
 
@@ -343,7 +357,7 @@ export function recordWrongQuestion(
     ...prev,
     wrongQuestions: [...prev.wrongQuestions, question].slice(-50),
   };
-  saveProgressState(next);
+  saveProgressState(next, getActiveCourseId(), { immediate: false });
   return next;
 }
 

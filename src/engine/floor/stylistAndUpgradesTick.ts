@@ -64,6 +64,7 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
   pendingParties: PendingPartySpec[];
   spawnTimerSec: number;
   angryDepartures: number;
+  discreteDirty: boolean;
 } {
   const {
     slots,
@@ -91,14 +92,16 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
   let nextAngry = params.angryDepartures;
   let nextPending = params.pendingParties;
   let nextSpawnTimer = params.spawnTimerSec;
+  let discreteDirty = false;
   let survivingWaiting: CustomerParty[] | null =
     params.waitingQueue.length > 0 ? [] : null;
 
   for (let wIdx = 0; wIdx < params.waitingQueue.length; wIdx++) {
     const party = params.waitingQueue[wIdx];
-    const isFrozen = infinitePatience || (party.calmFreezeSec ?? 0) > 0;
-    const nextCalmFreeze =
-      (party.calmFreezeSec ?? 0) > 0 ? Math.max(0, (party.calmFreezeSec ?? 0) - dt) : 0;
+    const prevCalmActive = (party.calmFreezeSec ?? 0) > 0;
+    const prevHappyActive = (party.happyTimerSec ?? 0) > 0;
+    const isFrozen = infinitePatience || prevCalmActive;
+    const nextCalmFreeze = prevCalmActive ? Math.max(0, (party.calmFreezeSec ?? 0) - dt) : 0;
     let timeLeft = isFrozen
       ? party.secondsUntilHeartLoss
       : party.secondsUntilHeartLoss - slowPatienceDt;
@@ -107,12 +110,19 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
       hearts -= 1;
       timeLeft += activeHeartIntervalSec;
     }
-    const nextHappyTimer =
-      party.happyTimerSec && party.happyTimerSec > 0
-        ? Math.max(0, party.happyTimerSec - dt)
-        : undefined;
+    const nextHappyTimer = prevHappyActive
+      ? Math.max(0, (party.happyTimerSec ?? 0) - dt)
+      : undefined;
+    if (
+      hearts !== party.hearts ||
+      (nextCalmFreeze > 0) !== prevCalmActive ||
+      ((nextHappyTimer ?? 0) > 0) !== prevHappyActive
+    ) {
+      discreteDirty = true;
+    }
     if (hearts <= 0) {
       nextAngry += 1;
+      discreteDirty = true;
       const wy =
         roomCoords.waitingSlotY[wIdx] ??
         roomCoords.waitingSlotY[roomCoords.waitingSlotY.length - 1];
@@ -122,6 +132,13 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
           createSmokePuff(roomCoords.waitingX + off.dx, wy + off.dy - 14, 0.92)
         );
       });
+    } else if (
+      hearts === party.hearts &&
+      nextCalmFreeze === (party.calmFreezeSec ?? 0) &&
+      timeLeft === party.secondsUntilHeartLoss &&
+      nextHappyTimer === party.happyTimerSec
+    ) {
+      survivingWaiting!.push(party);
     } else {
       survivingWaiting!.push({
         ...party,
@@ -137,6 +154,7 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
   if (nextPending.length > 0 && currentWaitingCount < MAX_WAITING_QUEUE) {
     nextSpawnTimer -= spawnDt;
     if (nextSpawnTimer <= 0) {
+      discreteDirty = true;
       const nextSpec = nextPending[0];
       nextPending = nextPending.slice(1);
       const spawned = createWaitingParty(
@@ -170,6 +188,7 @@ export function tickWaitingQueueAndSpawn(params: WaitingQueueTickParams): {
     pendingParties: nextPending,
     spawnTimerSec: nextSpawnTimer,
     angryDepartures: nextAngry,
+    discreteDirty,
   };
 }
 
@@ -234,6 +253,7 @@ export function tickStylistAndUpgrades(
     if (slot.decorFinishTimerSec && slot.decorFinishTimerSec > 0) {
       const nextFinish = slot.decorFinishTimerSec - dt;
       if (nextFinish <= 0) {
+        ctx.discreteDirty = true;
         const frontY = slot.capacity === 6 ? 88 : slot.capacity === 4 ? 78 : 58;
         ctx.smokePuffs.push(
           createSmokePuff(slot.x, slot.y + frontY - 8, 1.32, 0.56),
@@ -270,6 +290,7 @@ export function tickStylistAndUpgrades(
     const spanY = slot.capacity === 6 ? 112 : slot.capacity === 4 ? 96 : 66;
 
     if (nextSetup <= 0) {
+      ctx.discreteDirty = true;
       ctx.smokePuffs.push(
         createSmokePuff(slot.x, slot.y - 10, 1.85, 0.56),
         createSmokePuff(slot.x - spanX * 0.34, slot.y - spanY * 0.18, 1.5, 0.52),

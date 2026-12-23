@@ -8,6 +8,13 @@ import {
 import { getEffectiveFloorWalkBounds } from './topology/topologyTypesAndMeta';
 import { getTableSlotObstacleRect } from './worldMechanics';
 import { getBarGroupCenterX } from './counterBarLogic';
+import {
+  acquireDijkstraScratch,
+  buildNavGridSignature,
+  getCachedRoute,
+  getOrBakeNavGrid,
+  setCachedRoute,
+} from './cache/pathfindingCache';
 
 export interface ObstacleRect {
   left: number;
@@ -289,14 +296,25 @@ export function computeOrthogonalPath(
     ]);
   }
 
-  // 3. Grid-based orthogonal Dijkstra with turn penalty across 12px walkable cells
+  // 3. Cached Baked NavGrid + O(1)-Cleared Dijkstra Scratch Pool + Route LRU
   const STEP = 12;
   const MIN_X = wb.walkMinX;
   const MAX_X = wb.walkMaxX;
   const MIN_Y = wb.walkMinY;
   const MAX_Y = wb.walkMaxY - 4;
-  const COLS = Math.floor((MAX_X - MIN_X) / STEP) + 1;
-  const ROWS = Math.floor((MAX_Y - MIN_Y) / STEP) + 1;
+
+  const navSig = buildNavGridSignature(roomSize, compactFront, slots, extraObstacles, topology);
+  const grid = getOrBakeNavGrid(
+    navSig,
+    MIN_X,
+    MAX_X,
+    MIN_Y,
+    MAX_Y,
+    STEP,
+    (px, py) => isPointBlocked(px, py, obstacles, roomSize, topology),
+    (x1, y1, x2, y2) => isOrthogonalSegmentClear(x1, y1, x2, y2, obstacles, topology)
+  );
+  const { cols: COLS, rows: ROWS, blocked, edgeMask } = grid;
 
   const cellX = (c: number) => MIN_X + c * STEP;
   const cellY = (r: number) => MIN_Y + r * STEP;
@@ -305,48 +323,41 @@ export function computeOrthogonalPath(
   const clampRow = (y: number) =>
     Math.max(0, Math.min(ROWS - 1, Math.round((y - MIN_Y) / STEP)));
 
-  const blocked = new Uint8Array(COLS * ROWS);
-  for (let r = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++) {
-      if (isPointBlocked(cellX(c), cellY(r), obstacles, roomSize, topology)) {
-        blocked[r * COLS + c] = 1;
-      }
-    }
-  }
-
   const findNearestFreeCell = (targetX: number, targetY: number) => {
     const baseC = clampCol(targetX);
     const baseR = clampRow(targetY);
     if (!blocked[baseR * COLS + baseC]) return { c: baseC, r: baseR };
-    let best = { c: baseC, r: baseR };
+    let bestC = baseC;
+    let bestR = baseR;
     let bestD = Infinity;
     for (let r = 0; r < ROWS; r++) {
+      const dy = Math.abs(cellY(r) - targetY);
+      if (dy >= bestD) continue;
+      const rowOff = r * COLS;
       for (let c = 0; c < COLS; c++) {
-        if (blocked[r * COLS + c]) continue;
-        const d = Math.abs(cellX(c) - targetX) + Math.abs(cellY(r) - targetY);
+        if (blocked[rowOff + c]) continue;
+        const d = Math.abs(cellX(c) - targetX) + dy;
         if (d < bestD) {
           bestD = d;
-          best = { c, r };
+          bestC = c;
+          bestR = r;
         }
       }
     }
-    return best;
+    return { c: bestC, r: bestR };
   };
 
   const startCell = findNearestFreeCell(fromX, fromY);
   const goalCell = findNearestFreeCell(toX, toY);
 
+  const routeKey = `${navSig}#${Math.round(fromX)},${Math.round(fromY)}>${Math.round(toX)},${Math.round(toY)}`;
+  const cachedRoute = getCachedRoute(routeKey);
+  if (cachedRoute) return cachedRoute;
+
   // State index = (r * COLS + c) * 4 + dir (0=R, 1=L, 2=D, 3=U)
   const totalStates = COLS * ROWS * 4;
-  const gScore = new Float32Array(totalStates);
-  gScore.fill(1e9);
-  const parent = new Int32Array(totalStates);
-  parent.fill(-1);
-  const closed = new Uint8Array(totalStates);
-
-  // Compact typed binary min-heap keyed by f = g + Manhattan heuristic
-  const heapStates = new Int32Array(totalStates * 2 + 16);
-  const heapF = new Float32Array(totalStates * 2 + 16);
+  const pool = acquireDijkstraScratch(totalStates);
+  const { gScore, parent, seenStamp, closedStamp, heapStates, heapF, stamp } = pool;
   let heapSize = 0;
 
   const heapPush = (state: number, fVal: number) => {
@@ -394,48 +405,50 @@ export function computeOrthogonalPath(
 
   const startH =
     Math.abs(goalCell.c - startCell.c) + Math.abs(goalCell.r - startCell.r);
+  const startCellIdx = startCell.r * COLS + startCell.c;
   for (let d = 0; d < 4; d++) {
-    const sIdx = (startCell.r * COLS + startCell.c) * 4 + d;
+    const sIdx = (startCellIdx << 2) | d;
+    seenStamp[sIdx] = stamp;
     gScore[sIdx] = 0;
+    parent[sIdx] = -1;
     heapPush(sIdx, startH);
   }
 
   const dcArr = [1, -1, 0, 0];
   const drArr = [0, 0, 1, -1];
+  const goalCellIdx = goalCell.r * COLS + goalCell.c;
 
   let goalState = -1;
   while (heapSize > 0) {
     const currState = heapPop();
-    if (closed[currState]) continue;
-    closed[currState] = 1;
+    if (closedStamp[currState] === stamp) continue;
+    closedStamp[currState] = stamp;
 
     const currCell = currState >> 2;
-    const currDir = currState & 3;
-    const r = Math.floor(currCell / COLS);
-    const c = currCell - r * COLS;
-
-    if (c === goalCell.c && r === goalCell.r) {
+    if (currCell === goalCellIdx) {
       goalState = currState;
       break;
     }
 
+    const mask = edgeMask[currCell];
+    if (mask === 0) continue;
+
+    const currDir = currState & 3;
+    const r = Math.floor(currCell / COLS);
+    const c = currCell - r * COLS;
     const currCost = gScore[currState];
-    const cx = cellX(c);
-    const cy = cellY(r);
+
     for (let nd = 0; nd < 4; nd++) {
+      if ((mask & (1 << nd)) === 0) continue;
       const nc = c + dcArr[nd];
       const nr = r + drArr[nd];
-      if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
-      if (blocked[nr * COLS + nc]) continue;
       const nextState = ((nr * COLS + nc) << 2) | nd;
-      if (closed[nextState]) continue;
-      if (!isOrthogonalSegmentClear(cx, cy, cellX(nc), cellY(nr), obstacles, topology)) {
-        continue;
-      }
+      if (closedStamp[nextState] === stamp) continue;
 
       const turnPenalty = nd === currDir ? 0 : 0.45;
       const nextCost = currCost + 1 + turnPenalty;
-      if (nextCost < gScore[nextState]) {
+      if (seenStamp[nextState] !== stamp || nextCost < gScore[nextState]) {
+        seenStamp[nextState] = stamp;
         gScore[nextState] = nextCost;
         parent[nextState] = currState;
         const h = Math.abs(goalCell.c - nc) + Math.abs(goalCell.r - nr);
@@ -449,9 +462,9 @@ export function computeOrthogonalPath(
     const cellCoords: ServerWaypoint[] = [];
     let s = goalState;
     while (s !== -1) {
-      const cell = Math.floor(s / 4);
+      const cell = s >> 2;
       const r = Math.floor(cell / COLS);
-      const c = cell % COLS;
+      const c = cell - r * COLS;
       cellCoords.push({ x: cellX(c), y: cellY(r) });
       s = parent[s];
     }
@@ -480,5 +493,7 @@ export function computeOrthogonalPath(
     rawPoints.push({ x: fromX, y: safeTopY }, { x: toX, y: safeTopY }, { x: toX, y: toY });
   }
 
-  return simplifyOrthogonalWaypoints(fromX, fromY, rawPoints);
+  const result = simplifyOrthogonalWaypoints(fromX, fromY, rawPoints);
+  setCachedRoute(routeKey, result);
+  return result;
 }

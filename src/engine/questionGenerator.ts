@@ -1,29 +1,13 @@
 import { getActiveCourseId } from '../courses/activeCourse';
-import { ALMANAC_CATALOG, getVocabItemsForShift } from '../data/vocabCatalog';
+import { getVocabItemsForShift } from '../data/vocabCatalog';
+import { tryGenerateNonEsLevelQuestion } from './nonEsQuestionDispatch';
 import {
-  generateNonEsAlmanacTranslationQuestion,
-  tryGenerateNonEsLevelQuestion,
-  tryGenerateNonEsMessageClozeQuestion,
-  tryGenerateNonEsTopicQuestion,
-  tryGenerateNonEsVocabQuestion,
-  tryGenerateNonEsWordTranslationQuestion,
-} from './nonEsQuestionDispatch';
-import {
-  AlmanacDrillInputMode,
   CustomerWeightTier,
   LevelConfig,
   PracticeFilterMode,
   TicketQuestion,
-  TopicDefinition,
   WordSrsRecord,
 } from '../types/game';
-import {
-  buildAlmanacTranslationTicket,
-  buildContextualVocabTicket,
-  buildTopicTicket,
-  buildWordTranslationTicket,
-} from './contextualVocab';
-import { buildModularMessageCloze } from './messageScenarios';
 import {
   pickFreshId,
   ShiftSessionTracker,
@@ -33,10 +17,8 @@ import {
 import { getTrapWordCountForLevel, pickRandom } from './spanishHelpers';
 import { AnswerValidationResult, validateSpanishAnswer } from './answerValidation';
 import {
-  attachWordMetadata,
   getUnlockedGrammarStepsForLevel,
   getWorldAppliedGrammarSteps,
-  pickNonRepeatingQuestion,
   resolveMessageNonNoteStep,
   resolveSafeActiveVerbs,
   resolveVocabSeededGrammarStep,
@@ -46,250 +28,28 @@ import {
   generateQuestionForStep,
   resolveEffectiveWordSrs,
 } from './stepQuestionGenerator';
+import {
+  generateAlmanacTranslationQuestion,
+  generateMessageClozeQuestion,
+  generateQuestionForTopic,
+  generateVocabQuestion,
+  generateWordTranslationQuestion,
+} from './vocabTicketDispatch';
 
 export type { AnswerValidationResult };
 export {
+  generateAlmanacTranslationQuestion,
+  generateMessageClozeQuestion,
   generateQuestionForStep,
+  generateQuestionForTopic,
+  generateVocabQuestion,
+  generateWordTranslationQuestion,
   getTrapWordCountForLevel,
   getUnlockedGrammarStepsForLevel,
   getWorldAppliedGrammarSteps,
   resolveSafeActiveVerbs,
   validateSpanishAnswer,
 };
-
-/**
- * Generates contextual sentence blanks, sentence scrambles, and applied orders
- * targeting a specific Vocab Shift.
- */
-export function generateVocabQuestion(
-  vocabShift: number,
-  filterMode: PracticeFilterMode = 'MIXED',
-  discoveredWordIds: string[] = [],
-  tracker?: ShiftSessionTracker,
-  tableCtx?: TableGenerationContext,
-  wrongQuestions: TicketQuestion[] = [],
-  wordSrsById?: Record<string, WordSrsRecord>
-): TicketQuestion {
-  const activeCourse = getActiveCourseId();
-  const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
-  const nonEs = tryGenerateNonEsVocabQuestion(
-    activeCourse,
-    vocabShift,
-    filterMode,
-    discoveredWordIds,
-    tracker,
-    tableCtx,
-    effectiveSrs
-  );
-  if (nonEs) return nonEs;
-  return pickNonRepeatingQuestion(
-    `vocab_${vocabShift}`,
-    () => {
-      const built = buildContextualVocabTicket(
-        vocabShift,
-        filterMode,
-        discoveredWordIds,
-        tracker,
-        tableCtx,
-        wrongQuestions,
-        effectiveSrs
-      );
-      const targetItem = ALMANAC_CATALOG.find((w) => w.id === built.targetWordId);
-      const qWithKey: TicketQuestion = {
-        ...built.question,
-        conceptKey: built.question.conceptKey || `vocab|${built.targetWordId}`,
-      };
-      return {
-        question: attachWordMetadata(qWithKey, targetItem ? [targetItem] : []),
-        frameId: built.frameId,
-        conceptId: built.targetWordId,
-      };
-    },
-    tracker
-  );
-}
-
-export function generateWordTranslationQuestion(
-  maxShift: number,
-  focusShift: number | null,
-  filterMode: PracticeFilterMode = 'MIXED',
-  discoveredWordIds: string[] = [],
-  tracker?: ShiftSessionTracker,
-  wrongQuestions: TicketQuestion[] = [],
-  wordSrsById?: Record<string, WordSrsRecord>,
-  partySize?: number
-): TicketQuestion {
-  const activeCourse = getActiveCourseId();
-  const effectiveSrs = resolveEffectiveWordSrs(wordSrsById);
-  const nonEs = tryGenerateNonEsWordTranslationQuestion(
-    activeCourse,
-    maxShift,
-    focusShift,
-    filterMode,
-    discoveredWordIds,
-    tracker,
-    effectiveSrs
-  );
-  if (nonEs) return nonEs;
-  return pickNonRepeatingQuestion(
-    `word_tr_${maxShift}`,
-    () => {
-      const built = buildWordTranslationTicket(
-        maxShift,
-        focusShift,
-        filterMode,
-        discoveredWordIds,
-        tracker,
-        wrongQuestions,
-        effectiveSrs,
-        partySize
-      );
-      const featuredIds =
-        built.question.featuredWordIds && built.question.featuredWordIds.length > 0
-          ? built.question.featuredWordIds
-          : [built.targetWordId];
-      const targetItems = featuredIds
-        .map((id) => ALMANAC_CATALOG.find((w) => w.id === id))
-        .filter((w): w is NonNullable<typeof w> => Boolean(w));
-      const qWithKey: TicketQuestion = {
-        ...built.question,
-        conceptKey: built.question.conceptKey || `word|${built.targetWordId}`,
-      };
-      return {
-        question: attachWordMetadata(qWithKey, targetItems),
-        frameId: built.frameId,
-        conceptId: built.targetWordId,
-      };
-    },
-    tracker
-  );
-}
-
-/**
- * Generates questions strictly scoped to a chosen conversational TopicDefinition.
- */
-export function generateQuestionForTopic(
-  topic: TopicDefinition,
-  filterMode: PracticeFilterMode = 'MIXED',
-  discoveredWordIds: string[] = [],
-  tracker?: ShiftSessionTracker,
-  tableCtx?: TableGenerationContext,
-  wrongQuestions: TicketQuestion[] = [],
-  wordSrsById?: Record<string, WordSrsRecord>
-): TicketQuestion {
-  const activeCourse = getActiveCourseId();
-  const effectiveSrs = resolveEffectiveWordSrs(wordSrsById, tableCtx);
-  const nonEs = tryGenerateNonEsTopicQuestion(
-    activeCourse,
-    topic,
-    filterMode,
-    discoveredWordIds,
-    tracker,
-    tableCtx,
-    effectiveSrs
-  );
-  if (nonEs) return nonEs;
-  return pickNonRepeatingQuestion(
-    `topic_${topic.topicNumber}`,
-    () => {
-      const built = buildTopicTicket(
-        topic,
-        filterMode,
-        discoveredWordIds,
-        tracker,
-        tableCtx,
-        wrongQuestions,
-        effectiveSrs
-      );
-      const targetItem = ALMANAC_CATALOG.find((w) => w.id === built.targetWordId);
-      const qWithKey: TicketQuestion = {
-        ...built.question,
-        conceptKey:
-          built.question.conceptKey || `topic_${topic.topicNumber}|${built.targetWordId}`,
-      };
-      return {
-        question: attachWordMetadata(qWithKey, targetItem ? [targetItem] : []),
-        frameId: built.frameId,
-        conceptId: built.targetWordId,
-      };
-    },
-    tracker
-  );
-}
-
-/**
- * Generates exclusively 1-to-1 Spanish <-> English translation tickets from Almanac word IDs.
- */
-export function generateAlmanacTranslationQuestion(
-  wordIds: string[],
-  inputMode: AlmanacDrillInputMode = 'MIXED',
-  tracker?: ShiftSessionTracker
-): TicketQuestion {
-  const activeCourse = getActiveCourseId();
-  if (activeCourse !== 'es') {
-    return generateNonEsAlmanacTranslationQuestion(activeCourse, wordIds, inputMode, tracker);
-  }
-  return pickNonRepeatingQuestion(
-    `almanac_${inputMode}`,
-    () => {
-      const built = buildAlmanacTranslationTicket(wordIds, inputMode, tracker);
-      const targetItem = ALMANAC_CATALOG.find((w) => w.id === built.targetWordId);
-      const qWithKey: TicketQuestion = {
-        ...built.question,
-        conceptKey: built.question.conceptKey || `almanac|${built.targetWordId}`,
-      };
-      return {
-        question: attachWordMetadata(qWithKey, targetItem ? [targetItem] : []),
-        frameId: built.frameId,
-        conceptId: built.targetWordId,
-      };
-    },
-    tracker
-  );
-}
-
-/**
- * Procedurally composes connected 2–3 sentence Mini-Notes (MESSAGE_CLOZE)
- * across Worlds 2..12.
- */
-export function generateMessageClozeQuestion(
-  shiftNumber: number,
-  worldNumber: number,
-  tracker?: ShiftSessionTracker,
-  discoveredWordIds: string[] = [],
-  wrongQuestions: TicketQuestion[] = []
-): TicketQuestion {
-  const activeCourse = getActiveCourseId();
-  const nonEs = tryGenerateNonEsMessageClozeQuestion(
-    activeCourse,
-    shiftNumber,
-    worldNumber,
-    tracker
-  );
-  if (nonEs) return nonEs;
-  return pickNonRepeatingQuestion(
-    `msg_w${worldNumber}_s${shiftNumber}`,
-    () => {
-      const built = buildModularMessageCloze(
-        shiftNumber,
-        worldNumber,
-        tracker,
-        false,
-        discoveredWordIds,
-        wrongQuestions
-      );
-      const qWithKey: TicketQuestion = {
-        ...built.question,
-        conceptKey: built.question.conceptKey || `msg|${built.frameId}`,
-      };
-      return {
-        question: attachWordMetadata(qWithKey),
-        frameId: built.frameId,
-      };
-    },
-    tracker
-  );
-}
 
 /**
  * Unified level-aware ticket generator supporting Vocab, Grammar, Review (SRS),
@@ -399,8 +159,9 @@ export function generateQuestionForLevel(
   // then mix contextual sentence blanks/scrambles with focus-word-seeded grammar drills
   if (level.type === 'Vocab' && level.vocabFocusShift) {
     const shiftWords = getVocabItemsForShift(level.vocabFocusShift);
+    const discoveredSet = discoveredWordIds.length > 0 ? new Set(discoveredWordIds) : null;
     const unseenUnusedFocus = shiftWords.filter(
-      (w) => !discoveredWordIds.includes(w.id) && !tracker?.usedConceptIds.has(w.id)
+      (w) => (!discoveredSet || !discoveredSet.has(w.id)) && !tracker?.usedConceptIds.has(w.id)
     );
     // When a larger party (3–6 guests) arrives and multiple unseen shift words remain,
     // use a multi-word vocab translation ticket (2–3 words) so 20+ word shifts fit comfortably
@@ -456,8 +217,9 @@ export function generateQuestionForLevel(
 
   if (level.vocabFocusShift) {
     const shiftWords = getVocabItemsForShift(level.vocabFocusShift);
+    const discoveredSet = discoveredWordIds.length > 0 ? new Set(discoveredWordIds) : null;
     const unseenUnusedFocus = shiftWords.filter(
-      (w) => !discoveredWordIds.includes(w.id) && !tracker?.usedConceptIds.has(w.id)
+      (w) => (!discoveredSet || !discoveredSet.has(w.id)) && !tracker?.usedConceptIds.has(w.id)
     );
     if (unseenUnusedFocus.length > 0) {
       if ((tableCtx?.partySize ?? 1) >= 3 && unseenUnusedFocus.length >= 2) {

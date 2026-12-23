@@ -3,11 +3,16 @@ import {
   ALL_ADJECTIVES,
   ALL_NOUNS,
   ALL_VERBS,
-  ALMANAC_CATALOG,
-  VOCAB_BY_ID,
   cleanVocabToken,
+  getAlmanacCatalog,
+  getVocabById,
 } from './vocabCatalogData';
 import { getEnglishMeaningVariants } from './vocabCatalogEnglishIndex';
+import {
+  getCachedUnlockedUpToShift,
+  getCachedVocabItemsForShift,
+  matchMultiwordPhrasesFast,
+} from '../engine/cache/vocabIndexCache';
 import {
   AdjectiveEntry,
   NounEntry,
@@ -43,37 +48,31 @@ const DISTINCT_SEMANTIC_PAIRS = new Set([
 ]);
 
 let cachedFormToVocabMap: Map<string, VocabItem> | null = null;
-let cachedMultiwordPhrases: Array<{ item: VocabItem; headwordLower: string }> | null = null;
 
 function getFormToVocabMap(): Map<string, VocabItem> {
   if (cachedFormToVocabMap) return cachedFormToVocabMap;
+  const catalog = getAlmanacCatalog();
+  const byId = getVocabById();
   const map = new Map<string, VocabItem>();
   // Prefer earlier-shift items when forms overlap
-  const sorted = [...ALMANAC_CATALOG].sort((a, b) => a.unlockShift - b.unlockShift);
-  for (const item of sorted) {
-    for (const form of item.forms) {
-      const cleaned = cleanVocabToken(form);
+  const sorted = catalog.slice().sort((a, b) => a.unlockShift - b.unlockShift);
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
+    for (let j = 0; j < item.forms.length; j++) {
+      const cleaned = cleanVocabToken(item.forms[j]);
       if (cleaned && !map.has(cleaned)) {
         map.set(cleaned, item);
       }
     }
   }
   for (const [surface, id] of EXTRA_SPANISH_FORMS) {
-    const target = VOCAB_BY_ID[id];
+    const target = byId[id];
     if (target && !map.has(surface)) {
       map.set(surface, target);
     }
   }
   cachedFormToVocabMap = map;
   return map;
-}
-
-function getMultiwordPhrases(): Array<{ item: VocabItem; headwordLower: string }> {
-  if (cachedMultiwordPhrases) return cachedMultiwordPhrases;
-  cachedMultiwordPhrases = ALMANAC_CATALOG.filter((item) => item.headword.includes(' '))
-    .sort((a, b) => b.headword.length - a.headword.length)
-    .map((item) => ({ item, headwordLower: item.headword.toLowerCase() }));
-  return cachedMultiwordPhrases;
 }
 
 export function findVocabItemForToken(token: string): VocabItem | undefined {
@@ -86,16 +85,15 @@ export function extractVocabItemsFromText(text: string): VocabItem[] {
   if (!text) return [];
   const found = new Map<string, VocabItem>();
   const lower = text.toLowerCase();
-
-  for (const entry of getMultiwordPhrases()) {
-    if (lower.includes(entry.headwordLower)) {
-      found.set(entry.item.id, entry.item);
-    }
-  }
-
   const rawTokens = text.split(/\s+/);
-  for (const raw of rawTokens) {
-    const match = findVocabItemForToken(raw);
+
+  matchMultiwordPhrasesFast(lower, rawTokens, getAlmanacCatalog(), found);
+
+  const formMap = getFormToVocabMap();
+  for (let i = 0; i < rawTokens.length; i++) {
+    const cleaned = cleanVocabToken(rawTokens[i]);
+    if (!cleaned) continue;
+    const match = formMap.get(cleaned);
     if (match) {
       found.set(match.id, match);
     }
@@ -104,22 +102,19 @@ export function extractVocabItemsFromText(text: string): VocabItem[] {
 }
 
 export function getVocabItemsForShift(shiftNumber: number): VocabItem[] {
-  return ALMANAC_CATALOG.filter((item) => item.unlockShift === shiftNumber);
+  return getCachedVocabItemsForShift(getAlmanacCatalog(), shiftNumber);
 }
 
 export function getUnlockedNounsUpToShift(shiftNumber: number): NounEntry[] {
-  const list = ALL_NOUNS.filter((n) => (n.unlockShift || 1) <= shiftNumber);
-  return list.length > 0 ? list : ALL_NOUNS.slice(0, 10);
+  return getCachedUnlockedUpToShift(ALL_NOUNS, shiftNumber, 10);
 }
 
 export function getUnlockedAdjectivesUpToShift(shiftNumber: number): AdjectiveEntry[] {
-  const list = ALL_ADJECTIVES.filter((a) => (a.unlockShift || 1) <= shiftNumber);
-  return list.length > 0 ? list : ALL_ADJECTIVES.slice(0, 8);
+  return getCachedUnlockedUpToShift(ALL_ADJECTIVES, shiftNumber, 8);
 }
 
 export function getUnlockedVerbsUpToShift(shiftNumber: number): VerbEntry[] {
-  const list = ALL_VERBS.filter((v) => (v.unlockShift || 1) <= shiftNumber);
-  return list.length > 0 ? list : ALL_VERBS.slice(0, 6);
+  return getCachedUnlockedUpToShift(ALL_VERBS, shiftNumber, 6);
 }
 
 function normalizeSpanishHeadStem(headword: string): string {
@@ -144,7 +139,7 @@ function getEquivalenceLookupIndex(): EquivalenceLookupIndex {
   const byEsStem = new Map<string, VocabItem[]>();
   const byEnToken = new Map<string, VocabItem[]>();
 
-  for (const item of ALMANAC_CATALOG) {
+  for (const item of getAlmanacCatalog()) {
     const stem = normalizeSpanishHeadStem(item.headword);
     if (stem) {
       let bucket = byEsStem.get(stem);
@@ -185,8 +180,9 @@ export function areVocabItemsEquivalent(a: VocabItem, b: VocabItem): boolean {
 export function expandSuppressedVocabIds(seedIds: Iterable<string>): string[] {
   const expanded = new Set<string>(seedIds);
   if (expanded.size === 0) return [];
+  const byId = getVocabById();
   const seeds = Array.from(expanded)
-    .map((id) => VOCAB_BY_ID[id])
+    .map((id) => byId[id])
     .filter((item): item is VocabItem => Boolean(item));
   if (seeds.length === 0) return Array.from(expanded);
 

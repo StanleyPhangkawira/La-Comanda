@@ -1,11 +1,10 @@
-import { Howl, Howler } from 'howler';
+import { Howler } from 'howler';
 import {
   AUDIO_PREFS_KEY,
   AudioPrefs,
   MENU_OST_TRACK,
   OST_TRACKS,
   OstTrackInfo,
-  PRELOAD_CORE_SFX_KEYS,
   SFX_PATHS,
   SHIFT_OST_TRACKS,
   SfxKey,
@@ -14,12 +13,13 @@ import {
 import { ToneOptions, WebAudioSynth } from './soundSynth';
 import { AmbientLoopsController } from './soundLoops';
 import { OstTrackManager } from './soundOstManager';
+import { SoundSfxPool } from './soundSfxPool';
 
 export type { OstTrackInfo };
 export { MENU_OST_TRACK, SHIFT_OST_TRACKS, OST_TRACKS };
 
 class SoundEngine {
-  private sfxCache: Partial<Record<SfxKey, Howl>> = {};
+  private readonly sfxPool = new SoundSfxPool();
   private activeEndChime: { key: SfxKey; id: number } | null = null;
   private endChimeTimeout: number | null = null;
   private lastNonZeroMusicVolume: number = 1;
@@ -44,8 +44,8 @@ class SoundEngine {
     this.loops = new AmbientLoopsController({
       canPlaySfx: () => this.canPlaySfx(),
       getSfxVolume: () => this.sfxVolume,
-      getSfx: (key) => this.getSfx(key),
-      getCachedSfx: (key) => this.sfxCache[key],
+      getSfx: (key) => this.sfxPool.get(key),
+      getCachedSfx: (key) => this.sfxPool.getCached(key),
       playSfx: (key, rate, volumeScale) => this.playSfx(key, rate, volumeScale),
       jitterRate: (base, spread) => this.jitterRate(base, spread),
       playTone: (freq, durationSec, options) => this.playTone(freq, durationSec, options),
@@ -96,23 +96,11 @@ class SoundEngine {
   }
 
   public preloadCoreSfx() {
-    if (typeof window === 'undefined') return;
-    PRELOAD_CORE_SFX_KEYS.forEach((k) => this.getSfx(k));
+    this.sfxPool.preloadCore();
   }
 
-  private getSfx(key: SfxKey): Howl | null {
-    if (typeof window === 'undefined') return null;
-    if (!this.sfxCache[key]) {
-      const spec = SFX_PATHS[key];
-      this.sfxCache[key] = new Howl({
-        src: [spec.src],
-        volume: spec.volume,
-        loop: Boolean(spec.loop),
-        preload: true,
-        ...(spec.sprite ? { sprite: spec.sprite } : {}),
-      });
-    }
-    return this.sfxCache[key] || null;
+  public releaseIdleAudioMemory() {
+    this.sfxPool.evictIdleHeavySfx();
   }
 
   private playSfx(
@@ -121,17 +109,11 @@ class SoundEngine {
     volumeScale: number = 1,
     spriteName?: string
   ): number | null {
-    if (!this.canPlaySfx()) return null;
-    const howl = this.getSfx(key);
-    if (!howl) return null;
-    try {
-      const id = spriteName ? howl.play(spriteName) : howl.play();
-      howl.rate(rate, id);
-      howl.volume(SFX_PATHS[key].volume * volumeScale * this.sfxVolume, id);
-      return id;
-    } catch {
-      return null;
-    }
+    return this.sfxPool.play(key, this.sfxVolume, this.canPlaySfx(), rate, volumeScale, spriteName);
+  }
+
+  private scheduleCue(fn: () => void, delayMs: number) {
+    this.sfxPool.scheduleCue(fn, delayMs);
   }
 
   private jitterRate(base: number = 1, spread: number = 0.08): number {
@@ -161,6 +143,7 @@ class SoundEngine {
   public setMuted(muted: boolean) {
     this.isMuted = muted;
     Howler.mute(muted);
+    if (muted) this.sfxPool.clearScheduledCues();
     this.loops.syncElectricLoopPlayback();
     this.savePrefs();
   }
@@ -189,7 +172,7 @@ class SoundEngine {
 
   private syncActiveEndChimeVolume() {
     if (!this.activeEndChime) return;
-    const howl = this.sfxCache[this.activeEndChime.key];
+    const howl = this.sfxPool.getCached(this.activeEndChime.key);
     if (!howl) return;
     const vol =
       this.isSfxMuted || this.sfxVolume <= 0
@@ -239,8 +222,10 @@ class SoundEngine {
       this.endChimeTimeout = null;
     }
     if (this.activeEndChime) {
-      const howl = this.sfxCache[this.activeEndChime.key];
+      const chimeKey = this.activeEndChime.key;
+      const howl = this.sfxPool.getCached(chimeKey);
       if (howl) howl.stop(this.activeEndChime.id);
+      this.sfxPool.unloadKey(chimeKey);
       this.activeEndChime = null;
     }
   }
@@ -273,7 +258,7 @@ class SoundEngine {
 
   public playSeatGuests() {
     this.playSfx('seatPop', this.jitterRate(1.0, 0.06), 0.9);
-    window.setTimeout(() => this.playSfx('menuOpen', this.jitterRate(1.08, 0.05), 0.55), 65);
+    this.scheduleCue(() => this.playSfx('menuOpen', this.jitterRate(1.08, 0.05), 0.55), 65);
   }
 
   public playTakeDishes() {
@@ -294,8 +279,8 @@ class SoundEngine {
   public playOrderBell(combo: number = 1) {
     const bellRate = 0.96 + Math.min(Math.max(combo - 1, 0), 4) * 0.065;
     this.playCookingBurst();
-    window.setTimeout(() => this.playPutPlate(), 90);
-    window.setTimeout(() => this.playSfx('orderBell', bellRate, 1.0), 150);
+    this.scheduleCue(() => this.playPutPlate(), 90);
+    this.scheduleCue(() => this.playSfx('orderBell', bellRate, 1.0), 150);
   }
 
   public playCustomerPoof() {
@@ -333,7 +318,7 @@ class SoundEngine {
 
   public playCameraSnap() {
     this.playSfx('uiNode', 1.45, 0.75);
-    window.setTimeout(() => this.playSfx('seasoning', 1.32, 0.65), 85);
+    this.scheduleCue(() => this.playSfx('seasoning', 1.32, 0.65), 85);
   }
 
   public playActionChain(chainCount: number) {
@@ -344,33 +329,33 @@ class SoundEngine {
 
   public playPowerRestore() {
     this.playSfx('stoveIgnite', 1.15, 0.65);
-    window.setTimeout(() => this.playSfx('orderBell', 1.28, 0.9), 85);
+    this.scheduleCue(() => this.playSfx('orderBell', 1.28, 0.9), 85);
   }
 
   public playPodiumStart() {
     this.playSfx('uiNode', 1.12, 0.75);
-    window.setTimeout(() => this.playSfx('orderBell', 0.94, 0.65), 75);
+    this.scheduleCue(() => this.playSfx('orderBell', 0.94, 0.65), 75);
   }
 
   public playPodiumChime() {
     this.playSfx('orderBell', 1.06, 0.85);
-    window.setTimeout(() => this.playSfx('seasoning', 1.18, 0.72), 75);
-    window.setTimeout(() => this.playSfx('orderBell', 1.28, 0.82), 155);
+    this.scheduleCue(() => this.playSfx('seasoning', 1.18, 0.72), 75);
+    this.scheduleCue(() => this.playSfx('orderBell', 1.28, 0.82), 155);
   }
 
   public playDessertServe() {
     this.playSfx('platePut2', 1.16, 0.85);
-    window.setTimeout(() => this.playSfx('seasoning', 1.28, 0.6), 65);
+    this.scheduleCue(() => this.playSfx('seasoning', 1.28, 0.6), 65);
   }
 
   public playTapasServe() {
     this.playSfx('platePut1', 1.08, 0.88);
-    window.setTimeout(() => this.playSfx('seasoning', 1.06, 0.65), 65);
+    this.scheduleCue(() => this.playSfx('seasoning', 1.06, 0.65), 65);
   }
 
   public playVinylStart() {
     this.playSfx('stoveIgnite', 1.32, 0.45);
-    window.setTimeout(() => this.playSfx('seatMatchBling', 0.94, 0.55), 80);
+    this.scheduleCue(() => this.playSfx('seatMatchBling', 0.94, 0.55), 80);
   }
 
   public playStylistStart() {
@@ -391,8 +376,8 @@ class SoundEngine {
 
   public playStylistDecoratePoof() {
     this.playCustomerPoof();
-    window.setTimeout(() => this.playSfx('seatMatchBling', 1.12, 0.58), 75);
-    window.setTimeout(() => this.playSfx('orderBell', 1.34, 0.68), 150);
+    this.scheduleCue(() => this.playSfx('seatMatchBling', 1.12, 0.58), 75);
+    this.scheduleCue(() => this.playSfx('orderBell', 1.34, 0.68), 150);
   }
 
   public playPhoneRing() {

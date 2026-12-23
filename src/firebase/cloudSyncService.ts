@@ -182,10 +182,11 @@ export async function loadAndReconcileCourseSave(
 export async function pushCourseSaveToCloud(
   uid: string,
   courseId: CourseId,
-  state: PlayerProgressState
-): Promise<string> {
+  state: PlayerProgressState,
+  lastKnownFingerprint?: string
+): Promise<{ fingerprint: string; pushed: boolean }> {
   if (!isValidFirestoreId(uid) || !isValidCourseId(courseId)) {
-    return buildProgressFingerprint(state);
+    return { fingerprint: lastKnownFingerprint ?? '', pushed: false };
   }
 
   const path = `users/${uid}/courseSaves/${courseId}`;
@@ -193,6 +194,10 @@ export async function pushCourseSaveToCloud(
   const key = courseDocKey(uid, courseId);
   const mutable = buildCourseSaveMutablePayload(state);
   const fingerprint = JSON.stringify(mutable);
+
+  if (lastKnownFingerprint !== undefined && fingerprint === lastKnownFingerprint) {
+    return { fingerprint, pushed: false };
+  }
 
   let exists = existingCourseDocKeys.has(key);
   if (!exists) {
@@ -229,7 +234,7 @@ export async function pushCourseSaveToCloud(
     }
   }
 
-  return fingerprint;
+  return { fingerprint, pushed: true };
 }
 
 export function subscribeToCourseSave(

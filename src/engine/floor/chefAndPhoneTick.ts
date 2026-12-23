@@ -167,6 +167,7 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
             ready: true,
           };
           passSlots[targetSlot] = placedTicket;
+          ctx.discreteDirty = true;
           chef.bellGlowSec = 1.4;
           soundEvents.push(() => soundFX.playKitchenReady());
           if (
@@ -245,11 +246,12 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
     if (!hasLiveDineIn) {
       ctx.skippedPhoneCalls = ctx.pendingPhoneCalls;
       ctx.pendingPhoneCalls = 0;
-      ctx.phoneTriggerMilestones.length = 0;
+      ctx.phoneTriggerMilestones = [];
+      ctx.discreteDirty = true;
     } else {
       const milestone = ctx.phoneTriggerMilestones[0];
       if (milestone && spawnedPartiesNow >= milestone.afterParty) {
-        milestone.delaySec -= spawnDt;
+        let nextDelay = milestone.delaySec - spawnDt;
         const isLastCustomerClosing =
           pendingParties.length === 0 &&
           waitingQueue.length === 0 &&
@@ -259,17 +261,22 @@ export function tickChefAndPhoneOrders(ctx: FloorTickContext): boolean {
             lastParty.phase === 'WAITING_DESSERT' ||
             (lastParty.phase === 'EATING' && lastParty.phaseTimerSec <= 1.5));
         if (isLastCustomerClosing) {
-          milestone.delaySec = 0;
+          nextDelay = 0;
         }
-        if (milestone.delaySec <= 0) {
-          ctx.phoneTriggerMilestones.shift();
+        if (nextDelay <= 0) {
+          ctx.phoneTriggerMilestones = ctx.phoneTriggerMilestones.slice(1);
           ctx.pendingPhoneCalls -= 1;
           ctx.activePhoneCall = createIncomingPhoneCall(
             effectiveLevelConfig,
             activeHeartIntervalSec,
             rng
           );
+          ctx.discreteDirty = true;
           soundEvents.push(() => soundFX.playPhoneRing());
+        } else {
+          const nextMilestones = ctx.phoneTriggerMilestones.slice();
+          nextMilestones[0] = { afterParty: milestone.afterParty, delaySec: nextDelay };
+          ctx.phoneTriggerMilestones = nextMilestones;
         }
       }
     }

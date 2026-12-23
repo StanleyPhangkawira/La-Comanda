@@ -22,12 +22,14 @@ export function tickServerWorker(ctx: FloorTickContext): void {
   const task = server.activeTask;
   if (server.taskWaitSec > 0) {
     stepServerWaitCompletion(ctx, task);
+    if (server.taskWaitSec <= 0) ctx.discreteDirty = true;
     return;
   }
 
   const arrived = stepServerAlongWaypoints(server, ctx.serverDt);
   if (!arrived) return;
 
+  ctx.discreteDirty = true;
   applyServerArrivalFacing(ctx, task);
 
   if (task.type === 'MOVE_TO') {

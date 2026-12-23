@@ -1,5 +1,9 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { FloorSimState } from '../engine/floorSimHelpers';
+import {
+  getStartingPeriodHalfStep,
+  queryTickDiscreteHint,
+} from '../engine/floor/tickStatePool';
 import { CookingTicket, CustomerParty, TableSlot } from '../types/game';
 
 export interface FloorSimStore {
@@ -85,11 +89,6 @@ function passSlotsChangedDiscrete(
     }
   }
   return false;
-}
-
-function getStartingPeriodHalfStep(sec: number): number {
-  if (sec <= 0) return -1;
-  return Math.min(5, Math.floor((3.0 - Math.min(3.0, sec)) / 0.5));
 }
 
 /**
@@ -195,7 +194,13 @@ export function createFloorSimStore(initialState: FloorSimState): FloorSimStore 
     setState: (next: FloorSimState, forceDiscrete = false) => {
       const prev = state;
       state = next;
-      if (forceDiscrete || hasDiscreteFloorUiChange(discreteState, next) || prev === next) {
+      let shouldNotifyDiscrete = forceDiscrete || prev === next;
+      if (!shouldNotifyDiscrete) {
+        const hint = queryTickDiscreteHint(discreteState, next);
+        shouldNotifyDiscrete =
+          hint !== undefined ? hint : hasDiscreteFloorUiChange(discreteState, next);
+      }
+      if (shouldNotifyDiscrete) {
         discreteState = next;
         discreteListeners.forEach((fn) => fn());
       }

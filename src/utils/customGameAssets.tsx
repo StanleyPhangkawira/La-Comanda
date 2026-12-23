@@ -1,5 +1,6 @@
 import React from 'react';
 import type { BistroUpgradeId, BoosterId, QolUnlockId, TipJarSkinId } from '../types/game';
+import { preloadAndDecodeImage } from './assetPreloader';
 
 /**
  * Typed registry of custom hand-painted 2D game assets sliced from batch sprite sheets
@@ -118,10 +119,7 @@ export function preloadTableBubbleArt(): void {
     CUSTOM_UI_ART.star,
   ];
   for (const url of urls) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    void img.decode?.().catch(() => {});
+    preloadAndDecodeImage(url);
   }
 }
 

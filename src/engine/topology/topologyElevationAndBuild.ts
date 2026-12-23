@@ -38,6 +38,10 @@ import {
   buildTierRailingObstacles,
   computeBoundsAcrossContours,
 } from './topologySlabSync';
+import {
+  getCachedQuerySlabsForTopology,
+  getOrBuildMemoizedTopology,
+} from '../cache/pathfindingCache';
 
 const propObstaclesByTopo = new WeakMap<
   FloorTopologyContext,
@@ -65,6 +69,39 @@ export function getElevatedPropObstacles(
  * Explicit override arguments take precedence over deprecated module globals.
  */
 export function buildFloorTopologyContext(
+  roomSize: DioramaRoomSize = 'STANDARD',
+  overrideExtra?: RoomCustomizationExtra | null,
+  overrideExpId?: ExperimentalWorldId | null,
+  overrideShape?: CustomRoomShape | null,
+  overrideCustomLayout?: CustomRoomLayout | null,
+  overrideMeta?: ActiveTopologyMeta | null
+): FloorTopologyContext {
+  const extraArg = overrideExtra ?? null;
+  const expIdArg = overrideExpId ?? null;
+  const shapeArg = overrideShape ?? null;
+  const layoutArg = overrideCustomLayout ?? null;
+  const metaArg = overrideMeta ?? null;
+
+  return getOrBuildMemoizedTopology(
+    roomSize,
+    extraArg,
+    expIdArg,
+    shapeArg,
+    layoutArg,
+    metaArg,
+    () =>
+      buildFloorTopologyContextUncached(
+        roomSize,
+        overrideExtra,
+        overrideExpId,
+        overrideShape,
+        overrideCustomLayout,
+        overrideMeta
+      )
+  );
+}
+
+function buildFloorTopologyContextUncached(
   roomSize: DioramaRoomSize = 'STANDARD',
   overrideExtra?: RoomCustomizationExtra | null,
   overrideExpId?: ExperimentalWorldId | null,
@@ -291,7 +328,11 @@ export function getFloorElevationAt(
     }
   }
 
-  const querySlabs = buildQuerySlabsFromTopology(topo, includeUpperLofts);
+  const querySlabs = getCachedQuerySlabsForTopology(
+    topo,
+    includeUpperLofts,
+    buildQuerySlabsFromTopology
+  );
   const hit = queryFloorSurfaceAt(x, y, querySlabs, 'TOP');
   if (hit.slab) {
     return hit.elevationY;

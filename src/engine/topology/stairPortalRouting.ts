@@ -21,6 +21,7 @@ import type {
   MultiLevelWaypoint,
   ZonePortal,
 } from './floorZoneGraphTypes';
+import { getTopologyZoneMap } from '../cache/pathfindingCache';
 
 export interface MidClimbStairMatch {
   portal: ZonePortal;
@@ -104,7 +105,7 @@ export function detectMidClimbStairPortal(
   graph: FloorZoneGraph
 ): MidClimbStairMatch | null {
   if (Math.abs(elevationY) <= 4) return null;
-  const zoneById = new Map(graph.zones.map((z) => [z.id, z]));
+  const zoneById = getTopologyZoneMap(graph);
   let best: { match: MidClimbStairMatch; perp: number } | null = null;
   for (const p of graph.portals) {
     if (p.kind === 'archway') continue;

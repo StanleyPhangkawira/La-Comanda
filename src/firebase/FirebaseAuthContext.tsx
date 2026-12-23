@@ -19,6 +19,8 @@ import {
 import { getUserCourseSwitchSeq, switchActiveCourse } from '../courses/courseBundles';
 import { PlayerProgressState } from '../types/game';
 import {
+  getStorageKeyForCourse,
+  getStorageKeySaveRevision,
   loadProgressState,
   saveProgressState,
   subscribeProgressSaved,
@@ -30,7 +32,6 @@ import {
   signInWithGoogleSmart,
   signOutNativeGoogleIfPresent,
 } from './nativeGoogleAuth';
-import { buildProgressFingerprint } from './cloudSaveValidation';
 import {
   clearCloudDocCache,
   ensureUserProfileDoc,
@@ -77,6 +78,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [profileReadyUid, setProfileReadyUid] = useState<string | null>(null);
 
   const lastCloudFingerprintRef = useRef<Partial<Record<CourseId, string>>>({});
+  const lastScheduledSaveRevRef = useRef<Partial<Record<CourseId, number>>>({});
   const pendingWritesRef = useRef<Partial<Record<CourseId, PlayerProgressState>>>({});
   const debounceTimerRef = useRef<number | null>(null);
   const syncingIndicatorTimerRef = useRef<number | null>(null);
@@ -125,10 +127,13 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setSyncError(null);
     try {
       for (const [cid, state] of entries) {
-        const nextFp = buildProgressFingerprint(state);
-        if (lastCloudFingerprintRef.current[cid] === nextFp) continue;
-        const pushedFp = await pushCourseSaveToCloud(currentUser.uid, cid, state);
-        lastCloudFingerprintRef.current[cid] = pushedFp;
+        const result = await pushCourseSaveToCloud(
+          currentUser.uid,
+          cid,
+          state,
+          lastCloudFingerprintRef.current[cid]
+        );
+        lastCloudFingerprintRef.current[cid] = result.fingerprint;
       }
       setSyncStatus('synced');
     } catch (err) {
@@ -141,8 +146,10 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
     (state: PlayerProgressState, courseId: CourseId) => {
       const currentUser = userRef.current;
       if (!currentUser || profileReadyUidRef.current !== currentUser.uid) return;
-      const nextFp = buildProgressFingerprint(state);
-      if (lastCloudFingerprintRef.current[courseId] === nextFp) return;
+      // O(1) monotonic revision check avoids synchronous sanitize+JSON.stringify inside 60fps gameplay
+      const saveRev = getStorageKeySaveRevision(getStorageKeyForCourse(courseId));
+      if (saveRev > 0 && lastScheduledSaveRevRef.current[courseId] === saveRev) return;
+      lastScheduledSaveRevRef.current[courseId] = saveRev;
 
       pendingWritesRef.current[courseId] = state;
       // Defer state update out of any synchronous setProgress(prev => saveProgressState(...)) updater

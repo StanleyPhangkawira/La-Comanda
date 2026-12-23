@@ -1,11 +1,6 @@
-import {
-  FloorRoomSize,
-  getFloorRoomLayoutCoords,
-  getRoomExtraObstacles,
-} from '../components/floor/floorCoords';
+import { FloorRoomSize } from '../components/floor/floorCoords';
 import type { CustomRoomLayout } from '../utils/customRoomLayout';
 import type { FloorTopologyContext } from './floorTopology';
-import { buildFloorTopologyContext } from './floorTopology';
 import {
   ActivePhoneCall,
   ChainActionType,
@@ -20,13 +15,20 @@ import { ResolvedUpgradeEffects } from '../utils/progressStorage';
 import { soundFX } from '../utils/sound';
 import { FloorSimState, PendingPartySpec } from './floorSimHelpers';
 import { tickFloatingPopups, tickSmokePuffs } from './floatingPopups';
-import { ObstacleRect, getBalancedPartyIntervalMs } from './tableProgression';
+import { getBalancedPartyIntervalMs } from './tableProgression';
 import { tickChefAndPhoneOrders } from './floor/chefAndPhoneTick';
 import { tickSeatedTables } from './floor/seatedTablesTick';
 import { tickServerWorker } from './floor/serverWorkerTick';
 import { FloorTickContext, bumpQuestEvent } from './floor/tickContext';
 import { tickStylistAndUpgrades, tickWaitingQueueAndSpawn } from './floor/stylistAndUpgradesTick';
-import { getStationUnlocksForLevel, getWorldCenterFountainObstacles, getWorldPatioDividerObstacles } from './worldMechanics';
+import {
+  getCachedStaticFloorGeom,
+  getStartingPeriodHalfStep,
+  hasTickScalarDiscreteChange,
+  recordTickDiscreteHint,
+  resolveTickTopology,
+} from './floor/tickStatePool';
+import { getStationUnlocksForLevel } from './worldMechanics';
 
 export interface FloorTickInput {
   roomSize?: FloorRoomSize;
@@ -81,41 +83,7 @@ export interface FloorTickOutput {
   openMenuSlot: number | null;
   openPhoneMenu: boolean;
   openWiringModal: boolean;
-}
-
-let cachedStaticFloorGeomKey = '';
-let cachedStaticFloorGeom: {
-  customLayout: CustomRoomLayout | null;
-  roomCoords: ReturnType<typeof getFloorRoomLayoutCoords>;
-  extraObstacles: ObstacleRect[];
-} | null = null;
-
-function getCachedStaticFloorGeom(
-  roomSize: FloorRoomSize,
-  isMobileViewportNow: boolean,
-  customLayout: CustomRoomLayout | null,
-  hasPhoneOrders: boolean,
-  hasVinylPlayer: boolean,
-  hasIndoorPatio: boolean,
-  hasWorld4Fountain: boolean
-) {
-  const key = `${roomSize}|${isMobileViewportNow ? 1 : 0}|${hasPhoneOrders ? 1 : 0}|${hasVinylPlayer ? 1 : 0}|${hasIndoorPatio ? 1 : 0}|${hasWorld4Fountain ? 1 : 0}`;
-  if (
-    cachedStaticFloorGeom &&
-    cachedStaticFloorGeomKey === key &&
-    cachedStaticFloorGeom.customLayout === customLayout
-  ) {
-    return cachedStaticFloorGeom;
-  }
-  const roomCoords = getFloorRoomLayoutCoords(roomSize, isMobileViewportNow, customLayout);
-  const extraObstacles: ObstacleRect[] = [
-    ...getRoomExtraObstacles(roomCoords, hasPhoneOrders, hasVinylPlayer),
-    ...getWorldPatioDividerObstacles(hasIndoorPatio),
-    ...getWorldCenterFountainObstacles(hasWorld4Fountain),
-  ];
-  cachedStaticFloorGeomKey = key;
-  cachedStaticFloorGeom = { customLayout, roomCoords, extraObstacles };
-  return cachedStaticFloorGeom;
+  discreteDirty?: boolean;
 }
 
 export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
@@ -184,16 +152,23 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       }
     }
 
+    const spDirty =
+      nextStartingPeriod <= 0 ||
+      nextWaitingSP !== prev.waitingQueue ||
+      getStartingPeriodHalfStep(prev.startingPeriodSec) !==
+        getStartingPeriodHalfStep(nextStartingPeriod);
+    const nextFloorSP: FloorSimState = {
+      ...prev,
+      startingPeriodSec: nextStartingPeriod,
+      waitingQueue: nextWaitingSP,
+      pendingParties: nextPendingSP,
+      spawnTimerSec: nextSpawnTimerSP,
+      floatingPopups: prev.floatingPopups.length === 0 ? prev.floatingPopups : [],
+      floorTapRing: null,
+    };
+    recordTickDiscreteHint(prev, nextFloorSP, spDirty);
     return {
-      nextFloor: {
-        ...prev,
-        startingPeriodSec: nextStartingPeriod,
-        waitingQueue: nextWaitingSP,
-        pendingParties: nextPendingSP,
-        spawnTimerSec: nextSpawnTimerSP,
-        floatingPopups: [],
-        floorTapRing: null,
-      },
+      nextFloor: nextFloorSP,
       scoreDelta: 0,
       tipsDelta: 0,
       servedDelta: 0,
@@ -204,6 +179,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
       openMenuSlot: null,
       openPhoneMenu: false,
       openWiringModal: false,
+      discreteDirty: spDirty,
     };
   }
 
@@ -281,9 +257,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
         }
       : prev.actionChain;
 
-  const effectiveTopology =
-    topologyOverride ??
-    (customLayout ? buildFloorTopologyContext(roomSize, null, null, null, customLayout) : undefined);
+  const effectiveTopology = resolveTickTopology(roomSize, customLayout, topologyOverride);
   const { roomCoords, extraObstacles } = getCachedStaticFloorGeom(
     roomSize,
     isMobileViewportNow,
@@ -326,6 +300,8 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   nextSpawnTimer = waitingStep.spawnTimerSec;
   nextAngry = waitingStep.angryDepartures;
 
+  const serverIsActive =
+    prev.server.activeTask !== null || prev.server.taskQueue.length > 0;
   const ctx: FloorTickContext = {
     roomSize,
     roomCoords,
@@ -360,21 +336,29 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     passSlots: nextPassSlots,
     chef: {
       ...prev.chef,
-      bellGlowSec: Math.max(0, prev.chef.bellGlowSec - dt),
+      bellGlowSec: prev.chef.bellGlowSec > 0 ? Math.max(0, prev.chef.bellGlowSec - dt) : 0,
       activeOrder: prev.chef.activeOrder ? { ...prev.chef.activeOrder } : null,
       carryingOrder: prev.chef.carryingOrder ? { ...prev.chef.carryingOrder } : null,
       orderQueue:
-        prev.chef.orderQueue.length > 0
-          ? prev.chef.orderQueue.map((t) => ({ ...t }))
-          : [],
+        prev.chef.orderQueue.length > 0 ? prev.chef.orderQueue.slice() : prev.chef.orderQueue,
     },
     inLevelUpgrades: prev.inLevelUpgrades,
     server: {
       ...prev.server,
-      heldTrays: prev.server.heldTrays.length > 0 ? prev.server.heldTrays.slice() : [],
-      waypoints: prev.server.waypoints.length > 0 ? prev.server.waypoints.slice() : [],
-      taskQueue: prev.server.taskQueue.length > 0 ? prev.server.taskQueue.slice() : [],
-      cameraFlashSec: Math.max(0, prev.server.cameraFlashSec - dt),
+      heldTrays:
+        prev.server.heldTrays.length > 0
+          ? prev.server.heldTrays.slice()
+          : prev.server.heldTrays,
+      waypoints:
+        serverIsActive && prev.server.waypoints.length > 0
+          ? prev.server.waypoints.slice()
+          : prev.server.waypoints,
+      taskQueue:
+        serverIsActive && prev.server.taskQueue.length > 0
+          ? prev.server.taskQueue.slice()
+          : prev.server.taskQueue,
+      cameraFlashSec:
+        prev.server.cameraFlashSec > 0 ? Math.max(0, prev.server.cameraFlashSec - dt) : 0,
     },
     floatingPopups: nextFloatingPopups,
     smokePuffs: nextSmokePuffs,
@@ -400,10 +384,7 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     awningExtendedSec: prev.awningExtendedSec,
     awningCooldownSec: prev.awningCooldownSec,
     pendingPhoneCalls: prev.pendingPhoneCalls,
-    phoneTriggerMilestones:
-      prev.phoneTriggerMilestones.length > 0
-        ? prev.phoneTriggerMilestones.map((m) => ({ ...m }))
-        : [],
+    phoneTriggerMilestones: prev.phoneTriggerMilestones,
     activePhoneCall: prev.activePhoneCall ? { ...prev.activePhoneCall } : null,
     packagingSlot: prev.packagingSlot ? { ...prev.packagingSlot } : null,
     skippedPhoneCalls: 0,
@@ -415,11 +396,16 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     openMenuSlot: null,
     openPhoneMenu: false,
     openWiringModal: false,
+    discreteDirty:
+      outageJustStarted ||
+      waitingStep.discreteDirty ||
+      (prev.actionChain.visibleSec > 0 && nextActionChain.visibleSec <= 0),
     extraObstacles,
     createIncomingPhoneCall,
     advanceChain: (type: ChainActionType) => {
       const nextCount = nextActionChain.type === type ? nextActionChain.count + 1 : 1;
       nextActionChain = { type, count: nextCount, visibleSec: nextCount >= 2 ? 1.85 : 0 };
+      ctx.discreteDirty = true;
       if (nextCount >= 2) {
         ctx.scoreDelta += Math.floor((30 * nextCount) / 6);
         ctx.tipsDelta += Math.floor((5 * nextCount * upgradeEffects.tipMultiplier) / 6);
@@ -438,61 +424,66 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
   // 6. Server Worker Orthogonal Waypoint Pathing & Task Execution
   tickServerWorker(ctx);
 
+  const finalDiscreteDirty = hasTickScalarDiscreteChange(prev, ctx);
+
+  const nextFloor: FloorSimState = {
+    slots: ctx.slots,
+    waitingQueue: ctx.waitingQueue,
+    pendingParties: ctx.pendingParties,
+    spawnTimerSec: nextSpawnTimer,
+    startingPeriodSec: prev.startingPeriodSec,
+    angryDepartures: ctx.angryDepartures,
+    coolerReady: ctx.coolerReady,
+    coolerCooldownSec: ctx.coolerCooldownSec,
+    podiumReady: ctx.podiumReady,
+    podiumCooldownSec: ctx.podiumCooldownSec,
+    podiumActiveSec: ctx.podiumActiveSec,
+    vinylUsesRemaining: ctx.vinylUsesRemaining,
+    vinylActiveSec: ctx.vinylActiveSec,
+    vinylCooldownSec: ctx.vinylCooldownSec,
+    stylistAvailable: ctx.stylistAvailable,
+    stylistUsedCount: ctx.stylistUsedCount,
+    stylistMaxPerShift: ctx.stylistMaxPerShift,
+    stylistRespawnSec: ctx.stylistRespawnSec,
+    stylistTargetFinishSec: ctx.stylistTargetFinishSec,
+    elapsedShiftSec: ctx.elapsedShiftSec,
+    electricityOutage: ctx.electricityOutage,
+    electricityTriggered: nextTriggered,
+    electricityTriggerParty: prev.electricityTriggerParty,
+    electricityTriggerDelaySec: nextElectricityDelaySec,
+    totalTableParties: prev.totalTableParties,
+    pendingPhoneCalls: ctx.pendingPhoneCalls,
+    phoneTriggerMilestones: ctx.phoneTriggerMilestones,
+    activePhoneCall: ctx.activePhoneCall,
+    packagingSlot: ctx.packagingSlot,
+    floatingPopups:
+      ctx.floatingPopups.length === 0 && prev.floatingPopups.length === 0
+        ? prev.floatingPopups
+        : ctx.floatingPopups,
+    smokePuffs:
+      ctx.smokePuffs.length === 0 && prev.smokePuffs.length === 0
+        ? prev.smokePuffs
+        : ctx.smokePuffs,
+    floorTapRing: nextFloorTapRing,
+    passSlots: ctx.passSlots,
+    server: ctx.server,
+    chef: ctx.chef,
+    actionChain: nextActionChain,
+    lastSeatColor: prev.lastSeatColor,
+    colorChainCount: prev.colorChainCount,
+    hasIndoorPatio: ctx.hasIndoorPatio,
+    hasWorld4Fountain: Boolean(prev.hasWorld4Fountain),
+    patioWeather: ctx.patioWeather,
+    patioWeatherTimerSec: ctx.patioWeatherTimerSec,
+    awningExtendedSec: ctx.awningExtendedSec,
+    awningCooldownSec: ctx.awningCooldownSec,
+    inLevelUpgrades: ctx.inLevelUpgrades ?? prev.inLevelUpgrades,
+    shiftCash: (prev.shiftCash ?? 0) + ctx.scoreDelta,
+  };
+  recordTickDiscreteHint(prev, nextFloor, finalDiscreteDirty);
+
   return {
-    nextFloor: {
-      slots: ctx.slots,
-      waitingQueue: ctx.waitingQueue,
-      pendingParties: ctx.pendingParties,
-      spawnTimerSec: nextSpawnTimer,
-      startingPeriodSec: prev.startingPeriodSec,
-      angryDepartures: ctx.angryDepartures,
-      coolerReady: ctx.coolerReady,
-      coolerCooldownSec: ctx.coolerCooldownSec,
-      podiumReady: ctx.podiumReady,
-      podiumCooldownSec: ctx.podiumCooldownSec,
-      podiumActiveSec: ctx.podiumActiveSec,
-      vinylUsesRemaining: ctx.vinylUsesRemaining,
-      vinylActiveSec: ctx.vinylActiveSec,
-      vinylCooldownSec: ctx.vinylCooldownSec,
-      stylistAvailable: ctx.stylistAvailable,
-      stylistUsedCount: ctx.stylistUsedCount,
-      stylistMaxPerShift: ctx.stylistMaxPerShift,
-      stylistRespawnSec: ctx.stylistRespawnSec,
-      stylistTargetFinishSec: ctx.stylistTargetFinishSec,
-      elapsedShiftSec: ctx.elapsedShiftSec,
-      electricityOutage: ctx.electricityOutage,
-      electricityTriggered: nextTriggered,
-      electricityTriggerParty: prev.electricityTriggerParty,
-      electricityTriggerDelaySec: nextElectricityDelaySec,
-      totalTableParties: prev.totalTableParties,
-      pendingPhoneCalls: ctx.pendingPhoneCalls,
-      phoneTriggerMilestones: ctx.phoneTriggerMilestones,
-      activePhoneCall: ctx.activePhoneCall,
-      packagingSlot: ctx.packagingSlot,
-      floatingPopups:
-        ctx.floatingPopups.length === 0 && prev.floatingPopups.length === 0
-          ? prev.floatingPopups
-          : ctx.floatingPopups,
-      smokePuffs:
-        ctx.smokePuffs.length === 0 && prev.smokePuffs.length === 0
-          ? prev.smokePuffs
-          : ctx.smokePuffs,
-      floorTapRing: nextFloorTapRing,
-      passSlots: ctx.passSlots,
-      server: ctx.server,
-      chef: ctx.chef,
-      actionChain: nextActionChain,
-      lastSeatColor: prev.lastSeatColor,
-      colorChainCount: prev.colorChainCount,
-      hasIndoorPatio: ctx.hasIndoorPatio,
-      hasWorld4Fountain: Boolean(prev.hasWorld4Fountain),
-      patioWeather: ctx.patioWeather,
-      patioWeatherTimerSec: ctx.patioWeatherTimerSec,
-      awningExtendedSec: ctx.awningExtendedSec,
-      awningCooldownSec: ctx.awningCooldownSec,
-      inLevelUpgrades: ctx.inLevelUpgrades ?? prev.inLevelUpgrades,
-      shiftCash: (prev.shiftCash ?? 0) + ctx.scoreDelta,
-    },
+    nextFloor,
     scoreDelta: ctx.scoreDelta,
     tipsDelta: ctx.tipsDelta,
     servedDelta: ctx.servedDelta,
@@ -503,5 +494,6 @@ export function stepFloorTick(input: FloorTickInput): FloorTickOutput {
     openMenuSlot: ctx.openMenuSlot,
     openPhoneMenu: ctx.openPhoneMenu,
     openWiringModal: ctx.openWiringModal,
+    discreteDirty: finalDiscreteDirty,
   };
 }

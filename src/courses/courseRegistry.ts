@@ -1,10 +1,11 @@
 import { CAMPAIGN_LEVELS, CURRICULUM_STEPS, WORLDS } from '../data/curriculum';
 import {
-  ALMANAC_CATALOG,
-  VOCAB_BY_ID,
   extractVocabItemsFromText,
   findVocabItemForToken,
+  getAlmanacCatalog,
+  getVocabById,
 } from '../data/vocabCatalog';
+import { getCachedVocabItemsForShift } from '../engine/cache/vocabIndexCache';
 import { LevelConfig, StepDefinition, VocabItem, WorldConfig } from '../types/game';
 import { CourseId, getActiveCourseId } from './activeCourse';
 import {
@@ -50,20 +51,20 @@ export function getCourseCurriculumSteps(courseId: CourseId = getActiveCourseId(
 export function getCourseVocabCatalog(courseId: CourseId = getActiveCourseId()): VocabItem[] {
   if (courseId === 'de') return getLoadedDeCourse()?.almanacCatalog ?? [];
   if (courseId === 'ja') return getLoadedJaCourse()?.almanacCatalog ?? [];
-  return ALMANAC_CATALOG;
+  return getAlmanacCatalog();
 }
 
 export function getCourseVocabById(courseId: CourseId = getActiveCourseId()): Record<string, VocabItem> {
   if (courseId === 'de') return getLoadedDeCourse()?.vocabById ?? {};
   if (courseId === 'ja') return getLoadedJaCourse()?.vocabById ?? {};
-  return VOCAB_BY_ID;
+  return getVocabById();
 }
 
 export function getCourseVocabItemsForShift(
   shiftNumber: number,
   courseId: CourseId = getActiveCourseId()
 ): VocabItem[] {
-  return getCourseVocabCatalog(courseId).filter((w) => w.unlockShift === shiftNumber);
+  return getCachedVocabItemsForShift(getCourseVocabCatalog(courseId), shiftNumber);
 }
 
 // ── Course-aware text-to-vocab indexing & extraction ──────────────────────────
@@ -82,7 +83,7 @@ function escapeRegExp(s: string): string {
 interface DeVocabIndex {
   catalogLength: number;
   formMap: Map<string, VocabItem>;
-  multiwordPhrases: Array<{ phraseLower: string; regex: RegExp; item: VocabItem }>;
+  multiwordByFirstWord: Map<string, Array<{ phraseLower: string; regex: RegExp; item: VocabItem }>>;
 }
 
 interface JaVocabIndex {
@@ -131,13 +132,27 @@ function getDeVocabIndex(): DeVocabIndex {
   }
 
   multiwordRaw.sort((a, b) => b.phraseLower.length - a.phraseLower.length);
-  const multiwordPhrases = multiwordRaw.map(({ phraseLower, item }) => ({
-    phraseLower,
-    regex: new RegExp(`(?<![a-zA-ZäöüßÄÖÜ])${escapeRegExp(phraseLower)}(?![a-zA-ZäöüßÄÖÜ])`, 'i'),
-    item,
-  }));
+  const multiwordByFirstWord = new Map<
+    string,
+    Array<{ phraseLower: string; regex: RegExp; item: VocabItem }>
+  >();
+  for (const { phraseLower, item } of multiwordRaw) {
+    const spaceIdx = phraseLower.indexOf(' ');
+    const firstWord = spaceIdx > 0 ? phraseLower.slice(0, spaceIdx) : phraseLower;
+    if (!firstWord) continue;
+    let bucket = multiwordByFirstWord.get(firstWord);
+    if (!bucket) {
+      bucket = [];
+      multiwordByFirstWord.set(firstWord, bucket);
+    }
+    bucket.push({
+      phraseLower,
+      regex: new RegExp(`(?<![a-zA-ZäöüßÄÖÜ])${escapeRegExp(phraseLower)}(?![a-zA-ZäöüßÄÖÜ])`, 'i'),
+      item,
+    });
+  }
 
-  cachedDeIndex = { catalogLength: catalog.length, formMap, multiwordPhrases };
+  cachedDeIndex = { catalogLength: catalog.length, formMap, multiwordByFirstWord };
   return cachedDeIndex;
 }
 
@@ -245,15 +260,23 @@ export function extractCourseVocabItemsFromText(
   if (courseId === 'de') {
     const found = new Map<string, VocabItem>();
     const idx = getDeVocabIndex();
-    for (const entry of idx.multiwordPhrases) {
-      if (entry.regex.test(text)) {
-        found.set(entry.item.id, entry.item);
-      }
-    }
     const rawTokens = text.split(/[\s/]+/);
+    const checkedFirst = new Set<string>();
     for (const raw of rawTokens) {
       const cleaned = cleanGermanToken(raw);
       if (!cleaned) continue;
+      if (!checkedFirst.has(cleaned)) {
+        checkedFirst.add(cleaned);
+        const bucket = idx.multiwordByFirstWord.get(cleaned);
+        if (bucket) {
+          for (let j = 0; j < bucket.length; j++) {
+            const entry = bucket[j];
+            if (!found.has(entry.item.id) && entry.regex.test(text)) {
+              found.set(entry.item.id, entry.item);
+            }
+          }
+        }
+      }
       const match = idx.formMap.get(cleaned);
       if (match) found.set(match.id, match);
     }

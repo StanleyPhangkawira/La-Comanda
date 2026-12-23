@@ -96,6 +96,7 @@ export interface FloorTickContext {
   openMenuSlot: number | null;
   openPhoneMenu: boolean;
   openWiringModal: boolean;
+  discreteDirty: boolean;
   extraObstacles: ObstacleRect[];
   createIncomingPhoneCall: (
     levelToUse: LevelConfig,

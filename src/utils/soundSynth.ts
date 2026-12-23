@@ -5,12 +5,16 @@ export interface ToneOptions {
   freqEnd?: number;
 }
 
+const SHARED_NOISE_DURATION_SEC = 1.5;
+
 /**
  * Lightweight Web Audio synthesizer for tactile bistro micro-cues
  * (phone bells, paper rustles, cloth wipes, receipt ticks, and soft poofs).
+ * Reuses a single pre-baked white-noise AudioBuffer to eliminate per-cue allocations.
  */
 export class WebAudioSynth {
   private audioCtx: AudioContext | null = null;
+  private sharedNoiseBuffer: AudioBuffer | null = null;
 
   private getAudioContext(canPlay: boolean): AudioContext | null {
     if (typeof window === 'undefined' || !canPlay) return null;
@@ -26,6 +30,20 @@ export class WebAudioSynth {
       this.audioCtx.resume().catch(() => {});
     }
     return this.audioCtx;
+  }
+
+  private getSharedNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.sharedNoiseBuffer && this.sharedNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.sharedNoiseBuffer;
+    }
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * SHARED_NOISE_DURATION_SEC));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.sharedNoiseBuffer = buffer;
+    return buffer;
   }
 
   public playTone(
@@ -65,14 +83,10 @@ export class WebAudioSynth {
   ) {
     const ctx = this.getAudioContext(canPlay);
     if (!ctx) return;
-    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
-    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < sampleCount; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    const buffer = this.getSharedNoiseBuffer(ctx);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
+    src.loop = true;
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
@@ -89,7 +103,8 @@ export class WebAudioSynth {
     src.connect(filter);
     filter.connect(gainNode);
     gainNode.connect(ctx.destination);
-    src.start(now);
-    src.stop(now + durationSec + 0.02);
+    const maxOffset = Math.max(0, buffer.duration - Math.min(durationSec, buffer.duration * 0.5));
+    const randomOffset = maxOffset > 0 ? Math.random() * maxOffset : 0;
+    src.start(now, randomOffset, durationSec + 0.02);
   }
 }

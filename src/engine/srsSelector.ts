@@ -3,6 +3,10 @@ import {
   getWorldForLevel,
 } from '../data/curriculum/worldScale';
 import { VocabItem, WordSrsRecord } from '../types/game';
+import {
+  getCachedSrsRankedBuckets,
+  pickBestSrsItem,
+} from './cache/vocabIndexCache';
 
 export interface SrsPoolMixPolicy {
   priorShare: number;
@@ -138,7 +142,7 @@ export function compareSrsPriority(
 
   // Tier 3 (unseen) and final deterministic tie-breaker
   if (a.unlockShift !== b.unlockShift) return a.unlockShift - b.unlockShift;
-  return a.id.localeCompare(b.id);
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function getItemWorld(item: VocabItem): number {
@@ -209,30 +213,60 @@ export function selectSrsReviewWord(
 ): VocabItem | null {
   if (unlockedCatalog.length === 0) return null;
 
-  const filtered =
-    excludeIds && excludeIds.size > 0
-      ? unlockedCatalog.filter((item) => !excludeIds.has(item.id))
-      : unlockedCatalog;
-  const candidateCatalog = filtered.length > 0 ? filtered : unlockedCatalog;
-
-  const { policy, currentWorldItems, priorWorldItems } = partitionCatalogByReviewBuckets(
-    candidateCatalog,
-    currentShift
+  const hasExcludes = Boolean(excludeIds && excludeIds.size > 0);
+  const policy = getReviewPoolMixPolicy(currentShift);
+  const cached = getCachedSrsRankedBuckets(
+    unlockedCatalog,
+    currentShift,
+    wordSrsById,
+    () => {
+      const { currentWorldItems, priorWorldItems } = partitionCatalogByReviewBuckets(
+        unlockedCatalog,
+        currentShift
+      );
+      return {
+        rankedPrior: sortBySrsPriority(priorWorldItems, currentShift, wordSrsById),
+        rankedCurrent: sortBySrsPriority(currentWorldItems, currentShift, wordSrsById),
+      };
+    }
   );
 
-  let chosenBucket: VocabItem[];
-  if (priorWorldItems.length > 0 && currentWorldItems.length > 0) {
-    chosenBucket = rng() < policy.priorShare ? priorWorldItems : currentWorldItems;
-  } else if (priorWorldItems.length > 0) {
-    chosenBucket = priorWorldItems;
-  } else if (currentWorldItems.length > 0) {
-    chosenBucket = currentWorldItems;
-  } else {
-    chosenBucket = candidateCatalog;
-  }
+  const firstUnexcluded = (list: VocabItem[]): VocabItem | null => {
+    if (!hasExcludes) return list[0] ?? null;
+    for (let i = 0; i < list.length; i++) {
+      if (!excludeIds!.has(list[i].id)) return list[i];
+    }
+    return null;
+  };
 
-  const ranked = sortBySrsPriority(chosenBucket, currentShift, wordSrsById);
-  return ranked[0] ?? null;
+  const bestPrior = firstUnexcluded(cached.rankedPrior);
+  const bestCurrent = firstUnexcluded(cached.rankedCurrent);
+
+  if (bestPrior && bestCurrent) {
+    return rng() < policy.priorShare ? bestPrior : bestCurrent;
+  }
+  if (bestPrior) return bestPrior;
+  if (bestCurrent) return bestCurrent;
+
+  // Fallback when all items in current/prior buckets are excluded: scan full catalog O(N)
+  const unexcludedFallback = pickBestSrsItem(
+    unlockedCatalog,
+    hasExcludes ? excludeIds : undefined,
+    (a, b) => compareSrsPriority(a, b, currentShift, wordSrsById)
+  );
+  if (unexcludedFallback) return unexcludedFallback;
+
+  // If every single item in unlockedCatalog was excluded, fall back to unrestricted catalog
+  if (cached.rankedPrior.length > 0 && cached.rankedCurrent.length > 0) {
+    return rng() < policy.priorShare ? cached.rankedPrior[0] : cached.rankedCurrent[0];
+  }
+  return (
+    cached.rankedPrior[0] ??
+    cached.rankedCurrent[0] ??
+    pickBestSrsItem(unlockedCatalog, undefined, (a, b) =>
+      compareSrsPriority(a, b, currentShift, wordSrsById)
+    )
+  );
 }
 
 /**
@@ -250,45 +284,72 @@ export function selectSrsReviewPool(
   const safeCount = Math.max(0, Math.floor(count));
   if (safeCount === 0 || unlockedCatalog.length === 0) return [];
 
-  const filtered =
-    excludeIds && excludeIds.size > 0
-      ? unlockedCatalog.filter((item) => !excludeIds.has(item.id))
-      : unlockedCatalog;
-  const candidateCatalog = filtered.length > 0 ? filtered : unlockedCatalog;
-
-  const { policy, currentWorldItems, priorWorldItems } = partitionCatalogByReviewBuckets(
-    candidateCatalog,
-    currentShift
+  const hasExcludes = Boolean(excludeIds && excludeIds.size > 0);
+  const policy = getReviewPoolMixPolicy(currentShift);
+  const cached = getCachedSrsRankedBuckets(
+    unlockedCatalog,
+    currentShift,
+    wordSrsById,
+    () => {
+      const { currentWorldItems, priorWorldItems } = partitionCatalogByReviewBuckets(
+        unlockedCatalog,
+        currentShift
+      );
+      return {
+        rankedPrior: sortBySrsPriority(priorWorldItems, currentShift, wordSrsById),
+        rankedCurrent: sortBySrsPriority(currentWorldItems, currentShift, wordSrsById),
+      };
+    }
   );
-
-  const rankedPrior = sortBySrsPriority(priorWorldItems, currentShift, wordSrsById);
-  const rankedCurrent = sortBySrsPriority(currentWorldItems, currentShift, wordSrsById);
 
   const picked: VocabItem[] = [];
   const pickedIds = new Set<string>();
 
-  const takeFrom = (source: VocabItem[], limit: number) => {
+  const takeFrom = (source: VocabItem[], limit: number, respectExcludes: boolean) => {
     let taken = 0;
-    for (const item of source) {
+    for (let i = 0; i < source.length; i++) {
       if (taken >= limit || picked.length >= safeCount) break;
+      const item = source[i];
       if (pickedIds.has(item.id)) continue;
+      if (respectExcludes && hasExcludes && excludeIds!.has(item.id)) continue;
       picked.push(item);
       pickedIds.add(item.id);
       taken += 1;
     }
   };
 
-  if (rankedPrior.length > 0 && rankedCurrent.length > 0) {
+  const hasPriorAvail = hasExcludes
+    ? cached.rankedPrior.some((it) => !excludeIds!.has(it.id))
+    : cached.rankedPrior.length > 0;
+  const hasCurrentAvail = hasExcludes
+    ? cached.rankedCurrent.some((it) => !excludeIds!.has(it.id))
+    : cached.rankedCurrent.length > 0;
+
+  if (hasPriorAvail && hasCurrentAvail) {
     const priorQuota = Math.round(safeCount * policy.priorShare);
     const currentQuota = safeCount - priorQuota;
-    takeFrom(rankedPrior, priorQuota);
-    takeFrom(rankedCurrent, currentQuota);
+    takeFrom(cached.rankedPrior, priorQuota, true);
+    takeFrom(cached.rankedCurrent, currentQuota, true);
   }
 
   // Top up any shortfall from remaining prior/current/unlocked candidates by priority
   if (picked.length < safeCount) {
-    const rankedAll = sortBySrsPriority(candidateCatalog, currentShift, wordSrsById);
-    takeFrom(rankedAll, safeCount - picked.length);
+    if (!cached.rankedAll) {
+      cached.rankedAll = sortBySrsPriority(unlockedCatalog, currentShift, wordSrsById);
+    }
+    takeFrom(cached.rankedAll, safeCount - picked.length, true);
+    // If excludes exhausted the entire catalog, fall back to unrestricted catalog
+    if (picked.length === 0 && hasExcludes) {
+      if (cached.rankedPrior.length > 0 && cached.rankedCurrent.length > 0) {
+        const priorQuota = Math.round(safeCount * policy.priorShare);
+        const currentQuota = safeCount - priorQuota;
+        takeFrom(cached.rankedPrior, priorQuota, false);
+        takeFrom(cached.rankedCurrent, currentQuota, false);
+      }
+      if (picked.length < safeCount) {
+        takeFrom(cached.rankedAll, safeCount - picked.length, false);
+      }
+    }
   }
 
   return picked;

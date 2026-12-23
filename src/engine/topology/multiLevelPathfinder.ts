@@ -8,6 +8,7 @@ import {
   MultiLevelWaypoint,
   ZonePortal,
 } from './floorZoneGraphTypes';
+import { getTopologyZoneMap } from '../cache/pathfindingCache';
 import {
   computeElevatedZoneOrthogonalPath,
   detectMidClimbStairPortal,
@@ -45,7 +46,7 @@ export function findConnectedPortalPath(
 ): PortalStepEdge[] {
   if (startZoneId === endZoneId) return [];
 
-  const zoneMap = new Map<string, FloorZoneNode>(graph.zones.map((z) => [z.id, z]));
+  const zoneMap = getTopologyZoneMap(graph);
   if (!zoneMap.has(startZoneId) || !zoneMap.has(endZoneId)) return [];
 
   const dist = new Map<string, number>([[startZoneId, 0]]);
@@ -206,7 +207,7 @@ export function computeMultiLevelPath(params: {
     toElevationY,
   } = params;
 
-  const zoneById = new Map(graph.zones.map((z) => [z.id, z]));
+  const zoneById = getTopologyZoneMap(graph);
   const endZone = findZoneByPointAndElevation(toX, toY, graph, toElevationY, toFloorLevel);
 
   const out: MultiLevelWaypoint[] = [];
