@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { RoomLookConfig } from '../../utils/roomLookConfig';
+import { DEFAULT_ROOM_LOOK_CONFIG, RoomLookConfig } from '../../utils/roomLookConfig';
 import {
   getEffectiveStageRoomLookConfig,
   getRoomLookLabVisibility,
@@ -36,6 +36,25 @@ function getCanvasFromTexture(tex: THREE.Texture | null | undefined): HTMLCanvas
     return img;
   }
   return null;
+}
+
+const _tmpRendererSize = new THREE.Vector2();
+
+function isDefaultLookVisualConfig(look: RoomLookConfig): boolean {
+  return (
+    look.diningTileLight === DEFAULT_ROOM_LOOK_CONFIG.diningTileLight &&
+    look.diningTileDark === DEFAULT_ROOM_LOOK_CONFIG.diningTileDark &&
+    look.diningGrout === DEFAULT_ROOM_LOOK_CONFIG.diningGrout &&
+    look.kitchenTileLight === DEFAULT_ROOM_LOOK_CONFIG.kitchenTileLight &&
+    look.kitchenTileDark === DEFAULT_ROOM_LOOK_CONFIG.kitchenTileDark &&
+    look.kitchenGrout === DEFAULT_ROOM_LOOK_CONFIG.kitchenGrout &&
+    look.carpetColor === DEFAULT_ROOM_LOOK_CONFIG.carpetColor &&
+    look.carpetStitchColor === DEFAULT_ROOM_LOOK_CONFIG.carpetStitchColor &&
+    look.wallPlankColor === DEFAULT_ROOM_LOOK_CONFIG.wallPlankColor &&
+    look.wallPanelColor === DEFAULT_ROOM_LOOK_CONFIG.wallPanelColor &&
+    look.wallTrimColor === DEFAULT_ROOM_LOOK_CONFIG.wallTrimColor &&
+    look.wallCapColor === DEFAULT_ROOM_LOOK_CONFIG.wallCapColor
+  );
 }
 
 export interface RoomLookLiveTracker {
@@ -115,8 +134,8 @@ export function createRoomLookLiveTracker(
     if (Math.abs(targetDpr - lastRenderScale) > 0.02) {
       lastRenderScale = targetDpr;
       renderer.setPixelRatio(targetDpr);
-      const size = renderer.getSize(new THREE.Vector2());
-      postProcessing?.setSize(size.x, size.y);
+      renderer.getSize(_tmpRendererSize);
+      postProcessing?.setSize(_tmpRendererSize.x, _tmpRendererSize.y);
       onRenderScaleCeilingChange?.(targetDpr);
     }
 
@@ -125,10 +144,12 @@ export function createRoomLookLiveTracker(
     const carpetSig = `${look.carpetColor}|${look.carpetStitchColor}`;
     const wallSig = `${look.wallPlankColor}|${look.wallPanelColor}|${look.wallTrimColor}|${look.wallCapColor}`;
 
-    const repaintDining = forceTextureCheck || diningSig !== lastDiningColorSig;
-    const repaintKitchen = forceTextureCheck || kitchenSig !== lastKitchenColorSig;
-    const repaintCarpet = forceTextureCheck || carpetSig !== lastCarpetColorSig;
-    const repaintWall = forceTextureCheck || wallSig !== lastWallColorSig;
+    // Skip repainting freshly cached procedural PBR canvases when Look Lab is untouched default
+    const isUntouchedDefault = forceTextureCheck && lastAppliedRev === 0 && isDefaultLookVisualConfig(look);
+    const repaintDining = !isUntouchedDefault && (forceTextureCheck || diningSig !== lastDiningColorSig);
+    const repaintKitchen = !isUntouchedDefault && (forceTextureCheck || kitchenSig !== lastKitchenColorSig);
+    const repaintCarpet = !isUntouchedDefault && (forceTextureCheck || carpetSig !== lastCarpetColorSig);
+    const repaintWall = !isUntouchedDefault && (forceTextureCheck || wallSig !== lastWallColorSig);
 
     const visitedMats = new Set<THREE.Material>();
     const visitedCanvases = new Set<HTMLCanvasElement>();
@@ -335,22 +356,46 @@ export function createRoomLookLiveTracker(
         handles.archProps !== lastArchObj ||
         layoutKey !== lastAppliedLayoutKey;
       if (lookRev !== lastAppliedRev || rebuiltScene || isOutage !== lastOutage) {
+        const isFirstDefaultMount =
+          rebuiltScene && lookRev === 0 && lastAppliedRev <= 0 && !hasPerfStatsListeners();
         lastAppliedRev = lookRev;
         lastAppliedLayoutKey = layoutKey;
         lastRoomObj = handles.room;
         lastArchObj = handles.archProps;
         lastOutage = isOutage;
         const look = getEffectiveStageRoomLookConfig();
-        applyLookToScene(
-          scene,
-          renderer,
-          postProcessing,
-          pbrRig,
-          handles,
-          look,
-          isOutage,
-          rebuiltScene
-        );
+        // Fast path: when Look Lab is untouched default and room just rebuilt, Effect 4
+        // already applied default lighting and cached PBR maps already have default colors —
+        // only sync renderScale & bloom without a full-scene traverse or 4x canvas repaint!
+        if (isFirstDefaultMount && look === DEFAULT_ROOM_LOOK_CONFIG) {
+          postProcessing?.configureBloom({
+            enabled: look.bloomEnabled,
+            strength: look.bloomStrength,
+            radius: look.bloomRadius,
+            threshold: look.bloomThreshold,
+          });
+          const rawDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+          const perfMaxDpr = getDevicePerfProfile(IS_SOFTWARE_GL).maxPixelRatio;
+          const targetDpr = Math.max(0.5, Math.min(2.0, Math.min(rawDpr, perfMaxDpr) * look.renderScale));
+          if (Math.abs(targetDpr - lastRenderScale) > 0.02) {
+            lastRenderScale = targetDpr;
+            renderer.setPixelRatio(targetDpr);
+            renderer.getSize(_tmpRendererSize);
+            postProcessing?.setSize(_tmpRendererSize.x, _tmpRendererSize.y);
+            onRenderScaleCeilingChange?.(targetDpr);
+          }
+        } else {
+          applyLookToScene(
+            scene,
+            renderer,
+            postProcessing,
+            pbrRig,
+            handles,
+            look,
+            isOutage,
+            rebuiltScene
+          );
+        }
       }
     }
 

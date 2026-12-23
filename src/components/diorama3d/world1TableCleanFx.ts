@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { canonToWorld3D, TABLE_3D_TOP_Y } from './world1CameraMath';
+import { TABLE_3D_TOP_Y, WORLD1_CANON_CX, WORLD1_CANON_CY } from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 
 interface SoapBubbleSpec {
-  mesh: THREE.Mesh;
   startX: number;
   startZ: number;
   driftX: number;
@@ -14,11 +13,12 @@ interface SoapBubbleSpec {
 }
 
 interface CleanStarSpec {
-  mesh: THREE.Mesh;
   angle: number;
   radius: number;
   height: number;
   phase: number;
+  rotY: number;
+  rotZ: number;
 }
 
 interface ActiveTableCleanFx {
@@ -29,8 +29,10 @@ interface ActiveTableCleanFx {
   ringAMat: THREE.MeshBasicMaterial;
   ringB: THREE.Mesh;
   ringBMat: THREE.MeshBasicMaterial;
+  bubblesMesh: THREE.InstancedMesh;
   bubbles: SoapBubbleSpec[];
   bubbleMat: THREE.MeshBasicMaterial;
+  starsMesh: THREE.InstancedMesh;
   stars: CleanStarSpec[];
   tw: number;
   th: number;
@@ -50,24 +52,31 @@ export interface TableCleanFxManager {
   dispose: () => void;
 }
 
+const BUBBLE_COUNT = 14;
+const STAR_COUNT = 12;
+const _fxDummy = new THREE.Object3D();
+const _starColors = [
+  new THREE.Color('#FFFFFF'),
+  new THREE.Color('#FEF08A'),
+  new THREE.Color('#99F6E4'),
+];
+
 /**
  * Flashy, sparkling 3D table-cleaning celebration played the moment a dirty table finishes
  * being bussed (`DIRTY → EMPTY`): diagonal gleaming tabletop polish sweep, double mint-and-gold
- * sparkle rings, 14 rising translucent iridescent soap bubbles, and 12 twinkling diamond stars.
+ * sparkle rings, 14 instanced soap bubbles, and 12 instanced twinkling diamond stars
+ * (26 particle draw calls collapsed into 2 InstancedMesh draw calls).
  */
 export function createTableCleanFxManager(
   parentGroup: THREE.Group,
-  mats: World1UnlitMaterialPool
+  _mats: World1UnlitMaterialPool
 ): TableCleanFxManager {
   const active: ActiveTableCleanFx[] = [];
   const bubbleGeo = new THREE.SphereGeometry(5.6, 12, 10);
   const starGeo = new THREE.OctahedronGeometry(5.4, 0);
   const ringGeo = new THREE.RingGeometry(18, 27, 30);
   const gleamGeo = new THREE.PlaneGeometry(34, 128);
-
-  const starGoldMat = mats.getSolid('#FEF08A');
-  const starMintMat = mats.getSolid('#99F6E4');
-  const starWhiteMat = mats.getSolid('#FFFFFF');
+  const starSharedMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   const spawnAt = (
     canonX: number,
@@ -76,11 +85,9 @@ export function createTableCleanFxManager(
     tw = 94,
     th = 94
   ) => {
-    const [wx, , wz] = canonToWorld3D(canonX, canonY, 0);
     const root = new THREE.Group();
-    root.position.set(wx, elevationY + TABLE_3D_TOP_Y + 3, wz);
+    root.position.set(canonX - WORLD1_CANON_CX, elevationY + TABLE_3D_TOP_Y + 3, canonY - WORLD1_CANON_CY);
 
-    // 1. Diagonal gleaming tabletop shine flash gliding across the clean surface
     const gleamMat = new THREE.MeshBasicMaterial({
       color: '#ECFEFF',
       transparent: true,
@@ -95,7 +102,6 @@ export function createTableCleanFxManager(
     gleamMesh.position.set(-tw * 0.55, 2.2, 0);
     root.add(gleamMesh);
 
-    // 2. Double expanding fresh-mint & sparkling-gold shockwave rings
     const ringAMat = new THREE.MeshBasicMaterial({
       color: '#5EEAD4',
       transparent: true,
@@ -120,24 +126,27 @@ export function createTableCleanFxManager(
     ringB.position.y = 5.0;
     root.add(ringB);
 
-    // 3. 14 rising translucent iridescent soap bubbles
+    // 14 instanced soap bubbles (1 draw call)
     const bubbleMat = new THREE.MeshBasicMaterial({
       color: '#CCFBF1',
       transparent: true,
       opacity: 0.72,
       depthWrite: false,
     });
+    const bubblesMesh = new THREE.InstancedMesh(bubbleGeo, bubbleMat, BUBBLE_COUNT);
+    bubblesMesh.frustumCulled = false;
     const bubbles: SoapBubbleSpec[] = [];
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2 + (i % 3) * 0.21;
+    for (let i = 0; i < BUBBLE_COUNT; i++) {
+      const ang = (i / BUBBLE_COUNT) * Math.PI * 2 + (i % 3) * 0.21;
       const rad = 12 + (i % 4) * 11;
-      const mesh = new THREE.Mesh(bubbleGeo, bubbleMat);
       const startX = Math.cos(ang) * rad * (tw / 96);
       const startZ = Math.sin(ang) * rad * (th / 96);
-      mesh.position.set(startX, 5, startZ);
-      root.add(mesh);
+      _fxDummy.position.set(startX, 5, startZ);
+      _fxDummy.rotation.set(0, 0, 0);
+      _fxDummy.scale.setScalar(0.01);
+      _fxDummy.updateMatrix();
+      bubblesMesh.setMatrixAt(i, _fxDummy.matrix);
       bubbles.push({
-        mesh,
         startX,
         startZ,
         driftX: Math.cos(ang) * (10 + (i % 3) * 8),
@@ -147,22 +156,32 @@ export function createTableCleanFxManager(
         phase: i * 0.75,
       });
     }
+    bubblesMesh.instanceMatrix.needsUpdate = true;
+    root.add(bubblesMesh);
 
-    // 4. 12 twinkling diamond sparkle stars bursting outward
-    const starMats = [starWhiteMat, starGoldMat, starMintMat];
+    // 12 instanced diamond sparkle stars (1 draw call)
+    const starsMesh = new THREE.InstancedMesh(starGeo, starSharedMat, STAR_COUNT);
+    starsMesh.frustumCulled = false;
     const stars: CleanStarSpec[] = [];
-    for (let i = 0; i < 12; i++) {
-      const mesh = new THREE.Mesh(starGeo, starMats[i % starMats.length]);
-      mesh.position.set(0, 14, 0);
-      root.add(mesh);
+    for (let i = 0; i < STAR_COUNT; i++) {
+      _fxDummy.position.set(0, 14, 0);
+      _fxDummy.rotation.set(0, 0, 0);
+      _fxDummy.scale.setScalar(0.01);
+      _fxDummy.updateMatrix();
+      starsMesh.setMatrixAt(i, _fxDummy.matrix);
+      starsMesh.setColorAt(i, _starColors[i % _starColors.length]);
       stars.push({
-        mesh,
-        angle: (i / 12) * Math.PI * 2,
+        angle: (i / STAR_COUNT) * Math.PI * 2,
         radius: 36 + (i % 3) * 20,
         height: 22 + (i % 4) * 12,
         phase: i * 0.9,
+        rotY: 0,
+        rotZ: 0,
       });
     }
+    starsMesh.instanceMatrix.needsUpdate = true;
+    if (starsMesh.instanceColor) starsMesh.instanceColor.needsUpdate = true;
+    root.add(starsMesh);
 
     parentGroup.add(root);
     active.push({
@@ -173,8 +192,10 @@ export function createTableCleanFxManager(
       ringAMat,
       ringB,
       ringBMat,
+      bubblesMesh,
       bubbles,
       bubbleMat,
+      starsMesh,
       stars,
       tw,
       th,
@@ -189,6 +210,8 @@ export function createTableCleanFxManager(
       fx.elapsedSec += dt;
       if (fx.elapsedSec >= fx.durationSec) {
         parentGroup.remove(fx.group);
+        fx.bubblesMesh.dispose();
+        fx.starsMesh.dispose();
         fx.gleamMat.dispose();
         fx.ringAMat.dispose();
         fx.ringBMat.dispose();
@@ -199,7 +222,6 @@ export function createTableCleanFxManager(
 
       const p = fx.elapsedSec / fx.durationSec;
 
-      // Diagonal tabletop gleam flash sweeps quickly across the clean tabletop (0 -> 0.48)
       const gleamT = Math.min(1, p / 0.48);
       fx.gleamMesh.visible = p < 0.48;
       if (fx.gleamMesh.visible) {
@@ -208,7 +230,6 @@ export function createTableCleanFxManager(
         fx.gleamMat.opacity = Math.sin(gleamT * Math.PI) * 0.82;
       }
 
-      // Double staggered sparkle rings
       const rAT = Math.min(1, p / 0.55);
       fx.ringA.visible = rAT < 1;
       if (fx.ringA.visible) {
@@ -223,44 +244,52 @@ export function createTableCleanFxManager(
         fx.ringBMat.opacity = (1 - rBT) * 0.85;
       }
 
-      // Rising buoyant soap bubbles that wobble & pop near the top
       fx.bubbleMat.opacity = Math.max(0, (1 - Math.pow(p, 1.8)) * 0.78);
+      _fxDummy.rotation.set(0, 0, 0);
+      const popScale = p < 0.16 ? p / 0.16 : p > 0.84 ? Math.max(0.01, (1 - p) / 0.16) : 1;
       for (let b = 0; b < fx.bubbles.length; b++) {
         const bub = fx.bubbles[b];
         const wobbleX = Math.sin(p * 11 + bub.phase) * 5.5;
         const wobbleZ = Math.cos(p * 9 + bub.phase) * 4.0;
-        bub.mesh.position.set(
+        _fxDummy.position.set(
           bub.startX + bub.driftX * p + wobbleX,
           5 + bub.riseSpeed * p * 1.35,
           bub.startZ + bub.driftZ * p + wobbleZ
         );
-        const popScale = p < 0.16 ? p / 0.16 : p > 0.84 ? Math.max(0.01, (1 - p) / 0.16) : 1;
         const pulse = 1 + Math.sin(p * 15 + bub.phase) * 0.12;
-        bub.mesh.scale.setScalar(Math.max(0.01, bub.baseScale * popScale * pulse));
+        _fxDummy.scale.setScalar(Math.max(0.01, bub.baseScale * popScale * pulse));
+        _fxDummy.updateMatrix();
+        fx.bubblesMesh.setMatrixAt(b, _fxDummy.matrix);
       }
+      fx.bubblesMesh.instanceMatrix.needsUpdate = true;
 
-      // Twinkling diamond stars radiating outward in an uplifting arc
+      const ease = 1 - Math.pow(1 - p, 2.4);
+      const fade = p > 0.65 ? Math.max(0.01, (1 - p) / 0.35) : Math.min(1, p / 0.12);
       for (let s = 0; s < fx.stars.length; s++) {
         const st = fx.stars[s];
-        const ease = 1 - Math.pow(1 - p, 2.4);
         const curRad = 14 + st.radius * ease;
-        st.mesh.position.set(
+        st.rotY += dt * 7.5;
+        st.rotZ += dt * 5.0;
+        _fxDummy.position.set(
           Math.cos(st.angle + p * 0.7) * curRad,
           10 + Math.sin(p * Math.PI) * st.height + p * 18,
           Math.sin(st.angle + p * 0.7) * curRad
         );
-        st.mesh.rotation.y += dt * 7.5;
-        st.mesh.rotation.z += dt * 5.0;
+        _fxDummy.rotation.set(0, st.rotY, st.rotZ);
         const twinkle = 0.65 + Math.abs(Math.sin(p * 16 + st.phase)) * 0.7;
-        const fade = p > 0.65 ? Math.max(0.01, (1 - p) / 0.35) : Math.min(1, p / 0.12);
-        st.mesh.scale.setScalar(Math.max(0.01, twinkle * fade * 1.15));
+        _fxDummy.scale.setScalar(Math.max(0.01, twinkle * fade * 1.15));
+        _fxDummy.updateMatrix();
+        fx.starsMesh.setMatrixAt(s, _fxDummy.matrix);
       }
+      fx.starsMesh.instanceMatrix.needsUpdate = true;
     }
   };
 
   const dispose = () => {
     active.forEach((fx) => {
       parentGroup.remove(fx.group);
+      fx.bubblesMesh.dispose();
+      fx.starsMesh.dispose();
       fx.gleamMat.dispose();
       fx.ringAMat.dispose();
       fx.ringBMat.dispose();
@@ -271,6 +300,7 @@ export function createTableCleanFxManager(
     starGeo.dispose();
     ringGeo.dispose();
     gleamGeo.dispose();
+    starSharedMat.dispose();
   };
 
   return { spawnAt, update, dispose };

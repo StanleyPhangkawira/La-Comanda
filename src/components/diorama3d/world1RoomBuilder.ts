@@ -424,7 +424,8 @@ export function buildWorld1RoomShell(
       dispose: disposeMaterials,
     },
     dims: liveDims,
-    getLatestDims: () => ({ ...liveDims }),
+    // Return liveDims directly to avoid 2 object-spread allocations per frame in render loop
+    getLatestDims: () => liveDims,
     isExperimental3D: isExperimental,
     updateOpenAir:
       openAirHandle || experimentalHandle

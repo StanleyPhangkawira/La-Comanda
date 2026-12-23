@@ -2,12 +2,9 @@ import * as THREE from 'three';
 import type { People3DGeometryPool } from './people3dGeometryPool';
 
 export interface CharacterFaceHandles {
-  neutralGrp: THREE.Group;
-  happyGrp: THREE.Group;
-  angryGrp: THREE.Group;
-  draggedGrp: THREE.Group;
-  blinkGrp: THREE.Group;
-  eatingGrp: THREE.Group;
+  faceMesh: THREE.Mesh;
+  matsByMode: Record<CharacterFaceMode, THREE.Material>;
+  currentMode: CharacterFaceMode;
 }
 
 export type CharacterFaceMode =
@@ -181,10 +178,8 @@ export function buildSculptedCharacterFace(params: {
     headStaticGrp.add(ear);
   });
 
-  const buildModeGroup = (mode: CharacterFaceMode, visible: boolean): THREE.Group => {
-    const grp = new THREE.Group();
-    grp.name = `face_${mode}`;
-    const mat = pool.getFaceDecalMat(
+  const getModeMat = (mode: CharacterFaceMode): THREE.Material =>
+    pool.getFaceDecalMat(
       browHex,
       cheekHex,
       mode,
@@ -192,20 +187,25 @@ export function buildSculptedCharacterFace(params: {
       hasFreckles,
       () => paintVoxelFaceCanvas({ browHex, cheekHex, mode, hasFreckles })
     );
-    const patch = markFaceDecor(new THREE.Mesh(pool.facePatchGeo, mat));
-    patch.position.set(0, 0, 9.08);
-    patch.renderOrder = 2;
-    grp.add(patch);
-    grp.visible = visible;
-    return grp;
+
+  const matsByMode: Record<CharacterFaceMode, THREE.Material> = {
+    neutral: getModeMat('neutral'),
+    happy: getModeMat('happy'),
+    angry: getModeMat('angry'),
+    dragged: getModeMat('dragged'),
+    blink: getModeMat('blink'),
+    eating: getModeMat('eating'),
   };
 
+  // Single shared face decal mesh swapping cached materials (cuts 11 scene-graph nodes/character!)
+  const faceMesh = markFaceDecor(new THREE.Mesh(pool.facePatchGeo, matsByMode.neutral));
+  faceMesh.name = 'face_decal';
+  faceMesh.position.set(0, 0, 9.08);
+  faceMesh.renderOrder = 2;
+
   return {
-    neutralGrp: buildModeGroup('neutral', true),
-    happyGrp: buildModeGroup('happy', false),
-    angryGrp: buildModeGroup('angry', false),
-    draggedGrp: buildModeGroup('dragged', false),
-    blinkGrp: buildModeGroup('blink', false),
-    eatingGrp: buildModeGroup('eating', false),
+    faceMesh,
+    matsByMode,
+    currentMode: 'neutral',
   };
 }

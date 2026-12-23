@@ -17,7 +17,12 @@ import {
   resolveTableSurfaceElevationY,
 } from '../../engine/floorTopology';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
-import { canonToWorld3D, CHAIR_3D_SEAT_Y } from './world1CameraMath';
+import {
+  canonToWorld3D,
+  CHAIR_3D_SEAT_Y,
+  WORLD1_CANON_CX,
+  WORLD1_CANON_CY,
+} from './world1CameraMath';
 import { World1UnlitMaterialPool } from './world1LightingAndMats';
 import { enablePbrShadowsOnHierarchy } from './world1StylizedPbr';
 import { getDevicePerfProfile } from '../../utils/devicePerfTier';
@@ -121,6 +126,8 @@ export function buildWorld1People3D(
   const activeIds = new Set<string>();
   const activeCustomerIds = new Set<string>();
   const customerMotion = new CustomerMotionTracker();
+  const slotElevCache = new Map<number, { x: number; y: number; topo: unknown; elev: number }>();
+  const seatOffsetsCache = new Map<string, ReturnType<typeof getSeatOffsetsForTableSlot>>();
   let prevElapsedSec = 0;
   let lastCoordsRoomSize: DioramaRoomSize | null = null;
   let lastCoordsLayout: unknown = null;
@@ -241,7 +248,8 @@ export function buildWorld1People3D(
         : topology
         ? getFloorElevationAt(server.x, server.y, topology)
         : 0;
-    const [svX, , svZ] = canonToWorld3D(server.x, server.y, 0);
+    const svX = server.x - WORLD1_CANON_CX;
+    const svZ = server.y - WORLD1_CANON_CY;
     const svYaw = directionToYaw(server.direction);
     serverRig.root.position.set(svX, svElev, svZ);
     serverRig.bodyGrp.rotation.set(0, svYaw, 0);
@@ -287,8 +295,7 @@ export function buildWorld1People3D(
     const cx = chef ? chef.x : liveCoords.chefX;
     const cy = chef ? chef.y : liveCoords.chefY;
     const chElev = topology ? getFloorElevationAt(cx, cy, topology, false) : 0;
-    const [chX, , chZ] = canonToWorld3D(cx, cy, 0);
-    chefRig.root.position.set(chX, chElev, chZ);
+    chefRig.root.position.set(cx - WORLD1_CANON_CX, chElev, cy - WORLD1_CANON_CY);
     const chWalking = chef?.state === 'WALKING_TO_PASS' || chef?.state === 'WALKING_TO_STOVE';
     const chCooking = chef?.state === 'COOKING';
     const chYaw = chCooking
@@ -336,14 +343,16 @@ export function buildWorld1People3D(
     activeCustomerIds.clear();
     const grabbedPartyId = activeDrag?.type === 'PARTY' ? activeDrag.party.id : null;
 
-    waitingQueue.forEach((party, wIdx) => {
-      if (grabbedPartyId && party.id === grabbedPartyId) return;
+    for (let wIdx = 0; wIdx < waitingQueue.length; wIdx++) {
+      const party = waitingQueue[wIdx];
+      if (grabbedPartyId && party.id === grabbedPartyId) continue;
       const wy = waitingSlotY[wIdx] ?? waitingSlotY[waitingSlotY.length - 1] ?? 656;
       const offsets = getWaitingClusterOffsets(party.customers.length);
       const isAngry = party.hearts <= 1 || (party.annoyedTimerSec ?? 0) > 0;
       const isHappy = (party.happyTimerSec ?? 0) > 0;
 
-      party.customers.forEach((cust, cIdx) => {
+      for (let cIdx = 0; cIdx < party.customers.length; cIdx++) {
+        const cust = party.customers[cIdx];
         const off = offsets[cIdx] ?? { dx: 0, dy: 0 };
         const id = `wait_${cust.id}`;
         const key = `${cust.avatarVariant}_${cust.archetype}_${cust.colorId ?? 'none'}_${
@@ -364,8 +373,13 @@ export function buildWorld1People3D(
         const wxCanon = liveCoords.waitingX + off.dx * 1.1;
         const wyCanon = wy + off.dy * 1.05;
         const wElev = topology ? getFloorElevationAt(wxCanon, wyCanon, topology, false) : 0;
-        const [wx, , wz] = canonToWorld3D(wxCanon, wyCanon, 0);
-        const motion = customerMotion.updateWaiting(cust.id, wx, wElev, wz, dt);
+        const motion = customerMotion.updateWaiting(
+          cust.id,
+          wxCanon - WORLD1_CANON_CX,
+          wElev,
+          wyCanon - WORLD1_CANON_CY,
+          dt
+        );
         rig.root.position.set(motion.x, motion.y, motion.z);
         if (rig.shadowMesh) {
           rig.shadowMesh.scale.set(motion.shadowScale, motion.shadowScale, 1);
@@ -386,15 +400,45 @@ export function buildWorld1People3D(
           slideFactor: motion.slideFactor,
           leanZ: motion.leanZ,
         });
-      });
-    });
+      }
+    }
 
-    slots.forEach((slot) => {
-      if (isCounterBarCompanion(slot)) return;
+    for (let tIdx = 0; tIdx < slots.length; tIdx++) {
+      const slot = slots[tIdx];
+      if (isCounterBarCompanion(slot)) continue;
       const party = slot.party;
-      if (!party) return;
-      const tableElev = resolveTableSurfaceElevationY(slot, topology);
-      const seats = getSeatOffsetsForTableSlot(slot);
+      if (!party) continue;
+      let cachedElev = slotElevCache.get(slot.slotIndex);
+      let tableElev: number;
+      if (
+        cachedElev &&
+        cachedElev.x === slot.x &&
+        cachedElev.y === slot.y &&
+        cachedElev.topo === topology
+      ) {
+        tableElev = cachedElev.elev;
+      } else {
+        tableElev = resolveTableSurfaceElevationY(slot, topology);
+        if (cachedElev) {
+          cachedElev.x = slot.x;
+          cachedElev.y = slot.y;
+          cachedElev.topo = topology;
+          cachedElev.elev = tableElev;
+        } else {
+          slotElevCache.set(slot.slotIndex, {
+            x: slot.x,
+            y: slot.y,
+            topo: topology,
+            elev: tableElev,
+          });
+        }
+      }
+      const seatKey = `${slot.capacity}_${slot.tableVariant ?? 'STD'}_${slot.barSeatIndex ?? 0}`;
+      let seats = seatOffsetsCache.get(seatKey);
+      if (!seats) {
+        seats = getSeatOffsetsForTableSlot(slot);
+        seatOffsetsCache.set(seatKey, seats);
+      }
       const isCounterBar = slot.tableVariant === 'COUNTER_BAR';
       const isHappy =
         party.phase === 'CELEBRATING_PAYMENT' || (party.happyTimerSec ?? 0) > 0;
@@ -406,9 +450,10 @@ export function buildWorld1People3D(
         (party.phase === 'EATING' || party.phase === 'EATING_DESSERT');
       const seatedList = party.seatedSlots ?? party.customers;
 
-      seats.forEach((seat, sIdx) => {
+      for (let sIdx = 0; sIdx < seats.length; sIdx++) {
+        const seat = seats[sIdx];
         const cust = seatedList[sIdx];
-        if (!cust) return;
+        if (!cust) continue;
         const id = `seat_${slot.slotIndex}_${cust.id}`;
         const key = `${cust.avatarVariant}_${cust.archetype}_${cust.colorId ?? 'none'}_${
           cust.genderHint ?? 'm'
@@ -425,11 +470,12 @@ export function buildWorld1People3D(
           seated: true,
         });
 
-        const [wx, , wz] = canonToWorld3D(
-          slot.x + seat.x + (isCounterBar ? 0 : seat.side === 'left' ? 1.5 : -1.5),
-          slot.y + seat.y,
-          0
-        );
+        const wx =
+          slot.x +
+          seat.x +
+          (isCounterBar ? 0 : seat.side === 'left' ? 1.5 : -1.5) -
+          WORLD1_CANON_CX;
+        const wz = slot.y + seat.y - WORLD1_CANON_CY;
         const pose = computeCameraFriendlySeatPose(isCounterBar, seat.facing, sIdx);
         const targetY = CHAIR_3D_SEAT_Y + tableElev + 1;
         const smooth = customerMotion.updateSeated(cust.id, wx, targetY, wz, pose.bodyYaw, dt);
@@ -449,8 +495,8 @@ export function buildWorld1People3D(
           isReading,
           isEating,
         });
-      });
-    });
+      }
+    }
 
     // Live 3D dragged customer party (floating with raised hands, staying airborne above tables)
     syncDraggedParty3D({

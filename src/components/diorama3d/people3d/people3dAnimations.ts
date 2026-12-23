@@ -13,12 +13,9 @@ export function applyCharacterFaceMode(
   face: ChibiFaceHandles,
   mode: CharacterFaceMode
 ): void {
-  face.neutralGrp.visible = mode === 'neutral';
-  face.happyGrp.visible = mode === 'happy';
-  face.angryGrp.visible = mode === 'angry';
-  face.draggedGrp.visible = mode === 'dragged';
-  face.blinkGrp.visible = mode === 'blink';
-  face.eatingGrp.visible = mode === 'eating';
+  if (face.currentMode === mode) return;
+  face.currentMode = mode;
+  face.faceMesh.material = face.matsByMode[mode];
 }
 
 /** Deterministic staggered natural blink cadence (~3.8s cycle with occasional double blink). */

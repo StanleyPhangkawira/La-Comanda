@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { acquireCachedCanvasTexture } from './cache/pbrTextureCache';
 
 export interface StylizedRoomLightingOverlayHandle {
   group: THREE.Group;
@@ -69,6 +70,9 @@ function createFeatheredFloorAoTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -114,6 +118,9 @@ function createWindowFloorPoolsTexture(windowNormXs: readonly number[]): THREE.C
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -143,8 +150,8 @@ export function buildStylizedRoomLightingOverlay(params: {
   const floorGeo = new THREE.PlaneGeometry(roomW, roomD);
   floorGeo.rotateX(-Math.PI / 2);
 
-  // 1. Feathered warm corner & wall-seam AO
-  const aoTex = createFeatheredFloorAoTexture();
+  // 1. Feathered warm corner & wall-seam AO (singleton cached CanvasTexture)
+  const aoTex = acquireCachedCanvasTexture('stylized_floor_ao_v1', createFeatheredFloorAoTexture);
   const aoMat = new THREE.MeshBasicMaterial({
     map: aoTex,
     transparent: true,
@@ -157,8 +164,11 @@ export function buildStylizedRoomLightingOverlay(params: {
   aoMesh.position.set(centerX, 0.62, centerZ);
   group.add(aoMesh);
 
-  // 2. Angled golden window sunlight pools across the upper dining tiles
-  const poolsTex = createWindowFloorPoolsTexture(winNormXs);
+  // 2. Angled golden window sunlight pools across the upper dining tiles (keyed LRU cache)
+  const poolsKey = `stylized_floor_pools|${winNormXs.map((n) => n.toFixed(2)).join(',')}`;
+  const poolsTex = acquireCachedCanvasTexture(poolsKey, () =>
+    createWindowFloorPoolsTexture(winNormXs)
+  );
   const poolsMat = new THREE.MeshBasicMaterial({
     map: poolsTex,
     transparent: true,

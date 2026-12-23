@@ -7,7 +7,8 @@ import {
   createStylizedPbrSolidMaterial,
   getStylizedExtrudeOptions,
 } from './world1StylizedPbr';
-import { createStylizedSunnyWindowGlassTexture } from './world1StylizedTextures';
+import { acquireCachedCanvasTexture } from './cache/pbrTextureCache';
+import { getSharedUtilityTextures } from './cache/threeAssetCache';
 
 export type World1SolidMaterial = THREE.MeshBasicMaterial | THREE.MeshStandardMaterial;
 
@@ -202,58 +203,6 @@ export function createWallRoundedPanelGeo(
   });
 }
 
-function makeRadialCanvasTexture(
-  stops: Array<[number, string]>,
-  size = 128
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const half = size * 0.5;
-    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
-    for (const [offset, color] of stops) {
-      grad.addColorStop(offset, color);
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function makeSunbeamCanvasTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const gradY = ctx.createLinearGradient(0, 0, 0, 256);
-    gradY.addColorStop(0, 'rgba(255, 251, 224, 0.52)');
-    gradY.addColorStop(0.42, 'rgba(224, 248, 255, 0.24)');
-    gradY.addColorStop(1, 'rgba(224, 248, 255, 0.0)');
-    ctx.fillStyle = gradY;
-    ctx.fillRect(0, 0, 128, 256);
-
-    // Soft feathered vertical edges so beams look gentle and diffused
-    ctx.globalCompositeOperation = 'destination-in';
-    const gradX = ctx.createLinearGradient(0, 0, 128, 0);
-    gradX.addColorStop(0, 'rgba(0,0,0,0)');
-    gradX.addColorStop(0.18, 'rgba(0,0,0,1)');
-    gradX.addColorStop(0.82, 'rgba(0,0,0,1)');
-    gradX.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gradX;
-    ctx.fillRect(0, 0, 128, 256);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function makeSkyGlassTexture(
   skyTop: string,
   skyBottom: string,
@@ -330,49 +279,19 @@ export function createWorld1MaterialPool(
   const solidCache = new Map<string, World1SolidMaterial>();
   const additiveMaterials: THREE.MeshBasicMaterial[] = [];
 
-  const warmGlowTex = makeRadialCanvasTexture([
-    [0, 'rgba(254, 249, 195, 0.85)'],
-    [0.26, 'rgba(253, 224, 71, 0.42)'],
-    [0.58, 'rgba(245, 158, 11, 0.16)'],
-    [1, 'rgba(245, 158, 11, 0.0)'],
-  ]);
-
-  const windowGlowTex = makeRadialCanvasTexture([
-    [0, 'rgba(224, 249, 255, 0.58)'],
-    [0.45, 'rgba(103, 232, 249, 0.22)'],
-    [1, 'rgba(103, 232, 249, 0.0)'],
-  ]);
-
-  const sparkGlowTex = makeRadialCanvasTexture([
-    [0, 'rgba(254, 249, 195, 0.95)'],
-    [0.32, 'rgba(56, 189, 248, 0.55)'],
-    [0.68, 'rgba(250, 204, 21, 0.22)'],
-    [1, 'rgba(56, 189, 248, 0.0)'],
-  ]);
-
-  const softShadowTex = makeRadialCanvasTexture(
-    stylizedPbr
-      ? [
-          [0, 'rgba(18, 10, 6, 0.35)'],
-          [0.54, 'rgba(18, 10, 6, 0.16)'],
-          [1, 'rgba(18, 10, 6, 0.0)'],
-        ]
-      : [
-          [0, 'rgba(42, 18, 12, 0.34)'],
-          [0.58, 'rgba(42, 18, 12, 0.16)'],
-          [1, 'rgba(42, 18, 12, 0.0)'],
-        ]
-  );
-
-  const sunbeamTex = makeSunbeamCanvasTexture();
-  const skyGlassTex =
-    worldTheme.windowStyle !== 'starry'
-      ? createStylizedSunnyWindowGlassTexture()
-      : makeSkyGlassTexture(
-          worldTheme.skyTop,
-          worldTheme.skyBottom,
-          true
-        );
+  const sharedTex = getSharedUtilityTextures();
+  const warmGlowTex = sharedTex.warmGlowTex;
+  const windowGlowTex = sharedTex.windowGlowTex;
+  const sparkGlowTex = sharedTex.sparkGlowTex;
+  const softShadowTex = stylizedPbr ? sharedTex.softShadowPbrTex : sharedTex.softShadowBasicTex;
+  const sunbeamTex = sharedTex.sunbeamTex;
+  const isStarryGlass = worldTheme.windowStyle === 'starry';
+  const skyGlassTex = isStarryGlass
+    ? acquireCachedCanvasTexture(
+        `sky_glass_starry|${worldTheme.skyTop}|${worldTheme.skyBottom}`,
+        () => makeSkyGlassTexture(worldTheme.skyTop, worldTheme.skyBottom, true)
+      )
+    : sharedTex.sunnyWindowGlassTex;
 
   const getSolid = (hex: string, opacity = 1): World1SolidMaterial => {
     const key = `${hex}_${opacity.toFixed(2)}`;
@@ -413,12 +332,10 @@ export function createWorld1MaterialPool(
     solidCache.clear();
     additiveMaterials.forEach((m) => m.dispose());
     additiveMaterials.length = 0;
-    warmGlowTex.dispose();
-    windowGlowTex.dispose();
-    sunbeamTex.dispose();
-    softShadowTex.dispose();
-    sparkGlowTex.dispose();
-    skyGlassTex.dispose();
+    // Shared singleton utility textures persist across worlds; only dispose cloned starry glass handle
+    if (isStarryGlass) {
+      skyGlassTex.dispose();
+    }
   };
 
   return {

@@ -21,7 +21,6 @@ import {
   ReadyMenuSharedGeos,
 } from './world1FoodDecaySprites3D';
 import {
-  buildDirtyTableClutter3D,
   buildTableBaseAndCloth3D,
   TableBodySharedGeos,
 } from './world1TableMeshes3D';
@@ -31,7 +30,6 @@ import {
   getBarSlotsInGroup,
 } from '../../engine/counterBarLogic';
 import {
-  buildCounterBarDirtyStoolClutter3D,
   buildPlushBoothSlot3D,
   buildScenicRimAccent3D,
   buildUnifiedCounterBarStool3D,
@@ -58,6 +56,7 @@ export interface TableVisualBundle {
   cachedElevTopo?: unknown;
   cachedElevVal?: number;
   wasOutlineActive?: boolean;
+  appliedLockedState?: boolean;
   bounceTimerSec?: number;
   bounceDurationSec?: number;
   bounceAmplitude?: number;
@@ -75,7 +74,9 @@ export function getTableBundleDesiredKey(
     const groupSeats = gid ? getBarSlotsInGroup(allSlots, gid).length : 6;
     barKey = `_${gid ?? 'bar_0'}_${groupSeats}`;
   }
-  return `${slot.capacity}_${variant}_${slot.barSeatIndex ?? 0}${barKey}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}_${slot.isLocked ? 1 : 0}`;
+  // Exclude `slot.isLocked` from geometry bundle key so unlocking swaps materials in-place
+  // in <0.05ms instead of tearing down & rebuilding the entire 3D table mid-frame!
+  return `${slot.capacity}_${variant}_${slot.barSeatIndex ?? 0}${barKey}_${slot.isScenic ? 1 : 0}_${isFurnitureUpgraded ? 1 : 0}`;
 }
 
 export function buildTableVisualBundle(params: {
@@ -243,7 +244,7 @@ export function buildTableVisualBundle(params: {
       theme,
       shapeSpec,
       isFurnitureUpgraded,
-      isLocked: Boolean(slot.isLocked),
+      isLocked: false,
       mats,
       sharedGeos: tableBodyGeos,
       trackLocal,
@@ -254,7 +255,7 @@ export function buildTableVisualBundle(params: {
     seats.forEach((seat, sIdx) => {
       const seatColor = slot.seatColors[sIdx] ?? null;
       const seatStreak = slot.seatStreaks?.[sIdx] ?? 0;
-      const cMats = getChairMaterials(seatColor, Boolean(slot.isLocked));
+      const cMats = getChairMaterials(seatColor, false);
       const dir: -1 | 1 = seat.side === 'left' ? -1 : 1;
 
       const chairBuilt = buildWorldChair3D({
@@ -324,14 +325,12 @@ export function buildTableVisualBundle(params: {
   stylistGroup.visible = false;
   root.add(stylistGroup);
 
-  const dirtyGroup =
-    variant === 'COUNTER_BAR'
-      ? buildCounterBarDirtyStoolClutter3D(mats, tableBodyGeos)
-      : buildDirtyTableClutter3D(mats, tableBodyGeos);
-  dirtyGroup.position.z = dirtyOffsetZ;
-  mergeStaticMeshesByMaterial(dirtyGroup, trackLocal);
+  // Dead legacy dirty clutter removed (finished food-decay plates represent dirty tables);
+  // keep lightweight empty hidden group to preserve bundle interface at 0 geometry/merge cost.
+  const dirtyGroup = new THREE.Group();
+  dirtyGroup.visible = false;
+  void dirtyOffsetZ;
   mergeStaticMeshesByMaterial(centerpieceGroup, trackLocal);
-  root.add(dirtyGroup);
 
   // Mark dynamic chair cushions/decals, outline, dishes, centerpiece, stylist & dirty groups as noMerge
   // so we can merge static table legs, aprons, wood tabletops, and chair legs into minimal draw calls

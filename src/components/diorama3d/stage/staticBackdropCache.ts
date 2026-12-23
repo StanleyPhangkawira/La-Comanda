@@ -119,6 +119,8 @@ export function createStaticBackdropCache(
   let rtValidated = false;
   const prevDynVisBuf: boolean[] = [];
   const prevStaticVisBuf: boolean[] = [];
+  const staticGroupsBuf: Array<THREE.Object3D | null | undefined> = new Array(7);
+  const dynamicGroupsBuf: Array<THREE.Object3D | null | undefined> = new Array(10);
 
   const ensureRT = (pxW: number, pxH: number): boolean => {
     if (pxW <= 0 || pxH <= 0 || pxW > maxTexSize || pxH > maxTexSize) {
@@ -154,27 +156,32 @@ export function createStaticBackdropCache(
     }
   };
 
-  const getStaticGroups = (h: ActiveStageHandles): Array<THREE.Object3D | null | undefined> => [
-    h.room?.group,
-    h.floorZones?.group,
-    h.archProps?.group,
-    h.customExtrasMgr?.group,
-    h.stairsMgr?.group,
-    h.fencesMgr?.group,
-    h.shadowCatcherMgr?.group,
-  ];
+  const fillStaticGroups = (h: ActiveStageHandles): Array<THREE.Object3D | null | undefined> => {
+    const keepArchDynamic = Boolean(h.archProps?.hasAnimatedCustomArch);
+    staticGroupsBuf[0] = h.room?.group;
+    staticGroupsBuf[1] = h.floorZones?.group;
+    staticGroupsBuf[2] = keepArchDynamic ? null : h.archProps?.group;
+    staticGroupsBuf[3] = h.customExtrasMgr?.group;
+    staticGroupsBuf[4] = h.stairsMgr?.group;
+    staticGroupsBuf[5] = h.fencesMgr?.group;
+    staticGroupsBuf[6] = h.shadowCatcherMgr?.group;
+    return staticGroupsBuf;
+  };
 
-  const getDynamicGroups = (h: ActiveStageHandles): Array<THREE.Object3D | null | undefined> => [
-    h.tablesMgr?.group,
-    h.stationsMgr?.group,
-    h.patioAwningMgr?.group,
-    h.people3DMgr?.group,
-    h.people2DMgr?.group,
-    h.ghostPreviewMgr?.group,
-    h.tactileFxMgr?.group,
-    h.shapeOutlineMgr?.group,
-    h.hoverArrowsMgr?.group,
-  ];
+  const fillDynamicGroups = (h: ActiveStageHandles): Array<THREE.Object3D | null | undefined> => {
+    const keepArchDynamic = Boolean(h.archProps?.hasAnimatedCustomArch);
+    dynamicGroupsBuf[0] = h.tablesMgr?.group;
+    dynamicGroupsBuf[1] = h.stationsMgr?.group;
+    dynamicGroupsBuf[2] = h.patioAwningMgr?.group;
+    dynamicGroupsBuf[3] = h.people3DMgr?.group;
+    dynamicGroupsBuf[4] = h.people2DMgr?.group;
+    dynamicGroupsBuf[5] = h.ghostPreviewMgr?.group;
+    dynamicGroupsBuf[6] = h.tactileFxMgr?.group;
+    dynamicGroupsBuf[7] = h.shapeOutlineMgr?.group;
+    dynamicGroupsBuf[8] = h.hoverArrowsMgr?.group;
+    dynamicGroupsBuf[9] = keepArchDynamic ? h.archProps?.group : null;
+    return dynamicGroupsBuf;
+  };
 
   const bakeStaticBackdrop = (
     scene: THREE.Scene,
@@ -219,7 +226,7 @@ export function createStaticBackdropCache(
     bakeCamera.updateProjectionMatrix();
 
     // Hide dynamic groups while preserving the freshly baked shadow map (which includes table shadows)
-    const dynGroups = getDynamicGroups(handles);
+    const dynGroups = fillDynamicGroups(handles);
     prevDynVisBuf.length = dynGroups.length;
     for (let i = 0; i < dynGroups.length; i++) {
       prevDynVisBuf[i] = dynGroups[i] ? dynGroups[i]!.visible : false;
@@ -323,7 +330,7 @@ export function createStaticBackdropCache(
     const prevBg = scene.background;
     renderer.getClearColor(prevClearColor);
     const prevClearAlpha = renderer.getClearAlpha();
-    const staticGroups = getStaticGroups(handles);
+    const staticGroups = fillStaticGroups(handles);
     prevStaticVisBuf.length = staticGroups.length;
     for (let i = 0; i < staticGroups.length; i++) {
       prevStaticVisBuf[i] = staticGroups[i] ? staticGroups[i]!.visible : false;

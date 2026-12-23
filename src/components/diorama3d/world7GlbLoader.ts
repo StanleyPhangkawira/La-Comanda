@@ -48,6 +48,9 @@ function getSharedBlobShadowAssets(): {
       ctx.fillRect(0, 0, size, size);
     }
     const tex = new THREE.CanvasTexture(canvas);
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     sharedBlobShadowMat = new THREE.MeshBasicMaterial({
       map: tex,
@@ -123,6 +126,12 @@ function loadWorld7Prototype(id: World7GlbId): Promise<THREE.Group | null> {
 
   inflight.set(id, promise);
   return promise;
+}
+
+export function preloadWorld7GlbPrototypes(): void {
+  (Object.keys(W7_GLB_URLS) as World7GlbId[]).forEach((id) => {
+    void loadWorld7Prototype(id);
+  });
 }
 
 export interface World7GlbPlacement {

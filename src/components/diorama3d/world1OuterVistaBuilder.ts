@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { Active3DRoomDims, WORLD1_CANON_CX, WORLD1_CANON_CY } from './world1CameraMath';
 import type { Diorama2DThemeSpec } from '../diorama2d/diorama2dThemes';
+import {
+  acquireCachedCanvasTexture,
+  loadCachedImageElement,
+} from './cache/pbrTextureCache';
 
 export interface OuterVistaBackdropHandle {
   mesh: THREE.Mesh;
@@ -290,16 +294,17 @@ function createOuterVistaBackdropTex(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
 
-  if (isBotanicalGarden && typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+  if (isBotanicalGarden) {
+    void loadCachedImageElement('./assets/worlds/w7/w7_backdrop_garden.jpg').then((img) => {
+      if (!img) return;
       ctx.drawImage(img, 0, 0, w, h);
       tex.needsUpdate = true;
-    };
-    img.src = './assets/worlds/w7/w7_backdrop_garden.jpg';
+    });
   }
   return tex;
 }
@@ -328,11 +333,15 @@ export function buildOuterVistaBackdrop3D(params: {
     isCoastal ? wallH + 140 : isBotanical ? wallH + 220 : Math.min(548, wallH - 6)
   );
 
-  const tex = createOuterVistaBackdropTex(
-    theme.id,
-    forceIndoorCourtyardWalls ? '#7DD3FC' : theme.worldTheme.skyTop,
-    forceIndoorCourtyardWalls ? '#E0F2FE' : theme.worldTheme.skyBottom
-  );
+  const skyTop = forceIndoorCourtyardWalls ? '#7DD3FC' : theme.worldTheme.skyTop;
+  const skyBottom = forceIndoorCourtyardWalls ? '#E0F2FE' : theme.worldTheme.skyBottom;
+  const tex =
+    typeof document !== 'undefined'
+      ? acquireCachedCanvasTexture(`outer_vista|${theme.id}|${skyTop}|${skyBottom}`, () => {
+          const created = createOuterVistaBackdropTex(theme.id, skyTop, skyBottom);
+          return created ?? new THREE.CanvasTexture(document.createElement('canvas'));
+        })
+      : null;
 
   const geo = new THREE.PlaneGeometry(baseW, baseH);
   const mat = new THREE.MeshBasicMaterial(

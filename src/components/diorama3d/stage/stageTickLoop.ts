@@ -142,6 +142,7 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
     let frameDoorOpen = false;
     if (snap) {
       const syncOut = syncStageSceneFrame({
+        scene,
         snap,
         liveSim: floorSimStoreRef?.current?.getState(),
         handles: h,
@@ -222,13 +223,10 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       lastBackdropZonesRef = h.floorZones;
       backdropObjectRev += 1;
     }
-    const floorTexUuid = h.room?.materials?.floorMat?.map?.uuid ?? '';
-    const floorZonesTexRev = h.floorZones?.getTextureRevision?.() ?? 0;
-    const backdropCacheKey = `${backdropObjectRev}|${syncCache.lastArchDecorKey}|${syncCache.lastTableShadowSig}|${frameDoorOpen ? 1 : 0}|${getRoomLookRevision()}|${floorTexUuid}|${floorZonesTexRev}|${isFloorUpgradedRef?.current ? 1 : 0}|${usePbrLightingRef.current ? 1 : 0}`;
     const bloomActiveNow = Boolean(enableStylizedBloom && postProcessing?.isBloomActive());
-    // Static room backdrop caching is only safe when dynamic actors do NOT cast into the
-    // directional shadow map (`staticShadowMapOnly`). On desktop dynamic-shadow mode, actor
-    // shadow updates happen every frame/33ms, which would otherwise alternate live <-> cached.
+    // Static room backdrop caching runs on Desktop & Mobile (directional shadows are strictly
+    // static-scene-only since all 3D actors use grounded contact shadows). Animated W2–W7 custom
+    // arch nodes automatically stay in the live dynamic pass inside `staticBackdropCache`.
     const canUseBackdropCache =
       !IS_SOFTWARE_GL &&
       perfProfile.staticShadowMapOnly &&
@@ -241,15 +239,19 @@ export function startStageTickLoop(params: StartStageTickLoopParams): () => void
       !h.room?.updateOpenAir &&
       !renderer.shadowMap.autoUpdate;
 
-    const usedCachedBackdrop =
-      canUseBackdropCache &&
-      backdropCache.render({
+    let usedCachedBackdrop = false;
+    if (canUseBackdropCache) {
+      const floorTexUuid = h.room?.materials?.floorMat?.map?.uuid ?? '';
+      const floorZonesTexRev = h.floorZones?.getTextureRevision?.() ?? 0;
+      const backdropCacheKey = `${backdropObjectRev}|${syncCache.lastArchDecorKey}|${syncCache.lastTableShadowSig}|${frameDoorOpen ? 1 : 0}|${getRoomLookRevision()}|${floorTexUuid}|${floorZonesTexRev}|${isFloorUpgradedRef?.current ? 1 : 0}|${usePbrLightingRef.current ? 1 : 0}`;
+      usedCachedBackdrop = backdropCache.render({
         scene,
         camera: lockedRenderCam,
         handles: h,
         cacheKey: backdropCacheKey,
         canUseCache: canUseBackdropCache,
       });
+    }
 
     if (!usedCachedBackdrop) {
       if (postProcessing) {

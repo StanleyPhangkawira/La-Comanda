@@ -316,14 +316,7 @@ export function buildChibiCustomerRig3D(params: {
     Boolean(style.hasFreckles),
     isFeminine
   );
-  headGrp.add(
-    face.neutralGrp,
-    face.happyGrp,
-    face.angryGrp,
-    face.draggedGrp,
-    face.blinkGrp,
-    face.eatingGrp
-  );
+  headGrp.add(face.faceMesh);
   addCustomerHeadHairAndAccessories({
     pool,
     headGrp: headStaticGrp,

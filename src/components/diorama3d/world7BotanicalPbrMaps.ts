@@ -1,77 +1,10 @@
-import * as THREE from 'three';
+import { StylizedPbrTextureSet } from './world1StylizedPbrMaps';
 import {
-  buildGrayBytes,
-  buildNormalBytesFromHeight,
-  configureColorTex,
-  configureDataTex,
-  StylizedPbrTextureSet,
-} from './world1StylizedPbrMaps';
-
-function canvasToNormalizedField(canvas: HTMLCanvasElement, targetSize = 128): Float32Array {
-  const small = document.createElement('canvas');
-  small.width = targetSize;
-  small.height = targetSize;
-  const ctx = small.getContext('2d');
-  const out = new Float32Array(targetSize * targetSize);
-  if (!ctx) {
-    out.fill(0.5);
-    return out;
-  }
-  ctx.drawImage(canvas, 0, 0, targetSize, targetSize);
-  const data = ctx.getImageData(0, 0, targetSize, targetSize).data;
-  for (let i = 0; i < out.length; i++) {
-    out[i] = data[i * 4] / 255;
-  }
-  return out;
-}
-
-function finalizePbrSet(
-  albedoCanvas: HTMLCanvasElement,
-  heightCanvas: HTMLCanvasElement,
-  roughCanvas: HTMLCanvasElement,
-  maxAnisotropy: number,
-  normalStrength = 2.0,
-  repeat = true
-): StylizedPbrTextureSet {
-  const aniso = Math.min(8, Math.max(1, maxAnisotropy));
-  const map = configureColorTex(albedoCanvas, repeat, aniso);
-  map.wrapS = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-  map.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
-
-  const fieldSize = 128;
-  const heightField = canvasToNormalizedField(heightCanvas, fieldSize);
-  const roughField = canvasToNormalizedField(roughCanvas, fieldSize);
-  const normalBytes = buildNormalBytesFromHeight(
-    heightField,
-    fieldSize,
-    fieldSize,
-    normalStrength,
-    repeat,
-    repeat
-  );
-  const roughBytes = buildGrayBytes(roughField, fieldSize, fieldSize);
-  const normalMap = configureDataTex(normalBytes, fieldSize, fieldSize, repeat, repeat, aniso);
-  const roughnessMap = configureDataTex(roughBytes, fieldSize, fieldSize, repeat, repeat, aniso);
-
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
-}
-
-function makeSeededRand(seedInit: number): () => number {
-  let seed = seedInit;
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-}
+  acquireCachedWorld7PbrSet,
+  applyCachedOverlayToBaseCanvas,
+  finalizeWorld7PbrSet,
+  makeSeededRand,
+} from './world7BotanicalPbrHelpers';
 
 /**
  * WORLD 7 (Botanical Invernadero) — Stylized PBR dining floor maps.
@@ -82,6 +15,10 @@ export function createWorld7BotanicalFloorPbrMaps(
   maxAnisotropy = 4,
   isFloorUpgraded = false
 ): StylizedPbrTextureSet {
+  return acquireCachedWorld7PbrSet(
+    `floor_${isFloorUpgraded ? 1 : 0}`,
+    maxAnisotropy,
+    (aniso) => {
   const size = 512;
   const albedo = document.createElement('canvas');
   albedo.width = size;
@@ -152,24 +89,23 @@ export function createWorld7BotanicalFloorPbrMaps(
     }
   }
 
-  const set = finalizePbrSet(albedo, height, rough, maxAnisotropy, isFloorUpgraded ? 2.4 : 1.7, true);
+  const set = finalizeWorld7PbrSet(albedo, height, rough, aniso, isFloorUpgraded ? 2.4 : 1.7, true);
 
-  if (isFloorUpgraded && typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
+  if (isFloorUpgraded) {
+    applyCachedOverlayToBaseCanvas('./assets/worlds/w7/w7_floor_terracotta_moss.jpg', (img) => {
       aCtx.drawImage(img, 0, 0, size, size);
       set.map.needsUpdate = true;
-    };
-    img.src = './assets/worlds/w7/w7_floor_terracotta_moss.jpg';
+    });
   }
   return set;
+  });
 }
 
 /**
  * WORLD 7 (Botanical Invernadero) — Deep Forest-Emerald Conservatory Wall Panels PBR maps.
  */
 export function createWorld7BotanicalWallPbrMaps(maxAnisotropy = 4): StylizedPbrTextureSet {
+  return acquireCachedWorld7PbrSet('wall', maxAnisotropy, (aniso) => {
   const size = 512;
   const albedo = document.createElement('canvas');
   albedo.width = size;
@@ -242,7 +178,8 @@ export function createWorld7BotanicalWallPbrMaps(maxAnisotropy = 4): StylizedPbr
   hCtx.fillStyle = '#DFDFDF';
   hCtx.fillRect(0, size - 22, size, 22);
 
-  return finalizePbrSet(albedo, height, rough, maxAnisotropy, 1.9, true);
+  return finalizeWorld7PbrSet(albedo, height, rough, aniso, 1.9, true);
+  });
 }
 
 /**
@@ -250,6 +187,7 @@ export function createWorld7BotanicalWallPbrMaps(maxAnisotropy = 4): StylizedPbr
  * matching the ornate quatrefoil & leaf mosaic ceramic kitchen floor in the reference.
  */
 export function createWorld7KitchenCeramicPbrMaps(maxAnisotropy = 4): StylizedPbrTextureSet {
+  return acquireCachedWorld7PbrSet('kitchen', maxAnisotropy, (aniso) => {
   const size = 256;
   const albedo = document.createElement('canvas');
   albedo.width = size;
@@ -329,7 +267,8 @@ export function createWorld7KitchenCeramicPbrMaps(maxAnisotropy = 4): StylizedPb
     }
   }
 
-  return finalizePbrSet(albedo, height, rough, maxAnisotropy, 1.8, true);
+  return finalizeWorld7PbrSet(albedo, height, rough, aniso, 1.8, true);
+  });
 }
 
 /**
@@ -341,6 +280,10 @@ export function createWorld7WaitingCeramicPbrMaps(
   maxAnisotropy = 4,
   isCarpetUpgraded = false
 ): StylizedPbrTextureSet {
+  return acquireCachedWorld7PbrSet(
+    `waiting_${isCarpetUpgraded ? 1 : 0}`,
+    maxAnisotropy,
+    (aniso) => {
   const w = 256;
   const h = 736;
   const albedo = document.createElement('canvas');
@@ -430,7 +373,8 @@ export function createWorld7WaitingCeramicPbrMaps(
     }
   }
 
-  return finalizePbrSet(albedo, height, rough, maxAnisotropy, 1.6, false);
+  return finalizeWorld7PbrSet(albedo, height, rough, aniso, 1.6, false);
+  });
 }
 
 /**
@@ -438,6 +382,7 @@ export function createWorld7WaitingCeramicPbrMaps(
  * Alpha-masked to a clean circle with braided fringe edge so it sits organically over the floor.
  */
 export function createWorld7CenterRugPbrMaps(maxAnisotropy = 4): StylizedPbrTextureSet {
+  return acquireCachedWorld7PbrSet('center_rug', maxAnisotropy, (aniso) => {
   const size = 512;
   const albedo = document.createElement('canvas');
   albedo.width = size;
@@ -490,23 +435,19 @@ export function createWorld7CenterRugPbrMaps(maxAnisotropy = 4): StylizedPbrText
   rCtx.fillStyle = '#E4E4E4';
   rCtx.fillRect(0, 0, size, size);
 
-  const set = finalizePbrSet(albedo, height, rough, maxAnisotropy, 1.1, false);
+  const set = finalizeWorld7PbrSet(albedo, height, rough, aniso, 1.1, false);
 
-  if (typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      aCtx.clearRect(0, 0, size, size);
-      aCtx.save();
-      aCtx.beginPath();
-      aCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
-      aCtx.clip();
-      aCtx.drawImage(img, 0, 0, size, size);
-      aCtx.restore();
-      set.map.needsUpdate = true;
-    };
-    img.src = './assets/worlds/w7/w7_center_rug.jpg';
-  }
+  applyCachedOverlayToBaseCanvas('./assets/worlds/w7/w7_center_rug.jpg', (img) => {
+    aCtx.clearRect(0, 0, size, size);
+    aCtx.save();
+    aCtx.beginPath();
+    aCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    aCtx.clip();
+    aCtx.drawImage(img, 0, 0, size, size);
+    aCtx.restore();
+    set.map.needsUpdate = true;
+  });
 
   return set;
+  });
 }

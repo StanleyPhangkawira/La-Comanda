@@ -15,6 +15,8 @@ import {
 import { resolveCanonicalFloorSlabs } from '../../../utils/editor/floorSlabModel';
 import { syncArchPropsDecorZones } from '../world1DecorZoneSync';
 import { WORLD1_CANON_CX, WORLD1_CANON_CY } from '../world1CameraMath';
+import { buildWorld11PatioAndAwning3D } from '../world11PatioAndAwning3D';
+import { enablePbrShadowsOnHierarchy } from '../world1StylizedPbr';
 import type { PbrLightingRigHandle } from '../pbrLightingRig';
 import type { FloorSimStore } from '../../../state/floorSimStore';
 import type { RoomEditorInteractionStore } from '../../../state/roomEditorInteractionStore';
@@ -42,9 +44,27 @@ export interface StageSceneSyncCache {
   moverTracker: RealTime3DMoverTrackerState;
   sharedCasterGroups: Array<THREE.Object3D | null | undefined>;
   sharedTopologyBounds: { leftX: number; rightX: number; topY: number; botY: number };
+  lastTopoInputs?: {
+    roomSize: DioramaRoomSize;
+    roomLayoutRev: number;
+    customizationRev: number;
+    expId: string | null;
+    effShape: CustomRoomShape;
+    expWorldMode: boolean;
+    key: string;
+  };
+  lastArchInputs?: {
+    topoKey: string;
+    themeId: string;
+    isDecorUpgraded: boolean;
+    decorTier: number;
+  };
+  lastSlabsExtraRef?: unknown;
+  lastSlabsCustRev?: number;
 }
 
 export interface SyncStageSceneFrameParams {
+  scene: THREE.Scene;
   snap: World1LiveSceneSnapshot;
   liveSim: ReturnType<FloorSimStore['getState']> | undefined;
   handles: ActiveStageHandles;
@@ -86,6 +106,7 @@ export function syncStageSceneFrame(
   params: SyncStageSceneFrameParams
 ): SyncStageSceneFrameResult {
   const {
+    scene,
     snap,
     liveSim,
     handles: h,
@@ -150,19 +171,43 @@ export function syncStageSceneFrame(
     : getDioramaThemeForWorld(worldNumber);
 
   const effShape = customShape ?? theme.roomShape;
-  const topoKey = `${roomSize}|${roomLayoutRev}|${customizationRev}|${expId ?? ''}|${effShape}|${expWorldMode ? 1 : 0}`;
-  if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
-    cachedTopologyRef.current = {
+  const prevT = cache.lastTopoInputs;
+  let topoKey: string;
+  if (
+    prevT &&
+    cachedTopologyRef.current &&
+    prevT.roomSize === roomSize &&
+    prevT.roomLayoutRev === roomLayoutRev &&
+    prevT.customizationRev === customizationRev &&
+    prevT.expId === expId &&
+    prevT.effShape === effShape &&
+    prevT.expWorldMode === expWorldMode
+  ) {
+    topoKey = prevT.key;
+  } else {
+    topoKey = `${roomSize}|${roomLayoutRev}|${customizationRev}|${expId ?? ''}|${effShape}|${expWorldMode ? 1 : 0}`;
+    cache.lastTopoInputs = {
+      roomSize,
+      roomLayoutRev,
+      customizationRev,
+      expId,
+      effShape,
+      expWorldMode,
       key: topoKey,
-      ctx: buildFloorTopologyContext(
-        roomSize,
-        snap.customizationExtra ?? null,
-        expId,
-        effShape,
-        activeCustomLayout,
-        { roomShape: effShape, experimentalWorldId: expId }
-      ),
     };
+    if (!cachedTopologyRef.current || cachedTopologyRef.current.key !== topoKey) {
+      cachedTopologyRef.current = {
+        key: topoKey,
+        ctx: buildFloorTopologyContext(
+          roomSize,
+          snap.customizationExtra ?? null,
+          expId,
+          effShape,
+          activeCustomLayout,
+          { roomShape: effShape, experimentalWorldId: expId }
+        ),
+      };
+    }
   }
   const topology = cachedTopologyRef.current.ctx;
 
@@ -192,10 +237,28 @@ export function syncStageSceneFrame(
       isOutage: liveOutage,
       elapsedSec,
     });
-    const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}|${snap.decorTier ?? -1}`;
-    if (allowOrbit || archDecorKey !== cache.lastArchDecorKey) {
-      if (archDecorKey !== cache.lastArchDecorKey) pbrRig.markShadowsDirty();
-      cache.lastArchDecorKey = archDecorKey;
+    const tierVal = snap.decorTier ?? -1;
+    const prevA = cache.lastArchInputs;
+    const archInputsChanged =
+      !prevA ||
+      prevA.topoKey !== topoKey ||
+      prevA.themeId !== theme.id ||
+      prevA.isDecorUpgraded !== snap.isDecorUpgraded ||
+      prevA.decorTier !== tierVal;
+    if (allowOrbit || archInputsChanged) {
+      if (archInputsChanged) {
+        cache.lastArchInputs = {
+          topoKey,
+          themeId: theme.id,
+          isDecorUpgraded: snap.isDecorUpgraded,
+          decorTier: tierVal,
+        };
+        const archDecorKey = `${topoKey}|${theme.id}|${snap.isDecorUpgraded ? 1 : 0}|${tierVal}`;
+        if (archDecorKey !== cache.lastArchDecorKey) {
+          cache.lastArchDecorKey = archDecorKey;
+          pbrRig.markShadowsDirty();
+        }
+      }
       syncArchPropsDecorZones(
         h.archProps?.group ?? null,
         roomSize,
@@ -231,14 +294,21 @@ export function syncStageSceneFrame(
     }
   }
 
-  const floorSlabsKey = snap.customizationExtra
-    ? `${customizationRev}|${snap.customizationExtra.floorSlabs?.length ?? 0}|${snap.customizationExtra.elevationZones?.length ?? 0}`
-    : '';
-  if (floorSlabsKey !== cache.cachedFloorSlabsKey) {
-    cache.cachedFloorSlabsKey = floorSlabsKey;
-    cache.cachedFloorSlabs = snap.customizationExtra
-      ? resolveCanonicalFloorSlabs(snap.customizationExtra)
-      : undefined;
+  if (
+    snap.customizationExtra !== cache.lastSlabsExtraRef ||
+    customizationRev !== cache.lastSlabsCustRev
+  ) {
+    cache.lastSlabsExtraRef = snap.customizationExtra;
+    cache.lastSlabsCustRev = customizationRev;
+    const floorSlabsKey = snap.customizationExtra
+      ? `${customizationRev}|${snap.customizationExtra.floorSlabs?.length ?? 0}|${snap.customizationExtra.elevationZones?.length ?? 0}`
+      : '';
+    if (floorSlabsKey !== cache.cachedFloorSlabsKey) {
+      cache.cachedFloorSlabsKey = floorSlabsKey;
+      cache.cachedFloorSlabs = snap.customizationExtra
+        ? resolveCanonicalFloorSlabs(snap.customizationExtra)
+        : undefined;
+    }
   }
   const floorSlabs = cache.cachedFloorSlabs;
   const defaultFloorSwatchId = resolveDefaultFloorSwatchId(theme, worldNumber, isFloorUpgraded);
@@ -354,8 +424,17 @@ export function syncStageSceneFrame(
     cache.lastEditorActive = syncStageEditorPostFrame(editorSyncParams);
   }
 
+  const hasIndoorPatio = Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio);
+  if (hasIndoorPatio && !h.patioAwningMgr && h.mats) {
+    const lazyPatio = buildWorld11PatioAndAwning3D(h.mats);
+    if (h.mats.stylizedPbr) {
+      enablePbrShadowsOnHierarchy(lazyPatio.group);
+    }
+    scene.add(lazyPatio.group);
+    h.patioAwningMgr = lazyPatio;
+  }
   h.patioAwningMgr?.sync({
-    hasIndoorPatio: Boolean(liveSim ? liveSim.hasIndoorPatio : snap.hasIndoorPatio),
+    hasIndoorPatio,
     patioWeather: livePatioWeather,
     awningExtendedSec: liveAwningExt,
     awningCooldownSec: liveAwningCd,

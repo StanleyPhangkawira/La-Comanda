@@ -8,9 +8,7 @@ import type { FloorSimStore } from '../../state/floorSimStore';
 import type { RoomEditorInteractionStore } from '../../state/roomEditorInteractionStore';
 import {
   applyLockedViewBoxToCamera,
-  applyOrbitPoseToCamera,
   getActive3DRoomDims,
-  ORBIT_DEFAULT_TARGET,
 } from './world1CameraMath';
 import { getFloorTextureBakeKey } from './world1DecorZoneSync';
 import { PbrLightingRigHandle } from './pbrLightingRig';
@@ -21,14 +19,12 @@ import {
   World1LiveSceneSnapshot,
   World1ThreeStageHandle,
 } from './stage/stageTypes';
-import {
-  mountStageRendererAndControls,
-  syncStageOrbitControlsMode,
-} from './stage/stageRendererSetup';
+import { mountStageRendererAndControls } from './stage/stageRendererSetup';
 import type { StagePostProcessingHandle } from './stage/stagePostProcessing';
 import { startStageTickLoop } from './stage/stageTickLoop';
 import { createEmptyStageHandles } from './stage/stageTickHelpers';
 import { useStageEditorRaycasters } from './stage/useStageEditorRaycasters';
+import { useStageViewportSync } from './stage/useStageViewportSync';
 import { getCustomContourKey } from '../../utils/editor/floorSlabModel';
 import {
   extractGroundCutoutHoles,
@@ -36,7 +32,9 @@ import {
 } from './world1FloorGeometry';
 import {
   applyStagePbrLighting,
+  rebuildStagePeople3DOnly,
   rebuildStageRoomAndArchProps,
+  rebuildStageTablesOnly,
   rebuildStageWorldManagers,
   resolveThemeFromMaterialSwatchId,
   triggerStageTextureBake,
@@ -211,13 +209,55 @@ export function useWorld1ThreeStage({
   const activeTableMatId = customizationExtra?.activeMaterials?.table ?? null;
   const activeRugMatId = customizationExtra?.activeMaterials?.rug ?? null;
   const activeWaitingMatId = customizationExtra?.activeMaterials?.waiting ?? null;
+  const latestTableMatIdRef = useRef<string | null>(activeTableMatId);
+  latestTableMatIdRef.current = activeTableMatId;
+  const latestWorkerOutfitRef = useRef(workerOutfitId);
+  latestWorkerOutfitRef.current = workerOutfitId;
+  const appliedTableMatIdRef = useRef<string | null>(activeTableMatId);
+  const appliedWorkerOutfitRef = useRef(workerOutfitId);
 
-  // 2. Rebuild World-Themed Pool, Tables, Stations & People Managers ONLY when Theme or Table Style Changes
+  // 2. Rebuild World-Themed Pool, Tables, Stations & People Managers ONLY when World/PBR Theme Changes
   useEffect(() => {
     const scene = sceneRef.current;
     const renderer = rendererRef.current;
     if (!scene || !renderer) return;
+    appliedTableMatIdRef.current = latestTableMatIdRef.current;
+    appliedWorkerOutfitRef.current = latestWorkerOutfitRef.current;
     return rebuildStageWorldManagers({
+      scene,
+      renderer,
+      handles: handlesRef.current,
+      worldNumber,
+      bonusThemeId,
+      tableMaterialId: latestTableMatIdRef.current,
+      stylizedPbrPrototype: isWorld1StylizedPbr,
+      experimentalWorldMode,
+      workerOutfitId: latestWorkerOutfitRef.current,
+    });
+  }, [worldNumber, bonusThemeId, isWorld1StylizedPbr, experimentalWorldMode]);
+
+  // 2a. Granularly swap ONLY people3DMgr when workerOutfitId changes (zero station/table rebuild!)
+  useEffect(() => {
+    if (appliedWorkerOutfitRef.current === workerOutfitId) return;
+    const scene = sceneRef.current;
+    if (!scene || !handlesRef.current.mats) return;
+    appliedWorkerOutfitRef.current = workerOutfitId;
+    rebuildStagePeople3DOnly({
+      scene,
+      handles: handlesRef.current,
+      workerOutfitId,
+      stylizedPbrPrototype: isWorld1StylizedPbr,
+    });
+  }, [workerOutfitId, isWorld1StylizedPbr]);
+
+  // 2b. Granularly swap ONLY tablesMgr when Room Editor table material swatch changes
+  useEffect(() => {
+    if (appliedTableMatIdRef.current === activeTableMatId) return;
+    const scene = sceneRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !renderer || !handlesRef.current.mats) return;
+    appliedTableMatIdRef.current = activeTableMatId;
+    return rebuildStageTablesOnly({
       scene,
       renderer,
       handles: handlesRef.current,
@@ -226,9 +266,8 @@ export function useWorld1ThreeStage({
       tableMaterialId: activeTableMatId,
       stylizedPbrPrototype: isWorld1StylizedPbr,
       experimentalWorldMode,
-      workerOutfitId,
     });
-  }, [worldNumber, bonusThemeId, activeTableMatId, isWorld1StylizedPbr, experimentalWorldMode, workerOutfitId]);
+  }, [activeTableMatId, worldNumber, bonusThemeId, isWorld1StylizedPbr, experimentalWorldMode]);
 
   // 3. Butter-smooth 60fps In-Place Room Expansion + Granular Shell Rebuild Fallback
   const liveFloorBakeKey = getFloorTextureBakeKey(waitingSlotY, customRoomLayout);
@@ -400,66 +439,18 @@ export function useWorld1ThreeStage({
     forceRoomRebuildRev,
   ]);
 
-  useEffect(() => {
-    const renderer = rendererRef.current;
-    const w = Math.max(1, Math.round(stageSize.width));
-    const h = Math.max(1, Math.round(stageSize.height));
-    if (renderer) {
-      const curSize = new THREE.Vector2();
-      renderer.getSize(curSize);
-      if (Math.round(curSize.x) !== w || Math.round(curSize.y) !== h) {
-        renderer.setSize(w, h, false);
-        postProcessingRef.current?.setSize(w, h);
-      }
-    } else {
-      postProcessingRef.current?.setSize(w, h);
-    }
-    const orbitCam = orbitCameraRef.current;
-    const nextAspect = w / h;
-    if (Math.abs(orbitCam.aspect - nextAspect) > 1e-4) {
-      orbitCam.aspect = nextAspect;
-      orbitCam.updateProjectionMatrix();
-    }
-  }, [stageSize.width, stageSize.height, orbitCameraRef]);
-
-  const prevAllowOrbitRef = useRef(allowOrbitInspect);
-
-  useEffect(() => {
-    const controls = controlsRef.current;
-    const wasOrbit = prevAllowOrbitRef.current;
-    prevAllowOrbitRef.current = allowOrbitInspect;
-    if (!controls) return;
-    syncStageOrbitControlsMode(controls, allowOrbitInspect, tableEditorMode);
-    // Only reset to default orbit pose when toggling orbit ON outside an active right-drag
-    if (allowOrbitInspect && !wasOrbit && !tableEditorMode) {
-      applyOrbitPoseToCamera(
-        orbitCameraRef.current,
-        stageSizeRef.current.width,
-        stageSizeRef.current.height
-      );
-      controls.target.copy(ORBIT_DEFAULT_TARGET);
-      controls.update();
-      onOrbitChangeRef.current();
-    } else if (allowOrbitInspect) {
-      orbitCameraRef.current.updateMatrixWorld(true);
-      onOrbitChangeRef.current();
-    }
-  }, [allowOrbitInspect, tableEditorMode, orbitCameraRef]);
-
-  useEffect(() => {
-    if (resetCameraSignal === 0) return;
-    const controls = controlsRef.current;
-    applyOrbitPoseToCamera(
-      orbitCameraRef.current,
-      stageSizeRef.current.width,
-      stageSizeRef.current.height
-    );
-    if (controls) {
-      controls.target.copy(ORBIT_DEFAULT_TARGET);
-      controls.update();
-    }
-    onOrbitChangeRef.current();
-  }, [resetCameraSignal, orbitCameraRef]);
+  useStageViewportSync({
+    rendererRef,
+    postProcessingRef,
+    controlsRef,
+    orbitCameraRef,
+    stageSize,
+    stageSizeRef,
+    allowOrbitInspect,
+    tableEditorMode,
+    resetCameraSignal,
+    onOrbitChangeRef,
+  });
 
   const applyLockedViewBox = useCallback(
     (vx: number, vy: number, vbW: number, vbH: number) => {

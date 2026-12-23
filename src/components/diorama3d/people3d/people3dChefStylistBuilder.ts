@@ -173,14 +173,7 @@ export function buildChefWorker3D(
     false,
     false
   );
-  headGrp.add(
-    face.neutralGrp,
-    face.happyGrp,
-    face.angryGrp,
-    face.draggedGrp,
-    face.blinkGrp,
-    face.eatingGrp
-  );
+  headGrp.add(face.faceMesh);
 
   ([-13.0, 13.0] as const).forEach((hx) => {
     const tuft = noShadow(new THREE.Mesh(pool.hairSideGeo, hairMat));
@@ -357,14 +350,7 @@ export function buildStylistWorker3D(
     false,
     true
   );
-  headGrp.add(
-    face.neutralGrp,
-    face.happyGrp,
-    face.angryGrp,
-    face.draggedGrp,
-    face.blinkGrp,
-    face.eatingGrp
-  );
+  headGrp.add(face.faceMesh);
 
   const topHair = new THREE.Mesh(pool.hairTopGeo, hairMat);
   topHair.position.set(0, 12.0, -0.3);
