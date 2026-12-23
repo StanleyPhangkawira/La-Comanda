@@ -6,6 +6,7 @@ export interface OrderTicketCluelessConfirmBannerProps {
   canAffordReveal: boolean;
   revealPriceLabel: string;
   revealTokens: number;
+  isPracticeMode?: boolean;
   onCancel: () => void;
   onConfirmCluelessReveal: (mode?: 'CASH' | 'TOKEN') => void;
 }
@@ -14,6 +15,7 @@ export const OrderTicketCluelessConfirmBanner: React.FC<OrderTicketCluelessConfi
   canAffordReveal,
   revealPriceLabel,
   revealTokens,
+  isPracticeMode = false,
   onCancel,
   onConfirmCluelessReveal,
 }) => (
@@ -39,13 +41,17 @@ export const OrderTicketCluelessConfirmBanner: React.FC<OrderTicketCluelessConfi
         <button
           type="button"
           onClick={() => onConfirmCluelessReveal('CASH')}
-          disabled={!canAffordReveal}
-          className="px-2 py-0.5 desktop:px-2.5 desktop:py-1 rounded-lg bg-gradient-to-b from-[#F59E0B] to-[#D97706] hover:brightness-105 text-white font-display font-extrabold text-[11px] desktop:text-xs shadow-[0_2px_0_#92400E] active:translate-y-[1px] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-all inline-flex items-center gap-1"
+          disabled={!isPracticeMode && !canAffordReveal}
+          className={`px-2 py-0.5 desktop:px-2.5 desktop:py-1 rounded-lg hover:brightness-105 text-white font-display font-extrabold text-[11px] desktop:text-xs active:translate-y-[1px] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-all inline-flex items-center gap-1 ${
+            isPracticeMode
+              ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] shadow-[0_2px_0_#154236]'
+              : 'bg-gradient-to-b from-[#F59E0B] to-[#D97706] shadow-[0_2px_0_#92400E]'
+          }`}
         >
           <Eye className="w-3 h-3" />
-          <span>{revealPriceLabel}</span>
+          <span>{isPracticeMode ? 'FREE' : revealPriceLabel}</span>
         </button>
-        {revealTokens > 0 && (
+        {!isPracticeMode && revealTokens > 0 && (
           <button
             type="button"
             onClick={() => onConfirmCluelessReveal('TOKEN')}
@@ -67,6 +73,7 @@ export interface OrderTicketFooterBarProps {
   canAffordReveal: boolean;
   revealTokens: number;
   revealPriceLabel: string;
+  isPracticeMode?: boolean;
   showCluelessConfirm: boolean;
   revealed: boolean;
   hasCluelessHandler: boolean;
@@ -81,6 +88,7 @@ export const OrderTicketFooterBar: React.FC<OrderTicketFooterBarProps> = ({
   canAffordReveal,
   revealTokens,
   revealPriceLabel,
+  isPracticeMode = false,
   showCluelessConfirm,
   revealed,
   hasCluelessHandler,
@@ -102,7 +110,9 @@ export const OrderTicketFooterBar: React.FC<OrderTicketFooterBarProps> = ({
               : 'bg-gradient-to-b from-[#FCE8EC] to-[#F7CCD5] hover:brightness-105 text-[#881337] shadow-[0_2px_0_#CF8A97]'
           }`}
           title={
-            canAffordReveal || revealTokens > 0
+            isPracticeMode
+              ? 'Reveal answer (FREE · Practice Mode)'
+              : canAffordReveal || revealTokens > 0
               ? `Reveal answer (${revealPriceLabel}${revealTokens > 0 ? ` or 1 Token` : ''})`
               : `Need ${revealPriceLabel} or 1 Reveal Token`
           }

@@ -24,6 +24,7 @@ export interface UseOrderTicketRevealParams {
   onSpendTips?: (amount: number) => void;
   revealTokens?: number;
   onSpendRevealToken?: () => boolean;
+  isPracticeMode?: boolean;
   setCombo: React.Dispatch<React.SetStateAction<number>>;
   setWrongAnswersCount: React.Dispatch<React.SetStateAction<number>>;
   onRecordShiftMistake?: (mistake: ShiftMistakeRecord) => void;
@@ -51,6 +52,7 @@ export function useOrderTicketReveal({
   onSpendTips,
   revealTokens = 0,
   onSpendRevealToken,
+  isPracticeMode = false,
   setCombo,
   setWrongAnswersCount,
   onRecordShiftMistake,
@@ -61,7 +63,7 @@ export function useOrderTicketReveal({
 }: UseOrderTicketRevealParams) {
   const handleRevealWrongAnswer = useCallback((mode: 'CASH' | 'TOKEN' = 'CASH') => {
     if (!feedbackBanner || feedbackBanner.type !== 'ERROR' || feedbackBanner.revealed) return;
-    if (!feedbackBanner.isFreeReveal) {
+    if (!isPracticeMode && !feedbackBanner.isFreeReveal) {
       if (mode === 'TOKEN') {
         if (revealTokens <= 0 || !onSpendRevealToken?.()) return;
       } else {
@@ -75,6 +77,7 @@ export function useOrderTicketReveal({
     setFeedbackBanner((prev) => (prev ? { ...prev, revealed: true } : prev));
   }, [
     feedbackBanner,
+    isPracticeMode,
     setFeedbackBanner,
     setShowCluelessConfirm,
     scoreRef,
@@ -85,18 +88,20 @@ export function useOrderTicketReveal({
 
   const handleCluelessReveal = useCallback((mode: 'CASH' | 'TOKEN' = 'CASH') => {
     if (!activeTicketQuestion || feedbackBanner?.revealed) return;
-    if (mode === 'TOKEN') {
-      if (revealTokens <= 0 || !onSpendRevealToken?.()) {
-        setShowCluelessConfirm(false);
-        return;
+    if (!isPracticeMode) {
+      if (mode === 'TOKEN') {
+        if (revealTokens <= 0 || !onSpendRevealToken?.()) {
+          setShowCluelessConfirm(false);
+          return;
+        }
+      } else {
+        if (scoreRef.current < REVEAL_ANSWER_COST) {
+          setShowCluelessConfirm(false);
+          return;
+        }
+        scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
+        setScore(scoreRef.current);
       }
-    } else {
-      if (scoreRef.current < REVEAL_ANSWER_COST) {
-        setShowCluelessConfirm(false);
-        return;
-      }
-      scoreRef.current = Math.max(0, scoreRef.current - REVEAL_ANSWER_COST);
-      setScore(scoreRef.current);
     }
 
     let revealAnswerText = `Answer: "${activeTicketQuestion.correctAnswer}"`;
@@ -150,15 +155,18 @@ export function useOrderTicketReveal({
     setShowCluelessConfirm(false);
     setFeedbackBanner({
       type: 'ERROR',
-      message: 'Revealed · Weak + Next Inspector',
+      message: isPracticeMode
+        ? 'Revealed · Practice Mode (FREE)'
+        : 'Revealed · Weak + Next Inspector',
       ruleExplanation,
       revealAnswerText,
       revealed: true,
-      isFreeReveal: false,
+      isFreeReveal: isPracticeMode,
     });
   }, [
     activeTicketQuestion,
     feedbackBanner?.revealed,
+    isPracticeMode,
     scoreRef,
     setScore,
     tipsBalance,

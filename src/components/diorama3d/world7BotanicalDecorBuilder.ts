@@ -235,10 +235,10 @@ export function buildWorld7BotanicalDecor(params: {
   const t2Static = tiered.statics[2];
 
   const artTex1 = tracker.trackTex(
-    createFramedBotanicalArtTex('/assets/worlds/w7/w7_art_botanical_1.jpg', '#3E7B4F', isDisposed)
+    createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_1.jpg', '#3E7B4F', isDisposed)
   );
   const artTex2 = tracker.trackTex(
-    createFramedBotanicalArtTex('/assets/worlds/w7/w7_art_botanical_2.jpg', '#9E7B3A', isDisposed)
+    createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_2.jpg', '#9E7B3A', isDisposed)
   );
   const artMat1 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex1 }));
   const artMat2 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex2 }));

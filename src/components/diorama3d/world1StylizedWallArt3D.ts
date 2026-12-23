@@ -261,9 +261,9 @@ export function buildStylizedSideWallArtPlaque3D(params: {
     const url =
       side === 'left'
         ? idx === 0
-          ? '/assets/worlds/w1/w1_art_hills.jpg'
-          : '/assets/worlds/w1/w1_art_street.jpg'
-        : '/assets/worlds/w1/w1_art_culinary.jpg';
+          ? './assets/worlds/w1/w1_art_hills.jpg'
+          : './assets/worlds/w1/w1_art_street.jpg'
+        : './assets/worlds/w1/w1_art_culinary.jpg';
     loadPainterlyArtOntoMaterial(
       artMat,
       url,

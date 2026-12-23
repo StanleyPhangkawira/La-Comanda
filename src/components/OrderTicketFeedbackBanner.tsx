@@ -7,6 +7,7 @@ interface OrderTicketFeedbackBannerProps {
   canAffordReveal: boolean;
   revealPriceLabel: string;
   revealTokens?: number;
+  isPracticeMode?: boolean;
   onRevealWrongAnswer: (mode?: 'CASH' | 'TOKEN') => void;
 }
 
@@ -15,8 +16,11 @@ export const OrderTicketFeedbackBanner: React.FC<OrderTicketFeedbackBannerProps>
   canAffordReveal,
   revealPriceLabel,
   revealTokens = 0,
+  isPracticeMode = false,
   onRevealWrongAnswer,
-}) => (
+}) => {
+  const isFree = Boolean(isPracticeMode || feedbackBanner.isFreeReveal);
+  return (
   <div
     className={`mt-2 desktop:mt-3 rounded-xl desktop:rounded-2xl px-2.5 desktop:px-4 py-1.5 desktop:py-2.5 flex flex-col gap-1 desktop:gap-1.5 text-xs desktop:text-sm ${
       feedbackBanner.type === 'SUCCESS'
@@ -41,22 +45,20 @@ export const OrderTicketFeedbackBanner: React.FC<OrderTicketFeedbackBannerProps>
           <button
             type="button"
             onClick={() => onRevealWrongAnswer('CASH')}
-            disabled={!feedbackBanner.isFreeReveal && !canAffordReveal}
+            disabled={!isFree && !canAffordReveal}
             className={`px-2 desktop:px-2.5 py-0.5 desktop:py-1 rounded-lg desktop:rounded-xl font-display font-extrabold text-[11px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:translate-y-[1px] ${
-              feedbackBanner.isFreeReveal
+              isFree
                 ? 'bg-gradient-to-b from-[#39A086] to-[#246E5A] text-white shadow-[0_2px_0_#154236]'
                 : 'bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#2A1824] shadow-[0_2px_0_#9A571A]'
             }`}
           >
             <Eye className="w-3 h-3 desktop:w-3.5 desktop:h-3.5" />
             <span>
-              {feedbackBanner.isFreeReveal
-                ? 'Reveal · FREE'
-                : `Reveal · ${revealPriceLabel}`}
+              {isFree ? 'Reveal · FREE' : `Reveal · ${revealPriceLabel}`}
             </span>
           </button>
 
-          {!feedbackBanner.isFreeReveal && revealTokens > 0 && (
+          {!isFree && revealTokens > 0 && (
             <button
               type="button"
               onClick={() => onRevealWrongAnswer('TOKEN')}
@@ -86,4 +88,5 @@ export const OrderTicketFeedbackBanner: React.FC<OrderTicketFeedbackBannerProps>
       </div>
     )}
   </div>
-);
+  );
+};

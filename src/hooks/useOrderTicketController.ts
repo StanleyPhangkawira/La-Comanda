@@ -62,6 +62,7 @@ export interface UseOrderTicketControllerArgs {
   onSpendTips?: (amount: number) => void;
   revealTokens?: number;
   onSpendRevealToken?: () => boolean;
+  isPracticeMode?: boolean;
   onAddDiscoveredWords: (newIds: string[], newlyFound: VocabItem[]) => void;
   onRecordWrongQuestion: (question: TicketQuestion) => void;
   onRecordInspectorPriorityQuestion?: (question: TicketQuestion) => void;
@@ -117,6 +118,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onSpendTips,
     revealTokens = 0,
     onSpendRevealToken,
+    isPracticeMode = false,
     onAddDiscoveredWords,
     onRecordWrongQuestion,
     onRecordInspectorPriorityQuestion,
@@ -233,6 +235,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
     onSpendTips,
     revealTokens,
     onSpendRevealToken,
+    isPracticeMode,
     setCombo,
     setWrongAnswersCount,
     onRecordShiftMistake,
@@ -261,10 +264,9 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
 
       const question = isTableSource ? activeParty!.question : activePhoneCall!.question;
       const arch = isTableSource ? ARCHETYPE_RULES[activeParty!.archetype] : null;
-      const isFreeReveal = checkQuestionHasUncollectedWord(
-        question,
-        discoveredIdsRef.current
-      );
+      const isFreeReveal =
+        isPracticeMode ||
+        checkQuestionHasUncollectedWord(question, discoveredIdsRef.current);
 
       const applyWrongAnswerPenalty = (
         shortMsg: string,
@@ -441,6 +443,7 @@ export function useOrderTicketController(args: UseOrderTicketControllerArgs) {
       commitFloorState,
       setSelectedSlotIndex,
       discoveredIdsRef,
+      isPracticeMode,
       onRecordWrongQuestion,
       onRecordShiftMistake,
       setWrongAnswersCount,

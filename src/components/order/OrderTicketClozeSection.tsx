@@ -94,6 +94,7 @@ interface OrderTicketCompactKeyboardViewProps extends OrderTicketClozeInputProps
   canAffordReveal: boolean;
   revealPriceLabel: string;
   revealTokens: number;
+  isPracticeMode?: boolean;
   onRevealWrongAnswer: (mode?: 'CASH' | 'TOKEN') => void;
   onCloseMenu: () => void;
 }
@@ -114,6 +115,7 @@ export const OrderTicketCompactKeyboardView: React.FC<OrderTicketCompactKeyboard
   canAffordReveal,
   revealPriceLabel,
   revealTokens,
+  isPracticeMode = false,
   onRevealWrongAnswer,
   onCloseMenu,
   clozeInput,
@@ -163,6 +165,7 @@ export const OrderTicketCompactKeyboardView: React.FC<OrderTicketCompactKeyboard
           canAffordReveal={canAffordReveal}
           revealPriceLabel={revealPriceLabel}
           revealTokens={revealTokens}
+          isPracticeMode={isPracticeMode}
           onRevealWrongAnswer={onRevealWrongAnswer}
         />
       )}

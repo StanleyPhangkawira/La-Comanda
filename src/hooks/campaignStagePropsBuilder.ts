@@ -145,6 +145,8 @@ export interface BuildCampaignStagePropsArgs {
   calmBellCount?: number;
   calmBellUsedThisShift?: boolean;
   onUseCalmBell?: () => void;
+  isPracticeMode?: boolean;
+  onEnablePracticeMode?: () => void;
   navigateWithTransition: (
     targetScreen: 'SERVICE_MAP' | 'STUDY_HUB' | 'MAIN_MENU',
     options?: { studyTab?: StudyHubTab; label?: string; showLoader?: boolean }
@@ -200,6 +202,8 @@ export function buildCampaignStageProps(
     calmBellCount = 0,
     calmBellUsedThisShift = false,
     onUseCalmBell,
+    isPracticeMode = false,
+    onEnablePracticeMode,
     navigateWithTransition,
   } = args;
 
@@ -353,6 +357,8 @@ export function buildCampaignStageProps(
     calmBellCount,
     calmBellUsedThisShift,
     onUseCalmBell,
+    isPracticeMode,
+    onEnablePracticeMode,
     playtestMode: playtest.playtestMode,
     playtestBarOpen: playtest.playtestBarOpen,
     onTogglePlaytestBarOpen: () => playtest.setPlaytestBarOpen((v) => !v),

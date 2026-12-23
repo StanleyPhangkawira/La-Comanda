@@ -71,7 +71,7 @@ export const MainMenuMobileView: React.FC<MainMenuMobileViewProps> = ({
   <div className="flex flex-col justify-between h-[100dvh] overflow-hidden desktop:hidden relative z-10 px-3 py-2.5 mobile-landscape:px-4 mobile-landscape:py-2.5">
     {/* Full-Bleed Bistro Interior Background Image (Mobile Only) */}
     <img
-      src="/assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
+      src="./assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
       alt="La Comanda bistro dining room"
       referrerPolicy="no-referrer"
       className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"

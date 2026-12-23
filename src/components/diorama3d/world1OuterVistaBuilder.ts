@@ -299,7 +299,7 @@ function createOuterVistaBackdropTex(
       ctx.drawImage(img, 0, 0, w, h);
       tex.needsUpdate = true;
     };
-    img.src = '/assets/worlds/w7/w7_backdrop_garden.jpg';
+    img.src = './assets/worlds/w7/w7_backdrop_garden.jpg';
   }
   return tex;
 }

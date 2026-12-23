@@ -26,6 +26,7 @@ interface VictoryBillModalProps {
   goalScore: number;
   expertScore: number;
   isCustomSession: boolean;
+  isPracticeMode?: boolean;
   customReturnLabel: string;
   nextLevelInfo: {
     levelNumber: number;
@@ -55,6 +56,7 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
   goalScore,
   expertScore,
   isCustomSession,
+  isPracticeMode = false,
   customReturnLabel,
   nextLevelInfo,
   onNextShift,
@@ -123,7 +125,7 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
   };
 
   const shownScore = Math.round(score * animProgress);
-  const shownTips = Math.round(tipsEarned * animProgress);
+  const shownTips = isPracticeMode ? 0 : Math.round(tipsEarned * animProgress);
   const shownCorrect = Math.round(correctCount * animProgress);
   const shownWrong = Math.round(wrongCount * animProgress);
   const totalAnswered = correctCount + wrongCount;
@@ -176,7 +178,7 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                     key={s}
                     name="star"
                     className={`w-7 h-7 desktop:w-10 desktop:h-10 transition-transform duration-300 ${
-                      selectedDifficulty >= s
+                      !isPracticeMode && selectedDifficulty >= s
                         ? 'scale-105 drop-shadow-[0_3px_3px_rgba(154,87,26,0.45)]'
                         : 'opacity-28 grayscale scale-90'
                     }`}
@@ -184,14 +186,22 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                 ))}
               </div>
               <div className="flex items-center justify-center gap-2 text-[11px] desktop:text-xs font-display font-bold uppercase tracking-wider">
-                <span className="text-[#2E856E] inline-flex items-center gap-1">
-                  <Receipt className="w-3.5 h-3.5" />
-                  {selectedDifficulty}★ Bistro Check
-                </span>
-                {isExpertAchieved && (
-                  <span className="inline-flex items-center gap-1 text-[#B45309]">
-                    <GameArtIcon name="trophy" className="w-4 h-4" /> Expert!
+                {isPracticeMode ? (
+                  <span className="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#E0F2FE] to-[#BAE6FD] text-[#0C4A6E] shadow-[0_1.5px_0_#0284C7] inline-flex items-center gap-1">
+                    Practice Mode · No Rewards
                   </span>
+                ) : (
+                  <>
+                    <span className="text-[#2E856E] inline-flex items-center gap-1">
+                      <Receipt className="w-3.5 h-3.5" />
+                      {selectedDifficulty}★ Bistro Check
+                    </span>
+                    {isExpertAchieved && (
+                      <span className="inline-flex items-center gap-1 text-[#B45309]">
+                        <GameArtIcon name="trophy" className="w-4 h-4" /> Expert!
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
               <h3 className="text-lg desktop:text-2xl font-display font-bold text-[#2A1824] leading-tight truncate">
@@ -244,12 +254,12 @@ export const VictoryBillModal: React.FC<VictoryBillModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[#B45309]">
+              <div className={`flex items-center justify-between gap-2 ${isPracticeMode ? 'text-[#694656]' : 'text-[#B45309]'}`}>
                 <span className="font-display font-extrabold text-xs desktop:text-base">
                   Tips Earned
                 </span>
                 <span className="font-extrabold text-sm desktop:text-lg tabular-nums">
-                  +{shownTips.toLocaleString()} Tips
+                  {isPracticeMode ? '+0 Tips (Practice)' : `+${shownTips.toLocaleString()} Tips`}
                 </span>
               </div>
 

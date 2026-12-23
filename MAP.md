@@ -16,7 +16,7 @@ Compact codebase index for rapid pre-scan before editing.
 
 ## Root, Docs, Scripts & Static Assets
 
-- **Config & CI**: `/.env.example`, `/.gitignore`, `/.github/workflows/build-apk.yml` (Capacitor Android APK), `/eslint.config.js`, `/firebase-applet-config.json`, `/firebase-blueprint.json`, `/firestore.rules`, `/firestore.rules.test.ts`, `/security_spec.md`, `/index.html`, `/metadata.json`, `/package.json`, `/tsconfig.json`, `/vite.config.ts`.
+- **Config & CI**: `/.env.example`, `/.gitignore`, `/.github/workflows/build-apk.yml` (Capacitor Android APK), `/.github/workflows/deploy-pages.yml` (auto GitHub Pages web preview), `/.github/workflows/build-live-tester-apk.yml` (one-time Live Tester APK pointed at GitHub Pages), `/eslint.config.js`, `/firebase-applet-config.json`, `/firebase-blueprint.json`, `/firestore.rules`, `/firestore.rules.test.ts`, `/security_spec.md`, `/index.html`, `/public/manifest.webmanifest`, `/metadata.json`, `/package.json`, `/tsconfig.json`, `/vite.config.ts`.
 - **Specs**: `/CURRICULUM_120_LEVELS_TOPICS_RECIPES.md` (12 Worlds, 384 shifts, 70 topics, 72 grammar recipes, 4,619 Almanac items, SRS & Weight-1 taper), `/GAMEPLAY_AND_DECOR_120_LEVELS.md` (384-level / 32-per-world / 4-Act unlock milestones, layouts, decor — update whenever modifying level gameplay/decor), `/MAP.md` (this file).
 - **Scripts (`/scripts`)**: `verifyCurriculum.ts` (384×3 shift/ticket/pacing/SRS runner), `verifyCurriculumChecks.ts` (catalog, semantic-tag lint, 72-step, & v4 save migration checks), `verifyTopologyPathfinding.ts` (floor topology/pathfinding verifier).
 - **Static Assets (`/public`)**:
@@ -49,7 +49,7 @@ Compact codebase index for rapid pre-scan before editing.
 - `/src/hooks/useFloorTableAndNavHandlers.ts` — Immediate seating, table click, floor walk, and drag-serve tray handlers.
 - `/src/hooks/useFloorDragController.ts` + `useFloorDragHoverAndDrop.ts` + `dragFeedbackHelpers.ts` — Unified pointer drag-and-drop, elevation-filtered hover/drop helpers, hit-testing, scroll-wheel/hover seat rotation SFX, seat-match hover sparkles, and wrong-table hints.
 - `/src/hooks/useOrderTicketController.ts` + `useOrderTicket{Finalize,Keyboard,Reveal}.ts` + `orderTicketPenaltyHelper.ts` + `useMobileKeyboardInset.ts` — Ticket input state (MC/Scramble/Cloze/Message Cloze), order finalization, heart/tip penalties, reveal purchases, Almanac word capture, SRS updates, mistake logging, combo burst trigger, keyboard shortcuts, and mobile `visualViewport` keyboard-inset positioning for Cloze typing.
-- `/src/hooks/useShiftLifecycle.ts` + `useShiftOutcomeMonitor.ts` — Shift startup/restart (`buildShiftSetup`), objective & booster startup, victory/loss/strike/objective monitoring, progress saving, and Playtest quick actions.
+- `/src/hooks/useShiftLifecycle.ts` + `useShiftOutcomeMonitor.ts` + `useShiftPlaytestActions.ts` — Shift startup/restart (`buildShiftSetup`), objective & booster startup, victory/loss/strike/objective monitoring, Practice Mode reward suppression, progress saving, and Playtest quick actions.
 - `/src/hooks/useShiftAudioLoops.ts` — Audio prefs, menu/shift OST, and cooking/outage/stylist ambient loops.
 - `/src/hooks/usePlaytestShiftSettings.ts` + `usePlaytestDebugActions.ts` + `usePlaytestSandbox.ts` + `playtestResetBuilder.ts` + `playtestSandboxResetHelper.ts` — Playtest sandbox toggles, debug triggers, resets, and persisted `ShiftVisualStyle` (default `'THREE_D'`).
 - `/src/hooks/useScreenTransition.ts` — Black curtain screen transitions (`runBlackTransition`, `navigateWithTransition`).
@@ -60,13 +60,13 @@ Compact codebase index for rapid pre-scan before editing.
 
 - **Screen & Shift Stage**:
   - `AppNonShiftScreens.tsx` — Router for `MAIN_MENU`, `PLAYTEST_STUDIO`, `ROOM_LOOK_LAB`, `SERVICE_MAP`, `STUDY_HUB`.
-  - `PlayingShiftStage.tsx` — Active shift layout mounting 3D floor, HUD, ticket drawer, overlays, briefing, tutorial, outage, wiring modal, and Playtest bar.
+  - `PlayingShiftStage.tsx` + `PlayingShiftStageProps.ts` — Active shift layout mounting 3D floor, HUD, ticket drawer, overlays, briefing, tutorial, outage, wiring modal, and Playtest bar.
   - `ShiftHudConsole.tsx` + `ShiftTipJarHud.tsx` + `ShiftObjectiveHud.tsx` — Floating top HUD (`z-[28]`, stays bright over power outages): guest gauge, hearts, score/cash, customizable Glass Tip Jar, Calm Bell trigger, visual In-Level Objective badge, combo, Expert bar, pause.
   - `TipCoinFlightOverlay.tsx` — 60fps 3D-tumbling coin & sparkle bezier flight from table tip popups into the Tip Jar HUD.
   - `ShiftOverlays.tsx` + `QuestsModal.tsx` — Mid-shift Pause (with Quests button), Game Over (3 strikes or missed objective), Victory Bill, `MistakeReviewModal`, and 3-tab Quests/Streak modal.
   - `VictoryBillModal.tsx` — Animated guest-check receipt with rolling totals, PAID stamp, and Review Mistakes button.
   - `MistakeReviewModal.tsx` — Post-shift mistake breakdown modal (prompt, user answer/revealed, correct answer, explanation).
-  - `OrderTicketDrawer.tsx` + `OrderTicketFeedbackBanner.tsx` + `OrderTicketRevealFooter.tsx` + `/src/components/order/OrderTicketClozeSection.tsx` — Bilingual order ticket UI, highlightable vocab, MC/Scramble/Cloze/Multi-blank inputs, compact above-keyboard landscape typing bar, accent bar, cash/Reveal Token choice reveal banner, Shift Guide shortcut.
+  - `OrderTicketDrawer.tsx` + `OrderTicketFeedbackBanner.tsx` + `OrderTicketRevealFooter.tsx` + `/src/components/order/{OrderTicketClozeSection,OrderTicketPromptRenderers}.tsx` — Bilingual order ticket UI, highlightable vocab, MC/Scramble/Cloze/Multi-blank inputs, compact above-keyboard landscape typing bar, accent bar, cash/Reveal Token/Practice Mode FREE reveal banner, Shift Guide shortcut.
   - `TutorialRecipeModal.tsx` + `/src/components/tutorial/useTutorialRecipeData.ts` — Two-page open-book Shift Briefing with course-reactive visual grammar rules and vocab cards.
   - `ServerBriefingBubble.tsx` — Tap-to-advance shift intro bubble from server.
   - `AlmanacCaptureOverlay.tsx` — Flying newly discovered word chips HUD.

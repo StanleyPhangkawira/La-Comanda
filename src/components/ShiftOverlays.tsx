@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Box, Gem, HelpCircle, Keyboard, RotateCcw, Settings2, Sparkles, XCircle } from 'lucide-react';
+import { BookOpen, Box, Eye, Gem, HelpCircle, Keyboard, RotateCcw, Settings2, Sparkles, XCircle } from 'lucide-react';
 import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import type { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import {
@@ -60,6 +60,8 @@ interface ShiftOverlaysProps {
   worldNumber?: number;
   experimentalWorldMode?: boolean;
   onCycleVisualMode?: () => void;
+  isPracticeMode?: boolean;
+  onEnablePracticeMode?: () => void;
 }
 
 export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
@@ -104,6 +106,8 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
   worldNumber = 1,
   experimentalWorldMode = true,
   onCycleVisualMode,
+  isPracticeMode = false,
+  onEnablePracticeMode,
 }) => {
   const isExpVisual =
     worldNumber >= 2 && visualStyle === 'THREE_D_PBR' && experimentalWorldMode;
@@ -224,6 +228,33 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                               <Box className="w-3 h-3 shrink-0" />
                             )}
                             <span>{visualModeLabel}</span>
+                          </button>
+                        </div>
+                      )}
+                      {onEnablePracticeMode && (
+                        <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-[#E4D5BC]">
+                          <div className="min-w-0">
+                            <div className="text-[10px] desktop:text-xs font-display font-bold text-[#2A1824] flex items-center gap-1 leading-tight">
+                              <Eye className="w-3 h-3 text-[#0284C7] shrink-0" />
+                              <span>Practice Mode</span>
+                            </div>
+                            <div className="text-[9px] desktop:text-[10px] font-semibold text-[#694656] leading-tight">
+                              {isPracticeMode
+                                ? 'Free reveals · No stars or coins'
+                                : 'Free reveals · 0 rewards on clear'}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isPracticeMode}
+                            onClick={onEnablePracticeMode}
+                            className={`px-2.5 py-1 rounded-lg font-display font-extrabold text-[10px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all ${
+                              isPracticeMode
+                                ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_2px_0_#075985] cursor-default'
+                                : 'bg-gradient-to-b from-[#FFFDF7] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] active:translate-y-[1.5px] cursor-pointer'
+                            }`}
+                          >
+                            <span>{isPracticeMode ? 'ON' : 'OFF'}</span>
                           </button>
                         </div>
                       )}
@@ -376,6 +407,7 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
               goalScore={goalScore}
               expertScore={expertScore}
               isCustomSession={Boolean(customSession)}
+              isPracticeMode={isPracticeMode}
               customReturnLabel={customReturnLabel}
               nextLevelInfo={nextLevelInfo}
               onNextShift={() => {

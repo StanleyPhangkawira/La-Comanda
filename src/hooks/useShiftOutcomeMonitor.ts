@@ -33,6 +33,7 @@ export interface UseShiftOutcomeMonitorParams {
   selectedDifficulty: StarDifficulty;
   expertScore: number;
   wrongAnswersCount: number;
+  isPracticeMode?: boolean;
   shiftObjective: ShiftObjectiveState | null;
   setShiftObjective: React.Dispatch<React.SetStateAction<ShiftObjectiveState | null>>;
   setGameOverReason: React.Dispatch<React.SetStateAction<'ANGRY_GUESTS' | 'OBJECTIVE_FAILED'>>;
@@ -63,6 +64,7 @@ export function useShiftOutcomeMonitor(params: UseShiftOutcomeMonitorParams): vo
     selectedDifficulty,
     expertScore,
     wrongAnswersCount,
+    isPracticeMode = false,
     shiftObjective,
     setShiftObjective,
     setGameOverReason,
@@ -153,6 +155,10 @@ export function useShiftOutcomeMonitor(params: UseShiftOutcomeMonitorParams): vo
       soundFX.playShiftVictory();
       setShiftStatus('VICTORY');
 
+      if (isPracticeMode) {
+        return;
+      }
+
       const finalScore = scoreRef.current;
       const finalTips = tipsEarnedRef.current;
       const achievedExpert = finalScore >= expertScore;
@@ -198,6 +204,7 @@ export function useShiftOutcomeMonitor(params: UseShiftOutcomeMonitorParams): vo
     selectedDifficulty,
     expertScore,
     wrongAnswersCount,
+    isPracticeMode,
     shiftObjective,
     setShiftObjective,
     setGameOverReason,

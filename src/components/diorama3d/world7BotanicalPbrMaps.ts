@@ -161,7 +161,7 @@ export function createWorld7BotanicalFloorPbrMaps(
       aCtx.drawImage(img, 0, 0, size, size);
       set.map.needsUpdate = true;
     };
-    img.src = '/assets/worlds/w7/w7_floor_terracotta_moss.jpg';
+    img.src = './assets/worlds/w7/w7_floor_terracotta_moss.jpg';
   }
   return set;
 }
@@ -505,7 +505,7 @@ export function createWorld7CenterRugPbrMaps(maxAnisotropy = 4): StylizedPbrText
       aCtx.restore();
       set.map.needsUpdate = true;
     };
-    img.src = '/assets/worlds/w7/w7_center_rug.jpg';
+    img.src = './assets/worlds/w7/w7_center_rug.jpg';
   }
 
   return set;

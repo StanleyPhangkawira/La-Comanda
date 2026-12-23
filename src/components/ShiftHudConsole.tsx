@@ -32,6 +32,7 @@ interface ShiftHudConsoleProps {
   calmBellCount?: number;
   calmBellUsedThisShift?: boolean;
   onUseCalmBell?: () => void;
+  isPracticeMode?: boolean;
 }
 
 interface GoalProgressBarProps {
@@ -137,6 +138,7 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
   calmBellCount = 0,
   calmBellUsedThisShift = false,
   onUseCalmBell,
+  isPracticeMode = false,
 }) => {
   const clampedProgress = Math.max(0, Math.min(100, expertProgressPct));
   const prevProgressRef = useRef(clampedProgress);
@@ -169,6 +171,14 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
             >
               {hasIncomingCustomers ? 'OPEN' : 'CLOSED'}
             </span>
+            {isPracticeMode && (
+              <span
+                className="px-1 py-0.5 rounded bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white font-display font-extrabold text-[8px] tracking-wider leading-none shadow-[0_1px_0_#075985]"
+                title="Practice Mode: Free reveals, no stars or coins"
+              >
+                PRAC
+              </span>
+            )}
             <span className="font-mono font-extrabold text-[10px] text-[#FFFDF7] tabular-nums leading-none">
               {customersServed}/{dailyTotalParties}
             </span>
@@ -434,14 +444,24 @@ export const ShiftHudConsole: React.FC<ShiftHudConsoleProps> = React.memo(({
             </button>
           </div>
 
-          <div className="font-display font-extrabold text-[10px] uppercase tracking-wider text-[#FDE68A] tabular-nums leading-tight">
-            {customSession
-              ? customSession.kind === 'TOPIC'
-                ? `TOPIC ${customSession.topic.topicNumber} · ${selectedDifficulty}★`
-                : customSession.kind === 'RECIPE'
-                ? `RECIPE #${customSession.step.stepNumber} · ${selectedDifficulty}★`
-                : `ALMANAC · ${selectedDifficulty}★`
-              : `SHIFT ${currentLevelNumber} · ${selectedDifficulty}★`}
+          <div className="font-display font-extrabold text-[10px] uppercase tracking-wider text-[#FDE68A] tabular-nums leading-tight flex items-center gap-1.5">
+            <span>
+              {customSession
+                ? customSession.kind === 'TOPIC'
+                  ? `TOPIC ${customSession.topic.topicNumber} · ${selectedDifficulty}★`
+                  : customSession.kind === 'RECIPE'
+                  ? `RECIPE #${customSession.step.stepNumber} · ${selectedDifficulty}★`
+                  : `ALMANAC · ${selectedDifficulty}★`
+                : `SHIFT ${currentLevelNumber} · ${selectedDifficulty}★`}
+            </span>
+            {isPracticeMode && (
+              <span
+                className="px-1.5 py-0.5 rounded bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white font-display font-extrabold text-[9px] tracking-wider leading-none shadow-[0_1.5px_0_#075985]"
+                title="Practice Mode: Free reveals, no stars or coins"
+              >
+                PRACTICE
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -77,10 +77,10 @@ export const MainMenuSceneBackdrop: React.FC<MainMenuSceneBackdropProps> = ({
     >
       {/* Full-bleed sunlit voxel bistro illustration with gentle parallax */}
       <picture>
-        <source srcSet="/assets/aistudio/menu-backdrop.webp" type="image/webp" />
+        <source srcSet="./assets/aistudio/menu-backdrop.webp" type="image/webp" />
         <img
           ref={imgRef}
-          src="/assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
+          src="./assets/aistudio/Gemini_Generated_Image_mokrxxmokrxxmokr_d821ef47.jpg"
           alt=""
           decoding="async"
           fetchPriority="high"

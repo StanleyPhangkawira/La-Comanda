@@ -93,6 +93,14 @@ export function useCampaignShiftController({
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
   const [isPreShiftTutorial, setIsPreShiftTutorial] = useState<boolean>(true);
   const [hasViewedShiftGuide, setHasViewedShiftGuide] = useState<boolean>(false);
+  const [isPracticeMode, setIsPracticeMode] = useState<boolean>(false);
+  const isPracticeModeRef = useRef<boolean>(false);
+  isPracticeModeRef.current = isPracticeMode;
+
+  const handleEnablePracticeMode = useCallback(() => {
+    soundFX.playUiClick();
+    setIsPracticeMode(true);
+  }, []);
 
   const metrics = useCampaignMetrics(progress, setProgress);
   const partyCounterRef = useRef<number>(1);
@@ -180,6 +188,7 @@ export function useCampaignShiftController({
 
   const emitQuestEventsRef = useRef<(delta: ShiftQuestEventDelta) => void>(() => {});
   const stableOnEmitQuestEvents = useCallback((delta: ShiftQuestEventDelta) => {
+    if (isPracticeModeRef.current) return;
     emitQuestEventsRef.current(delta);
   }, []);
 
@@ -307,6 +316,7 @@ export function useCampaignShiftController({
     onSpendTips: metrics.handleSpendTips,
     revealTokens: progress.revealTokens,
     onSpendRevealToken: handleSpendRevealToken,
+    isPracticeMode,
     onAddDiscoveredWords: metrics.handleWordsCaptured,
     onRecordWrongQuestion: metrics.handleRecordWrong,
     onRecordInspectorPriorityQuestion: metrics.handleRecordInspectorPriorityWrong,
@@ -315,7 +325,7 @@ export function useCampaignShiftController({
     onTriggerComboBurst: metrics.handleTriggerComboBurst,
     currentShiftNumber: shiftMeta.effectiveLevelConfig.levelNumber,
     onRecordWordSrs: metrics.handleRecordWordSrs,
-    onEmitQuestEvents: handleEmitQuestEvents,
+    onEmitQuestEvents: stableOnEmitQuestEvents,
     onObjectiveAnswerOutcome: handleObjectiveAnswerOutcome,
   });
 
@@ -390,6 +400,8 @@ export function useCampaignShiftController({
     setShiftObjective,
     setGameOverReason,
     setCalmBellUsedThisShift,
+    isPracticeMode,
+    setIsPracticeMode,
     runBlackTransition,
   });
 
@@ -461,6 +473,8 @@ export function useCampaignShiftController({
     calmBellCount: progress.boosters.calm_bell || 0,
     calmBellUsedThisShift,
     onUseCalmBell: handleUseCalmBell,
+    isPracticeMode,
+    onEnablePracticeMode: handleEnablePracticeMode,
     navigateWithTransition,
   });
 

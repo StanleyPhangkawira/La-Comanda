@@ -1,0 +1,19 @@
+{
+  "name": "The Pass (La Comanda)",
+  "short_name": "The Pass",
+  "description": "Cozy bistro language-learning game",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#2A1824",
+  "theme_color": "#2A1824",
+  "icons": [
+    {
+      "src": "./assets/custom/ui/logo_la_comanda.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -10,12 +10,12 @@ export type World7GlbId =
   | 'arched_window';
 
 const W7_GLB_URLS: Record<World7GlbId, string> = {
-  fountain: '/assets/models/w7/w7_fountain.glb',
-  garden_bench: '/assets/models/w7/w7_garden_bench.glb',
-  lantern_sconce: '/assets/models/w7/w7_lantern_sconce.glb',
-  hanging_basket: '/assets/models/w7/w7_hanging_basket.glb',
-  botanical_planter: '/assets/models/w7/w7_botanical_planter.glb',
-  arched_window: '/assets/models/w7/w7_arched_window.glb',
+  fountain: './assets/models/w7/w7_fountain.glb',
+  garden_bench: './assets/models/w7/w7_garden_bench.glb',
+  lantern_sconce: './assets/models/w7/w7_lantern_sconce.glb',
+  hanging_basket: './assets/models/w7/w7_hanging_basket.glb',
+  botanical_planter: './assets/models/w7/w7_botanical_planter.glb',
+  arched_window: './assets/models/w7/w7_arched_window.glb',
 };
 
 const gltfLoader = new GLTFLoader();
