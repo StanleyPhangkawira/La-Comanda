@@ -66,7 +66,7 @@ Compact codebase index for rapid pre-scan before editing.
   - `ShiftOverlays.tsx` + `QuestsModal.tsx` — Mid-shift Pause (with Quests button), Game Over (3 strikes or missed objective), Victory Bill, `MistakeReviewModal`, and 3-tab Quests/Streak modal.
   - `VictoryBillModal.tsx` — Animated guest-check receipt with rolling totals, PAID stamp, and Review Mistakes button.
   - `MistakeReviewModal.tsx` — Post-shift mistake breakdown modal (prompt, user answer/revealed, correct answer, explanation).
-  - `OrderTicketDrawer.tsx` + `OrderTicketFeedbackBanner.tsx` + `OrderTicketRevealFooter.tsx` + `/src/components/order/{OrderTicketHeader,OrderTicketClozeSection,OrderTicketPromptRenderers}.tsx` — Bilingual order ticket UI, highlightable vocab, MC/Scramble/Cloze/Multi-blank inputs, compact above-keyboard landscape typing bar, accent bar, cash/Reveal Token/Practice Mode FREE reveal banner, Shift Guide shortcut.
+  - `OrderTicketDrawer.tsx` + `OrderTicketFeedbackBanner.tsx` + `OrderTicketRevealFooter.tsx` + `/src/components/order/{OrderTicketHeader,OrderTicketClozeSection,OrderTicketScrambleSection,OrderTicketPromptRenderers}.tsx` — Bilingual order ticket UI, highlightable vocab, MC/Scramble/Cloze/Multi-blank inputs, mobile top-pinned zero-scroll IME proxy input, accent bar, cash/Reveal Token/Practice Mode FREE reveal banner, Shift Guide shortcut.
   - `TutorialRecipeModal.tsx` + `/src/components/tutorial/useTutorialRecipeData.ts` — Two-page open-book Shift Briefing with course-reactive visual grammar rules and vocab cards.
   - `ServerBriefingBubble.tsx` — Tap-to-advance shift intro bubble from server.
   - `AlmanacCaptureOverlay.tsx` — Flying newly discovered word chips HUD.
