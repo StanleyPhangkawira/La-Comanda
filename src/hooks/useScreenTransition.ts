@@ -31,7 +31,12 @@ export function useScreenTransition({
   }, []);
 
   const runBlackTransition = useCallback(
-    (label: string, onMidpoint: () => void, showLoader = false) => {
+    (
+      label: string,
+      onMidpoint: () => void,
+      showLoader = false,
+      waitForSceneReady = false
+    ) => {
       for (const tid of transitionTimersRef.current) {
         window.clearTimeout(tid);
       }
@@ -42,15 +47,34 @@ export function useScreenTransition({
 
       const t1 = window.setTimeout(() => {
         setTransitionPhase('HOLDING');
-        onMidpoint();
-        const t2 = window.setTimeout(() => {
+        let finished = false;
+        let onReady: (() => void) | null = null;
+
+        const beginFadeOut = () => {
+          if (finished) return;
+          finished = true;
+          if (onReady) {
+            window.removeEventListener('la-comanda-scene-ready', onReady);
+            onReady = null;
+          }
           setTransitionPhase('FADING_OUT');
           const t3 = window.setTimeout(() => {
             setTransitionPhase('IDLE');
           }, 210);
           transitionTimersRef.current.push(t3);
-        }, showLoader ? 150 : 75);
-        transitionTimersRef.current.push(t2);
+        };
+
+        if (waitForSceneReady) {
+          onReady = () => beginFadeOut();
+          window.addEventListener('la-comanda-scene-ready', onReady, { once: true });
+          const fallbackTimer = window.setTimeout(beginFadeOut, 4500);
+          transitionTimersRef.current.push(fallbackTimer);
+          onMidpoint();
+        } else {
+          onMidpoint();
+          const t2 = window.setTimeout(beginFadeOut, showLoader ? 150 : 75);
+          transitionTimersRef.current.push(t2);
+        }
       }, 210);
       transitionTimersRef.current.push(t1);
     },

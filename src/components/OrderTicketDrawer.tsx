@@ -127,7 +127,7 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   onOpenShiftGuide,
 }) => {
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
-  const { drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
+  const { answerBoxRef, drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
     isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
   );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
@@ -312,7 +312,10 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                       )}
                     </p>
 
-                    <div className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug">
+                    <div
+                      ref={answerBoxRef}
+                      className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug"
+                    >
                       {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE'
                         ? renderMessageClozeNote(activeTicketQuestion)
                         : renderSpanishSentence(activeTicketQuestion.spanishPrompt)}

@@ -232,9 +232,13 @@ export function useShiftOutcomeMonitor(params: UseShiftOutcomeMonitorParams): vo
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('pause', pauseIfActive);
+    window.addEventListener('pagehide', pauseIfActive);
     window.addEventListener('blur', pauseIfActive);
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('pause', pauseIfActive);
+      window.removeEventListener('pagehide', pauseIfActive);
       window.removeEventListener('blur', pauseIfActive);
     };
   }, [screen, shiftStatus, setShiftStatus]);

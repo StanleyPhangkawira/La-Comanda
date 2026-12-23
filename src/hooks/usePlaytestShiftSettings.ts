@@ -24,17 +24,8 @@ export function usePlaytestShiftSettings() {
   const [playtestAllUpgrades, setPlaytestAllUpgrades] = useState<boolean>(false);
   const [playtestBarOpen, setPlaytestBarOpen] = useState<boolean>(true);
 
-  const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>(() => {
-    try {
-      const saved = window.localStorage.getItem('la_comanda_visual_style_v2');
-      if (saved === 'THREE_D' || saved === 'THREE_D_PBR') {
-        return saved;
-      }
-      return 'THREE_D_PBR';
-    } catch {
-      return 'THREE_D_PBR';
-    }
-  });
+  // Always default to 3D PBR as the canonical renderer
+  const [visualStyle, setVisualStyle] = useState<ShiftVisualStyle>('THREE_D_PBR');
 
   const [experimentalWorldMode, setExperimentalWorldMode] = useState<boolean>(() => {
     try {

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Box, Eye, Gem, HelpCircle, Keyboard, RotateCcw, Settings2, Sparkles, XCircle } from 'lucide-react';
+import { BookOpen, Eye, Gem, RotateCcw, XCircle } from 'lucide-react';
 import { getCourseCampaignLevels } from '../courses/courseRegistry';
 import type { ShiftVisualStyle } from '../hooks/usePlaytestShiftSettings';
 import {
@@ -109,12 +109,13 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
   isPracticeMode = false,
   onEnablePracticeMode,
 }) => {
-  const isExpVisual =
-    worldNumber >= 2 && visualStyle === 'THREE_D_PBR' && experimentalWorldMode;
-  const visualModeLabel = isExpVisual ? 'EXP' : visualStyle === 'THREE_D_PBR' ? '3D PBR' : '3D';
   const [showMistakesModal, setShowMistakesModal] = useState(false);
   const [showQuestsModal, setShowQuestsModal] = useState(false);
-  const [pauseTab, setPauseTab] = useState<'SETTINGS' | 'CONTROLS'>('SETTINGS');
+
+  const shiftPrefix = `Shift ${currentLevel.levelNumber}`;
+  const formattedShiftSubtitle = currentLevel.title.startsWith(shiftPrefix)
+    ? currentLevel.title
+    : `${shiftPrefix}: ${currentLevel.title}`;
 
   const readyQuestCount =
     progress.quests.cycling.filter((q) => !q.claimed && q.progress >= q.target).length +
@@ -125,7 +126,6 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
     if (shiftStatus === 'PLAYING') {
       setShowMistakesModal(false);
       setShowQuestsModal(false);
-      setPauseTab('SETTINGS');
     }
   }, [shiftStatus]);
 
@@ -147,165 +147,68 @@ export const ShiftOverlays: React.FC<ShiftOverlaysProps> = ({
                         : customSession.kind === 'RECIPE'
                         ? `Recipe #${customSession.step.stepNumber}: ${customSession.step.title}`
                         : customSession.title
-                      : `Shift ${currentLevel.levelNumber}: ${currentLevel.title}`}
+                      : formattedShiftSubtitle}
                   </p>
                 </div>
 
-                <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2 desktop:p-3.5 space-y-1.5 desktop:space-y-2.5 text-left">
-                  {/* Settings / How to Play Tab Switcher */}
-                  <div className="grid grid-cols-2 gap-1 bg-[#E7D8BE]/80 p-0.5 rounded-lg desktop:rounded-xl">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundFX.playUiClick();
-                        setPauseTab('SETTINGS');
-                      }}
-                      className={`py-1 desktop:py-1.5 rounded-md desktop:rounded-lg font-display font-bold text-[10px] desktop:text-xs flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        pauseTab === 'SETTINGS'
-                          ? 'bg-[#FFFDF7] text-[#2A1824] shadow-[0_1.5px_0_#C9B696]'
-                          : 'text-[#694656] hover:text-[#2A1824]'
-                      }`}
-                    >
-                      <Settings2 className="w-3 h-3 shrink-0" />
-                      <span>Settings</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        soundFX.playUiClick();
-                        setPauseTab('CONTROLS');
-                      }}
-                      className={`py-1 desktop:py-1.5 rounded-md desktop:rounded-lg font-display font-bold text-[10px] desktop:text-xs flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                        pauseTab === 'CONTROLS'
-                          ? 'bg-[#FFFDF7] text-[#2A1824] shadow-[0_1.5px_0_#C9B696]'
-                          : 'text-[#694656] hover:text-[#2A1824]'
-                      }`}
-                    >
-                      <HelpCircle className="w-3 h-3 shrink-0" />
-                      <span>How to Play</span>
-                    </button>
+                <div className="bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)] rounded-xl desktop:rounded-2xl p-2 desktop:p-3.5 space-y-2 desktop:space-y-2.5 text-left">
+                  <div className="space-y-1.5 desktop:space-y-2">
+                    <AudioVolumeControl
+                      kind="music"
+                      variant="panel"
+                      volume={musicVolume}
+                      isMuted={isMusicMuted}
+                      onToggleMute={onToggleMusicMute}
+                      onChangeVolume={onChangeMusicVolume}
+                    />
+                    <AudioVolumeControl
+                      kind="sfx"
+                      variant="panel"
+                      volume={sfxVolume}
+                      isMuted={isSfxMuted}
+                      onToggleMute={onToggleSfxMute}
+                      onChangeVolume={onChangeSfxVolume}
+                    />
                   </div>
-
-                  {pauseTab === 'SETTINGS' ? (
-                    <>
-                      <div className="space-y-1 desktop:space-y-2">
-                        <AudioVolumeControl
-                          kind="music"
-                          variant="panel"
-                          volume={musicVolume}
-                          isMuted={isMusicMuted}
-                          onToggleMute={onToggleMusicMute}
-                          onChangeVolume={onChangeMusicVolume}
-                        />
-                        <AudioVolumeControl
-                          kind="sfx"
-                          variant="panel"
-                          volume={sfxVolume}
-                          isMuted={isSfxMuted}
-                          onToggleMute={onToggleSfxMute}
-                          onChangeVolume={onChangeSfxVolume}
-                        />
+                  {onEnablePracticeMode && (
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E4D5BC]">
+                      <div className="min-w-0">
+                        <div className="text-[10px] desktop:text-xs font-display font-bold text-[#2A1824] flex items-center gap-1 leading-tight">
+                          <Eye className="w-3 h-3 text-[#0284C7] shrink-0" />
+                          <span>Practice Mode</span>
+                        </div>
+                        <div className="text-[9px] desktop:text-[10px] font-semibold text-[#694656] leading-tight">
+                          {isPracticeMode
+                            ? 'Free reveals · No stars or coins'
+                            : 'Free reveals · 0 rewards on clear'}
+                        </div>
                       </div>
-                      {onCycleVisualMode && (
-                        <div className="flex items-center justify-between gap-2 pt-0.5">
-                          <span className="text-[10px] desktop:text-xs font-display font-bold text-[#5E3E4D]">
-                            Render Style
-                          </span>
-                          <button
-                            type="button"
-                            onClick={onCycleVisualMode}
-                            className={`px-2.5 py-1 rounded-lg font-display font-extrabold text-[10px] desktop:text-xs inline-flex items-center gap-1 cursor-pointer transition-all active:translate-y-[1.5px] ${
-                              isExpVisual
-                                ? 'bg-gradient-to-b from-[#6EE7B7] to-[#059669] text-[#042F2E] shadow-[0_2px_0_#065F46]'
-                                : visualStyle === 'THREE_D_PBR'
-                                ? 'bg-gradient-to-b from-[#FDE68A] to-[#D97706] text-[#2A1824] shadow-[0_2px_0_#92400E]'
-                                : 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_2px_0_#075985]'
-                            }`}
-                          >
-                            {isExpVisual || visualStyle === 'THREE_D_PBR' ? (
-                              <Sparkles className="w-3 h-3 shrink-0" />
-                            ) : (
-                              <Box className="w-3 h-3 shrink-0" />
-                            )}
-                            <span>{visualModeLabel}</span>
-                          </button>
-                        </div>
-                      )}
-                      {onEnablePracticeMode && (
-                        <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-[#E4D5BC]">
-                          <div className="min-w-0">
-                            <div className="text-[10px] desktop:text-xs font-display font-bold text-[#2A1824] flex items-center gap-1 leading-tight">
-                              <Eye className="w-3 h-3 text-[#0284C7] shrink-0" />
-                              <span>Practice Mode</span>
-                            </div>
-                            <div className="text-[9px] desktop:text-[10px] font-semibold text-[#694656] leading-tight">
-                              {isPracticeMode
-                                ? 'Free reveals · No stars or coins'
-                                : 'Free reveals · 0 rewards on clear'}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={isPracticeMode}
-                            onClick={onEnablePracticeMode}
-                            className={`px-2.5 py-1 rounded-lg font-display font-extrabold text-[10px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all ${
-                              isPracticeMode
-                                ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_2px_0_#075985] cursor-default'
-                                : 'bg-gradient-to-b from-[#FFFDF7] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] active:translate-y-[1.5px] cursor-pointer'
-                            }`}
-                          >
-                            <span>{isPracticeMode ? 'ON' : 'OFF'}</span>
-                          </button>
-                        </div>
-                      )}
-                      {currentOst && (
-                        <div className="text-[9px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
-                          Track: {currentOst.title}
-                        </div>
-                      )}
                       <button
-                        onClick={onOpenShiftGuide}
-                        className="w-full mobile-landscape:hidden py-1.5 desktop:py-2.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_1px_0_#C9832B] font-display font-bold text-[11px] desktop:text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                        type="button"
+                        disabled={isPracticeMode}
+                        onClick={onEnablePracticeMode}
+                        className={`px-2.5 py-1 rounded-lg font-display font-extrabold text-[10px] desktop:text-xs inline-flex items-center gap-1 shrink-0 transition-all ${
+                          isPracticeMode
+                            ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white shadow-[0_2px_0_#075985] cursor-default'
+                            : 'bg-gradient-to-b from-[#FFFDF7] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] active:translate-y-[1.5px] cursor-pointer'
+                        }`}
                       >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Open Shift Guide &amp; Vocab</span>
+                        <span>{isPracticeMode ? 'ON' : 'OFF'}</span>
                       </button>
-                    </>
-                  ) : (
-                    <div className="space-y-1.5 desktop:space-y-2 text-[10px] desktop:text-xs text-[#3D2432]">
-                      <ol className="space-y-1 leading-snug font-medium">
-                        <li><strong className="text-[#2A1824]">1. Seat Guests:</strong> Drag or tap guests to tables (match chair colors for bonus tips).</li>
-                        <li><strong className="text-[#2A1824]">2. Take Orders:</strong> Tap waving tables and solve the prompt to cook.</li>
-                        <li><strong className="text-[#2A1824]">3. Serve Food:</strong> Grab glowing trays from the pass counter &amp; deliver.</li>
-                        <li><strong className="text-[#2A1824]">4. Clean Tables:</strong> Tap dirty tables — clean all tables to finish the shift!</li>
-                      </ol>
-
-                      <div className="pt-1 border-t border-[#DFCEB2] flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[9px] desktop:text-[11px] font-mono text-[#5E3E4D]">
-                        <span className="inline-flex items-center gap-1 font-display font-bold text-[#2A1824]">
-                          <Keyboard className="w-3 h-3 text-[#2E856E]" />
-                          Keys:
-                        </span>
-                        <span><kbd className="px-1 py-0.5 rounded bg-[#FFFDF7] border border-[#D5C3A6] font-bold">Esc</kbd>/<kbd className="px-1 py-0.5 rounded bg-[#FFFDF7] border border-[#D5C3A6] font-bold">P</kbd> Pause</span>
-                        <span><kbd className="px-1 py-0.5 rounded bg-[#FFFDF7] border border-[#D5C3A6] font-bold">1–4</kbd> Answer</span>
-                        <span><kbd className="px-1 py-0.5 rounded bg-[#FFFDF7] border border-[#D5C3A6] font-bold">Enter</kbd> Submit</span>
-                      </div>
-
-                      {onReplayInteractiveTutorial && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            soundFX.playUiClick();
-                            onReplayInteractiveTutorial();
-                            onResumeService();
-                          }}
-                          className="w-full py-1.5 desktop:py-2 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#E0F2FE] to-[#BAE6FD] hover:brightness-105 text-[#0C4A6E] shadow-[0_2px_0_#0284C7] active:translate-y-[1.5px] font-display font-bold text-[10px] desktop:text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                          <span>Replay Interactive Floor Guide</span>
-                        </button>
-                      )}
                     </div>
                   )}
+                  {currentOst && (
+                    <div className="text-[9px] desktop:text-[11px] font-semibold text-[#694656] text-center truncate">
+                      Track: {currentOst.title}
+                    </div>
+                  )}
+                  <button
+                    onClick={onOpenShiftGuide}
+                    className="w-full mobile-landscape:hidden py-1.5 desktop:py-2.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF6D8] to-[#FCE59E] hover:brightness-105 text-[#4A2B0A] shadow-[0_2px_0_#C9832B] desktop:shadow-[0_4px_0_#C9832B,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] active:shadow-[0_1px_0_#C9832B] font-display font-bold text-[11px] desktop:text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Open Shift Guide &amp; Vocab</span>
+                  </button>
                 </div>
               </div>
 

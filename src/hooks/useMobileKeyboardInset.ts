@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 const KEYBOARD_MIN_INSET_PX = 80;
+const KEYBOARD_CLEARANCE_PX = 10;
 
 export const NATIVE_IME_INSET_EVENT = 'la-comanda-ime-inset';
 
@@ -17,6 +18,7 @@ interface NavigatorWithVirtualKeyboard extends Navigator {
 export interface MobileKeyboardInsetResult {
   keyboardInsetPx: number;
   isCompactKeyboardOpen: boolean;
+  answerBoxRef: React.RefObject<HTMLDivElement | null>;
   drawerKeyboardStyle: React.CSSProperties | undefined;
   handleInputFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
 }
@@ -37,7 +39,8 @@ export function computeEffectiveKeyboardInsetPx(): number {
   }
 
   const nativeRaw = (window as LaComandaWindow).__LA_COMANDA_IME_INSET__;
-  const nativeInset = typeof nativeRaw === 'number' && Number.isFinite(nativeRaw) ? Math.round(nativeRaw) : 0;
+  const nativeInset =
+    typeof nativeRaw === 'number' && Number.isFinite(nativeRaw) ? Math.round(nativeRaw) : 0;
 
   const maxOccluded = Math.max(vvInset, vkInset, nativeInset);
   return maxOccluded >= KEYBOARD_MIN_INSET_PX ? maxOccluded : 0;
@@ -45,15 +48,24 @@ export function computeEffectiveKeyboardInsetPx(): number {
 
 /**
  * Tracks mobile soft-keyboard occlusion across Web (`visualViewport` + `virtualKeyboard`)
- * and Capacitor Android (`la-comanda-ime-inset` native WindowInsets bridge) so the Order
- * Ticket drawer floats cleanly above the keyboard without resizing the 3D WebGL stage.
+ * and Capacitor Android (`la-comanda-ime-inset` native WindowInsets bridge), lifting the
+ * vertical Order Ticket drawer by ONLY the exact pixels needed so the live answer blank
+ * box (`answerBoxRef`) sits cleanly above the keyboard on any phone/keyboard height.
  */
 export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetResult {
   const [keyboardInsetPx, setKeyboardInsetPx] = useState(0);
+  const [liftPx, setLiftPx] = useState(0);
+  const liftPxRef = useRef(0);
+  const answerBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    liftPxRef.current = liftPx;
+  }, [liftPx]);
 
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
       setKeyboardInsetPx(0);
+      setLiftPx(0);
       return;
     }
 
@@ -83,42 +95,52 @@ export function useMobileKeyboardInset(enabled: boolean): MobileKeyboardInsetRes
     };
   }, [enabled]);
 
-  // Re-scroll focused input into view once the keyboard finishes animating into place
+  // Measure the live answer blank box and lift ONLY enough to clear the keyboard top edge
   useEffect(() => {
-    if (!enabled || keyboardInsetPx <= 0 || typeof document === 'undefined') return;
-    const scrollActiveInput = () => {
-      const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-        el.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-      }
+    if (!enabled || keyboardInsetPx <= 0 || typeof window === 'undefined') {
+      setLiftPx(0);
+      return;
+    }
+
+    const measureLift = () => {
+      const box = answerBoxRef.current;
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      // Undo current applied translateY so measurement is always relative to resting layout
+      const unliftedBottom = rect.bottom + liftPxRef.current;
+      const visibleBottomY = window.innerHeight - keyboardInsetPx - KEYBOARD_CLEARANCE_PX;
+      const needed = Math.max(0, Math.ceil(unliftedBottom - visibleBottomY));
+      // Never lift so far that the answer box itself goes above the top of the screen
+      const unliftedTop = rect.top + liftPxRef.current;
+      const maxSafeLift = Math.max(0, Math.floor(unliftedTop - 8));
+      const clamped = Math.min(needed, maxSafeLift);
+      setLiftPx((prev) => (prev === clamped ? prev : clamped));
     };
-    const t1 = window.setTimeout(scrollActiveInput, 60);
-    const t2 = window.setTimeout(scrollActiveInput, 260);
+
+    const raf = window.requestAnimationFrame(measureLift);
+    const t1 = window.setTimeout(measureLift, 120);
     return () => {
+      window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
-      window.clearTimeout(t2);
     };
   }, [enabled, keyboardInsetPx]);
 
-  const handleInputFocus = useCallback((e: React.FocusEvent<HTMLInputElement>) => {
-    const inputEl = e.currentTarget;
-    if (typeof window === 'undefined') return;
-    window.setTimeout(() => {
-      inputEl?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    }, 220);
+  const handleInputFocus = useCallback((_e: React.FocusEvent<HTMLInputElement>) => {
+    // No forced scrollIntoView jump — drawer lift positions the answer box cleanly above IME
   }, []);
 
-  // Keep the menu book in its normal vertical shape and never swap/unmount the focused input;
-  // simply lift the drawer's bottom edge cleanly above the soft keyboard.
-  const isCompactKeyboardOpen = false;
-
   const drawerKeyboardStyle: React.CSSProperties | undefined =
-    keyboardInsetPx > 0
+    liftPx > 0
       ? {
-          top: 'auto',
-          bottom: `${keyboardInsetPx + 6}px`,
+          transform: `translateY(-${liftPx}px)`,
         }
       : undefined;
 
-  return { keyboardInsetPx, isCompactKeyboardOpen, drawerKeyboardStyle, handleInputFocus };
+  return {
+    keyboardInsetPx,
+    isCompactKeyboardOpen: false,
+    answerBoxRef,
+    drawerKeyboardStyle,
+    handleInputFocus,
+  };
 }

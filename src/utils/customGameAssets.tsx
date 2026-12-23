@@ -96,6 +96,35 @@ export const CUSTOM_FOOD_DECAY_GRID: ReadonlyArray<readonly string[]> = [0, 1, 2
   (dishIdx) => [0, 1, 2, 3, 4].map((stateIdx) => `./assets/custom/food/food_${dishIdx}_s${stateIdx}.png`)
 );
 
+let preloadedBubbleArt = false;
+
+/**
+ * Eagerly fetches and decodes table bubble & HUD icons into memory so table
+ * status bubbles appear instantaneously with zero pop-in delay on mobile.
+ */
+export function preloadTableBubbleArt(): void {
+  if (preloadedBubbleArt || typeof window === 'undefined' || typeof Image === 'undefined') return;
+  preloadedBubbleArt = true;
+  const urls = [
+    CUSTOM_UI_ART.bubbleCloche,
+    CUSTOM_UI_ART.bubbleCooking,
+    CUSTOM_UI_ART.bubbleTapas,
+    CUSTOM_UI_ART.bubbleDessert,
+    CUSTOM_UI_ART.bubbleMenu,
+    CUSTOM_UI_ART.bubbleCamera,
+    CUSTOM_UI_ART.bubbleCritic,
+    CUSTOM_UI_ART.coin,
+    CUSTOM_UI_ART.heart,
+    CUSTOM_UI_ART.star,
+  ];
+  for (const url of urls) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    void img.decode?.().catch(() => {});
+  }
+}
+
 export interface GameArtIconProps {
   name: CustomUiArtKey;
   className?: string;

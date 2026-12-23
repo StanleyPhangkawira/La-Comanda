@@ -33,6 +33,7 @@ import {
   loadProgressState,
 } from '../utils/progressStorage';
 import { OstTrackInfo, soundFX } from '../utils/sound';
+import { preloadTableBubbleArt } from '../utils/customGameAssets';
 import { useShiftOutcomeMonitor } from './useShiftOutcomeMonitor';
 import { useShiftPlaytestActions } from './useShiftPlaytestActions';
 
@@ -102,7 +103,12 @@ interface UseShiftLifecycleParams {
   setCalmBellUsedThisShift: React.Dispatch<React.SetStateAction<boolean>>;
   isPracticeMode: boolean;
   setIsPracticeMode: React.Dispatch<React.SetStateAction<boolean>>;
-  runBlackTransition: (label: string, onMidpoint: () => void, showLoader?: boolean) => void;
+  runBlackTransition: (
+    label: string,
+    onMidpoint: () => void,
+    showLoader?: boolean,
+    waitForSceneReady?: boolean
+  ) => void;
 }
 
 export function useShiftLifecycle(params: UseShiftLifecycleParams) {
@@ -291,6 +297,7 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
         resolvedLevel: LevelConfig,
         resolvedProgress: PlayerProgressState
       ) => {
+        preloadTableBubbleArt();
         const runStart = () => executeStartWithResolvedCourse(resolvedLevel, resolvedProgress);
         if (withTransition) {
           const label =
@@ -302,7 +309,7 @@ export function useShiftLifecycle(params: UseShiftLifecycleParams) {
                 ? `Opening Recipe #${sessionToRun.step.stepNumber}...`
                 : 'Starting Almanac Drill...'
               : `Opening Shift ${resolvedLevel.levelNumber}...`);
-          runBlackTransition(label, runStart, true);
+          runBlackTransition(label, runStart, true, true);
         } else {
           runStart();
         }

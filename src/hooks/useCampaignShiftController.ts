@@ -53,7 +53,12 @@ export interface UseCampaignShiftControllerArgs {
   isMobileViewport: boolean;
   isMobileViewportRef: React.RefObject<boolean>;
   beforeNavigateRef: React.RefObject<() => void>;
-  runBlackTransition: (label: string, onMidpoint: () => void, showLoader?: boolean) => void;
+  runBlackTransition: (
+    label: string,
+    onMidpoint: () => void,
+    showLoader?: boolean,
+    waitForSceneReady?: boolean
+  ) => void;
   navigateWithTransition: (
     targetScreen: GameScreen,
     options?: { studyTab?: StudyHubTab; label?: string; showLoader?: boolean }

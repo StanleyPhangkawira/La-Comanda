@@ -253,7 +253,7 @@ export function useWorld1ThreeStage({
     const scene = sceneRef.current;
     if (!scene) return;
     lastAppliedContourKeyRef.current = floorGeometryKey;
-    return rebuildStageRoomAndArchProps({
+    const cleanup = rebuildStageRoomAndArchProps({
       scene,
       renderer: rendererRef.current,
       handles: handlesRef.current,
@@ -268,6 +268,19 @@ export function useWorld1ThreeStage({
       isExperimental,
       experimentalWorldMode,
     });
+    // Notify the loading screen once the rebuilt 3D restaurant has actually painted 2 WebGL frames
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        window.dispatchEvent(new CustomEvent('la-comanda-scene-ready'));
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      cleanup();
+    };
   }, [
     worldNumber,
     bonusThemeId,
