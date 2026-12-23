@@ -43,6 +43,26 @@ export function createCurvedBotanicalLeafGeo(length = 22, width = 12): THREE.Buf
   return geo;
 }
 
+const sharedWindowMatCache = new Map<string, THREE.Material>();
+
+function getSharedWindowSolidMat(
+  hex: string,
+  usePbr: boolean,
+  roughness = 0.58,
+  metalness = 0.14
+): THREE.Material {
+  const key = usePbr
+    ? `pbr|${hex.toLowerCase()}|${roughness.toFixed(2)}|${metalness.toFixed(2)}`
+    : `bas|${hex.toLowerCase()}`;
+  const existing = sharedWindowMatCache.get(key);
+  if (existing) return existing;
+  const m = usePbr
+    ? new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness })
+    : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
+  sharedWindowMatCache.set(key, m);
+  return m;
+}
+
 /**
  * Builds the 3D architectural geometry for a single Scenic Window in any of the 8 World
  * Window Styles (`café`, `arched`, `clockwork`, `stained`, `porthole`, `loft`, `greenhouse`,
@@ -69,13 +89,8 @@ export function buildScenicWindowContent3D(params: {
     geos.push(g);
     return g;
   };
-  const makeSolid = (hex: string, roughness = 0.58, metalness = 0.14) => {
-    const m = usePbr
-      ? new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness, metalness })
-      : new THREE.MeshBasicMaterial({ color: new THREE.Color(hex) });
-    ownedMats.push(m);
-    return m;
-  };
+  const makeSolid = (hex: string, roughness = 0.58, metalness = 0.14) =>
+    getSharedWindowSolidMat(hex, usePbr, roughness, metalness);
 
   const pbrPal = mats.stylizedPbr
     ? getWorldVisualDefinition(theme.id, mats.experimentalWorldMode ?? true).pbrPalette

@@ -174,14 +174,7 @@ export function buildServerWorker3D(
     false,
     true
   );
-  headGrp.add(
-    face.neutralGrp,
-    face.happyGrp,
-    face.angryGrp,
-    face.draggedGrp,
-    face.blinkGrp,
-    face.eatingGrp
-  );
+  headGrp.add(face.faceMesh);
 
   // Crisp chamfered voxel hair + high bangs + headband + stepped ponytail tailored to 25x24x18 head
   const topHair = new THREE.Mesh(pool.hairTopGeo, hairMat);

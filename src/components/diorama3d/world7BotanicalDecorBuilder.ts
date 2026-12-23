@@ -8,6 +8,10 @@ import {
   resolveDecorTier,
 } from './worlds36DecorShared';
 import { mountWorld7GlbProp } from './world7GlbLoader';
+import {
+  acquireCachedCanvasTexture,
+  loadCachedImageElement,
+} from './cache/pbrTextureCache';
 
 export interface World7BotanicalDecorHandle {
   update: (
@@ -20,43 +24,46 @@ export interface World7BotanicalDecorHandle {
 }
 
 function createBotanicalChalkboardTex(title: string, items: string[]): THREE.CanvasTexture {
-  const w = 180;
-  const h = 280;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#18241C';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#6E4726';
-    ctx.lineWidth = 12;
-    ctx.strokeRect(6, 6, w - 12, h - 12);
-    ctx.strokeStyle = '#D4A853';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(15, 15, w - 30, h - 30);
+  const key = `w7_chalkboard|${title}|${items.join('|')}`;
+  return acquireCachedCanvasTexture(key, () => {
+    const w = 180;
+    const h = 280;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#18241C';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#6E4726';
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, w - 12, h - 12);
+      ctx.strokeStyle = '#D4A853';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(15, 15, w - 30, h - 30);
 
-    ctx.fillStyle = '#F6E8C3';
-    ctx.font = 'bold 22px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(title, w * 0.5, 48);
+      ctx.fillStyle = '#F6E8C3';
+      ctx.font = 'bold 22px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, w * 0.5, 48);
 
-    ctx.strokeStyle = 'rgba(212, 168, 83, 0.65)';
-    ctx.beginPath();
-    ctx.moveTo(28, 60);
-    ctx.lineTo(w - 28, 60);
-    ctx.stroke();
+      ctx.strokeStyle = 'rgba(212, 168, 83, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(28, 60);
+      ctx.lineTo(w - 28, 60);
+      ctx.stroke();
 
-    ctx.fillStyle = 'rgba(241, 248, 238, 0.88)';
-    ctx.font = '14px Georgia, serif';
-    items.forEach((line, idx) => {
-      ctx.fillText(line, w * 0.5, 92 + idx * 28);
-    });
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+      ctx.fillStyle = 'rgba(241, 248, 238, 0.88)';
+      ctx.font = '14px Georgia, serif';
+      items.forEach((line, idx) => {
+        ctx.fillText(line, w * 0.5, 92 + idx * 28);
+      });
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  });
 }
 
 function createFramedBotanicalArtTex(
@@ -64,38 +71,36 @@ function createFramedBotanicalArtTex(
   accentHex: string,
   isDisposed: () => boolean
 ): THREE.CanvasTexture {
-  const w = 256;
-  const h = 340;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#F4EBDA';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#C9B796';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(14, 14, w - 28, h - 28);
-    ctx.fillStyle = accentHex;
-    ctx.beginPath();
-    ctx.ellipse(w * 0.5, h * 0.48, 56, 86, -0.18, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
+  return acquireCachedCanvasTexture(`w7_art|${imageUrl}|${accentHex}`, () => {
+    const w = 256;
+    const h = 340;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#F4EBDA';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#C9B796';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
+      ctx.fillStyle = accentHex;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.48, 56, 86, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
 
-  if (typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (isDisposed() || !ctx) return;
+    void loadCachedImageElement(imageUrl).then((img) => {
+      if (!img || !ctx) return;
       ctx.drawImage(img, 0, 0, w, h);
       tex.needsUpdate = true;
-    };
-    img.src = imageUrl;
-  }
-  return tex;
+    });
+    void isDisposed;
+    return tex;
+  });
 }
 
 /**
@@ -193,256 +198,255 @@ export function buildWorld7BotanicalDecor(params: {
   t0Root.add(boardFace);
 
   // =========================================================================
-  // TIER 1 (Cozy — x6): Apothecary Herb/Tea Shelf + Back-Left Corner Urn
+  // TIER 1 (Cozy — x6): Apothecary Herb/Tea Shelf + Back-Left Corner Urn (Lazy)
   // =========================================================================
-  const t1Root = tiered.roots[1];
-  const t1Static = tiered.statics[1];
+  tiered.setLazyTierBuilder(1, () => {
+    const t1Root = tiered.roots[1];
+    const t1Static = tiered.statics[1];
 
-  mountWorld7GlbProp(
-    {
-      id: 'botanical_planter',
-      parent: t1Root,
-      position: [leftX + 36, 0, backZ + 36],
-      targetHeight: 82,
-      rotationY: 0.7,
-      contactShadow: { radiusX: 36 },
-    },
-    isDisposed
-  );
+    mountWorld7GlbProp(
+      {
+        id: 'botanical_planter',
+        parent: t1Root,
+        position: [leftX + 36, 0, backZ + 36],
+        targetHeight: 82,
+        rotationY: 0.7,
+        contactShadow: { radiusX: 36 },
+      },
+      isDisposed
+    );
 
-  buildStockedShelfUnit({
-    parent: t1Static,
-    tracker,
-    width: 96,
-    height: 102,
-    depth: 18,
-    shelves: 3,
-    woodMat: warmOakMat,
-    accentMat: brassMat,
-    bottleMats,
-    jarMats,
-    plateMat: creamCeramicMat,
-    mode: 'mixed',
-    position: [rightX - 12, 86, backZ + roomD * 0.25],
-    rotationY: -Math.PI * 0.5,
+    buildStockedShelfUnit({
+      parent: t1Static,
+      tracker,
+      width: 96,
+      height: 102,
+      depth: 18,
+      shelves: 3,
+      woodMat: warmOakMat,
+      accentMat: brassMat,
+      bottleMats,
+      jarMats,
+      plateMat: creamCeramicMat,
+      mode: 'mixed',
+      position: [rightX - 12, 86, backZ + roomD * 0.25],
+      rotationY: -Math.PI * 0.5,
+    });
   });
 
   // =========================================================================
   // TIER 2 (Bustling — x11): Framed Vintage Botanical Illustration Plates
-  //                          + Ornate Carved Right-Wall Specials Chalkboard
+  //                          + Ornate Carved Right-Wall Specials Chalkboard (Lazy)
   // =========================================================================
-  const t2Root = tiered.roots[2];
-  const t2Static = tiered.statics[2];
+  tiered.setLazyTierBuilder(2, () => {
+    const t2Root = tiered.roots[2];
+    const t2Static = tiered.statics[2];
 
-  const artTex1 = tracker.trackTex(
-    createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_1.jpg', '#3E7B4F', isDisposed)
-  );
-  const artTex2 = tracker.trackTex(
-    createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_2.jpg', '#9E7B3A', isDisposed)
-  );
-  const artMat1 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex1 }));
-  const artMat2 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex2 }));
-
-  const addBotanicalFrame = (
-    x: number,
-    y: number,
-    z: number,
-    rotY: number,
-    artMat: THREE.Material
-  ) => {
-    const fw = 92;
-    const fh = 122;
-    const frameMesh = new THREE.Mesh(
-      tracker.trackGeo(new THREE.BoxGeometry(fw + 12, fh + 12, 7)),
-      warmOakMat
+    const artTex1 = tracker.trackTex(
+      createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_1.jpg', '#3E7B4F', isDisposed)
     );
-    frameMesh.position.set(x, y, z);
-    frameMesh.rotation.y = rotY;
-    t2Static.add(frameMesh);
+    const artTex2 = tracker.trackTex(
+      createFramedBotanicalArtTex('./assets/worlds/w7/w7_art_botanical_2.jpg', '#9E7B3A', isDisposed)
+    );
+    const artMat1 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex1 }));
+    const artMat2 = tracker.trackMat(new THREE.MeshBasicMaterial({ map: artTex2 }));
 
-    const artPlane = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(fw, fh)), artMat);
-    const nx = Math.sin(rotY) * 4.2;
-    const nz = Math.cos(rotY) * 4.2;
-    artPlane.position.set(x + nx, y, z + nz);
-    artPlane.rotation.y = rotY;
-    t2Root.add(artPlane);
-  };
+    const addBotanicalFrame = (
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      artMat: THREE.Material
+    ) => {
+      const fw = 92;
+      const fh = 122;
+      const frameMesh = new THREE.Mesh(
+        tracker.trackGeo(new THREE.BoxGeometry(fw + 12, fh + 12, 7)),
+        warmOakMat
+      );
+      frameMesh.position.set(x, y, z);
+      frameMesh.rotation.y = rotY;
+      t2Static.add(frameMesh);
 
-  addBotanicalFrame(leftX + 5, 198, backZ + roomD * 0.28, Math.PI * 0.5, artMat1);
-  addBotanicalFrame(leftX + 5, 198, backZ + roomD * 0.64, Math.PI * 0.5, artMat2);
-  addBotanicalFrame(rightX - 5, 198, backZ + roomD * 0.44, -Math.PI * 0.5, artMat2);
+      const artPlane = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(fw, fh)), artMat);
+      const nx = Math.sin(rotY) * 4.2;
+      const nz = Math.cos(rotY) * 4.2;
+      artPlane.position.set(x + nx, y, z + nz);
+      artPlane.rotation.y = rotY;
+      t2Root.add(artPlane);
+    };
 
-  // Ornate dark-wood Specials chalkboard on right conservatory wall
-  const specialsTex = tracker.trackTex(
-    createBotanicalChalkboardTex('ESPECIALES', [
-      'Te de Jazmin',
-      'Sopa de Calabaza',
-      'Risotto de Setas',
-      'Sorbete de Rosas',
-      'Miel de Azahar',
-    ])
-  );
-  const specialsMat = tracker.trackMat(new THREE.MeshBasicMaterial({ map: specialsTex }));
-  const specialsFrame = new THREE.Mesh(
-    tracker.trackGeo(new THREE.BoxGeometry(102, 134, 8)),
-    darkWoodMat
-  );
-  specialsFrame.position.set(rightX - 5, 186, backZ + roomD * 0.72);
-  specialsFrame.rotation.y = -Math.PI * 0.5;
-  t2Static.add(specialsFrame);
+    addBotanicalFrame(leftX + 5, 198, backZ + roomD * 0.28, Math.PI * 0.5, artMat1);
+    addBotanicalFrame(leftX + 5, 198, backZ + roomD * 0.64, Math.PI * 0.5, artMat2);
+    addBotanicalFrame(rightX - 5, 198, backZ + roomD * 0.44, -Math.PI * 0.5, artMat2);
 
-  const specialsFace = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(90, 120)), specialsMat);
-  specialsFace.position.set(rightX - 9.6, 186, backZ + roomD * 0.72);
-  specialsFace.rotation.y = -Math.PI * 0.5;
-  t2Root.add(specialsFace);
+    const specialsTex = tracker.trackTex(
+      createBotanicalChalkboardTex('ESPECIALES', [
+        'Te de Jazmin',
+        'Sopa de Calabaza',
+        'Risotto de Setas',
+        'Sorbete de Rosas',
+        'Miel de Azahar',
+      ])
+    );
+    const specialsMat = tracker.trackMat(new THREE.MeshBasicMaterial({ map: specialsTex }));
+    const specialsFrame = new THREE.Mesh(
+      tracker.trackGeo(new THREE.BoxGeometry(102, 134, 8)),
+      darkWoodMat
+    );
+    specialsFrame.position.set(rightX - 5, 186, backZ + roomD * 0.72);
+    specialsFrame.rotation.y = -Math.PI * 0.5;
+    t2Static.add(specialsFrame);
+
+    const specialsFace = new THREE.Mesh(tracker.trackGeo(new THREE.PlaneGeometry(90, 120)), specialsMat);
+    specialsFace.position.set(rightX - 9.6, 186, backZ + roomD * 0.72);
+    specialsFace.rotation.y = -Math.PI * 0.5;
+    t2Root.add(specialsFace);
+  });
 
   // =========================================================================
-  // TIER 3 (Grand Focal — x17): Expanded Outer Conservatory Bay Props
-  //    (ONLY placed in the expanded outer perimeter well clear of the waiting
-  //     queue & gameplay paths — zero customer line obstruction!)
+  // TIER 3 (Grand Focal — x17): Expanded Outer Conservatory Bay Props (Lazy)
   // =========================================================================
-  const t3Root = tiered.roots[3];
-  const t3Static = tiered.statics[3];
-  const isShellExpanded = roomW > 1540;
+  tiered.setLazyTierBuilder(3, () => {
+    const t3Root = tiered.roots[3];
+    const t3Static = tiered.statics[3];
+    const isShellExpanded = roomW > 1540;
 
-  if (isShellExpanded) {
-    // Placed in the far-left expanded conservatory alcove (>130px clear of waiting queue)
-    mountWorld7GlbProp(
-      {
-        id: 'fountain',
-        parent: t3Root,
-        position: [leftX + 54, 0, backZ + 68],
-        targetHeight: 108,
-        contactShadow: { radiusX: 54 },
-        onLoaded: (inst) => {
-          inst.traverse((obj) => {
-            if (obj instanceof THREE.Mesh && obj.name.toLowerCase().includes('water')) {
-              fountainWaterMesh = obj;
-            }
-          });
+    if (isShellExpanded) {
+      mountWorld7GlbProp(
+        {
+          id: 'fountain',
+          parent: t3Root,
+          position: [leftX + 54, 0, backZ + 68],
+          targetHeight: 108,
+          contactShadow: { radiusX: 54 },
+          onLoaded: (inst) => {
+            inst.traverse((obj) => {
+              if (obj instanceof THREE.Mesh && obj.name.toLowerCase().includes('water')) {
+                fountainWaterMesh = obj;
+              }
+            });
+          },
         },
-      },
-      isDisposed
-    );
+        isDisposed
+      );
 
-    // Wrought-iron sage-cushioned bench tucked flush against the expanded outer left wall
-    mountWorld7GlbProp(
-      {
-        id: 'garden_bench',
-        parent: t3Root,
-        position: [leftX + 34, 0, frontZ - 142],
-        targetHeight: 70,
-        rotationY: Math.PI * 0.5,
-        contactShadow: { radiusX: 32, radiusZ: 56 },
-      },
-      isDisposed
-    );
-  }
-
-  // Lush trailing ivy garlands hugging the upper left, back, and right conservatory eaves
-  buildWallVineCluster({
-    parent: t3Static,
-    tracker,
-    x: leftX + 12,
-    y: wallH - 110,
-    z: backZ + roomD * 0.5,
-    length: roomD * 0.76,
-    axis: 'z',
-    leafDarkMat,
-    leafLightMat,
-    bloomMat: bloomRoseMat,
-    nodes: 14,
-  });
-  buildWallVineCluster({
-    parent: t3Static,
-    tracker,
-    x: rightX - 12,
-    y: wallH - 110,
-    z: backZ + roomD * 0.5,
-    length: roomD * 0.72,
-    axis: 'z',
-    leafDarkMat,
-    leafLightMat,
-    bloomMat: bloomRoseMat,
-    nodes: 13,
-  });
-  buildWallVineCluster({
-    parent: t3Static,
-    tracker,
-    x: leftX + roomW * 0.42,
-    y: wallH - 96,
-    z: backZ + 14,
-    length: roomW * 0.68,
-    axis: 'x',
-    leafDarkMat,
-    leafLightMat,
-    bloomMat: bloomRoseMat,
-    nodes: 15,
-  });
-
-  // =========================================================================
-  // TIER 4 (Master Showcase — x23): 4 Blender Hanging Fern Baskets + Twinkling
-  //                                 Golden Fairy-Light String Garlands
-  // =========================================================================
-  const t4Root = tiered.roots[4];
-  const t4Static = tiered.statics[4];
-
-  const basketSpots: Array<[number, number, number]> = [
-    [leftX + roomW * 0.295, wallH - 196, backZ + 36],
-    [leftX + roomW * 0.545, wallH - 196, backZ + 36],
-    [leftX + 36, wallH - 208, backZ + roomD * 0.36],
-    [rightX - 36, wallH - 208, backZ + roomD * 0.54],
-  ];
-  basketSpots.forEach(([bx, by, bz], idx) => {
-    mountWorld7GlbProp(
-      {
-        id: 'hanging_basket',
-        parent: t4Root,
-        position: [bx, by, bz],
-        targetHeight: 82,
-        rotationY: idx * 0.9,
-      },
-      isDisposed
-    );
-  });
-
-  // Twinkling warm golden fairy lights draped along the upper perimeter eaves (open center!)
-  // Share 4 staggered-phase materials across all 32 bulbs so mergeAllStatics batches them into 4 draw calls.
-  const bulbGeo = tracker.trackGeo(new THREE.SphereGeometry(3.4, 7, 6));
-  for (let p = 0; p < 4; p++) {
-    fairyBulbMats.push(tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef08a })));
-  }
-  let bulbIdx = 0;
-  const addFairyStrand = (
-    count: number,
-    posFn: (t: number) => [number, number, number]
-  ) => {
-    for (let i = 0; i < count; i++) {
-      const t = (i + 0.5) / count;
-      const [fx, fy, fz] = posFn(t);
-      const bMat = fairyBulbMats[bulbIdx % fairyBulbMats.length];
-      bulbIdx += 1;
-      const bulb = new THREE.Mesh(bulbGeo, bMat);
-      bulb.position.set(fx, fy, fz);
-      t4Static.add(bulb);
+      mountWorld7GlbProp(
+        {
+          id: 'garden_bench',
+          parent: t3Root,
+          position: [leftX + 34, 0, frontZ - 142],
+          targetHeight: 70,
+          rotationY: Math.PI * 0.5,
+          contactShadow: { radiusX: 32, radiusZ: 56 },
+        },
+        isDisposed
+      );
     }
-  };
 
-  addFairyStrand(14, (t) => [
-    leftX + 36 + t * (roomW - 72),
-    wallH - 114 - Math.abs(Math.sin(t * Math.PI * 4)) * 12,
-    backZ + 22,
-  ]);
-  addFairyStrand(9, (t) => [
-    leftX + 20,
-    wallH - 122 - Math.abs(Math.sin(t * Math.PI * 3)) * 10,
-    backZ + 44 + t * (roomD - 92),
-  ]);
-  addFairyStrand(9, (t) => [
-    rightX - 20,
-    wallH - 122 - Math.abs(Math.sin(t * Math.PI * 3)) * 10,
-    backZ + 44 + t * (roomD - 92),
-  ]);
+    buildWallVineCluster({
+      parent: t3Static,
+      tracker,
+      x: leftX + 12,
+      y: wallH - 110,
+      z: backZ + roomD * 0.5,
+      length: roomD * 0.76,
+      axis: 'z',
+      leafDarkMat,
+      leafLightMat,
+      bloomMat: bloomRoseMat,
+      nodes: 14,
+    });
+    buildWallVineCluster({
+      parent: t3Static,
+      tracker,
+      x: rightX - 12,
+      y: wallH - 110,
+      z: backZ + roomD * 0.5,
+      length: roomD * 0.72,
+      axis: 'z',
+      leafDarkMat,
+      leafLightMat,
+      bloomMat: bloomRoseMat,
+      nodes: 13,
+    });
+    buildWallVineCluster({
+      parent: t3Static,
+      tracker,
+      x: leftX + roomW * 0.42,
+      y: wallH - 96,
+      z: backZ + 14,
+      length: roomW * 0.68,
+      axis: 'x',
+      leafDarkMat,
+      leafLightMat,
+      bloomMat: bloomRoseMat,
+      nodes: 15,
+    });
+  });
+
+  // =========================================================================
+  // TIER 4 (Master Showcase — x23): Hanging Fern Baskets + Fairy Lights (Lazy)
+  // =========================================================================
+  tiered.setLazyTierBuilder(4, () => {
+    const t4Root = tiered.roots[4];
+    const t4Static = tiered.statics[4];
+
+    const basketSpots: Array<[number, number, number]> = [
+      [leftX + roomW * 0.295, wallH - 196, backZ + 36],
+      [leftX + roomW * 0.545, wallH - 196, backZ + 36],
+      [leftX + 36, wallH - 208, backZ + roomD * 0.36],
+      [rightX - 36, wallH - 208, backZ + roomD * 0.54],
+    ];
+    basketSpots.forEach(([bx, by, bz], idx) => {
+      mountWorld7GlbProp(
+        {
+          id: 'hanging_basket',
+          parent: t4Root,
+          position: [bx, by, bz],
+          targetHeight: 82,
+          rotationY: idx * 0.9,
+        },
+        isDisposed
+      );
+    });
+
+    const bulbGeo = tracker.trackGeo(new THREE.SphereGeometry(3.4, 7, 6));
+    for (let p = 0; p < 4; p++) {
+      fairyBulbMats.push(tracker.trackMat(new THREE.MeshBasicMaterial({ color: 0xfef08a })));
+    }
+    let bulbIdx = 0;
+    const addFairyStrand = (
+      count: number,
+      posFn: (t: number) => [number, number, number]
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) / count;
+        const [fx, fy, fz] = posFn(t);
+        const bMat = fairyBulbMats[bulbIdx % fairyBulbMats.length];
+        bulbIdx += 1;
+        const bulb = new THREE.Mesh(bulbGeo, bMat);
+        bulb.position.set(fx, fy, fz);
+        t4Static.add(bulb);
+      }
+    };
+
+    addFairyStrand(14, (t) => [
+      leftX + 36 + t * (roomW - 72),
+      wallH - 114 - Math.abs(Math.sin(t * Math.PI * 4)) * 12,
+      backZ + 22,
+    ]);
+    addFairyStrand(9, (t) => [
+      leftX + 20,
+      wallH - 122 - Math.abs(Math.sin(t * Math.PI * 3)) * 10,
+      backZ + 44 + t * (roomD - 92),
+    ]);
+    addFairyStrand(9, (t) => [
+      rightX - 20,
+      wallH - 122 - Math.abs(Math.sin(t * Math.PI * 3)) * 10,
+      backZ + 44 + t * (roomD - 92),
+    ]);
+  });
 
   tiered.mergeAllStatics(tracker.trackGeo);
 

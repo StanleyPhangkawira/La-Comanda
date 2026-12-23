@@ -10,6 +10,8 @@ import {
   createRoundedBlockGeo,
   World1UnlitMaterialPool,
 } from './world1LightingAndMats';
+import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import { acquireCachedCanvasTexture } from './cache/pbrTextureCache';
 
 export interface World11PatioSyncState {
   hasIndoorPatio: boolean;
@@ -134,7 +136,7 @@ export function buildWorld11PatioAndAwning3D(
   const indoorDepth = EXPANDED_BOT_Y - WORLD11_PATIO_DIVIDER_Y;
   const indoorCenterY = WORLD11_PATIO_DIVIDER_Y + indoorDepth * 0.5;
   const [inWx, , inWz] = canonToWorld3D(PATIO_CENTER_X, indoorCenterY, 0);
-  const parquetTex = createIndoorWoodParquetTexture();
+  const parquetTex = acquireCachedCanvasTexture('w11_indoor_parquet_v1', createIndoorWoodParquetTexture);
   ownedTexs.push(parquetTex);
   const indoorFloorMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -176,6 +178,7 @@ export function buildWorld11PatioAndAwning3D(
   const bushGeo = trackGeo(new THREE.SphereGeometry(10.5, 10, 8));
   const bloomGeo = trackGeo(new THREE.SphereGeometry(5.5, 8, 6));
 
+  const dividerStaticGrp = new THREE.Group();
   WORLD11_PATIO_DIVIDER_OBSTACLES.forEach((obs) => {
     const segW = obs.right - obs.left;
     const segCxCanon = (obs.left + obs.right) * 0.5;
@@ -184,7 +187,6 @@ export function buildWorld11PatioAndAwning3D(
     const segGrp = new THREE.Group();
     segGrp.position.set(sx, 0, sz);
 
-    // Lower white wainscot dado wall
     const dado = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(segW, 46, 14)),
       whiteTrimMat
@@ -192,7 +194,6 @@ export function buildWorld11PatioAndAwning3D(
     dado.position.y = 23;
     segGrp.add(dado);
 
-    // Navy wainscoting sill & plinth
     const sill = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(segW + 4, 5, 18)),
       navyFrameMat
@@ -200,7 +201,6 @@ export function buildWorld11PatioAndAwning3D(
     sill.position.y = 48;
     segGrp.add(sill);
 
-    // Translucent sunlit conservatory glass pane (y = 50..148)
     const glass = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(segW - 14, 98)),
       glassMat
@@ -208,7 +208,6 @@ export function buildWorld11PatioAndAwning3D(
     glass.position.y = 99;
     segGrp.add(glass);
 
-    // Left, center, and right vertical coastal timber mullions
     const postGeo = trackGeo(new THREE.BoxGeometry(9, 152, 16));
     const postL = new THREE.Mesh(postGeo, whiteTrimMat);
     postL.position.set(-segW * 0.5 + 4.5, 76, 0);
@@ -224,7 +223,6 @@ export function buildWorld11PatioAndAwning3D(
     midMullion.position.set(0, 99, 0);
     segGrp.add(midMullion);
 
-    // Decorative coastal potted hydrangea centered on patio face of wider panels (stays within obstacle)
     if (segW >= 140) {
       const pot = new THREE.Mesh(potGeo, potMat);
       pot.position.set(0, 7, -11);
@@ -237,8 +235,10 @@ export function buildWorld11PatioAndAwning3D(
       segGrp.add(bloom);
     }
 
-    group.add(segGrp);
+    dividerStaticGrp.add(segGrp);
   });
+  mergeStaticMeshesByMaterial(dividerStaticGrp, trackGeo);
+  group.add(dividerStaticGrp);
 
   // Overhead continuous conservatory beam spanning all 4 walkable French-door archways
   const headerBeam = new THREE.Mesh(
@@ -303,7 +303,7 @@ export function buildWorld11PatioAndAwning3D(
   group.add(crankRoot);
 
   // 4. Retractable Navy & White Striped 3D Harbor Awning (extends backwards over patio y = 295 -> 44)
-  const awningTex = createHarborAwningStripeTexture();
+  const awningTex = acquireCachedCanvasTexture('w11_harbor_awning_v1', createHarborAwningStripeTexture);
   ownedTexs.push(awningTex);
   const awningCanopyMat = trackMat(
     new THREE.MeshBasicMaterial({
@@ -366,7 +366,7 @@ export function buildWorld11PatioAndAwning3D(
   sunburstGroup.visible = false;
   group.add(sunburstGroup);
 
-  const rainGroup = new THREE.Group();
+  const RAIN_COUNT = 56;
   const rainMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: '#BAE6FD',
@@ -376,25 +376,28 @@ export function buildWorld11PatioAndAwning3D(
     })
   );
   const rainDropGeo = trackGeo(new THREE.BoxGeometry(2.4, 34, 2.4));
-  const rainDrops: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; phase: number; speed: number }> = [];
-  for (let i = 0; i < 56; i++) {
+  const rainInstanced = new THREE.InstancedMesh(rainDropGeo, rainMat, RAIN_COUNT);
+  rainInstanced.frustumCulled = false;
+  rainInstanced.visible = false;
+  const rainDummy = new THREE.Object3D();
+  rainDummy.rotation.z = 0.22;
+  const rainDrops: Array<{ baseX: number; baseZ: number; phase: number; speed: number }> = [];
+  for (let i = 0; i < RAIN_COUNT; i++) {
     const rx = EXPANDED_LEFT_X + 36 + ((i * 97) % (PATIO_WIDTH - 72));
     const ry = 28 + ((i * 61) % 248);
     const [wx, , wz] = canonToWorld3D(rx, ry, 0);
-    const drop = new THREE.Mesh(rainDropGeo, rainMat);
-    drop.rotation.z = 0.22;
-    drop.position.set(wx, 120, wz);
-    rainGroup.add(drop);
+    rainDummy.position.set(wx, 120, wz);
+    rainDummy.updateMatrix();
+    rainInstanced.setMatrixAt(i, rainDummy.matrix);
     rainDrops.push({
-      mesh: drop,
       baseX: wx,
       baseZ: wz,
       phase: (i * 0.19) % 1,
       speed: 1.55 + (i % 4) * 0.22,
     });
   }
-  rainGroup.visible = false;
-  group.add(rainGroup);
+  rainInstanced.instanceMatrix.needsUpdate = true;
+  group.add(rainInstanced);
 
   let currentExtend = 0.12;
   let lastElapsed = 0;
@@ -437,9 +440,9 @@ export function buildWorld11PatioAndAwning3D(
       sunburstGroup.position.x = Math.sin(state.elapsedSec * 0.7) * 14;
     }
 
-    // Diagonal rain streaks (drop to floor when uncovered; clip above canopy when shaded!)
+    // Diagonal rain streaks (1 InstancedMesh draw call instead of 56)
     const isRaining = state.patioWeather === 'RAIN';
-    rainGroup.visible = isRaining;
+    rainInstanced.visible = isRaining;
     if (isRaining) {
       const floorMinY = currentExtend > 0.65 ? 168 : 16;
       const spanY = 300 - floorMinY;
@@ -448,8 +451,11 @@ export function buildWorld11PatioAndAwning3D(
         const t = (d.phase + state.elapsedSec * d.speed) % 1;
         const y = 300 - t * spanY;
         const driftX = (t - 0.5) * 44;
-        d.mesh.position.set(d.baseX - driftX, y, d.baseZ);
+        rainDummy.position.set(d.baseX - driftX, y, d.baseZ);
+        rainDummy.updateMatrix();
+        rainInstanced.setMatrixAt(i, rainDummy.matrix);
       }
+      rainInstanced.instanceMatrix.needsUpdate = true;
     }
   };
 

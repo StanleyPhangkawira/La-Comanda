@@ -8,6 +8,10 @@ import {
   smoothstep,
   StylizedPbrTextureSet,
 } from './world1StylizedPbrMaps';
+import {
+  acquireCachedPbrSet,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 /** Draws a single ornate Andalusian cobalt-and-saffron azulejo star/floral tile inside (x, y, s, s). */
 function drawAzulejoTile(
@@ -110,66 +114,65 @@ function getCachedStuccoWallFields(): CachedBytes {
  * wainscot along the lower wall (calibrated to seamless 280x560 wall strips).
  */
 export function createAndaluzStuccoWallPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
-  const w = 256;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // 1. Bright warm sunlit ivory-whitewashed lime plaster upper wall
-    const grad = ctx.createLinearGradient(0, 0, 0, h * 0.82);
-    grad.addColorStop(0, '#FFFDF8');
-    grad.addColorStop(0.65, '#FBF6EE');
-    grad.addColorStop(1, '#F1E8DA');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedPbrSet(`w2_stucco_wall|${aniso}`, () => {
+    const w = 256;
+    const h = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, h * 0.82);
+      grad.addColorStop(0, '#FFFDF8');
+      grad.addColorStop(0.65, '#FBF6EE');
+      grad.addColorStop(1, '#F1E8DA');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
 
-    // Subtle hand-troweled lime plaster mottling
-    for (let i = 0; i < 160; i++) {
-      const px = hash2(i * 3.7, 1.3) * w;
-      const py = hash2(i * 5.1, 2.7) * (h * 0.8);
-      const r = 10 + hash2(i * 7.3, 4.1) * 24;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 254, 250, 0.24)' : 'rgba(214, 196, 174, 0.11)';
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // 2. Compact 2-row glazed cobalt-and-saffron azulejo dado baseboard along bottom 18%
-    const dadoY = Math.round(h * 0.82);
-    const tileS = 48; // crisp 2-row azulejo baseboard matching reference scale
-    for (let ty = dadoY; ty < h; ty += tileS) {
-      for (let tx = 0; tx < w; tx += tileS) {
-        drawAzulejoTile(ctx, tx, ty, tileS);
+      for (let i = 0; i < 160; i++) {
+        const px = hash2(i * 3.7, 1.3) * w;
+        const py = hash2(i * 5.1, 2.7) * (h * 0.8);
+        const r = 10 + hash2(i * 7.3, 4.1) * 24;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 254, 250, 0.24)' : 'rgba(214, 196, 174, 0.11)';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
       }
+
+      const dadoY = Math.round(h * 0.82);
+      const tileS = 48;
+      for (let ty = dadoY; ty < h; ty += tileS) {
+        for (let tx = 0; tx < w; tx += tileS) {
+          drawAzulejoTile(ctx, tx, ty, tileS);
+        }
+      }
+
+      ctx.fillStyle = '#1E4E9C';
+      ctx.fillRect(0, dadoY - 7, w, 8);
+      ctx.fillStyle = '#E5A93B';
+      ctx.fillRect(0, dadoY - 9, w, 2);
+      ctx.fillStyle = 'rgba(42, 24, 14, 0.14)';
+      ctx.fillRect(0, dadoY + 1, w, 3);
     }
 
-    // Crisp solid cobalt ceramic cap rail + warm gold hairline
-    ctx.fillStyle = '#1E4E9C';
-    ctx.fillRect(0, dadoY - 7, w, 8);
-    ctx.fillStyle = '#E5A93B';
-    ctx.fillRect(0, dadoY - 9, w, 2);
-    ctx.fillStyle = 'rgba(42, 24, 14, 0.14)';
-    ctx.fillRect(0, dadoY + 1, w, 3);
-  }
+    const cached = getCachedStuccoWallFields();
+    const map = configureColorTex(canvas, true, aniso);
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, false, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, false, aniso);
 
-  const cached = getCachedStuccoWallFields();
-  const map = configureColorTex(canvas, true, maxAnisotropy);
-  map.wrapT = THREE.ClampToEdgeWrapping;
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, false, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, false, maxAnisotropy);
-
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
 
 let cachedPaverFields: CachedBytes | null = null;
@@ -212,75 +215,76 @@ export function createAndaluzTerracottaFloorPbrMaps(
   maxAnisotropy = 8,
   isFloorUpgraded = false
 ): StylizedPbrTextureSet {
-  const size = 512;
-  const cells = 4;
-  const tile = size / cells;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#EAD5BC'; // warm sandy mortar grout
-    ctx.fillRect(0, 0, size, size);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedPbrSet(`w2_terracotta_floor|${isFloorUpgraded ? 1 : 0}|${aniso}`, () => {
+    const size = 512;
+    const cells = 4;
+    const tile = size / cells;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#EAD5BC';
+      ctx.fillRect(0, 0, size, size);
 
-    const clayShades = ['#DC8756', '#D37B4A', '#E29262', '#C97040', '#D98250'];
-    for (let r = 0; r < cells; r++) {
-      for (let c = 0; c < cells; c++) {
-        const x = c * tile;
-        const y = r * tile;
-        const shadeA = clayShades[Math.floor(hash2(c * 3.3, r * 5.7) * clayShades.length)];
-        const shadeB = clayShades[Math.floor(hash2(c * 7.1 + 1, r * 2.9) * clayShades.length)];
-        const g = ctx.createLinearGradient(x, y, x + tile, y + tile);
-        g.addColorStop(0, shadeA);
-        g.addColorStop(1, shadeB);
-        ctx.fillStyle = g;
-        ctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
+      const clayShades = ['#DC8756', '#D37B4A', '#E29262', '#C97040', '#D98250'];
+      for (let r = 0; r < cells; r++) {
+        for (let c = 0; c < cells; c++) {
+          const x = c * tile;
+          const y = r * tile;
+          const shadeA = clayShades[Math.floor(hash2(c * 3.3, r * 5.7) * clayShades.length)];
+          const shadeB = clayShades[Math.floor(hash2(c * 7.1 + 1, r * 2.9) * clayShades.length)];
+          const g = ctx.createLinearGradient(x, y, x + tile, y + tile);
+          g.addColorStop(0, shadeA);
+          g.addColorStop(1, shadeB);
+          ctx.fillStyle = g;
+          ctx.fillRect(x + 3, y + 3, tile - 6, tile - 6);
 
-        // Sunlit top-left clay bevel highlight
-        ctx.fillStyle = 'rgba(255, 240, 220, 0.22)';
-        ctx.fillRect(x + 4, y + 4, tile - 8, 3);
-        ctx.fillRect(x + 4, y + 4, 3, tile - 8);
-        ctx.fillStyle = 'rgba(110, 46, 18, 0.14)';
-        ctx.fillRect(x + 4, y + tile - 7, tile - 8, 3);
-        ctx.fillRect(x + tile - 7, y + 4, 3, tile - 8);
+          ctx.fillStyle = 'rgba(255, 240, 220, 0.22)';
+          ctx.fillRect(x + 4, y + 4, tile - 8, 3);
+          ctx.fillRect(x + 4, y + 4, 3, tile - 8);
+          ctx.fillStyle = 'rgba(110, 46, 18, 0.14)';
+          ctx.fillRect(x + 4, y + tile - 7, tile - 8, 3);
+          ctx.fillRect(x + tile - 7, y + 4, 3, tile - 8);
+        }
       }
-    }
 
-    if (isFloorUpgraded) {
-      // Glazed cobalt-and-saffron azulejo cabochon diamonds at paver intersections
-      const diaR = tile * 0.16;
-      for (let r = 0; r <= cells; r++) {
-        for (let c = 0; c <= cells; c++) {
-          ctx.save();
-          ctx.translate(c * tile, r * tile);
-          ctx.rotate(Math.PI / 4);
-          ctx.fillStyle = '#FAF5EA';
-          ctx.fillRect(-diaR, -diaR, diaR * 2, diaR * 2);
-          ctx.fillStyle = '#1E4E9C';
-          ctx.fillRect(-diaR * 0.72, -diaR * 0.72, diaR * 1.44, diaR * 1.44);
-          ctx.fillStyle = '#E5A93B';
-          ctx.fillRect(-diaR * 0.34, -diaR * 0.34, diaR * 0.68, diaR * 0.68);
-          ctx.restore();
+      if (isFloorUpgraded) {
+        const diaR = tile * 0.16;
+        for (let r = 0; r <= cells; r++) {
+          for (let c = 0; c <= cells; c++) {
+            ctx.save();
+            ctx.translate(c * tile, r * tile);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = '#FAF5EA';
+            ctx.fillRect(-diaR, -diaR, diaR * 2, diaR * 2);
+            ctx.fillStyle = '#1E4E9C';
+            ctx.fillRect(-diaR * 0.72, -diaR * 0.72, diaR * 1.44, diaR * 1.44);
+            ctx.fillStyle = '#E5A93B';
+            ctx.fillRect(-diaR * 0.34, -diaR * 0.34, diaR * 0.68, diaR * 0.68);
+            ctx.restore();
+          }
         }
       }
     }
-  }
 
-  const cached = getCachedPaverFields();
-  const map = configureColorTex(canvas, true, maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, maxAnisotropy);
+    const cached = getCachedPaverFields();
+    const map = configureColorTex(canvas, true, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
 
 /**
@@ -288,49 +292,51 @@ export function createAndaluzTerracottaFloorPbrMaps(
  * crisp repeating cobalt-and-gold Andalusian tile border (matching the reference patio!).
  */
 export function createAndaluzCenterMosaicPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
-  const w = 512;
-  const h = 572;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, w, h);
-    const tileS = 44;
-    const padX = 14;
-    const padY = 14;
-    const cols = Math.floor((w - padX * 2) / tileS);
-    const rows = Math.floor((h - padY * 2) / tileS);
-    const startX = Math.round((w - cols * tileS) * 0.5);
-    const startY = Math.round((h - rows * tileS) * 0.5);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedPbrSet(`w2_center_mosaic|${aniso}`, () => {
+    const w = 512;
+    const h = 572;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, w, h);
+      const tileS = 44;
+      const padX = 14;
+      const padY = 14;
+      const cols = Math.floor((w - padX * 2) / tileS);
+      const rows = Math.floor((h - padY * 2) / tileS);
+      const startX = Math.round((w - cols * tileS) * 0.5);
+      const startY = Math.round((h - rows * tileS) * 0.5);
 
-    // Outer courtyard azulejo perimeter ring
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const isOuterBorder = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
-        const isInnerRing =
-          r >= 3 && r <= rows - 4 && c >= 3 && c <= cols - 4 &&
-          (r === 3 || r === rows - 4 || c === 3 || c === cols - 4);
-        if (isOuterBorder || isInnerRing) {
-          drawAzulejoTile(ctx, startX + c * tileS, startY + r * tileS, tileS);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const isOuterBorder = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+          const isInnerRing =
+            r >= 3 && r <= rows - 4 && c >= 3 && c <= cols - 4 &&
+            (r === 3 || r === rows - 4 || c === 3 || c === cols - 4);
+          if (isOuterBorder || isInnerRing) {
+            drawAzulejoTile(ctx, startX + c * tileS, startY + r * tileS, tileS);
+          }
         }
       }
     }
-  }
 
-  const cached = getCachedPaverFields();
-  const map = configureColorTex(canvas, false, maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, maxAnisotropy);
+    const cached = getCachedPaverFields();
+    const map = configureColorTex(canvas, false, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }

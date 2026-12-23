@@ -31,6 +31,7 @@ import { ActiveStageHandles, IS_SOFTWARE_GL } from './stageTypes';
 import { getEffectiveStageRoomLookConfig } from '../../../state/roomLookStore';
 import { getWorldVisualDefinition } from '../../../worlds/worldVisualRegistry';
 import { getDevicePerfProfile } from '../../../utils/devicePerfTier';
+import { scheduleWorldAssetPrewarm } from '../cache/worldAssetPrewarmer';
 
 export function resolveThemeFromMaterialSwatchId(swatchId?: string | null) {
   return resolveDioramaThemeForSwatch(swatchId, null);
@@ -114,7 +115,8 @@ export function rebuildStageWorldManagers(params: {
         });
   const tablesMgr = buildWorld1TablesManager(tableMats, tableTheme, maxAniso);
   const stationsMgr = buildWorld1Stations(mats, theme);
-  const patioAwningMgr = buildWorld11PatioAndAwning3D(mats);
+  // Lazy-init World 11 Patio & Awning only on World 11 (or on-demand when hasIndoorPatio activates)
+  const patioAwningMgr = worldNumber === 11 ? buildWorld11PatioAndAwning3D(mats) : null;
   const people3DMgr = buildWorld1People3D(mats, workerOutfitId);
   const people2DMgr = stylizedPbrPrototype ? null : buildWorld1People2DBillboards(mats, maxAniso);
 
@@ -122,13 +124,17 @@ export function rebuildStageWorldManagers(params: {
     const allowDynamicActorCast = !getDevicePerfProfile(IS_SOFTWARE_GL).staticShadowMapOnly;
     enablePbrShadowsOnHierarchy(tablesMgr.group);
     enablePbrShadowsOnHierarchy(stationsMgr.group);
-    enablePbrShadowsOnHierarchy(patioAwningMgr.group);
+    if (patioAwningMgr) {
+      enablePbrShadowsOnHierarchy(patioAwningMgr.group);
+    }
     enablePbrShadowsOnHierarchy(people3DMgr.group, { castShadow: allowDynamicActorCast });
   }
 
   scene.add(tablesMgr.group);
   scene.add(stationsMgr.group);
-  scene.add(patioAwningMgr.group);
+  if (patioAwningMgr) {
+    scene.add(patioAwningMgr.group);
+  }
   scene.add(people3DMgr.group);
   if (people2DMgr) {
     scene.add(people2DMgr.group);
@@ -141,6 +147,8 @@ export function rebuildStageWorldManagers(params: {
   h.people3DMgr = people3DMgr;
   h.people2DMgr = people2DMgr;
 
+  scheduleWorldAssetPrewarm(worldNumber);
+
   return () => {
     if (people2DMgr && h.people2DMgr === people2DMgr) {
       scene.remove(people2DMgr.group);
@@ -152,9 +160,9 @@ export function rebuildStageWorldManagers(params: {
       people3DMgr.dispose();
       h.people3DMgr = null;
     }
-    if (h.patioAwningMgr === patioAwningMgr) {
-      scene.remove(patioAwningMgr.group);
-      patioAwningMgr.dispose();
+    if (h.patioAwningMgr) {
+      scene.remove(h.patioAwningMgr.group);
+      h.patioAwningMgr.dispose();
       h.patioAwningMgr = null;
     }
     if (h.stationsMgr === stationsMgr) {
@@ -173,6 +181,87 @@ export function rebuildStageWorldManagers(params: {
     if (h.mats === mats) {
       mats.dispose();
       h.mats = null;
+    }
+  };
+}
+
+/**
+ * Granularly swaps ONLY the 3D people manager when `workerOutfitId` changes, leaving
+ * tables, stations, material pool, and patio completely untouched.
+ */
+export function rebuildStagePeople3DOnly(params: {
+  scene: THREE.Scene;
+  handles: ActiveStageHandles;
+  workerOutfitId: WorkerOutfitId;
+  stylizedPbrPrototype?: boolean;
+}): void {
+  const { scene, handles: h, workerOutfitId, stylizedPbrPrototype = false } = params;
+  if (!h.mats) return;
+  if (h.people3DMgr) {
+    scene.remove(h.people3DMgr.group);
+    h.people3DMgr.dispose();
+  }
+  const people3DMgr = buildWorld1People3D(h.mats, workerOutfitId);
+  if (stylizedPbrPrototype) {
+    const allowDynamicActorCast = !getDevicePerfProfile(IS_SOFTWARE_GL).staticShadowMapOnly;
+    enablePbrShadowsOnHierarchy(people3DMgr.group, { castShadow: allowDynamicActorCast });
+  }
+  scene.add(people3DMgr.group);
+  h.people3DMgr = people3DMgr;
+}
+
+/**
+ * Granularly swaps ONLY the tables manager when a Room Editor table material swatch changes,
+ * leaving stations, people, and room materials untouched.
+ */
+export function rebuildStageTablesOnly(params: {
+  scene: THREE.Scene;
+  renderer: THREE.WebGLRenderer;
+  handles: ActiveStageHandles;
+  worldNumber: number;
+  bonusThemeId: Diorama2DThemeId | null;
+  tableMaterialId: string | null;
+  stylizedPbrPrototype?: boolean;
+  experimentalWorldMode?: boolean;
+}): () => void {
+  const {
+    scene,
+    renderer,
+    handles: h,
+    worldNumber,
+    bonusThemeId,
+    tableMaterialId,
+    stylizedPbrPrototype = false,
+    experimentalWorldMode = true,
+  } = params;
+  if (!h.mats) return () => {};
+  const theme = bonusThemeId
+    ? getDioramaThemeById(bonusThemeId)
+    : getDioramaThemeForWorld(worldNumber);
+  const tableTheme = resolveThemeFromMaterialSwatchId(tableMaterialId) ?? theme;
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+  if (h.tablesMgr) {
+    scene.remove(h.tablesMgr.group);
+    h.tablesMgr.dispose();
+  }
+  const tableMats =
+    tableTheme === theme
+      ? h.mats
+      : createWorld1MaterialPool(tableTheme, {
+          stylizedPbr: stylizedPbrPrototype,
+          experimentalWorldMode,
+        });
+  const tablesMgr = buildWorld1TablesManager(tableMats, tableTheme, maxAniso);
+  if (stylizedPbrPrototype) {
+    enablePbrShadowsOnHierarchy(tablesMgr.group);
+  }
+  scene.add(tablesMgr.group);
+  h.tablesMgr = tablesMgr;
+
+  return () => {
+    if (tableMats !== h.mats) {
+      tableMats.dispose();
     }
   };
 }

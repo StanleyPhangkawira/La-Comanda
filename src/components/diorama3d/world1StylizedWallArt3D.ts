@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { createStylizedWallArtTextures } from './world1StylizedTextures';
 import { mergeStaticMeshesByMaterial } from './geometryBatchHelper';
+import {
+  acquireCachedCanvasTexture,
+  getCachedUrlTexture,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 export interface StylizedWallArtBundle {
   group: THREE.Group;
@@ -83,35 +88,16 @@ function createDetailedKitchenChalkboardTexture(maxAnisotropy = 4): THREE.Canvas
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  tex.anisotropy = getEffectiveMaxAnisotropy(maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
 
-/** Loads a painterly JPG asset via TextureLoader and swaps it onto `artMat` cleanly with zero canvas-resize glitch. */
-function loadPainterlyArtOntoMaterial(
-  artMat: THREE.MeshStandardMaterial,
-  url: string,
-  maxAnisotropy: number,
-  trackTex: (t: THREE.Texture) => void,
-  isDisposed: () => boolean
-): void {
-  if (typeof Image === 'undefined') return;
-  const loader = new THREE.TextureLoader();
-  loader.load(url, (loadedTex) => {
-    if (isDisposed()) {
-      loadedTex.dispose();
-      return;
-    }
-    loadedTex.colorSpace = THREE.SRGBColorSpace;
-    loadedTex.minFilter = THREE.LinearMipmapLinearFilter;
-    loadedTex.magFilter = THREE.LinearFilter;
-    loadedTex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
-    loadedTex.needsUpdate = true;
-    trackTex(loadedTex);
-    artMat.map = loadedTex;
-    artMat.needsUpdate = true;
-  });
+function getCachedKitchenChalkboardTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedCanvasTexture(`w1_kitchen_chalkboard|${aniso}`, () =>
+    createDetailedKitchenChalkboardTexture(aniso)
+  );
 }
 
 /**
@@ -126,7 +112,7 @@ export function buildStylizedSideWallArtPlaque3D(params: {
   wallX: number;
   wz: number;
   rotY: number;
-  fallbackArtTex: THREE.CanvasTexture;
+  fallbackArtTex?: THREE.CanvasTexture | null;
   shadowMat: THREE.Material;
   maxAnisotropy?: number;
 }): StylizedWallArtBundle {
@@ -151,7 +137,6 @@ export function buildStylizedSideWallArtPlaque3D(params: {
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
   const texs: THREE.Texture[] = [];
-  let disposed = false;
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -239,39 +224,36 @@ export function buildStylizedSideWallArtPlaque3D(params: {
   group.add(topLip, botLip, leftLip, rightLip);
 
   // Canvas art plane (or crisp slate-green kitchen chalkboard)
-  const initialTex: THREE.CanvasTexture = isChalkboard
-    ? (() => {
-        const cb = createDetailedKitchenChalkboardTexture(maxAnisotropy);
-        texs.push(cb);
-        return cb;
-      })()
-    : fallbackArtTex;
-
   const artW = isChalkboard ? innerW - 6 : innerW - 18;
   const artH = isChalkboard ? innerH - 6 : innerH - 18;
-  const artMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: initialTex,
-      roughness: isChalkboard ? 0.78 : 0.42,
-      metalness: 0.02,
-      envMapIntensity: isChalkboard ? 0.16 : 0.28,
-    })
-  );
-  if (!isChalkboard) {
+  let initialTex: THREE.Texture | null = null;
+  if (isChalkboard) {
+    const cb = getCachedKitchenChalkboardTexture(maxAnisotropy);
+    texs.push(cb);
+    initialTex = cb;
+  } else {
     const url =
       side === 'left'
         ? idx === 0
           ? './assets/worlds/w1/w1_art_hills.jpg'
           : './assets/worlds/w1/w1_art_street.jpg'
         : './assets/worlds/w1/w1_art_culinary.jpg';
-    loadPainterlyArtOntoMaterial(
-      artMat,
-      url,
-      maxAnisotropy,
-      (t) => texs.push(t),
-      () => disposed
-    );
+    // Shared URL texture cache: zero procedural fallback canvas baking & instant revisit!
+    initialTex =
+      typeof Image !== 'undefined'
+        ? getCachedUrlTexture(url, { maxAnisotropy })
+        : fallbackArtTex ?? null;
   }
+
+  const artMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: initialTex,
+      color: new THREE.Color('#FAF2E3'),
+      roughness: isChalkboard ? 0.78 : 0.42,
+      metalness: 0.02,
+      envMapIntensity: isChalkboard ? 0.16 : 0.28,
+    })
+  );
   const artMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(artW, artH)), artMat);
   artMesh.position.set(0, 0, 2.2);
   artMesh.userData.noMerge = true;
@@ -307,7 +289,6 @@ export function buildStylizedSideWallArtPlaque3D(params: {
   return {
     group,
     dispose: () => {
-      disposed = true;
       geos.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
       texs.forEach((t) => t.dispose());

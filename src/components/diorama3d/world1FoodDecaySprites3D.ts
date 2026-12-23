@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CUSTOM_FOOD_DECAY_GRID } from '../../utils/customGameAssets';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
+import { getCachedUrlTexture } from './cache/pbrTextureCache';
 
-const textureLoader = new THREE.TextureLoader();
-const foodTextureCache = new Map<string, THREE.Texture>();
+const foodMaterialCache = new Map<string, THREE.MeshBasicMaterial>();
 
 /**
  * Loads & caches a single 5×5 hand-painted Spanish dish decay texture (`dishIdx` 0..4,
@@ -12,19 +13,40 @@ const foodTextureCache = new Map<string, THREE.Texture>();
 export function getFoodDecayTexture(dishIdx: number, stateIdx: number): THREE.Texture {
   const safeDish = Math.max(0, Math.min(4, Math.floor(dishIdx)));
   const safeState = Math.max(0, Math.min(4, Math.floor(stateIdx)));
+  const url = CUSTOM_FOOD_DECAY_GRID[safeDish][safeState];
+  return getCachedUrlTexture(url, { maxAnisotropy: 4, generateMipmaps: true });
+}
+
+/**
+ * Shared 25-material pool (`5×5`) for hand-painted Spanish food decay sprites.
+ * Swapping `mesh.material` between pooled materials eliminates 32+ per-seat material
+ * allocations and avoids `mat.needsUpdate = true` stalls on every bite transition.
+ */
+export function getFoodDecayMaterial(dishIdx: number, stateIdx: number): THREE.MeshBasicMaterial {
+  const safeDish = Math.max(0, Math.min(4, Math.floor(dishIdx)));
+  const safeState = Math.max(0, Math.min(4, Math.floor(stateIdx)));
   const key = `${safeDish}_${safeState}`;
-  const cached = foodTextureCache.get(key);
+  const cached = foodMaterialCache.get(key);
   if (cached) return cached;
 
-  const url = CUSTOM_FOOD_DECAY_GRID[safeDish][safeState];
-  const tex = textureLoader.load(url);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  foodTextureCache.set(key, tex);
-  return tex;
+  const mat = new THREE.MeshBasicMaterial({
+    map: getFoodDecayTexture(safeDish, safeState),
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: true,
+    side: THREE.FrontSide,
+  });
+  foodMaterialCache.set(key, mat);
+  return mat;
+}
+
+/** Idle pre-warmer for all 25 dish decay textures & materials (prevents first-bite pop-in). */
+export function preloadFoodDecayMaterials(): void {
+  for (let d = 0; d < 5; d++) {
+    for (let s = 0; s < 5; s++) {
+      getFoodDecayMaterial(d, s);
+    }
+  }
 }
 
 /**
@@ -72,31 +94,23 @@ export function buildFoodDecaySprite3D(params: {
   shadowMat: THREE.Material;
   trackLocalMat: <T extends THREE.Material>(m: T) => T;
 }): FoodDecaySpriteNode {
-  const { spritePlaneGeo, shadowDiscGeo, shadowMat, trackLocalMat } = params;
+  const { spritePlaneGeo, shadowDiscGeo, shadowMat } = params;
 
   const shadowMesh = new THREE.Mesh(shadowDiscGeo, shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.55, 1.4);
 
-  const mat = trackLocalMat(
-    new THREE.MeshBasicMaterial({
-      map: getFoodDecayTexture(0, 0),
-      transparent: true,
-      alphaTest: 0.08,
-      depthWrite: true,
-      side: THREE.FrontSide,
-    })
-  );
+  const initMat = getFoodDecayMaterial(0, 0);
 
   // Larger, appetite-rich 42×42 hand-painted dish tilted gently toward the isometric camera
-  const mesh = new THREE.Mesh(spritePlaneGeo, mat);
+  const mesh = new THREE.Mesh(spritePlaneGeo, initMat);
   mesh.position.set(0, 11.2, 0.5);
   mesh.rotation.x = -Math.PI * 0.34;
   mesh.renderOrder = 3;
 
   return {
     mesh,
-    mat,
+    mat: initMat,
     shadowMesh,
     lastDishIdx: -1,
     lastStateIdx: -1,
@@ -119,8 +133,9 @@ export function syncFoodDecaySprite3D(
     const stateAdvanced = node.lastDishIdx === dishIdx && stateIdx > node.lastStateIdx;
     node.lastDishIdx = dishIdx;
     node.lastStateIdx = stateIdx;
-    node.mat.map = getFoodDecayTexture(dishIdx, stateIdx);
-    node.mat.needsUpdate = true;
+    const nextMat = getFoodDecayMaterial(dishIdx, stateIdx);
+    node.mat = nextMat;
+    node.mesh.material = nextMat;
     if (stateAdvanced) {
       node.bitePopElapsed = 0;
     }
@@ -133,29 +148,58 @@ export function syncFoodDecaySprite3D(
     // Juicy squash-and-stretch bite pop each time the food transitions to the next decay state
     node.mesh.scale.set(1 + pulse * 0.16, 1 - pulse * 0.1 + pulse * 0.18, 1);
     node.mesh.position.y = 11.2 + pulse * 2.8;
-  } else {
+  } else if (node.mesh.position.y !== 11.2) {
     node.mesh.scale.set(1, 1, 1);
     node.mesh.position.y = 11.2;
   }
 }
 
 export interface ReadyMenuSharedGeos {
-  coverGeo: THREE.BufferGeometry;
+  mergedCoversGeo: THREE.BufferGeometry;
   pagesGeo: THREE.BufferGeometry;
-  spineGeo: THREE.BufferGeometry;
-  crestGeo: THREE.BufferGeometry;
-  glowRingGeo: THREE.RingGeometry;
+  mergedGoldGeo: THREE.BufferGeometry;
+  glowRingGeo: THREE.BufferGeometry;
 }
 
+/**
+ * Pre-merges static leather covers (2->1) and gold spine+crests (3->1) into shared
+ * prototype geometries so every seat menu uses 4 draw calls instead of 7 (43% reduction)
+ * with zero per-seat geometry merging overhead.
+ */
 export function createReadyMenuSharedGeos(
   trackShared: <T extends THREE.BufferGeometry>(g: T) => T
 ): ReadyMenuSharedGeos {
+  const botCover = createRoundedBlockGeo(17, 2.2, 22, 2.2);
+  botCover.translate(0, 0.8, 0);
+  const topCover = createRoundedBlockGeo(17, 2.2, 22, 2.2);
+  topCover.translate(0, 2.6, 0);
+  const mergedCoversGeo = mergeGeometries([botCover, topCover], false) ?? botCover;
+  if (mergedCoversGeo !== botCover) botCover.dispose();
+  topCover.dispose();
+
+  const pagesGeo = createRoundedBlockGeo(15.6, 1.8, 20.4, 1.5);
+  pagesGeo.translate(0.5, 1.7, 0);
+
+  const spine = new THREE.BoxGeometry(2.8, 2.6, 22.4);
+  spine.translate(-7.4, 1.7, 0);
+  const crest = new THREE.BoxGeometry(7.2, 0.7, 3.6);
+  crest.translate(1.0, 3.9, -2.0);
+  const crestLine = new THREE.BoxGeometry(7.2 * 0.7, 0.7 * 0.8, 3.6 * 0.4);
+  crestLine.translate(1.0, 3.9, 3.0);
+  const mergedGoldGeo = mergeGeometries([spine, crest, crestLine], false) ?? spine;
+  if (mergedGoldGeo !== spine) spine.dispose();
+  crest.dispose();
+  crestLine.dispose();
+
+  const glowRingGeo = new THREE.RingGeometry(11.5, 14.5, 22);
+  glowRingGeo.rotateX(-Math.PI / 2);
+  glowRingGeo.translate(0, 0.35, 0);
+
   return {
-    coverGeo: trackShared(createRoundedBlockGeo(17, 2.2, 22, 2.2)),
-    pagesGeo: trackShared(createRoundedBlockGeo(15.6, 1.8, 20.4, 1.5)),
-    spineGeo: trackShared(new THREE.BoxGeometry(2.8, 2.6, 22.4)),
-    crestGeo: trackShared(new THREE.BoxGeometry(7.2, 0.7, 3.6)),
-    glowRingGeo: trackShared(new THREE.RingGeometry(11.5, 14.5, 22)),
+    mergedCoversGeo: trackShared(mergedCoversGeo),
+    pagesGeo: trackShared(pagesGeo),
+    mergedGoldGeo: trackShared(mergedGoldGeo),
+    glowRingGeo: trackShared(glowRingGeo),
   };
 }
 
@@ -176,40 +220,12 @@ export function buildTableReadyMenu3D(params: {
   grp.position.set(posX, posY, posZ);
   grp.rotation.y = yaw;
 
-  const leatherMat = mats.getSolid('#881337');
-  const creamPageMat = mats.getSolid('#FFF8EB');
-  const goldMat = mats.getSolid('#FACC15');
-  const rimGlowMat = mats.getSolid('#FEF08A', 0.55);
-
-  const bottomCover = new THREE.Mesh(geos.coverGeo, leatherMat);
-  bottomCover.position.y = 0.8;
-  grp.add(bottomCover);
-
-  const pages = new THREE.Mesh(geos.pagesGeo, creamPageMat);
-  pages.position.set(0.5, 1.7, 0);
-  grp.add(pages);
-
-  const topCover = new THREE.Mesh(geos.coverGeo, leatherMat);
-  topCover.position.y = 2.6;
-  grp.add(topCover);
-
-  const spine = new THREE.Mesh(geos.spineGeo, goldMat);
-  spine.position.set(-7.4, 1.7, 0);
-  grp.add(spine);
-
-  const crest = new THREE.Mesh(geos.crestGeo, goldMat);
-  crest.position.set(1.0, 3.9, -2.0);
-  grp.add(crest);
-
-  const crestLine = new THREE.Mesh(geos.crestGeo, goldMat);
-  crestLine.scale.set(0.7, 0.8, 0.4);
-  crestLine.position.set(1.0, 3.9, 3.0);
-  grp.add(crestLine);
-
-  const halo = new THREE.Mesh(geos.glowRingGeo, rimGlowMat);
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.35;
-  grp.add(halo);
+  grp.add(
+    new THREE.Mesh(geos.mergedCoversGeo, mats.getSolid('#881337')),
+    new THREE.Mesh(geos.pagesGeo, mats.getSolid('#FFF8EB')),
+    new THREE.Mesh(geos.mergedGoldGeo, mats.getSolid('#FACC15')),
+    new THREE.Mesh(geos.glowRingGeo, mats.getSolid('#FEF08A', 0.55))
+  );
 
   grp.visible = false;
   grp.userData.popAge = 1;

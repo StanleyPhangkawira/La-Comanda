@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { World1UnlitMaterialPool } from '../world1LightingAndMats';
 import type { CharacterFaceMode } from './people3dFaceBuilder';
+import { getGlobalCachedFaceDecalMat } from '../cache/threeAssetCache';
 
 export interface People3DMaterialFactory {
   isStylizedPbr: boolean;
@@ -139,7 +140,7 @@ export function createPeople3DMaterialFactory(
     return mat;
   };
 
-  // Pixel-crisp voxel face decal sharing the exact same PBR lighting as the head
+  // Pixel-crisp voxel face decal cached globally across all worlds (0ms on world switch)
   const getFaceDecalMat: People3DMaterialFactory['getFaceDecalMat'] = (
     browHex,
     cheekHex,
@@ -147,40 +148,16 @@ export function createPeople3DMaterialFactory(
     isFeminine,
     hasFreckles,
     paintCanvas
-  ) => {
-    const key = `vface|${browHex}|${cheekHex}|${mode}|${isFeminine ? 1 : 0}|${hasFreckles ? 1 : 0}`;
-    const cached = matCache.get(key);
-    if (cached) return cached;
-    const canvas = paintCanvas();
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.NearestFilter;
-    tex.magFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
-    tex.needsUpdate = true;
-    const mat = trackMat(
-      isStylizedPbr
-        ? new THREE.MeshStandardMaterial({
-            map: tex,
-            roughness: 0.72,
-            metalness: 0.0,
-            envMapIntensity: 0.34,
-            transparent: true,
-            depthWrite: false,
-            polygonOffset: true,
-            polygonOffsetFactor: -2,
-          })
-        : new THREE.MeshBasicMaterial({
-            map: tex,
-            transparent: true,
-            depthWrite: false,
-            polygonOffset: true,
-            polygonOffsetFactor: -2,
-          })
+  ) =>
+    getGlobalCachedFaceDecalMat(
+      isStylizedPbr,
+      browHex,
+      cheekHex,
+      mode,
+      isFeminine,
+      hasFreckles,
+      paintCanvas
     );
-    matCache.set(key, mat);
-    return mat;
-  };
 
   const whiteMat = getClay('#FFFFFF');
   const creamMat = getClay('#FFF4E0');

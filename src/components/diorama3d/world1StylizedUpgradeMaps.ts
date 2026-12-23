@@ -10,6 +10,10 @@ import {
   smoothstep,
   StylizedPbrTextureSet,
 } from './world1StylizedPbrMaps';
+import {
+  acquireCachedPbrSet,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 function shiftHexL(hex: string, deltaL: number): string {
   const c = new THREE.Color(hex);
@@ -274,24 +278,29 @@ export function createStylizedCenterRugPbrMaps(
   maxAnisotropy = 8,
   colors?: { velvet?: string; stitch?: string }
 ): StylizedPbrTextureSet {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 572;
-  repaintStylizedCenterRugCanvas(canvas, colors?.velvet, colors?.stitch);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  const velvet = colors?.velvet ?? '#761E34';
+  const stitch = colors?.stitch ?? '#DFB265';
+  return acquireCachedPbrSet(`w1_center_rug|${velvet}|${stitch}|${aniso}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 572;
+    repaintStylizedCenterRugCanvas(canvas, velvet, stitch);
 
-  const cached = getCachedCenterRugNormalRough();
-  const map = configureColorTex(canvas, false, maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, false, false, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, false, false, maxAnisotropy);
+    const cached = getCachedCenterRugNormalRough();
+    const map = configureColorTex(canvas, false, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, false, false, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, false, false, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }

@@ -279,7 +279,8 @@ export function buildWorld1FloorZones3D(options: {
         textureRev += 1;
         onTextureApplied?.();
       },
-      sig
+      sig,
+      `rug_svg|${nextKey}`
     );
   };
 
@@ -373,7 +374,8 @@ export function buildWorld1FloorZones3D(options: {
         textureRev += 1;
         onTextureApplied?.();
       },
-      sig
+      sig,
+      `waiting_svg|${nextKey}`
     );
   };
 

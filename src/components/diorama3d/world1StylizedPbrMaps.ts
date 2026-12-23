@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  acquireCachedPbrSet,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 export interface StylizedPbrTextureSet {
   map: THREE.CanvasTexture;
@@ -18,7 +22,7 @@ export function configureColorTex(
   tex.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  tex.anisotropy = getEffectiveMaxAnisotropy(maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -39,7 +43,7 @@ export function configureDataTex(
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  tex.anisotropy = getEffectiveMaxAnisotropy(maxAnisotropy);
   tex.needsUpdate = true;
   return tex;
 }
@@ -270,33 +274,37 @@ function createCheckeredCeramicPbrSet(opts: {
   bevelStrength: number;
   maxAnisotropy: number;
 }): StylizedPbrTextureSet {
-  const canvas = document.createElement('canvas');
-  canvas.width = opts.albedoSize;
-  canvas.height = opts.albedoSize;
-  repaintCheckeredCeramicCanvas(canvas, opts.lightHex, opts.darkHex, opts.groutHex);
+  const aniso = getEffectiveMaxAnisotropy(opts.maxAnisotropy);
+  const pbrKey = `w1_ceramic|${opts.cacheKey}|${opts.lightHex}|${opts.darkHex}|${opts.groutHex}|${aniso}`;
+  return acquireCachedPbrSet(pbrKey, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = opts.albedoSize;
+    canvas.height = opts.albedoSize;
+    repaintCheckeredCeramicCanvas(canvas, opts.lightHex, opts.darkHex, opts.groutHex);
 
-  const cached = getCachedCeramicNormalRough(
-    opts.cacheKey,
-    opts.dataSize,
-    opts.tileRoughMin,
-    opts.tileRoughMax,
-    opts.groutRough,
-    opts.bevelStrength
-  );
-  const map = configureColorTex(canvas, true, opts.maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, opts.maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, opts.maxAnisotropy);
+    const cached = getCachedCeramicNormalRough(
+      opts.cacheKey,
+      opts.dataSize,
+      opts.tileRoughMin,
+      opts.tileRoughMax,
+      opts.groutRough,
+      opts.bevelStrength
+    );
+    const map = configureColorTex(canvas, true, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
 
 /** Rich warm golden-honey & deep amber glazed ceramic dining tiles (cached 256px normal/roughness). */
@@ -445,26 +453,31 @@ export function createStylizedCarpetPbrMaps(
   maxAnisotropy = 8,
   colors?: { velvet?: string; stitch?: string }
 ): StylizedPbrTextureSet {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 736;
-  repaintStylizedCarpetCanvas(canvas, colors?.velvet, colors?.stitch);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  const velvet = colors?.velvet ?? '#761E34';
+  const stitch = colors?.stitch ?? '#DFB265';
+  return acquireCachedPbrSet(`w1_carpet|${velvet}|${stitch}|${aniso}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 736;
+    repaintStylizedCarpetCanvas(canvas, velvet, stitch);
 
-  const cached = getCachedCarpetNormalRough();
-  const map = configureColorTex(canvas, false, maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, false, false, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, false, false, maxAnisotropy);
+    const cached = getCachedCarpetNormalRough();
+    const map = configureColorTex(canvas, false, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, false, false, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, false, false, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
 
 export {

@@ -18,21 +18,19 @@ import {
 import { Active3DRoomDims, getActive3DRoomDims } from './world1CameraMath';
 import { applyFloorGeometryUvs } from './world1FloorGeometry';
 import type { World1RoomMaterials } from './world1RoomBuilder';
-import {
-  enforceCacheLimit,
-  rasterizeReactSvgToCanvas,
-} from './svgTextureRasterizer';
+import { rasterizeReactSvgToCanvas } from './svgTextureRasterizer';
 import { getWorldVisualDefinition } from '../../worlds/worldVisualRegistry';
+import { getEffectiveMaxAnisotropy } from './cache/pbrTextureCache';
 
 const FLAT_IDENTITY_PROJECTOR: FloorProjectorDelegate = {
   projectFloor: (x, y) => ({ x, y, scale: 1, p: 0.5, t: 0.5 }),
   unprojectFloor: (x, y) => ({ x, y }),
 };
 
-const MAX_FLOOR_CANVAS_CACHE = 12;
-const floorCanvasCache = new Map<string, HTMLCanvasElement>();
+const MAX_FLOOR_TEX_CACHE = 16;
+const floorTexCache = new Map<string, THREE.CanvasTexture>();
 
-function createCanvasTextureFromCachedCanvas(
+function createBaseCanvasTexture(
   canvas: HTMLCanvasElement,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
@@ -42,9 +40,16 @@ function createCanvasTextureFromCachedCanvas(
   texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = Math.min(16, Math.max(1, maxAnisotropy));
+  texture.anisotropy = getEffectiveMaxAnisotropy(maxAnisotropy);
   texture.needsUpdate = true;
   return texture;
+}
+
+function cloneSharedFloorTex(base: THREE.CanvasTexture): THREE.CanvasTexture {
+  const clone = base.clone();
+  clone.source = base.source;
+  clone.needsUpdate = true;
+  return clone;
 }
 
 function rasterizeSvgElementToTexture(
@@ -59,13 +64,12 @@ function rasterizeSvgElementToTexture(
   cacheKey?: string
 ): void {
   if (cacheKey) {
-    const cached = floorCanvasCache.get(cacheKey);
+    const cached = floorTexCache.get(cacheKey);
     if (cached) {
-      // Refresh LRU recency
-      floorCanvasCache.delete(cacheKey);
-      floorCanvasCache.set(cacheKey, cached);
+      floorTexCache.delete(cacheKey);
+      floorTexCache.set(cacheKey, cached);
       if (!signal.cancelled) {
-        onReady(createCanvasTextureFromCachedCanvas(cached, maxAnisotropy));
+        onReady(cloneSharedFloorTex(cached));
       }
       return;
     }
@@ -87,11 +91,22 @@ function rasterizeSvgElementToTexture(
     height,
     onReady: (canvas) => {
       if (cacheKey) {
-        floorCanvasCache.set(cacheKey, canvas);
-        enforceCacheLimit(floorCanvasCache, MAX_FLOOR_CANVAS_CACHE);
+        const baseTex = createBaseCanvasTexture(canvas, maxAnisotropy);
+        floorTexCache.set(cacheKey, baseTex);
+        while (floorTexCache.size > MAX_FLOOR_TEX_CACHE) {
+          const oldestKey = floorTexCache.keys().next().value;
+          if (oldestKey === undefined) break;
+          const old = floorTexCache.get(oldestKey);
+          floorTexCache.delete(oldestKey);
+          old?.dispose();
+        }
+        if (!signal.cancelled) {
+          onReady(cloneSharedFloorTex(baseTex));
+        }
+        return;
       }
       if (signal.cancelled) return;
-      onReady(createCanvasTextureFromCachedCanvas(canvas, maxAnisotropy));
+      onReady(createBaseCanvasTexture(canvas, maxAnisotropy));
     },
   });
 }

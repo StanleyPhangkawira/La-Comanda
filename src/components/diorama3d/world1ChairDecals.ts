@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BistroColor } from '../../types/game';
 import { BISTRO_COLOR_THEMES } from '../../engine/tableProgression';
+import { getEffectiveMaxAnisotropy } from './cache/pbrTextureCache';
 
 export interface ChairDecalPool {
   getStreakMat: (seatColor: BistroColor, streak: number) => THREE.MeshBasicMaterial;
@@ -107,23 +108,28 @@ function drawSuitSymbol(
   ctx.restore();
 }
 
+let globalChairDecalPool: ChairDecalPool | null = null;
+
 /**
- * Cached procedural CanvasTexture decals for 3D bistro chairs:
- * - Seat-cushion streak multiplier badges (`x2`..`x4`)
+ * Process-wide singleton procedural CanvasTexture decals for 3D bistro chairs:
+ * - Seat-cushion streak multiplier badges (`x2`..`x9`)
  * - Backrest geometric suit emblems matching BistroSuitEmblemSVG (Heart/Diamond/Star/Club/Clover)
+ * Persists across all 12 world switches with `generateMipmaps = false` for crisp decals & 33% less VRAM.
  */
-export function createChairDecalPool(maxAnisotropy = 4): ChairDecalPool {
+export function getGlobalChairDecalPool(maxAnisotropy = 4): ChairDecalPool {
+  if (globalChairDecalPool) return globalChairDecalPool;
   const streakCache = new Map<string, THREE.MeshBasicMaterial>();
   const suitCache = new Map<string, THREE.MeshBasicMaterial>();
-  const textures: THREE.Texture[] = [];
-  const aniso = Math.min(16, Math.max(1, maxAnisotropy));
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
 
   const makeDecalMat = (canvas: HTMLCanvasElement): THREE.MeshBasicMaterial => {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = aniso;
     tex.needsUpdate = true;
-    textures.push(tex);
     return new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
@@ -200,14 +206,15 @@ export function createChairDecalPool(maxAnisotropy = 4): ChairDecalPool {
     return mat;
   };
 
-  const dispose = () => {
-    streakCache.forEach((m) => m.dispose());
-    streakCache.clear();
-    suitCache.forEach((m) => m.dispose());
-    suitCache.clear();
-    textures.forEach((t) => t.dispose());
-    textures.length = 0;
+  globalChairDecalPool = {
+    getStreakMat,
+    getSuitMat,
+    // Global singleton persists across worlds to eliminate canvas repaints & GPU re-uploads
+    dispose: () => {},
   };
+  return globalChairDecalPool;
+}
 
-  return { getStreakMat, getSuitMat, dispose };
+export function createChairDecalPool(maxAnisotropy = 4): ChairDecalPool {
+  return getGlobalChairDecalPool(maxAnisotropy);
 }

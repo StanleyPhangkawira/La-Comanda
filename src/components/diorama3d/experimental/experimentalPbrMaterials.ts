@@ -95,10 +95,13 @@ export function createExperimentalPbrFactory(): ExperimentalPbrFactory {
       new THREE.MeshPhysicalMaterial({
         color: new THREE.Color(color),
         roughness: opts.roughness ?? 0.08,
-        metalness: opts.metalness ?? 0.04,
-        transmission: 0.35,
-        ior: 1.45,
-        thickness: 14,
+        metalness: opts.metalness ?? 0.06,
+        // Avoid transmission > 0 which forces Three.js to allocate a full-screen FBO and
+        // render the entire opaque scene twice every frame; clearcoat preserves crisp glass sheen.
+        transmission: 0,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
+        reflectivity: 0.9,
         transparent: true,
         opacity: opts.opacity ?? 0.44,
         emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),

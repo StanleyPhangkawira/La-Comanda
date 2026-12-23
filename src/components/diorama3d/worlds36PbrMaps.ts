@@ -8,6 +8,10 @@ import {
   smoothstep,
   StylizedPbrTextureSet,
 } from './world1StylizedPbrMaps';
+import {
+  acquireCachedPbrSet,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 function makePbrSetFromCanvas(
   canvas: HTMLCanvasElement,
@@ -19,12 +23,13 @@ function makePbrSetFromCanvas(
   repeatY: boolean,
   maxAnisotropy: number
 ): StylizedPbrTextureSet {
-  const map = configureColorTex(canvas, true, maxAnisotropy);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  const map = configureColorTex(canvas, true, aniso);
   map.wrapT = repeatY ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   const normalBytes = buildNormalBytesFromHeight(height, bw, bh, normalStrength, true, repeatY);
   const roughBytes = buildGrayBytes(rough, bw, bh);
-  const normalMap = configureDataTex(normalBytes, bw, bh, true, repeatY, maxAnisotropy);
-  const roughnessMap = configureDataTex(roughBytes, bw, bh, true, repeatY, maxAnisotropy);
+  const normalMap = configureDataTex(normalBytes, bw, bh, true, repeatY, aniso);
+  const roughnessMap = configureDataTex(roughBytes, bw, bh, true, repeatY, aniso);
   return {
     map,
     normalMap,
@@ -37,10 +42,20 @@ function makePbrSetFromCanvas(
   };
 }
 
+function cachedW36Pbr(
+  key: string,
+  maxAnisotropy: number,
+  build: (aniso: number) => StylizedPbrTextureSet
+): StylizedPbrTextureSet {
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedPbrSet(`w36|${key}|${aniso}`, () => build(aniso));
+}
+
 /**
  * WORLD 3 (Madrid Clockwork Brasserie) — Honey-oak chevron parquet floor PBR.
  */
 export function createWorld3ClockworkFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w3_floor', maxAnisotropy, (aniso) => {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -88,13 +103,15 @@ export function createWorld3ClockworkFloorPbrMaps(maxAnisotropy = 8): StylizedPb
       rough[idx] = 0.36 + (1 - bevel) * 0.45 + grain * 0.2;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.7, true, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.7, true, aniso);
+  });
 }
 
 /**
  * WORLD 3 — Vintage warm cream plaster upper wall with dark mahogany wainscot paneling & brass rail.
  */
 export function createWorld3ClockworkWallPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w3_wall', maxAnisotropy, (aniso) => {
   const w = 256;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -176,13 +193,15 @@ export function createWorld3ClockworkWallPbrMaps(maxAnisotropy = 8): StylizedPbr
       }
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.5, false, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.5, false, aniso);
+  });
 }
 
 /**
  * WORLD 4 (Barcelona Market Velvet) — Catalan rose-terracotta & cream encaustic mosaic floor PBR.
  */
 export function createWorld4MarketFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w4_floor', maxAnisotropy, (aniso) => {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -237,13 +256,15 @@ export function createWorld4MarketFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTe
       rough[idx] = 0.34 + (1 - bevel) * 0.52;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.9, true, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.9, true, aniso);
+  });
 }
 
 /**
  * WORLD 4 — Warm Catalan plaster upper wall with colorful trencadís ceramic mosaic dado below.
  */
 export function createWorld4MarketWallPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w4_wall', maxAnisotropy, (aniso) => {
   const w = 256;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -300,13 +321,15 @@ export function createWorld4MarketWallPbrMaps(maxAnisotropy = 8): StylizedPbrTex
       }
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.6, false, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.6, false, aniso);
+  });
 }
 
 /**
  * WORLD 5 (Coastal Cantina Express) — Sun-bleached weathered pale boardwalk timber floor PBR.
  */
 export function createWorld5CoastalFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w5_floor', maxAnisotropy, (aniso) => {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -346,13 +369,15 @@ export function createWorld5CoastalFloorPbrMaps(maxAnisotropy = 8): StylizedPbrT
       rough[idx] = 0.72 + (1 - bevel) * 0.22;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.6, true, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.6, true, aniso);
+  });
 }
 
 /**
  * WORLD 5 — Crisp whitewashed seaside vertical beadboard timber wall with cobalt/turquoise trim.
  */
 export function createWorld5CoastalWallPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w5_wall', maxAnisotropy, (aniso) => {
   const w = 256;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -393,13 +418,15 @@ export function createWorld5CoastalWallPbrMaps(maxAnisotropy = 8): StylizedPbrTe
       rough[idx] = y > bh * 0.84 ? 0.32 : 0.74;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.5, false, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 1.5, false, aniso);
+  });
 }
 
 /**
  * WORLD 6 (Downtown Studio & Tapas) — Warm sunlit natural oak herringbone floor PBR.
  */
 export function createWorld6StudioFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w6_floor', maxAnisotropy, (aniso) => {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -444,13 +471,15 @@ export function createWorld6StudioFloorPbrMaps(maxAnisotropy = 8): StylizedPbrTe
       rough[idx] = 0.34 + (1 - bevel) * 0.44;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.6, true, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bw, 1.6, true, aniso);
+  });
 }
 
 /**
  * WORLD 6 — Tactile exposed warm red-terracotta industrial loft brick wall PBR.
  */
 export function createWorld6StudioWallPbrMaps(maxAnisotropy = 8): StylizedPbrTextureSet {
+  return cachedW36Pbr('w6_wall', maxAnisotropy, (aniso) => {
   const w = 256;
   const h = 512;
   const canvas = document.createElement('canvas');
@@ -496,5 +525,6 @@ export function createWorld6StudioWallPbrMaps(maxAnisotropy = 8): StylizedPbrTex
       rough[idx] = y > bh - 19 ? 0.42 : 0.82 + (1 - bevel) * 0.14;
     }
   }
-  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 2.4, false, maxAnisotropy);
+  return makePbrSetFromCanvas(canvas, height, rough, bw, bh, 2.4, false, aniso);
+  });
 }

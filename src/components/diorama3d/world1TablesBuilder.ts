@@ -6,24 +6,18 @@ import {
   FloorTopologyContext,
   resolveTableSurfaceElevationY,
 } from '../../engine/floorTopology';
-import { canonToWorld3D } from './world1CameraMath';
+import { WORLD1_CANON_CX, WORLD1_CANON_CY } from './world1CameraMath';
 import { createRoundedBlockGeo, World1UnlitMaterialPool } from './world1LightingAndMats';
 import { enablePbrShadowsOnHierarchy } from './world1StylizedPbr';
 import { createChairDecalPool } from './world1ChairDecals';
 import { WorldChairSharedGeos } from './world1FurnitureStyles';
-import {
-  createDishSharedResources,
-  syncSeatDish3D,
-} from './world1TableDishes3D';
+import { createDishSharedResources } from './world1TableDishes3D';
 import {
   computeTableDropHighlightVisual,
   dimHexColor,
   TableBodySharedGeos,
 } from './world1TableMeshes3D';
-import {
-  isCounterBarSlot,
-  resolveBarLeadSlotIndex,
-} from '../../engine/counterBarLogic';
+import { isCounterBarSlot } from '../../engine/counterBarLogic';
 import {
   buildTableVisualBundle,
   getTableBundleDesiredKey,
@@ -33,6 +27,10 @@ import { createTableUnlockFxManager } from './world1TableUnlockFx';
 import { createTableCleanFxManager } from './world1TableCleanFx';
 import { createReadyMenuSharedGeos } from './world1FoodDecaySprites3D';
 import { getTableVisualDims } from '../../engine/worldMechanics';
+import {
+  applyTableLockedMaterialsInPlace,
+  syncTableDishesAndMenus,
+} from './world1TableSyncHelpers';
 
 export interface TableIntroDiffInfo {
   isOldStartingPhase: boolean;
@@ -306,7 +304,13 @@ export function buildWorld1TablesManager(
         bundle.bounceAmplitude = 0.11;
       }
 
-      const [wx, , wz] = canonToWorld3D(slot.x, slot.y, 0);
+      const lockStateChanged = bundle.appliedLockedState !== nowLocked;
+      if (lockStateChanged) {
+        applyTableLockedMaterialsInPlace(bundle, nowLocked, mats);
+      }
+
+      const wx = slot.x - WORLD1_CANON_CX;
+      const wz = slot.y - WORLD1_CANON_CY;
       bundle.root.position.set(wx, elevY, wz);
 
       // Elastic squash-and-stretch celebration pop on table unlock or clean completion
@@ -325,7 +329,7 @@ export function buildWorld1TablesManager(
         const node = bundle.chairNodes[sIdx];
         const nextColor = slot.seatColors[sIdx] ?? null;
         const nextStreak = slot.seatStreaks?.[sIdx] ?? 0;
-        if (node.seatColor !== nextColor) {
+        if (node.seatColor !== nextColor || lockStateChanged) {
           node.seatColor = nextColor;
           const cMats = getChairMaterials(nextColor, nowLocked);
           node.cushionTopMesh.material = cMats.top;
@@ -384,109 +388,14 @@ export function buildWorld1TablesManager(
         bundle.wasOutlineActive = outlineVisual.active || bundle.dropOutline.mesh.visible;
       }
 
-      // For Counter Bar stools, resolve the owning lead slot so each stool renders its own guest's dish
-      const dishOwnerSlot = isBar
-        ? slots[resolveBarLeadSlotIndex(slots, slot.slotIndex)] ?? slot
-        : slot;
-      const party = dishOwnerSlot.party;
-      const isEatingMain = party?.phase === 'EATING';
-      const isEatingDessert = party?.phase === 'EATING_DESSERT';
-      const isEatingTapas = Boolean(party?.tapasEatTimerSec && party.tapasEatTimerSec > 0);
-      const showDishes = Boolean(party && (isEatingMain || isEatingDessert || isEatingTapas));
-
-      const eatProgress =
-        party && (isEatingMain || isEatingDessert)
-          ? Math.min(1, Math.max(0, 1 - party.phaseTimerSec / Math.max(0.1, party.phaseTotalSec ?? 6.75)))
-          : 0;
-      const tapasProgress =
-        party && isEatingTapas
-          ? Math.min(
-              1,
-              Math.max(
-                0,
-                1 - (party.tapasEatTimerSec ?? 0) / Math.max(0.1, party.tapasEatTotalSec ?? 2.2)
-              )
-            )
-          : 0;
-      const seatedList = party ? party.seatedSlots ?? party.customers : null;
-
-      const isCelebrating = party?.phase === 'CELEBRATING_PAYMENT';
-      const showFinishedPlates = !showDishes && (isCelebrating || isDirty);
-      const dirtyDishes = dishOwnerSlot.dirtyDishes;
-
-      bundle.dishEntries.forEach((entry, sIdx) => {
-        const custIdx = isBar
-          ? (slot.barSeatIndex ?? 0) - (dishOwnerSlot.barSeatIndex ?? 0)
-          : sIdx;
-        const cust = seatedList && custIdx >= 0 ? seatedList[custIdx] : null;
-        if (showDishes && cust && party) {
-          entry.root.visible = true;
-          const dishMode: 'TAPAS' | 'DESSERT' | 'MAIN' = isEatingTapas
-            ? 'TAPAS'
-            : isEatingDessert
-            ? 'DESSERT'
-            : 'MAIN';
-          syncSeatDish3D(entry, {
-            dishMode,
-            progress: dishMode === 'TAPAS' ? tapasProgress : eatProgress,
-            avatarVariant: cust.avatarVariant,
-            seatIdx: custIdx,
-            slotIndex: dishOwnerSlot.slotIndex,
-            elapsedSec,
-          });
-          return;
-        }
-        if (showFinishedPlates) {
-          const snap =
-            dirtyDishes && custIdx >= 0
-              ? dirtyDishes[custIdx]
-              : cust
-              ? { avatarVariant: cust.avatarVariant, dishMode: 'MAIN' as const }
-              : null;
-          if (snap) {
-            entry.root.visible = true;
-            syncSeatDish3D(entry, {
-              dishMode: snap.dishMode,
-              progress: 1,
-              avatarVariant: snap.avatarVariant,
-              seatIdx: custIdx,
-              slotIndex: dishOwnerSlot.slotIndex,
-              elapsedSec,
-              hideRing: true,
-            });
-            return;
-          }
-        }
-        entry.root.visible = false;
-      });
-
-      const showReadyMenus = Boolean(
-        party &&
-          !showDishes &&
-          party.phase === 'READY_TO_ORDER' &&
-          party.orderStatus === 'WAITING_ORDER'
-      );
-
-      bundle.readyMenus.forEach((menuGrp, sIdx) => {
-        const custIdx = isBar
-          ? (slot.barSeatIndex ?? 0) - (dishOwnerSlot.barSeatIndex ?? 0)
-          : sIdx;
-        const cust = seatedList && custIdx >= 0 ? seatedList[custIdx] : null;
-        const shouldShow = Boolean(showReadyMenus && cust);
-        if (!shouldShow) {
-          menuGrp.visible = false;
-          menuGrp.userData.popAge = 0;
-          return;
-        }
-        if (!menuGrp.visible) {
-          menuGrp.visible = true;
-          menuGrp.userData.popAge = 0;
-        }
-        const popAge = Math.min(0.24, ((menuGrp.userData.popAge as number) || 0) + dt);
-        menuGrp.userData.popAge = popAge;
-        const popT = popAge / 0.24;
-        const sc = popT < 1 ? 0.4 + 0.72 * Math.sin(popT * Math.PI * 0.68) : 1;
-        menuGrp.scale.setScalar(Math.max(0.01, sc));
+      syncTableDishesAndMenus({
+        bundle,
+        slot,
+        allSlots: slots,
+        isBar,
+        isDirty,
+        dt,
+        elapsedSec,
       });
     }
 

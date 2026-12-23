@@ -8,6 +8,10 @@ import {
   smoothstep,
   StylizedPbrTextureSet,
 } from './world1StylizedPbrMaps';
+import {
+  acquireCachedPbrSet,
+  getEffectiveMaxAnisotropy,
+} from './cache/pbrTextureCache';
 
 function shiftHex(hex: string, deltaL: number): string {
   const c = new THREE.Color(hex);
@@ -230,27 +234,34 @@ export function createStylizedWoodWallPbrMaps(
   maxAnisotropy = 8,
   colors?: { plank?: string; panel?: string; trim?: string; cap?: string }
 ): StylizedPbrTextureSet {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 1024;
-  repaintStylizedWoodWallCanvas(canvas, colors);
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  const p = colors?.plank ?? '#7E4520';
+  const pa = colors?.panel ?? '#6B3919';
+  const tr = colors?.trim ?? '#8A4F27';
+  const cp = colors?.cap ?? '#26120A';
+  return acquireCachedPbrSet(`w1_wood_wall|${p}|${pa}|${tr}|${cp}|${aniso}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 1024;
+    repaintStylizedWoodWallCanvas(canvas, colors);
 
-  const cached = getCachedWoodWallNormalRough();
-  const map = configureColorTex(canvas, true, maxAnisotropy);
-  map.wrapT = THREE.ClampToEdgeWrapping;
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, false, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, false, maxAnisotropy);
+    const cached = getCachedWoodWallNormalRough();
+    const map = configureColorTex(canvas, true, aniso);
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, false, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, false, aniso);
 
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
 
 let cachedBacksplashFields: { w: number; h: number; normalBytes: Uint8Array; roughBytes: Uint8Array } | null =
@@ -290,46 +301,49 @@ function getCachedBacksplashNormalRough() {
 
 /** Glossy staggered warm-cream & pale-mint ceramic subway tiles for the COCINA backsplash. */
 export function createStylizedBacksplashPbrMaps(maxAnisotropy = 4): StylizedPbrTextureSet {
-  const size = 256;
-  const rows = 8;
-  const cols = 4;
-  const rw = size / cols;
-  const rh = size / rows;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const tones = ['#F6FCFA', '#EDF7F4', '#FFFFFF', '#F0F9F7'];
+  const aniso = getEffectiveMaxAnisotropy(maxAnisotropy);
+  return acquireCachedPbrSet(`w1_backsplash|${aniso}`, () => {
+    const size = 256;
+    const rows = 8;
+    const cols = 4;
+    const rw = size / cols;
+    const rh = size / rows;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const tones = ['#F6FCFA', '#EDF7F4', '#FFFFFF', '#F0F9F7'];
 
-  if (ctx) {
-    ctx.fillStyle = '#B8CECA';
-    ctx.fillRect(0, 0, size, size);
-    for (let r = 0; r < rows; r++) {
-      const xShift = (r % 2) * (rw * 0.5);
-      for (let c = -1; c <= cols; c++) {
-        const x = c * rw + xShift;
-        const y = r * rh;
-        const tIdx = Math.floor(hash2(c * 5 + 3, r * 9 + 1) * tones.length) % tones.length;
-        ctx.fillStyle = tones[tIdx];
-        ctx.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-        ctx.fillRect(x + 2.5, y + 2.5, rw - 5, 3);
+    if (ctx) {
+      ctx.fillStyle = '#B8CECA';
+      ctx.fillRect(0, 0, size, size);
+      for (let r = 0; r < rows; r++) {
+        const xShift = (r % 2) * (rw * 0.5);
+        for (let c = -1; c <= cols; c++) {
+          const x = c * rw + xShift;
+          const y = r * rh;
+          const tIdx = Math.floor(hash2(c * 5 + 3, r * 9 + 1) * tones.length) % tones.length;
+          ctx.fillStyle = tones[tIdx];
+          ctx.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.fillRect(x + 2.5, y + 2.5, rw - 5, 3);
+        }
       }
     }
-  }
 
-  const cached = getCachedBacksplashNormalRough();
-  const map = configureColorTex(canvas, true, maxAnisotropy);
-  const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, maxAnisotropy);
-  const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, maxAnisotropy);
-  return {
-    map,
-    normalMap,
-    roughnessMap,
-    dispose: () => {
-      map.dispose();
-      normalMap.dispose();
-      roughnessMap.dispose();
-    },
-  };
+    const cached = getCachedBacksplashNormalRough();
+    const map = configureColorTex(canvas, true, aniso);
+    const normalMap = configureDataTex(cached.normalBytes, cached.w, cached.h, true, true, aniso);
+    const roughnessMap = configureDataTex(cached.roughBytes, cached.w, cached.h, true, true, aniso);
+    return {
+      map,
+      normalMap,
+      roughnessMap,
+      dispose: () => {
+        map.dispose();
+        normalMap.dispose();
+        roughnessMap.dispose();
+      },
+    };
+  });
 }
