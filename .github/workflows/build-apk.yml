@@ -173,7 +173,7 @@ jobs:
             '            WebView webView = getBridge().getWebView();' \
             '            final String js = "window.__LA_COMANDA_IME_INSET__=" + cssPx + ";" +' \
             '                "document.documentElement.style.setProperty(\u0027--native-keyboard-inset\u0027,\u0027" + cssPx + "px\u0027);" +' \
-            '                "window.dispatchEvent(new CustomEvent(\u0027la-comanda-ime-inset\x27,{detail:{insetPx:" + cssPx + "}}));";' \
+            '                "window.dispatchEvent(new CustomEvent(\u0027la-comanda-ime-inset\u0027,{detail:{insetPx:" + cssPx + "}}));";' \
             '            webView.post(() -> webView.evaluateJavascript(js, null));' \
             '        } catch (Throwable ignored) {}' \
             '    }' \

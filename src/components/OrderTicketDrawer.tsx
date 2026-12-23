@@ -1,10 +1,6 @@
 import React, { useMemo } from 'react';
 import { getActiveCourseMeta } from '../courses/activeCourse';
-import {
-  Delete,
-  Phone,
-  X,
-} from 'lucide-react';
+import { Delete } from 'lucide-react';
 import {
   PASTEL_BUTTON_STYLES,
   REVEAL_ANSWER_COST,
@@ -21,11 +17,10 @@ import {
   OrderTicketCluelessConfirmBanner,
   OrderTicketFooterBar,
 } from './OrderTicketRevealFooter';
-import { BistroSuitEmblemSVG } from './floor/FloorSharedWidgetsSVGs';
-import { VoxelCustomerSVG } from './VoxelCustomerSVG';
 import { useMobileKeyboardInset } from '../hooks/useMobileKeyboardInset';
 import { useOrderTicketDraftState } from '../hooks/useOrderTicketDraftState';
 import { OrderTicketClozeInput } from './order/OrderTicketClozeSection';
+import { OrderTicketHeader } from './order/OrderTicketHeader';
 import {
   renderTicketMessageClozeNote,
   renderTicketSpanishSentence,
@@ -139,8 +134,16 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
   );
 
   const partyStepTotal = activeParty?.questionStepTotal ?? 1;
-  const { answerBoxRef, drawerKeyboardStyle, handleInputFocus } = useMobileKeyboardInset(
-    isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE'
+  const {
+    answerBoxRef,
+    drawerKeyboardStyle,
+    isKeyboardLifted,
+    handleInputFocus,
+    handleInputBlur,
+    handleInputActivity,
+  } = useMobileKeyboardInset(
+    isMenuOpen && activeTicketQuestion?.inputMode === 'CLOZE',
+    clozeInputRef
   );
   const partyStepIndex = activeParty?.questionStepIndex ?? 0;
   const leadCustomer = activeParty?.customers[0];
@@ -199,74 +202,15 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
               leadCustomer) ||
               (activeMenuSource === 'PHONE' && activePhoneCall)) && (
               <>
-                <div className="flex items-center justify-between gap-2 pb-2 desktop:pb-3 border-b-2 border-dashed border-[#DFCEB2]">
-                  {activeMenuSource === 'TABLE' &&
-                  activeParty &&
-                  selectedSlotIndex !== null &&
-                  leadCustomer ? (
-                    <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
-                      <div className="w-10 h-10 desktop:w-14 desktop:h-14 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_4px_rgba(42,24,36,0.1)] flex items-center justify-center shrink-0 overflow-hidden">
-                        <svg viewBox="-22 -36 44 50" className="w-9 h-9 desktop:w-12 desktop:h-12">
-                          <VoxelCustomerSVG
-                            x={0}
-                            y={8}
-                            variant={leadCustomer.avatarVariant}
-                            archetype={activeParty.archetype}
-                            facing="front"
-                            served={false}
-                            isCurrentTarget={true}
-                            seatIndex={0}
-                            size="normal"
-                            scaleMult={1.08}
-                            isAngry={activeParty.hearts <= 1}
-                            colorId={activeParty.colorId}
-                          />
-                        </svg>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-display font-bold text-sm desktop:text-lg text-[#2A1824] leading-none">
-                            Table {selectedSlotIndex + 1} · {activeParty.size}p
-                          </span>
-                          <svg viewBox="-12 -12 24 24" className="w-4 h-4 desktop:w-5 desktop:h-5 shrink-0">
-                            <BistroSuitEmblemSVG colorId={activeParty.colorId} size={0.95} />
-                          </svg>
-                        </div>
-                        <div className="font-display font-bold text-[11px] desktop:text-xs text-[#694656] mt-0.5 desktop:mt-1 truncate">
-                          {activeArchetypeSpec?.label} · {activeTicketQuestion.dishName}
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 desktop:gap-2.5 min-w-0">
-                      <div className="w-8 h-8 desktop:w-11 desktop:h-11 rounded-xl desktop:rounded-2xl bg-[#E7F8F3] shadow-[inset_0_2px_4px_rgba(20,61,51,0.14)] flex items-center justify-center shrink-0">
-                        <Phone className="w-4 h-4 desktop:w-5 desktop:h-5 text-[#143D33]" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-display font-bold text-sm desktop:text-lg text-[#2A1824] leading-none">
-                            Phone Takeout
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#14B8A6] text-white font-mono text-[9px] desktop:text-[10px] font-extrabold">
-                            TO-GO
-                          </span>
-                        </div>
-                        <div className="font-display font-bold text-[11px] desktop:text-xs text-[#694656] mt-0.5 desktop:mt-1 truncate">
-                          {activePhoneCall?.callerName} · {activeTicketQuestion.dishName}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    onClick={onCloseMenu}
-                    className="w-7 h-7 desktop:w-9 desktop:h-9 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#F7EFE2] to-[#E5D4B7] hover:brightness-105 text-[#3D2432] shadow-[0_2px_0_#BEA986] desktop:shadow-[0_3px_0_#BEA986,inset_0_1.5px_0_rgba(255,255,255,0.8)] active:translate-y-[2px] flex items-center justify-center cursor-pointer transition-all shrink-0"
-                    title="Close Menu Book"
-                    aria-label="Close Menu Book"
-                  >
-                    <X className="w-3.5 h-3.5 desktop:w-4 desktop:h-4" />
-                  </button>
-                </div>
+                <OrderTicketHeader
+                  activeMenuSource={activeMenuSource}
+                  activeParty={activeParty}
+                  selectedSlotIndex={selectedSlotIndex}
+                  activePhoneCall={activePhoneCall}
+                  activeTicketQuestion={activeTicketQuestion}
+                  archetypeLabel={activeArchetypeSpec?.label}
+                  onCloseMenu={onCloseMenu}
+                />
 
                 {activeMenuSource === 'TABLE' && activeParty?.isCritic ? (
                   <div className="mt-1.5 desktop:mt-2 px-2.5 desktop:px-3 py-1 desktop:py-1.5 rounded-lg desktop:rounded-xl bg-gradient-to-b from-[#FEF08A] to-[#FACC15] shadow-[0_2px_0_#A16207] desktop:shadow-[0_3px_0_#A16207] text-[11px] desktop:text-xs font-display font-bold text-[#422006] text-center">
@@ -300,8 +244,16 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                   />
                 )}
 
-                <div className="my-auto py-2 desktop:py-4 space-y-2.5 desktop:space-y-4">
-                  <div className="space-y-1.5 desktop:space-y-3 text-center">
+                <div
+                  className={`my-auto ${
+                    isKeyboardLifted ? 'py-1 space-y-1.5' : 'py-2 space-y-2.5'
+                  } desktop:py-4 desktop:space-y-4`}
+                >
+                  <div
+                    className={`${
+                      isKeyboardLifted ? 'space-y-1' : 'space-y-1.5'
+                    } desktop:space-y-3 text-center`}
+                  >
                     {partyStepTotal > 1 && (
                       <div className="flex items-center justify-center">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F4EBD9] border border-[#DFCEB2] font-mono font-extrabold text-[11px] desktop:text-xs text-[#694656] tabular-nums shadow-[0_1.5px_0_#DFCEB2]">
@@ -332,7 +284,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
 
                     <div
                       ref={answerBoxRef}
-                      className="py-2 px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug"
+                      className={`${
+                        isKeyboardLifted ? 'py-1.5' : 'py-2'
+                      } px-3 desktop:py-4 desktop:px-4 rounded-xl desktop:rounded-2xl bg-[#F4EBD9] shadow-[inset_0_2px_5px_rgba(42,24,36,0.1)] text-lg desktop:text-[26px] font-extrabold text-[#2A1824] tracking-tight leading-snug`}
                     >
                       {activeTicketQuestion.inputMode === 'MESSAGE_CLOZE'
                         ? renderMessageClozeNote(activeTicketQuestion)
@@ -482,6 +436,9 @@ export const OrderTicketDrawer: React.FC<OrderTicketDrawerProps> = React.memo(({
                         clozeInputRef={clozeInputRef}
                         isPenaltyLocked={isPenaltyLocked}
                         handleInputFocus={handleInputFocus}
+                        handleInputBlur={handleInputBlur}
+                        handleInputActivity={handleInputActivity}
+                        isKeyboardLifted={isKeyboardLifted}
                         onAnswerSubmit={onAnswerSubmit}
                         onInsertAccent={handleInsertAccent}
                       />

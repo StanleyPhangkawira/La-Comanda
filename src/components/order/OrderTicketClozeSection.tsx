@@ -10,6 +10,9 @@ interface OrderTicketClozeInputProps {
   clozeInputRef: React.RefObject<HTMLInputElement | null>;
   isPenaltyLocked: boolean;
   handleInputFocus: (e: React.FocusEvent<HTMLInputElement>) => void;
+  handleInputBlur?: () => void;
+  handleInputActivity?: () => void;
+  isKeyboardLifted?: boolean;
   onAnswerSubmit: (submittedAnswer: string) => void;
   onInsertAccent: (char: string) => void;
 }
@@ -24,13 +27,20 @@ export const OrderTicketClozeInput: React.FC<OrderTicketClozeInputProps> = ({
   clozeInputRef,
   isPenaltyLocked,
   handleInputFocus,
+  handleInputBlur,
+  handleInputActivity,
+  isKeyboardLifted = false,
   onAnswerSubmit,
   onInsertAccent,
 }) => {
   return (
     <>
       {question.answerLanguage !== 'en' && (
-        <div className="flex flex-wrap items-center justify-center gap-1 desktop:gap-1.5 bg-[#F2E7D4] px-2 desktop:px-3 py-1.5 desktop:py-2 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]">
+        <div
+          className={`flex flex-wrap items-center justify-center gap-1 desktop:gap-1.5 bg-[#F2E7D4] px-2 desktop:px-3 ${
+            isKeyboardLifted ? 'py-1' : 'py-1.5'
+          } desktop:py-2 rounded-xl desktop:rounded-2xl shadow-[inset_0_2px_4px_rgba(42,24,36,0.08)]`}
+        >
           {getSpecialCharsForActiveCourse().map((ch) => (
             <button
               key={ch}
@@ -61,13 +71,19 @@ export const OrderTicketClozeInput: React.FC<OrderTicketClozeInputProps> = ({
           disabled={isPenaltyLocked}
           value={clozeInput}
           onFocus={handleInputFocus}
-          onChange={(e) => setClozeInput(e.target.value)}
+          onBlur={handleInputBlur}
+          onChange={(e) => {
+            handleInputActivity?.();
+            setClozeInput(e.target.value);
+          }}
           placeholder={
             question.answerLanguage === 'en'
               ? 'Type English translation...'
               : getActiveCourseMeta().inputHint
           }
-          className="w-full px-3 py-2 desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_2px_0_#E4B45E] desktop:shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-sm desktop:text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]"
+          className={`w-full px-3 ${
+            isKeyboardLifted ? 'py-1.5' : 'py-2'
+          } desktop:px-4 desktop:py-3.5 rounded-xl desktop:rounded-2xl bg-[#FDF2D8] shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_2px_0_#E4B45E] desktop:shadow-[inset_0_2px_5px_rgba(141,75,40,0.18),0_3px_0_#E4B45E] text-sm desktop:text-lg font-display font-bold text-[#2A1824] focus:outline-none focus:ring-2 focus:ring-[#F7BA55]`}
         />
         <button
           type="submit"

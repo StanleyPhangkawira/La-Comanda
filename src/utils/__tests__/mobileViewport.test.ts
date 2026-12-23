@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { computeEffectiveKeyboardInsetPx } from '../../hooks/useMobileKeyboardInset';
+import {
+  computeDrawerKeyboardLiftPx,
+  computeEffectiveKeyboardInsetPx,
+} from '../../hooks/useMobileKeyboardInset';
 import {
   isSoftKeyboardViewportResize,
   isTextInputElement,
@@ -83,5 +86,41 @@ describe('mobileViewport soft-keyboard resize guard', () => {
     expect(computeEffectiveKeyboardInsetPx()).toBe(215);
 
     vi.unstubAllGlobals();
+  });
+
+  it('computes drawer-only lift so occluded cloze input clears the soft keyboard', () => {
+    // 390px landscape viewport, 215px keyboard -> visible bottom at 163px (12px clearance).
+    // Input at y=230..268 is buried behind the keyboard -> lift book by 105px so input sits above IME.
+    expect(
+      computeDrawerKeyboardLiftPx({
+        viewportHeight: 390,
+        keyboardInsetPx: 215,
+        targetTop: 230,
+        targetBottom: 268,
+        currentLiftPx: 0,
+      })
+    ).toBe(105);
+
+    // Re-measuring while already lifted by 105px (visual rect now at 125..163) stays stable at 105px
+    expect(
+      computeDrawerKeyboardLiftPx({
+        viewportHeight: 390,
+        keyboardInsetPx: 215,
+        targetTop: 125,
+        targetBottom: 163,
+        currentLiftPx: 105,
+      })
+    ).toBe(105);
+
+    // Keyboard closed -> lift resets to 0
+    expect(
+      computeDrawerKeyboardLiftPx({
+        viewportHeight: 390,
+        keyboardInsetPx: 0,
+        targetTop: 230,
+        targetBottom: 268,
+        currentLiftPx: 105,
+      })
+    ).toBe(0);
   });
 });

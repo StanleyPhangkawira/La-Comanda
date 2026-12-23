@@ -63,7 +63,7 @@ export function useOrderTicketDraftState({
     if (inputMode === 'CLOZE' && isMenuOpen) {
       focusTimerRef.current = window.setTimeout(() => {
         focusTimerRef.current = null;
-        clozeInputRef.current?.focus();
+        clozeInputRef.current?.focus({ preventScroll: true });
       }, 60);
     }
   }, [selectedSlotIndex, activeMenuSource, questionId, inputMode, isMenuOpen, draftResetNonce, clearTimers]);
@@ -79,7 +79,7 @@ export function useOrderTicketDraftState({
     if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current);
     focusTimerRef.current = window.setTimeout(() => {
       focusTimerRef.current = null;
-      clozeInputRef.current?.focus();
+      clozeInputRef.current?.focus({ preventScroll: true });
       clozeInputRef.current?.select();
     }, 20);
   }, [clozeRefocusNonce, inputMode, isMenuOpen, isPenaltyLocked]);
@@ -108,7 +108,7 @@ export function useOrderTicketDraftState({
       const inputEl = clozeInputRef.current;
       if (inputMode !== 'CLOZE' || !inputEl) {
         setClozeInput((prev) => prev + char);
-        inputEl?.focus();
+        inputEl?.focus({ preventScroll: true });
         return;
       }
       const cur = clozeInputValueRef.current;
@@ -117,7 +117,7 @@ export function useOrderTicketDraftState({
       const nextVal = cur.slice(0, start) + char + cur.slice(end);
       setClozeInput(nextVal);
       window.setTimeout(() => {
-        inputEl.focus();
+        inputEl.focus({ preventScroll: true });
         inputEl.setSelectionRange(start + char.length, start + char.length);
       }, 10);
     },
