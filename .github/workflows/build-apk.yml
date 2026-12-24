@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -93,8 +96,10 @@ jobs:
           MAIN_ACT=$(find android/app/src/main/java -name "MainActivity.java")
           printf '%s\n' \
             'package com.thepass.game;' \
+            'import android.content.Intent;' \
             'import android.os.Build;' \
             'import android.os.Bundle;' \
+            'import android.util.Log;' \
             'import android.view.Display;' \
             'import android.view.View;' \
             'import android.view.WindowManager;' \
@@ -104,7 +109,12 @@ jobs:
             'import androidx.core.view.WindowInsetsCompat;' \
             'import androidx.core.view.WindowInsetsControllerCompat;' \
             'import com.getcapacitor.BridgeActivity;' \
-            'public class MainActivity extends BridgeActivity {' \
+            'import com.getcapacitor.Plugin;' \
+            'import com.getcapacitor.PluginHandle;' \
+            'import ee.forgr.capacitor.social.login.GoogleProvider;' \
+            'import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;' \
+            'import ee.forgr.capacitor.social.login.SocialLoginPlugin;' \
+            'public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {' \
             '    private int lastReportedImeCssPx = -1;' \
             '    @Override' \
             '    protected void onCreate(Bundle savedInstanceState) {' \
@@ -115,6 +125,25 @@ jobs:
             '        hideSystemBars();' \
             '        installImeInsetBridge();' \
             '    }' \
+            '    @Override' \
+            '    public void onActivityResult(int requestCode, int resultCode, Intent data) {' \
+            '        super.onActivityResult(requestCode, resultCode, data);' \
+            '        if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN && requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {' \
+            '            PluginHandle pluginHandle = getBridge().getPlugin("SocialLogin");' \
+            '            if (pluginHandle == null) {' \
+            '                Log.i("Google Activity Result", "SocialLogin login handle is null");' \
+            '                return;' \
+            '            }' \
+            '            Plugin plugin = pluginHandle.getInstance();' \
+            '            if (!(plugin instanceof SocialLoginPlugin)) {' \
+            '                Log.i("Google Activity Result", "SocialLogin plugin instance is not SocialLoginPlugin");' \
+            '                return;' \
+            '            }' \
+            '            ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);' \
+            '        }' \
+            '    }' \
+            '    @Override' \
+            '    public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}' \
             '    @Override' \
             '    public void onWindowFocusChanged(boolean hasFocus) {' \
             '        super.onWindowFocusChanged(hasFocus);' \
@@ -212,3 +241,15 @@ jobs:
         with:
           name: the-pass-android-apk
           path: android/app/build/outputs/apk/the-pass-android.apk
+
+      - name: Publish direct APK download link (GitHub Release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk android/app/build/outputs/apk/the-pass-android.apk --clobber
+          else
+            gh release create latest-apk android/app/build/outputs/apk/the-pass-android.apk \
+              --title "The Pass Android APK (Standalone)" \
+              --notes "Latest standalone Android APK build with Native Google Sign-In."
+          fi

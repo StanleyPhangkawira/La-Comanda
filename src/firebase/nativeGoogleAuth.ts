@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import {
   Auth,
   GoogleAuthProvider,
@@ -10,43 +12,8 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-interface CapacitorSocialLoginResult {
-  provider?: string;
-  result?: {
-    idToken?: string | null;
-    accessToken?: { token?: string | null } | string | null;
-  };
-}
-
-interface CapacitorSocialLoginPlugin {
-  initialize: (options: {
-    google: {
-      webClientId: string;
-      mode?: 'online' | 'offline';
-    };
-  }) => Promise<void>;
-  login: (options: {
-    provider: 'google';
-    options?: Record<string, unknown>;
-  }) => Promise<CapacitorSocialLoginResult>;
-  logout?: (options: { provider: 'google' }) => Promise<void>;
-}
-
-interface CapacitorBridgeGlobal {
-  isNativePlatform?: () => boolean;
-  Plugins?: {
-    SocialLogin?: CapacitorSocialLoginPlugin;
-  };
-}
-
-function getCapacitorBridge(): CapacitorBridgeGlobal | null {
-  if (typeof window === 'undefined') return null;
-  return (window as unknown as { Capacitor?: CapacitorBridgeGlobal }).Capacitor ?? null;
-}
-
 export function isCapacitorNativePlatform(): boolean {
-  const cap = getCapacitorBridge();
-  if (cap?.isNativePlatform?.()) return true;
+  if (Capacitor.isNativePlatform()) return true;
   if (typeof window !== 'undefined' && window.location?.protocol === 'capacitor:') {
     return true;
   }
@@ -55,25 +22,22 @@ export function isCapacitorNativePlatform(): boolean {
 
 let nativeInitPromise: Promise<void> | null = null;
 
-async function ensureNativeSocialLoginInitialized(
-  plugin: CapacitorSocialLoginPlugin
-): Promise<void> {
+async function ensureNativeSocialLoginInitialized(): Promise<void> {
   if (!nativeInitPromise) {
     const webClientId = firebaseConfig.oAuthClientId;
     if (!webClientId) {
       throw new Error('Missing Google Web Client ID in firebase-applet-config.json.');
     }
-    nativeInitPromise = plugin
-      .initialize({
-        google: {
-          webClientId,
-          mode: 'online',
-        },
-      })
-      .catch((err) => {
-        nativeInitPromise = null;
-        throw err;
-      });
+    nativeInitPromise = SocialLogin.initialize({
+      google: {
+        webClientId,
+        mode: 'online',
+        skipAuthOnlyAuthorizationAfterSignIn: true,
+      },
+    }).catch((err) => {
+      nativeInitPromise = null;
+      throw err;
+    });
   }
   await nativeInitPromise;
 }
@@ -88,19 +52,22 @@ export async function signInWithGoogleSmart(
   provider: GoogleAuthProvider
 ): Promise<UserCredential | null> {
   if (isCapacitorNativePlatform()) {
-    const plugin = getCapacitorBridge()?.Plugins?.SocialLogin;
-    if (!plugin) {
+    if (!Capacitor.isPluginAvailable('SocialLogin')) {
       throw new Error(
         'Native Google Sign-In requires the updated APK build. Rebuild the APK or use Copy/Paste Save Code.'
       );
     }
-    await ensureNativeSocialLoginInitialized(plugin);
-    const response = await plugin.login({
+    await ensureNativeSocialLoginInitialized();
+    const response = await SocialLogin.login({
       provider: 'google',
       options: {},
     });
-    const idToken = response?.result?.idToken ?? null;
-    const rawAccess = response?.result?.accessToken;
+    const googleResult = response?.result as {
+      idToken?: string | null;
+      accessToken?: { token?: string | null } | string | null;
+    } | null;
+    const idToken = googleResult?.idToken ?? null;
+    const rawAccess = googleResult?.accessToken;
     const accessToken =
       typeof rawAccess === 'string'
         ? rawAccess
@@ -143,11 +110,9 @@ export async function completeRedirectSignIn(auth: Auth): Promise<void> {
 }
 
 export async function signOutNativeGoogleIfPresent(): Promise<void> {
-  if (!isCapacitorNativePlatform()) return;
-  const plugin = getCapacitorBridge()?.Plugins?.SocialLogin;
-  if (!plugin?.logout) return;
+  if (!isCapacitorNativePlatform() || !Capacitor.isPluginAvailable('SocialLogin')) return;
   try {
-    await plugin.logout({ provider: 'google' });
+    await SocialLogin.logout({ provider: 'google' });
   } catch {
     // Ignore native logout errors if user wasn't signed in natively
   }

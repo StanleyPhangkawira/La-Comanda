@@ -16,6 +16,8 @@
     "verify:all": "npm run lint && npm run test && npm run verify:curriculum && npm run verify:topology"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capgo/capacitor-social-login": "^9.0.3",
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/howler": "^2.2.13",
