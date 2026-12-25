@@ -23,6 +23,26 @@ function stripLeadingPronoun(str: string): string {
 
 const CONTRAST_GUARDED_WORDS = new Set(['saber', 'conocer']);
 
+/**
+ * Words where omitting the written Spanish accent changes grammatical meaning or tense
+ * (e.g. sí vs. si, tú vs. tu, él vs. el, está vs. esta, qué vs. que).
+ * Regular vocabulary words (café, limón, plátano) should give a friendly soft accent reminder
+ * instead of costing the player a heart.
+ */
+const STRICT_GRAMMATICAL_ACCENT_WORDS = new Set([
+  'sí', 'tú', 'él', 'mí', 'té', 'sé', 'dé', 'más', 'aún',
+  'qué', 'quién', 'quiénes', 'cuál', 'cuáles', 'cómo', 'cuándo', 'dónde', 'adónde', 'cuánto', 'cuánta', 'cuántos', 'cuántas',
+  'está', 'estás', 'están', 'esté', 'estés', 'estén',
+]);
+
+export function isStrictGrammaticalAccentWord(word: string): boolean {
+  const clean = word
+    .trim()
+    .toLowerCase()
+    .replace(/^[¡¿"'([{-]+|[.,!?;:"')\]}]+$/g, '');
+  return STRICT_GRAMMATICAL_ACCENT_WORDS.has(clean);
+}
+
 function getRegionalSynonymsSafe(word: string, allowContrastPairs: boolean): string[] {
   const syns = getSpanishSynonyms(word);
   if (allowContrastPairs) return syns;

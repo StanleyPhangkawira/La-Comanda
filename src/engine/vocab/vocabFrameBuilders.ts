@@ -20,11 +20,16 @@ import {
 import { buildAbstractNounFrames } from './abstractNounFrames';
 import {
   escapeRegExp,
+  hasContractionsFrameUnlocked,
   hasEstarFrameUnlocked,
+  hasGustarFrameUnlocked,
   hasHarderDistractors,
+  hasPossessiveFrameUnlocked,
   hasSerFrameUnlocked,
   isStepUnlocked,
 } from './frameUnlockHelpers';
+
+const ICE_OR_LEMON_DRINKS = new Set(['agua', 'té', 'zumo', 'limonada', 'refresco', 'infusión']);
 import { ContextualFrame, SPECIAL_NOUN_FRAMES } from './specialNounFrames';
 import {
   buildPhraseFrames,
@@ -99,32 +104,36 @@ export function buildNounFrames(
     return buildAbstractNounFrames(noun, shiftNumber, distractors);
   }
 
+  // Beginner-safe frames for Shifts 1–2 across ALL noun categories (before articles/verbs unlock)
+  if (!isStepUnlocked(1, shiftNumber)) {
+    const isOrderable = noun.category === 'food' || noun.category === 'drink';
+    frames.push(
+      {
+        frameId: `nf_beg_4c_${noun.id}`,
+        mode: 'FOUR_CHOICE',
+        englishPrompt: `Choose the Spanish word for "${cleanEnSg}".`,
+        spanishPrompt: isOrderable ? `___, por favor.` : `"${cleanEnSg}"`,
+        choices: shuffleArray([noun.singular, ...distractors]),
+        correctAnswer: noun.singular,
+        explanation: `"${noun.singular}" means "${cleanEnSg}".`,
+      },
+      {
+        frameId: `nf_beg_cloze_${noun.id}`,
+        mode: 'CLOZE',
+        englishPrompt: isOrderable
+          ? `Order "${cleanEnSg}, please." in Spanish.`
+          : `Type the Spanish word for "${cleanEnSg}".`,
+        spanishPrompt: isOrderable ? `___, por favor.` : '___',
+        correctAnswer: noun.singular,
+        acceptedAlternatives: [`${artDef} ${noun.singular}`, `${artIndef} ${noun.singular}`],
+        explanation: `"${noun.singular}" means "${cleanEnSg}".`,
+      }
+    );
+    return frames;
+  }
+
   if (noun.category === 'food' || noun.category === 'drink') {
     const isDrink = noun.category === 'drink';
-    // Beginner-safe frames for Levels 1–2 (before Step 1 el/la, Step 3 adj, Step 6 ser, Step 14 gustar)
-    if (!isStepUnlocked(1, shiftNumber)) {
-      frames.push(
-        {
-          frameId: `nf_beg_4c_${noun.id}`,
-          mode: 'FOUR_CHOICE',
-          englishPrompt: `Choose the Spanish word for "${cleanEnSg}".`,
-          spanishPrompt: `___, por favor.`,
-          choices: shuffleArray([noun.singular, ...distractors]),
-          correctAnswer: noun.singular,
-          explanation: `"${noun.singular}" means "${cleanEnSg}".`,
-        },
-        {
-          frameId: `nf_beg_cloze_${noun.id}`,
-          mode: 'CLOZE',
-          englishPrompt: `Order "${cleanEnSg}, please." in Spanish.`,
-          spanishPrompt: `___, por favor.`,
-          correctAnswer: noun.singular,
-          acceptedAlternatives: [`${artDef} ${noun.singular}`, `${artIndef} ${noun.singular}`],
-          explanation: `"${noun.singular}" means "${cleanEnSg}".`,
-        }
-      );
-      return frames;
-    }
     if (mass) {
       const prefVerbEs = isDrink ? 'tomar' : 'preparar';
       const prefVerbEn = isDrink ? 'drink' : 'make';
@@ -146,8 +155,10 @@ export function buildNounFrames(
           choices: shuffleArray([noun.singular, ...distractors]),
           correctAnswer: noun.singular,
           explanation: `"${capitalize(noun.singular)}" agrees with "${frescoWord}".`,
-        },
-        {
+        }
+      );
+      if (hasGustarFrameUnlocked(shiftNumber)) {
+        frames.push({
           frameId: `nf_mass_pref_${noun.id}`,
           mode: 'CLOZE',
           englishPrompt: `We like to ${prefVerbEn} the ${cleanEnSg} here.`,
@@ -155,8 +166,8 @@ export function buildNounFrames(
           correctAnswer: noun.singular,
           acceptedAlternatives: [`${artDef} ${noun.singular}`],
           explanation: `"${artDef} ${noun.singular}" means "the ${cleanEnSg}".`,
-        }
-      );
+        });
+      }
       const scrambleTokens = ['Quiero', 'un', 'poco', 'de', noun.singular];
       frames.push({
         frameId: `nf_scram_${noun.id}`,
@@ -174,11 +185,12 @@ export function buildNounFrames(
     }
 
     const verbHint = isDrink ? 'tomar' : 'comer';
+    const fitsIceLemon = isDrink && ICE_OR_LEMON_DRINKS.has(noun.singular.toLowerCase());
     frames.push(
       {
         frameId: `nf_order_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: isDrink
+        englishPrompt: fitsIceLemon
           ? `${capitalize(withIndefiniteArticle(cleanEnSg))} with ice or lemon, please.`
           : `${capitalize(withIndefiniteArticle(cleanEnSg))} for the table, please.`,
         spanishPrompt: `${capitalize(artIndef)} ___, por favor.`,
@@ -194,8 +206,10 @@ export function buildNounFrames(
         choices: shuffleArray([noun.singular, ...distractors]),
         correctAnswer: noun.singular,
         explanation: `"${capitalize(noun.singular)}" means "${cleanEnSg}".`,
-      },
-      {
+      }
+    );
+    if (hasGustarFrameUnlocked(shiftNumber)) {
+      frames.push({
         frameId: `nf_pref_${noun.id}`,
         mode: 'CLOZE',
         englishPrompt: `We like to ${verbHint === 'tomar' ? 'drink' : 'eat'} the ${cleanEnSg}.`,
@@ -203,8 +217,8 @@ export function buildNounFrames(
         correctAnswer: noun.singular,
         acceptedAlternatives: [`${artDef} ${noun.singular}`],
         explanation: `"${artDef} ${noun.singular}" means "the ${cleanEnSg}".`,
-      }
-    );
+      });
+    }
 
     const useQuieroStarter = hasSerFrameUnlocked(shiftNumber);
     const scrambleTokens = useQuieroStarter
@@ -225,6 +239,7 @@ export function buildNounFrames(
       explanation: `"${scrambleTokens.join(' ')}" uses "${noun.singular}" (${cleanEnSg}).`,
     });
   } else if (noun.category === 'kitchen' || noun.category === 'object') {
+    const useEstarLoc = hasEstarFrameUnlocked(shiftNumber);
     frames.push(
       {
         frameId: `no_need_${noun.id}`,
@@ -238,18 +253,21 @@ export function buildNounFrames(
       {
         frameId: `no_loc_${noun.id}`,
         mode: 'FOUR_CHOICE',
-        englishPrompt: `Where is the ${cleanEnSg}?`,
-        spanishPrompt: `¿Dónde está ${artDef} ___?`,
+        englishPrompt: useEstarLoc
+          ? `Where is the ${cleanEnSg}?`
+          : `We have ${withIndefiniteArticle(cleanEnSg)} here.`,
+        spanishPrompt: useEstarLoc
+          ? `¿Dónde está ${artDef} ___?`
+          : `Aquí hay ${artIndef} ___.`,
         choices: shuffleArray([noun.singular, ...distractors]),
         correctAnswer: noun.singular,
         explanation: `"${artDef} ${noun.singular}" means "the ${cleanEnSg}".`,
       }
     );
 
-    const useEstarLoc = hasEstarFrameUnlocked(shiftNumber);
     const tokens = useEstarLoc
       ? ['¿Dónde', 'está', artDef, `${noun.singular}?`]
-      : ['Necesito', artIndef, noun.singular];
+      : ['Aquí', 'hay', artIndef, noun.singular];
     const cleanTokens = tokens.map((t) => t.replace(/[¿?]/g, ''));
     frames.push({
       frameId: `no_scram_${noun.id}`,
@@ -257,7 +275,7 @@ export function buildNounFrames(
       englishPrompt: 'Build the Spanish sentence:',
       spanishPrompt: useEstarLoc
         ? `Where is the ${cleanEnSg}?`
-        : `I need ${withIndefiniteArticle(cleanEnSg)}.`,
+        : `There is ${withIndefiniteArticle(cleanEnSg)} here.`,
       scrambleTokens: shuffleArray([
         ...cleanTokens,
         ...(useHarderDistractors ? [noun.gender === 'm' ? 'la' : 'el'] : []),
@@ -266,65 +284,89 @@ export function buildNounFrames(
       explanation: `"${cleanTokens.join(' ')}" uses "${noun.singular}" (${cleanEnSg}).`,
     });
   } else if (noun.category === 'person') {
+    const usePoss = hasPossessiveFrameUnlocked(shiftNumber);
+    const useEstar = hasEstarFrameUnlocked(shiftNumber);
     frames.push(
       {
         frameId: `np_is_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: `My ${cleanEnSg} is very kind.`,
-        spanishPrompt: `Mi ___ es muy amable.`,
+        englishPrompt: usePoss
+          ? `My ${cleanEnSg} is very kind.`
+          : `The ${cleanEnSg} is very good.`,
+        spanishPrompt: usePoss
+          ? `Mi ___ es muy amable.`
+          : `${capitalize(artDef)} ___ es muy ${noun.gender === 'f' ? 'buena' : 'bueno'}.`,
         correctAnswer: noun.singular,
         explanation: `"${noun.singular}" means "${cleanEnSg}".`,
       },
       {
         frameId: `np_loc_${noun.id}`,
         mode: 'FOUR_CHOICE',
-        englishPrompt: `The ${cleanEnSg} is in the café today.`,
-        spanishPrompt: `${capitalize(artDef)} ___ está en el café hoy.`,
+        englishPrompt: useEstar
+          ? `The ${cleanEnSg} is in the café today.`
+          : `Choose the Spanish word for "the ${cleanEnSg}".`,
+        spanishPrompt: useEstar
+          ? `${capitalize(artDef)} ___ está en el café hoy.`
+          : `${capitalize(artDef)} ___`,
         choices: shuffleArray([noun.singular, ...distractors]),
         correctAnswer: noun.singular,
         explanation: `"${capitalize(artDef)} ${noun.singular}" means "the ${cleanEnSg}".`,
       }
     );
-    const tokens = ['Mi', noun.singular, 'está', 'en', 'casa'];
+    const tokens = usePoss && useEstar
+      ? ['Mi', noun.singular, 'está', 'en', 'casa']
+      : [capitalize(artDef), noun.singular, 'es', noun.gender === 'f' ? 'buena' : 'bueno'];
     frames.push({
       frameId: `np_scram_${noun.id}`,
       mode: 'SCRAMBLE',
       englishPrompt: 'Build the Spanish sentence:',
-      spanishPrompt: `My ${cleanEnSg} is at home.`,
+      spanishPrompt: usePoss && useEstar
+        ? `My ${cleanEnSg} is at home.`
+        : `The ${cleanEnSg} is good.`,
       scrambleTokens: shuffleArray([...tokens, ...(useHarderDistractors ? ['es'] : [])]),
       correctAnswer: tokens.join(' '),
-      explanation: `"Mi ${noun.singular} está en casa."`,
+      explanation: `"${tokens.join(' ')}."`,
     });
   } else {
     const toPrep = noun.gender === 'm' ? 'al' : 'a la';
+    const useContr = hasContractionsFrameUnlocked(shiftNumber);
+    const useEstar = hasEstarFrameUnlocked(shiftNumber);
     frames.push(
       {
         frameId: `npl_go_${noun.id}`,
         mode: 'CLOZE',
-        englishPrompt: `Today we go to the ${cleanEnSg}. (${cleanEnSg})`,
-        spanishPrompt: `Hoy vamos ${toPrep} ___.`,
+        englishPrompt: useContr
+          ? `Today we go to the ${cleanEnSg}. (${cleanEnSg})`
+          : `There is ${withIndefiniteArticle(cleanEnSg)} here.`,
+        spanishPrompt: useContr
+          ? `Hoy vamos ${toPrep} ___.`
+          : `Aquí hay ${artIndef} ___.`,
         correctAnswer: noun.singular,
         explanation: `"${noun.singular}" means "${cleanEnSg}".`,
       },
       {
         frameId: `npl_near_${noun.id}`,
         mode: 'FOUR_CHOICE',
-        englishPrompt: `Is the ${cleanEnSg} near here?`,
-        spanishPrompt: `¿Está ${artDef} ___ cerca de aquí?`,
+        englishPrompt: useEstar
+          ? `Is the ${cleanEnSg} near here?`
+          : `Choose the Spanish word for "the ${cleanEnSg}".`,
+        spanishPrompt: useEstar
+          ? `¿Está ${artDef} ___ cerca de aquí?`
+          : `${capitalize(artDef)} ___`,
         choices: shuffleArray([noun.singular, ...distractors]),
         correctAnswer: noun.singular,
         explanation: `"${artDef} ${noun.singular}" means "the ${cleanEnSg}".`,
       }
     );
-    const tokens = ['Hay', artIndef, noun.singular, 'cerca'];
+    const tokens = ['Hay', artIndef, noun.singular, 'aquí'];
     frames.push({
       frameId: `npl_scram_${noun.id}`,
       mode: 'SCRAMBLE',
       englishPrompt: 'Build the Spanish sentence:',
-      spanishPrompt: `There is ${withIndefiniteArticle(cleanEnSg)} nearby.`,
+      spanishPrompt: `There is ${withIndefiniteArticle(cleanEnSg)} here.`,
       scrambleTokens: shuffleArray([...tokens, ...(useHarderDistractors ? ['está'] : [])]),
       correctAnswer: tokens.join(' '),
-      explanation: `"Hay ${artIndef} ${noun.singular} cerca."`,
+      explanation: `"Hay ${artIndef} ${noun.singular} aquí."`,
     });
   }
 
@@ -338,13 +380,21 @@ export function buildAdjectiveFrames(
   activeAdjs: AdjectiveEntry[]
 ): ContextualFrame[] {
   const compatible = activeNouns.filter(
-    (n) => adj.applicableCategories.includes(n.category) && n.singular !== 'gente'
+    (n) =>
+      adj.applicableCategories.includes(n.category) &&
+      n.singular !== 'gente' &&
+      !hasNounTag(n, 'abstract')
   );
-  const noun = pickRandom(compatible.length > 0 ? compatible : activeNouns);
+  const concreteFallback = activeNouns.filter((n) => !hasNounTag(n, 'abstract'));
+  const noun = pickRandom(
+    compatible.length > 0 ? compatible : concreteFallback.length > 0 ? concreteFallback : activeNouns
+  );
   const useFem = noun.gender === 'f';
   const form = useFem ? adj.f_sg : adj.m_sg;
   const eng = cleanAdjEnglish(adj.english);
   const copula = adj.copula === 'estar' ? 'está' : 'es';
+  const canUseCopula =
+    adj.copula === 'estar' ? hasEstarFrameUnlocked(shiftNumber) : hasSerFrameUnlocked(shiftNumber);
   const art = defArt(noun);
 
   const targetSyns = new Set(getSpanishSynonyms(form).concat(getSpanishSynonyms(adj.m_sg)));
@@ -382,26 +432,47 @@ export function buildAdjectiveFrames(
     ])
   );
 
-  const frames: ContextualFrame[] = [
-    {
-      frameId: `af_cop_${adj.id}_${noun.id}`,
-      mode: 'CLOZE',
-      englishPrompt: `The ${noun.englishSg} is very ${eng}. (${eng})`,
-      spanishPrompt: `${capitalize(art)} ${noun.singular} ${copula} muy ___.`,
-      correctAnswer: form,
-      acceptedAlternatives: adjClozeAlts,
-      explanation: `"${capitalize(art)} ${noun.singular}" takes "${form}" (${eng}).`,
-    },
-    {
-      frameId: `af_4c_${adj.id}_${noun.id}`,
-      mode: 'FOUR_CHOICE',
-      englishPrompt: `The ${noun.englishSg} is ${eng} today.`,
-      spanishPrompt: `${capitalize(art)} ${noun.singular} ${copula} ___.`,
-      choices: shuffleArray([form, ...distractors]),
-      correctAnswer: form,
-      explanation: `"${form}" means "${eng}" and agrees with "${noun.singular}".`,
-    },
-  ];
+  const frames: ContextualFrame[] = canUseCopula
+    ? [
+        {
+          frameId: `af_cop_${adj.id}_${noun.id}`,
+          mode: 'CLOZE',
+          englishPrompt: `The ${noun.englishSg} is very ${eng}. (${eng})`,
+          spanishPrompt: `${capitalize(art)} ${noun.singular} ${copula} muy ___.`,
+          correctAnswer: form,
+          acceptedAlternatives: adjClozeAlts,
+          explanation: `"${capitalize(art)} ${noun.singular}" takes "${form}" (${eng}).`,
+        },
+        {
+          frameId: `af_4c_${adj.id}_${noun.id}`,
+          mode: 'FOUR_CHOICE',
+          englishPrompt: `The ${noun.englishSg} is ${eng} today.`,
+          spanishPrompt: `${capitalize(art)} ${noun.singular} ${copula} ___.`,
+          choices: shuffleArray([form, ...distractors]),
+          correctAnswer: form,
+          explanation: `"${form}" means "${eng}" and agrees with "${noun.singular}".`,
+        },
+      ]
+    : [
+        {
+          frameId: `af_phr_${adj.id}_${noun.id}`,
+          mode: 'CLOZE',
+          englishPrompt: `the ${eng} ${noun.englishSg} (${eng})`,
+          spanishPrompt: `${art} ${noun.singular} ___`,
+          correctAnswer: form,
+          acceptedAlternatives: adjClozeAlts,
+          explanation: `"${art} ${noun.singular} ${form}" means "the ${eng} ${noun.englishSg}".`,
+        },
+        {
+          frameId: `af_4c_phr_${adj.id}_${noun.id}`,
+          mode: 'FOUR_CHOICE',
+          englishPrompt: `Choose "${eng}" to describe "${art} ${noun.singular}":`,
+          spanishPrompt: `${art} ${noun.singular} ___`,
+          choices: shuffleArray([form, ...distractors]),
+          correctAnswer: form,
+          explanation: `"${form}" means "${eng}" and matches "${noun.singular}".`,
+        },
+      ];
 
   const tokens = [capitalize(art), noun.singular, form];
   frames.push({

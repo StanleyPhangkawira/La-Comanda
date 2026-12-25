@@ -35,6 +35,7 @@ import {
 } from '../spanishHelpers';
 import { selectSpiralItem } from '../spiralSelector';
 import { applyPracticeFilterTransform } from '../practiceModeTransforms';
+import { isStrictGrammaticalAccentWord } from '../answerValidation';
 import { ContextualFrame } from './specialNounFrames';
 import {
   buildAdjectiveFrames,
@@ -239,7 +240,7 @@ export function buildTopicTicket(
           spanishPrompt: blanked,
           correctAnswer: matchedSpan,
           acceptedAlternatives: [matchedSpan, ...spanSyns],
-          strictAccent: /[áéíóúñ]/i.test(matchedSpan),
+          strictAccent: isStrictGrammaticalAccentWord(matchedSpan),
           explanation: `"${matchedSpan}" (${target.headword}) fits "${target.english}" in this ${topic.shortTag.toLowerCase()} phrase.`,
         },
         {

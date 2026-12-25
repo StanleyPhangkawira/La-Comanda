@@ -8,6 +8,7 @@ import {
 } from './questionGenerator';
 import { ShiftSessionTracker, TableGenerationContext } from './shiftSession';
 import { pickStepForTicket } from './shiftTicketHelpers';
+import { convertQuestionToTypedBlank } from './practiceModeTransforms';
 import { PendingPartySpec } from './floorSimHelpers';
 import { REGULAR_STYLE_INDICES } from '../components/characters/characterPalettes';
 import {
@@ -41,15 +42,19 @@ export interface PartyFactoryContext {
 
 function ensureTypedClozeQuestion(question: TicketQuestion): TicketQuestion {
   if (question.inputMode === 'CLOZE') return question;
-  const updatedPrompt = question.englishPrompt
-    .replace(/^Build the (Spanish|German|Japanese) sentence:/i, 'Type the $1 sentence:')
-    .replace(/^Choose /i, 'Type ');
-  return {
-    ...question,
-    englishPrompt: updatedPrompt,
-    inputMode: 'CLOZE',
-    choices: undefined,
-  };
+  // For single-word translations (including ES -> EN), keep the exact answerLanguage and prompt cleanly
+  if (question.isWordTranslation) {
+    const isEnglishAnswer = question.answerLanguage === 'en';
+    return {
+      ...question,
+      inputMode: 'CLOZE',
+      englishPrompt: isEnglishAnswer
+        ? 'Type the English meaning:'
+        : question.englishPrompt.replace(/^Choose /i, 'Type '),
+      choices: undefined,
+    };
+  }
+  return convertQuestionToTypedBlank(question);
 }
 
 export function buildWaitingPartyEntity(

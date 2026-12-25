@@ -1,4 +1,6 @@
 import { LevelConfig, StepDefinition } from '../types/game';
+import { resolveResortedVocabShiftCopy } from '../data/curriculum/resortShiftTitles';
+import { getTourForLevel } from '../data/curriculum/worldScale';
 
 type CompactCourseLevelTuple = readonly [
   levelNumber: number,
@@ -406,6 +408,7 @@ const SHARED_COURSE_LEVEL_TUPLES: readonly CompactCourseLevelTuple[] = [
 export function buildCourseLevelsFromSteps(steps: readonly StepDefinition[]): LevelConfig[] {
   const stepByNumber = new Map<number, StepDefinition>();
   for (const s of steps) stepByNumber.set(s.stepNumber, s);
+  const vocabIndexByWorldTour = new Map<string, number>();
 
   return SHARED_COURSE_LEVEL_TUPLES.map(
     ([
@@ -428,6 +431,13 @@ export function buildCourseLevelsFromSteps(steps: readonly StepDefinition[]): Le
           resolvedTitle = `Shift ${pad} · ${st.title}`;
           resolvedSubtitle = `Step ${primaryStep}: ${st.shortTag}`;
         }
+      } else if (type === 'Vocab') {
+        const key = `${getTourForLevel(levelNumber)}:${sector}`;
+        const idx = vocabIndexByWorldTour.get(key) ?? 0;
+        vocabIndexByWorldTour.set(key, idx + 1);
+        const copy = resolveResortedVocabShiftCopy(levelNumber, idx);
+        resolvedTitle = copy.title;
+        resolvedSubtitle = copy.subtitle;
       }
       return {
         levelNumber,

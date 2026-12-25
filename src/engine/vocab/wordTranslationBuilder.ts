@@ -26,6 +26,7 @@ import {
 import { pickRandom, shuffleArray } from '../spanishHelpers';
 import { selectSpiralItem } from '../spiralSelector';
 import { applyPracticeFilterTransform } from '../practiceModeTransforms';
+import { isStrictGrammaticalAccentWord } from '../answerValidation';
 import { ContextualFrame } from './specialNounFrames';
 import {
   buildAdjectiveFrames,
@@ -46,7 +47,11 @@ function getSafeUnlockedVerbs(shiftNumber: number) {
   if (unlocked.length >= 6) return unlocked;
   const seen = new Set(unlocked.map((v) => v.id));
   const merged = [...unlocked];
-  for (const fallback of ALL_VERBS.slice(0, 6)) {
+  const sortedByShift = ALL_VERBS.slice().sort(
+    (a, b) => (a.unlockShift ?? 1) - (b.unlockShift ?? 1)
+  );
+  for (const fallback of sortedByShift) {
+    if (merged.length >= 6) break;
     if (!seen.has(fallback.id)) {
       seen.add(fallback.id);
       merged.push(fallback);
@@ -210,7 +215,7 @@ export function buildWordTranslationForTarget(
         spanishPrompt: '___',
         correctAnswer: cleanSingleSpanish,
         acceptedAlternatives: Array.from(new Set(alts)),
-        strictGrammaticalAccent: /[áéíóúñ]/i.test(cleanSingleSpanish),
+        strictGrammaticalAccent: isStrictGrammaticalAccentWord(cleanSingleSpanish),
         hideHintsOnChoices: true,
         explanation: `"${target.headword}" means "${target.english}". Example: ${target.exampleEs}`,
         featuredWordIds: [target.id],
@@ -218,7 +223,7 @@ export function buildWordTranslationForTarget(
     };
   }
 
-  const askEngToSpan = roll >= 0.62;
+  const askEngToSpan = Math.random() < 0.5;
   if (askEngToSpan) {
     const pickedDistractors: string[] = [];
     const usedLower = new Set<string>([target.headword.toLowerCase()]);
@@ -238,6 +243,7 @@ export function buildWordTranslationForTarget(
         stepId: 0,
         stepTitle: `${titlePrefix} · ${posTag}`,
         inputMode: 'FOUR_CHOICE',
+        answerLanguage: 'es',
         isWordTranslation: true,
         tableLabel,
         dishName,
@@ -271,6 +277,7 @@ export function buildWordTranslationForTarget(
       stepId: 0,
       stepTitle: `${titlePrefix} · ${posTag}`,
       inputMode: 'FOUR_CHOICE',
+      answerLanguage: 'en',
       isWordTranslation: true,
       tableLabel,
       dishName,
@@ -319,7 +326,9 @@ export function buildSequentialWordTranslationsForTargets(
     targetWordId: targets[0].id,
     question: {
       ...first,
-      featuredWordIds: targets.map((t) => t.id),
+      // Keep step 0's featuredWordIds scoped ONLY to targets[0] so answering word 1
+      // never gives premature SRS credit to words 2 and 3 before they are answered.
+      featuredWordIds: [targets[0].id],
       conceptKey: `word_seq|${targets.map((t) => t.id).join('+')}`,
       sequentialSteps: steps,
     },

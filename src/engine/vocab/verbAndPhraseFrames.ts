@@ -7,6 +7,7 @@ import {
 } from '../../data/vocabCatalog';
 import { REFLEXIVE_PRONOUNS, SUBJECT_PRONOUNS } from '../../data/lexicon';
 import { VerbEntry, VocabItem } from '../../types/game';
+import { isStrictGrammaticalAccentWord } from '../answerValidation';
 import {
   capitalize,
   conjugateEnglishPresent,
@@ -131,8 +132,7 @@ export function buildVerbFrames(
     verb.infinitive === 'querer' || verb.infinitive === 'poder' || verb.infinitive === 'deber'
       ? [
           { es: 'Es importante', en: 'It is important to' },
-          { es: 'Quiero', en: 'I want to' },
-          { es: 'Vamos a', en: 'We are going to' },
+          { es: 'Es bueno', en: 'It is good to' },
         ]
       : [
           { es: 'Hoy quiero', en: 'Today I want to' },
@@ -276,7 +276,7 @@ export function buildPhraseFrames(
         spanishPrompt: blankedEs,
         correctAnswer: span,
         acceptedAlternatives: [span, hw],
-        strictAccent: /[áéíóúñ]/i.test(span),
+        strictAccent: isStrictGrammaticalAccentWord(span),
         explanation: `"${hw}" means "${item.english}" — "${item.exampleEs}".`,
       },
       {

@@ -1,20 +1,67 @@
 import { VocabDomain, VocabItem } from '../../types/game';
+import { getWorldForLevel } from '../../data/curriculum/worldScale';
+import { computeRealLifeWordShifts, ResortableWord } from '../../engine/curriculum/wordFrequencyResort';
+import { JA_PRIORITY_BY_HEADWORD, JA_PRIORITY_BY_ID } from '../../engine/curriculum/jaCorePriority';
+import { JA_LEVELS } from './jaCurriculum';
 import {
   JaVocabEntry,
   JaWordKind,
   expandJaVocabTuples,
 } from './vocab/helpers';
+import { JA_CORE_EVERYDAY_TUPLES } from './vocab/jaCoreEverydayAdditions';
 import { JA_VOCAB_W01_04 } from './vocab/w01_04';
 import { JA_VOCAB_W05_08 } from './vocab/w05_08';
 import { JA_VOCAB_W09_12 } from './vocab/w09_12';
 
 export type { JaWordKind, JaVocabEntry };
 
-export const JA_VOCAB_ENTRIES: JaVocabEntry[] = [
+const RAW_JA_ENTRIES: JaVocabEntry[] = [
+  ...expandJaVocabTuples(JA_CORE_EVERYDAY_TUPLES),
   ...expandJaVocabTuples(JA_VOCAB_W01_04),
   ...expandJaVocabTuples(JA_VOCAB_W05_08),
   ...expandJaVocabTuples(JA_VOCAB_W09_12),
 ];
+
+const JA_RESORT_INPUT: ResortableWord[] = RAW_JA_ENTRIES.map((e) => ({
+  id: e.id,
+  headword: e.kanji,
+  english: e.english,
+  wordType:
+    e.kind === 'noun'
+      ? 'noun'
+      : e.kind === 'i_adj' || e.kind === 'na_adj'
+      ? 'adjective'
+      : e.kind === 'phrase'
+      ? 'phrase'
+      : 'verb',
+  domain: e.domain,
+  originalShift: e.unlockShift,
+  originalWorld: e.world,
+}));
+
+const JA_RESORT_MAP = computeRealLifeWordShifts(JA_RESORT_INPUT, {
+  levels: JA_LEVELS,
+  byId: JA_PRIORITY_BY_ID,
+  byHeadword: JA_PRIORITY_BY_HEADWORD,
+  getShiftTargetCount: (_levelNumber, tour, world) => {
+    if (tour === 1 && world === 1) return 10;
+    if (tour === 1 && world <= 3) return 12;
+    if (tour === 1) return 12;
+    return 14;
+  },
+  getShiftMaxCount: (_levelNumber, tour, world) => {
+    if (tour === 1 && world === 1) return 10;
+    if (tour === 1 && world <= 3) return 12;
+    return 16;
+  },
+  minPerVocabShift: 8,
+});
+
+export const JA_VOCAB_ENTRIES: JaVocabEntry[] = RAW_JA_ENTRIES.map((e) => {
+  const mapped = JA_RESORT_MAP.get(e.id);
+  if (!mapped) return { ...e, world: getWorldForLevel(e.unlockShift) };
+  return { ...e, unlockShift: mapped.unlockShift, world: mapped.world };
+});
 
 export function formatJaDisplay(entry: JaVocabEntry): string {
   return entry.kanji === entry.kana ? entry.kanji : `${entry.kanji} (${entry.kana})`;

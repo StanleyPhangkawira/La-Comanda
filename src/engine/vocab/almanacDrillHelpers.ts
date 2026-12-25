@@ -10,6 +10,7 @@ import { DINER_DISH_LABELS } from '../../data/lexicon';
 import { AlmanacDrillInputMode, VocabItem } from '../../types/game';
 import { ShiftSessionTracker } from '../shiftSession';
 import { pickRandom, shuffleArray } from '../spanishHelpers';
+import { isStrictGrammaticalAccentWord } from '../answerValidation';
 import { escapeRegExp } from './vocabFrameBuilders';
 import type { ContextualVocabBuildResult } from './topicAndAlmanacDrills';
 
@@ -165,7 +166,7 @@ export function buildAlmanacTranslationTicket(
           spanishPrompt: blanked,
           correctAnswer: matchedSpan,
           acceptedAlternatives: Array.from(new Set([matchedSpan, ...spanSyns])),
-          strictGrammaticalAccent: /[áéíóúñ]/i.test(matchedSpan),
+          strictGrammaticalAccent: isStrictGrammaticalAccentWord(matchedSpan),
           hideHintsOnChoices: true,
           explanation: `"${matchedSpan}" (${target.headword}) means "${target.english}".`,
           featuredWordIds: [target.id],
@@ -203,7 +204,7 @@ export function buildAlmanacTranslationTicket(
           spanishPrompt: '___',
           correctAnswer: cleanSpanish || target.headword,
           acceptedAlternatives: Array.from(new Set([target.headword, ...alts])),
-          strictGrammaticalAccent: /[áéíóúñ]/i.test(cleanSpanish || target.headword),
+          strictGrammaticalAccent: isStrictGrammaticalAccentWord(cleanSpanish || target.headword),
           hideHintsOnChoices: true,
           explanation: `"${target.english}" = "${target.headword}".`,
           featuredWordIds: [target.id],

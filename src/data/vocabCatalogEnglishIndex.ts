@@ -240,10 +240,13 @@ export function getEnglishMultiwordPhrases(): Array<{ phrase: string; item: Voca
 export function getEnglishMeaningVariants(english: string): string[] {
   const cleaned = english.trim().toLowerCase();
   const variants = new Set<string>([cleaned]);
-  const noParens = cleaned.replace(/\s*\([^)]*\)/g, '').trim();
-  if (noParens) variants.add(noParens);
+  const noBrackets = cleaned
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*\[[^\]]*\]/g, '')
+    .trim();
+  if (noBrackets) variants.add(noBrackets);
 
-  const parts = noParens.split(/\s*\/\s*/).map((p) => p.trim()).filter(Boolean);
+  const parts = noBrackets.split(/\s*\/\s*/).map((p) => p.trim()).filter(Boolean);
   for (const part of parts) {
     variants.add(part);
     if (part.startsWith('to ')) {

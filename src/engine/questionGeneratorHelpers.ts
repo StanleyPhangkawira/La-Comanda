@@ -1,5 +1,8 @@
 import { CAMPAIGN_LEVELS, CURRICULUM_STEPS } from '../data/curriculum';
-import { TOTAL_CAMPAIGN_LEVELS } from '../data/curriculum/worldScale';
+import {
+  getCurriculumTierForLevel,
+  TOTAL_CAMPAIGN_LEVELS,
+} from '../data/curriculum/worldScale';
 import {
   ALL_ADJECTIVES,
   ALL_NOUNS,
@@ -96,14 +99,36 @@ export function attachWordMetadata(
     collected.set(item.id, item);
   }
 
-  const textSources = [q.spanishPrompt];
-  if (q.inputMode === 'MESSAGE_CLOZE' && q.messageSegments && q.messageBlanks) {
-    textSources.push(...q.messageSegments);
+  // If explicit tested target word(s) are already provided (Vocab, Word Translation, Review, Almanac),
+  // keep `featuredWordIds` strictly scoped to the tested target(s) so background words in carrier
+  // sentences never corrupt SRS review scores or prematurely unlock future-shift words.
+  if (collected.size > 0) {
+    const mergedIds = new Set<string>(collected.keys());
+    if (q.featuredWordIds && q.featuredWordIds.length > 0 && !q.sequentialSteps) {
+      for (const id of q.featuredWordIds) mergedIds.add(id);
+    }
+    return {
+      ...q,
+      featuredWordIds: Array.from(mergedIds),
+    };
+  }
+
+  if (q.featuredWordIds && q.featuredWordIds.length > 0) {
+    return q;
+  }
+
+  // For pure grammar / mini-note tickets without explicit target items, extract from the
+  // tested answer(s) first (not arbitrary prompt boilerplate).
+  const textSources: string[] = [];
+  if (q.inputMode === 'MESSAGE_CLOZE' && q.messageBlanks) {
     for (const blank of q.messageBlanks) {
       textSources.push(blank.correctAnswer);
     }
   } else if (q.correctAnswer) {
     textSources.push(q.correctAnswer);
+  }
+  if (textSources.length === 0) {
+    textSources.push(q.spanishPrompt);
   }
 
   for (const src of textSources) {
@@ -118,12 +143,38 @@ export function attachWordMetadata(
   };
 }
 
+let _nounsByShift: NounEntry[] | null = null;
+let _adjsByShift: AdjectiveEntry[] | null = null;
+let _verbsByShift: VerbEntry[] | null = null;
+
+function getEarlyFallbackNouns(): NounEntry[] {
+  if (!_nounsByShift) {
+    _nounsByShift = ALL_NOUNS.slice().sort((a, b) => (a.unlockShift ?? 1) - (b.unlockShift ?? 1));
+  }
+  return _nounsByShift;
+}
+
+function getEarlyFallbackAdjs(): AdjectiveEntry[] {
+  if (!_adjsByShift) {
+    _adjsByShift = ALL_ADJECTIVES.slice().sort((a, b) => (a.unlockShift ?? 1) - (b.unlockShift ?? 1));
+  }
+  return _adjsByShift;
+}
+
+function getEarlyFallbackVerbs(): VerbEntry[] {
+  if (!_verbsByShift) {
+    _verbsByShift = ALL_VERBS.slice().sort((a, b) => (a.unlockShift ?? 1) - (b.unlockShift ?? 1));
+  }
+  return _verbsByShift;
+}
+
 export function resolveSafeActiveNouns(maxVocabShift: number): NounEntry[] {
   const raw = getUnlockedNounsUpToShift(maxVocabShift);
   if (raw.length >= 8) return raw;
   const seen = new Set(raw.map((n) => n.id));
   const merged = [...raw];
-  for (const fallback of ALL_NOUNS.slice(0, 12)) {
+  for (const fallback of getEarlyFallbackNouns()) {
+    if (merged.length >= 12) break;
     if (!seen.has(fallback.id)) {
       seen.add(fallback.id);
       merged.push(fallback);
@@ -137,7 +188,8 @@ export function resolveSafeActiveAdjs(maxVocabShift: number): AdjectiveEntry[] {
   if (raw.length >= 6) return raw;
   const seen = new Set(raw.map((a) => a.id));
   const merged = [...raw];
-  for (const fallback of ALL_ADJECTIVES.slice(0, 8)) {
+  for (const fallback of getEarlyFallbackAdjs()) {
+    if (merged.length >= 8) break;
     if (!seen.has(fallback.id)) {
       seen.add(fallback.id);
       merged.push(fallback);
@@ -147,15 +199,15 @@ export function resolveSafeActiveAdjs(maxVocabShift: number): AdjectiveEntry[] {
 }
 
 /**
- * Ensures the active verb pool never collapses to `[tener]` when moving from Lv.12 to Lv.13+:
- * keeps a healthy >=6-verb core floor until 6+ verbs are genuinely unlocked.
+ * Ensures the active verb pool stays >=6 verbs without ever leaking late-game verbs on early shifts.
  */
 export function resolveSafeActiveVerbs(maxVocabShift: number): VerbEntry[] {
   const raw = getUnlockedVerbsUpToShift(maxVocabShift);
   if (raw.length >= 6) return raw;
   const seen = new Set(raw.map((v) => v.id));
   const merged = [...raw];
-  for (const fallback of ALL_VERBS.slice(0, 8)) {
+  for (const fallback of getEarlyFallbackVerbs()) {
+    if (merged.length >= 8) break;
     if (!seen.has(fallback.id)) {
       seen.add(fallback.id);
       merged.push(fallback);
@@ -201,11 +253,10 @@ export function getWorldAppliedGrammarSteps(sector: number): number[] {
  * Returns only grammar steps that have ALREADY been introduced at or before `levelNumber`.
  * Prevents early shifts (e.g. Level 1–2) or mid-world shifts from leaking future grammar steps.
  */
-export function getUnlockedGrammarStepsForLevel(levelNumber: number, sector?: number): number[] {
-  const sameWorld = sector !== undefined
-    ? getWorldAppliedGrammarSteps(sector).filter((s) => isStepUnlocked(s, levelNumber))
-    : [];
-  if (sameWorld.length > 0) return sameWorld;
+export function getUnlockedGrammarStepsForLevel(levelNumber: number, _sector?: number): number[] {
+  const tier = getCurriculumTierForLevel(levelNumber);
+  const sameTier = getWorldAppliedGrammarSteps(tier).filter((s) => isStepUnlocked(s, levelNumber));
+  if (sameTier.length > 0) return sameTier;
   const unlocked: number[] = [];
   for (const lvl of CAMPAIGN_LEVELS) {
     if (lvl.levelNumber > levelNumber) break;

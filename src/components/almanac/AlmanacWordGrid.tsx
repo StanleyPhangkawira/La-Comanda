@@ -71,7 +71,7 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-2 desktop:block desktop:space-y-4">
-      <div className="flex-1 min-h-0 grid grid-flow-col grid-rows-2 mobile-landscape:grid-rows-1 auto-cols-[minmax(220px,68vw)] mobile-landscape:auto-cols-[235px] gap-2 overflow-x-auto overflow-y-hidden snap-x snap-mandatory bistro-scroll-transient pb-1 desktop:grid-flow-row desktop:grid-rows-none desktop:auto-cols-auto desktop:grid-cols-3 desktop:gap-3.5 desktop:overflow-visible desktop:pb-0">
+      <div className="flex-1 min-h-[96px] grid grid-flow-col grid-rows-2 mobile-landscape:grid-rows-1 auto-cols-[minmax(220px,68vw)] mobile-landscape:auto-cols-[248px] gap-2 overflow-x-auto overflow-y-hidden snap-x snap-mandatory bistro-scroll-transient pb-1 desktop:min-h-0 desktop:grid-flow-row desktop:grid-rows-none desktop:auto-cols-auto desktop:grid-cols-3 desktop:gap-3.5 desktop:overflow-visible desktop:pb-0">
         {pageItems.map((item) => {
           const isFound = discoveredSet.has(item.id);
           const isWorldOpen = unlockedWorldSet.has(item.world);
@@ -80,9 +80,9 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
             return (
               <div
                 key={item.id}
-                className="cozy-contain-card snap-start rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1C0E16,inset_0_2px_6px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-1.5 desktop:gap-2 min-h-0"
+                className="cozy-contain-card snap-start rounded-2xl p-3 mobile-landscape:py-2 desktop:p-4 bg-gradient-to-b from-[#3E2533] to-[#2F1A26] text-[#C8B28E] shadow-[0_4px_0_#1C0E16,inset_0_2px_6px_rgba(0,0,0,0.28)] flex flex-col justify-between gap-1.5 desktop:gap-2 min-h-0 overflow-hidden"
               >
-                <div className="flex items-center justify-between text-[11px] desktop:text-xs font-mono">
+                <div className="flex items-center justify-between text-[11px] desktop:text-xs font-mono shrink-0">
                   <span>
                     W{item.world} · Shift {item.unlockShift}
                   </span>
@@ -114,11 +114,11 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
                   onSelectWord(item.id);
                 }
               }}
-              className="cozy-contain-card snap-start text-left rounded-2xl p-3 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] hover:brightness-[1.02] active:translate-y-[2px] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 desktop:gap-2.5 min-h-0 cursor-pointer transition-transform"
+              className="cozy-contain-card snap-start text-left rounded-2xl p-3 mobile-landscape:px-3 mobile-landscape:py-2 desktop:p-4 bg-gradient-to-b from-[#FFFDF7] to-[#F7EFE0] hover:brightness-[1.02] active:translate-y-[2px] text-[#2A1824] shadow-[0_4px_0_#C9B390] desktop:shadow-[0_5px_0_#C9B390,inset_0_2px_0_rgba(255,255,255,0.9)] flex flex-col justify-between gap-1.5 mobile-landscape:gap-1 desktop:gap-2.5 min-h-0 overflow-hidden cursor-pointer transition-transform"
             >
-              <div className="min-h-0 w-full">
-                <div className="flex items-center justify-between gap-1.5 text-[10px] desktop:text-[11px] font-mono font-semibold text-[#694656]">
-                  <span className="truncate">
+              <div className="shrink-0 w-full">
+                <div className="flex items-center justify-between gap-1.5 text-[10px] desktop:text-[11px] leading-tight font-mono font-semibold text-[#694656]">
+                  <span className="truncate min-w-0">
                     {item.partOfSpeechLabel} · W{item.world} · {DOMAIN_LABELS[item.domain]}
                   </span>
                   <div className="flex items-center gap-1 shrink-0">
@@ -131,7 +131,7 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
                           speakSpanish(item.headword);
                         }}
                         aria-label={`Listen to ${item.headword}`}
-                        className="w-6 h-6 rounded-lg bg-[#E7F8F3] hover:bg-[#CBEFE5] text-[#143D33] flex items-center justify-center cursor-pointer"
+                        className="w-5 h-5 desktop:w-6 desktop:h-6 rounded-lg bg-[#E7F8F3] hover:bg-[#CBEFE5] text-[#143D33] flex items-center justify-center cursor-pointer"
                       >
                         <Volume2 className="w-3 h-3" />
                       </button>
@@ -139,19 +139,19 @@ export const AlmanacWordGrid: React.FC<AlmanacWordGridProps> = ({
                     <ChevronRight className="w-3.5 h-3.5 text-[#9A571A]" />
                   </div>
                 </div>
-                <div className="flex items-baseline justify-between gap-2 mt-0.5 desktop:mt-1">
-                  <h3 className="text-base desktop:text-xl font-display font-bold text-[#163A2E] truncate">
+                <div className="flex items-baseline justify-between gap-2 mt-0.5 desktop:mt-1 min-w-0">
+                  <h3 className="text-[15px] desktop:text-xl leading-tight font-display font-bold text-[#163A2E] truncate min-w-0 shrink">
                     {item.headword}
                   </h3>
-                  <span className="text-xs desktop:text-sm font-bold text-[#5E3E4D] text-right truncate">
+                  <span className="text-[11px] desktop:text-sm leading-tight font-bold text-[#5E3E4D] text-right truncate min-w-0 shrink">
                     {item.english}
                   </span>
                 </div>
               </div>
 
-              <div className="pt-1.5 desktop:pt-2 border-t border-dashed border-[#DFCEB2] text-[11px] desktop:text-xs space-y-0.5 w-full">
+              <div className="pt-1 desktop:pt-2 border-t border-dashed border-[#DFCEB2] text-[11px] desktop:text-xs leading-snug space-y-0.5 w-full min-h-0 overflow-hidden">
                 <div className="font-bold text-[#2A1824] truncate">{item.exampleEs}</div>
-                <div className="font-medium text-[#694656] truncate">{item.exampleEn}</div>
+                <div className="font-medium text-[#694656] truncate text-[10px] desktop:text-xs">{item.exampleEn}</div>
               </div>
             </div>
           );

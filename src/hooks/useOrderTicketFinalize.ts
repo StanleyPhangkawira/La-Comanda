@@ -89,6 +89,12 @@ export function useOrderTicketFinalize({
         const item = courseVocabById[id];
         if (item) candidateMap.set(item.id, item);
       }
+      const maxCaptureShift =
+        typeof currentShiftNumber === 'number' &&
+        Number.isFinite(currentShiftNumber) &&
+        currentShiftNumber >= 1
+          ? Math.floor(currentShiftNumber)
+          : Infinity;
       const textSources = [
         question.spanishPrompt,
         question.correctAnswer,
@@ -97,7 +103,9 @@ export function useOrderTicketFinalize({
       for (const src of textSources) {
         if (!src) continue;
         for (const item of extractCourseVocabItemsFromText(src)) {
-          candidateMap.set(item.id, item);
+          if (item.unlockShift <= maxCaptureShift) {
+            candidateMap.set(item.id, item);
+          }
         }
       }
 

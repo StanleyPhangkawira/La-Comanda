@@ -1,6 +1,8 @@
-import { getActiveCourseMeta } from '../courses/activeCourse';
+import { getActiveCourseId, getActiveCourseMeta } from '../courses/activeCourse';
 import { getCourseVocabById } from '../courses/courseRegistry';
+import { segmentJapaneseSentence, stripBracketedHints } from '../courses/courseSessionHelpers';
 import { PracticeFilterMode, TicketQuestion } from '../types/game';
+import { isStrictGrammaticalAccentWord } from './answerValidation';
 import { shuffleArray } from './spanishHelpers';
 
 function cleanEnglishSentencePrompt(raw: string): string {
@@ -13,9 +15,19 @@ function cleanEnglishSentencePrompt(raw: string): string {
   return stripped.length > 0 ? stripped : raw.trim();
 }
 
+function isJapaneseText(text: string): boolean {
+  return /[\u3040-\u30ff\u3400-\u9fff]/.test(text);
+}
+
 function tokenizeSentenceWords(sentence: string): string[] {
-  return sentence
-    .trim()
+  const trimmed = sentence.trim();
+  if (!trimmed) return [];
+  if (getActiveCourseId() === 'ja' && isJapaneseText(trimmed)) {
+    const spaced = trimmed.replace(/\s+/g, ' ').split(' ').filter((t) => t.length > 0);
+    if (spaced.length >= 2) return spaced;
+    return segmentJapaneseSentence(trimmed);
+  }
+  return trimmed
     .replace(/\s+/g, ' ')
     .split(' ')
     .filter((t) => t.length > 0);
@@ -185,14 +197,21 @@ export function convertQuestionToWordBankScramble(
     return convertQuestionToFullTyping(question);
   }
 
+  const isJa = getActiveCourseId() === 'ja' && isJapaneseText(fullEs);
+  const cleanEn = stripBracketedHints(fullEn);
+  const scrambleAnswer = isJa ? tokens.join('') : fullEs;
+  const scrambleAlts = isJa
+    ? Array.from(new Set([scrambleAnswer, fullEs, tokens.join(' '), ...fullAlternatives]))
+    : fullAlternatives;
+
   return {
     ...question,
     inputMode: 'SCRAMBLE',
     englishPrompt: `Unscramble the ${getActiveCourseMeta().label} sentence:`,
-    spanishPrompt: fullEn,
+    spanishPrompt: cleanEn,
     scrambleTokens: shuffleTokensOutOfOrder(tokens),
-    correctAnswer: fullEs,
-    acceptedAlternatives: fullAlternatives,
+    correctAnswer: scrambleAnswer,
+    acceptedAlternatives: scrambleAlts,
     choices: undefined,
     messageSegments: undefined,
     messageBlanks: undefined,
@@ -294,17 +313,18 @@ export function convertQuestionToTypedBlank(question: TicketQuestion): TicketQue
     );
 
     if (coreWord.length > 0) {
+      const isJa = getActiveCourseId() === 'ja' && isJapaneseText(fullEs);
       const blankedWords = words.map((w, idx) =>
         idx === pickIdx ? `${leadPunct}___${trailPunct}` : w
       );
       return {
         ...question,
         inputMode: 'CLOZE',
-        englishPrompt: `Fill in the blank: ${fullEn}`,
-        spanishPrompt: blankedWords.join(' '),
+        englishPrompt: `Fill in the blank: ${stripBracketedHints(fullEn)}`,
+        spanishPrompt: isJa ? blankedWords.join('') : blankedWords.join(' '),
         correctAnswer: coreWord,
         acceptedAlternatives: [coreWord],
-        strictGrammaticalAccent: /[áéíóúñ]/i.test(coreWord),
+        strictGrammaticalAccent: isStrictGrammaticalAccentWord(coreWord),
         choices: undefined,
         scrambleTokens: undefined,
         messageSegments: undefined,

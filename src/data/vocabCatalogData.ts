@@ -19,8 +19,19 @@ import { W01_TO_03_VOCAB_PACK } from './vocab/w01To03Pack';
 import { W04_TO_06_VOCAB_PACK } from './vocab/w04To06Pack';
 import { W07_TO_09_VOCAB_PACK } from './vocab/w07To09Pack';
 import { W10_TO_12_VOCAB_PACK } from './vocab/w10To12Pack';
+import {
+  ES_CORE_EVERYDAY_NOUNS,
+  ES_CORE_EVERYDAY_PHRASES,
+} from './vocab/esCoreEverydayAdditions';
 import { CORE_SPECIAL_VERBS } from './vocabCatalogCoreVerbs';
 import { applyPackShiftOverrides, remapLegacyItems } from './vocabCatalogLegacyRemap';
+import { CAMPAIGN_LEVELS } from './curriculum/campaignLevels';
+import { getWorldForLevel } from './curriculum/worldScale';
+import { computeRealLifeWordShifts, ResortableWord } from '../engine/curriculum/wordFrequencyResort';
+import {
+  ES_PRIORITY_BY_HEADWORD,
+  ES_PRIORITY_BY_ID,
+} from '../engine/curriculum/esCorePriority';
 import {
   defArt,
   getConditionalConjugation,
@@ -36,7 +47,8 @@ import {
   VocabItem,
 } from '../types/game';
 
-export const ALL_NOUNS: NounEntry[] = [
+const RAW_ALL_NOUNS: NounEntry[] = [
+  ...ES_CORE_EVERYDAY_NOUNS,
   ...remapLegacyItems(NOUN_LEXICON, 2),
   ...remapLegacyItems(EXPANSION_NOUNS, 2),
   ...remapLegacyItems(EXTRA_A2_NOUNS, 2),
@@ -46,7 +58,7 @@ export const ALL_NOUNS: NounEntry[] = [
   ...W10_TO_12_VOCAB_PACK.nouns,
 ];
 
-export const ALL_ADJECTIVES: AdjectiveEntry[] = [
+const RAW_ALL_ADJECTIVES: AdjectiveEntry[] = [
   ...remapLegacyItems(ADJECTIVE_LEXICON, 6),
   ...remapLegacyItems(EXPANSION_ADJECTIVES, 6),
   ...remapLegacyItems(EXTRA_A2_ADJECTIVES, 6),
@@ -56,7 +68,7 @@ export const ALL_ADJECTIVES: AdjectiveEntry[] = [
   ...W10_TO_12_VOCAB_PACK.adjectives,
 ];
 
-export const ALL_VERBS: VerbEntry[] = [
+const RAW_ALL_VERBS: VerbEntry[] = [
   ...remapLegacyItems(VERB_LEXICON, 23),
   ...remapLegacyItems(EXPANSION_VERBS, 23),
   ...remapLegacyItems(EXTRA_A2_VERBS, 23),
@@ -66,7 +78,8 @@ export const ALL_VERBS: VerbEntry[] = [
   ...W10_TO_12_VOCAB_PACK.verbs,
 ];
 
-export const ALL_PHRASES: PhraseEntry[] = [
+const RAW_ALL_PHRASES: PhraseEntry[] = [
+  ...ES_CORE_EVERYDAY_PHRASES,
   ...remapLegacyItems(PHRASE_LEXICON, 1),
   ...remapLegacyItems(EXTRA_A2_PHRASES, 1),
   ...applyPackShiftOverrides(W01_TO_03_VOCAB_PACK.phrases),
@@ -74,6 +87,97 @@ export const ALL_PHRASES: PhraseEntry[] = [
   ...W07_TO_09_VOCAB_PACK.phrases,
   ...W10_TO_12_VOCAB_PACK.phrases,
 ];
+
+const ES_RESORT_INPUT: ResortableWord[] = [
+  ...RAW_ALL_NOUNS.map((n) => ({
+    id: n.id,
+    headword: n.singular,
+    english: n.englishSg,
+    wordType: 'noun',
+    domain: n.domain || 'food_drink',
+    originalShift: n.unlockShift || 2,
+    originalWorld: n.world || 1,
+  })),
+  ...RAW_ALL_ADJECTIVES.map((a) => ({
+    id: a.id,
+    headword: a.m_sg,
+    english: a.english,
+    wordType: 'adjective',
+    domain: a.domain || 'food_drink',
+    originalShift: a.unlockShift || 6,
+    originalWorld: a.world || 1,
+  })),
+  ...RAW_ALL_VERBS.map((v) => ({
+    id: v.id,
+    headword: v.isReflexive ? `${v.infinitive}se` : v.infinitive,
+    english: v.englishInf,
+    wordType: 'verb',
+    domain: v.domain || 'grammar_words',
+    originalShift: v.unlockShift || 23,
+    originalWorld: v.world || 3,
+  })),
+  ...CORE_SPECIAL_VERBS.map((v) => ({
+    id: v.id,
+    headword: v.headword,
+    english: v.english,
+    wordType: 'verb',
+    domain: v.domain,
+    originalShift: v.unlockShift,
+    originalWorld: v.world,
+  })),
+  ...RAW_ALL_PHRASES.map((p) => ({
+    id: p.id,
+    headword: p.spanish,
+    english: p.english,
+    wordType: p.wordType,
+    domain: p.domain,
+    originalShift: p.unlockShift,
+    originalWorld: p.world,
+  })),
+];
+
+const ES_RESORT_MAP = computeRealLifeWordShifts(ES_RESORT_INPUT, {
+  levels: CAMPAIGN_LEVELS,
+  byId: ES_PRIORITY_BY_ID,
+  byHeadword: ES_PRIORITY_BY_HEADWORD,
+  getShiftTargetCount: (levelNumber, tour, world) => {
+    if (tour === 1) {
+      if (world === 1) return 10;
+      if (world === 2) return 13;
+      if (world === 3) return 16;
+      if (world <= 6) return 20;
+      return 24;
+    }
+    return 29;
+  },
+  getShiftMaxCount: (levelNumber, tour, world) => {
+    if (tour === 1 && world === 1) return 10;
+    if (tour === 1 && world === 2) return 14;
+    if (tour === 1 && world === 3) return 18;
+    if (tour === 1 && world <= 6) return 24;
+    return 30;
+  },
+  minPerVocabShift: 8,
+});
+
+function applyEsResort<T extends { id: string; world?: number; unlockShift?: number }>(
+  items: T[]
+): T[] {
+  return items.map((item) => {
+    const mapped = ES_RESORT_MAP.get(item.id);
+    if (!mapped) {
+      const shift = item.unlockShift || 1;
+      return { ...item, unlockShift: shift, world: getWorldForLevel(shift) };
+    }
+    return { ...item, unlockShift: mapped.unlockShift, world: mapped.world };
+  });
+}
+
+export const ALL_NOUNS: NounEntry[] = applyEsResort(RAW_ALL_NOUNS);
+export const ALL_ADJECTIVES: AdjectiveEntry[] = applyEsResort(RAW_ALL_ADJECTIVES);
+export const ALL_VERBS: VerbEntry[] = applyEsResort(RAW_ALL_VERBS);
+export const ALL_PHRASES: PhraseEntry[] = applyEsResort(RAW_ALL_PHRASES);
+const RESORTED_SPECIAL_VERBS: VocabItem[] = applyEsResort(CORE_SPECIAL_VERBS);
 
 export const DOMAIN_LABELS: Record<VocabDomain, string> = {
   greetings: 'Greetings & Daily Talk',
@@ -198,7 +302,7 @@ function buildCatalog(): VocabItem[] {
     });
   }
 
-  items.push(...CORE_SPECIAL_VERBS);
+  items.push(...RESORTED_SPECIAL_VERBS);
 
   for (const p of ALL_PHRASES) {
     const baseWords = p.spanish.toLowerCase().split(' ');

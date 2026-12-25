@@ -105,4 +105,62 @@ describe('questionGenerator', () => {
     expect(validateSpanishAnswer('the table', enSample).isCorrect).toBe(true);
     expect(validateSpanishAnswer('chair', enSample).isCorrect).toBe(false);
   });
+
+  it('enforces real-life resortment invariants, World 1 Mini-Notes, and Spanish engine flaw fixes', () => {
+    // 0 world mismatches across Spanish catalog and World 1 capped at <= 10 words per shift
+    const w1Counts = new Map<number, number>();
+    for (const item of ALMANAC_CATALOG) {
+      expect(item.world).toBeGreaterThanOrEqual(1);
+      expect(item.world).toBeLessThanOrEqual(12);
+      if (item.unlockShift <= 16) {
+        w1Counts.set(item.unlockShift, (w1Counts.get(item.unlockShift) || 0) + 1);
+      }
+    }
+    for (const count of w1Counts.values()) {
+      expect(count).toBeLessThanOrEqual(10);
+    }
+
+    // Core everyday additions are present in early Tour 1 shifts
+    const byHead = new Map(ALMANAC_CATALOG.map((w) => [w.headword.toLowerCase(), w]));
+    for (const core of ['tiempo', 'trabajo', 'ahora', 'más', 'bien', 'mal']) {
+      const entry = byHead.get(core);
+      expect(entry, `Missing Spanish core everyday word: ${core}`).toBeDefined();
+      expect(entry!.unlockShift).toBeLessThanOrEqual(80);
+    }
+
+    // World 1 Mini-Note uses beginner-safe grammar (no untaught estar/hay leaks)
+    for (let i = 0; i < 8; i++) {
+      const w1Note = generateMessageClozeQuestion(12, 1);
+      expect(w1Note.inputMode).toBe('MESSAGE_CLOZE');
+      expect(w1Note.spanishPrompt).not.toMatch(/\bestá\b|\bestán\b|\bhay\b/i);
+    }
+
+    // Non-grammatical accents like café give soft warning, while strict grammatical contrasts enforce accents
+    const cafeQ = {
+      id: 'acc_cafe',
+      stepId: 0,
+      stepTitle: 'Word',
+      tableLabel: 'MESA 01',
+      dishName: 'coffee',
+      englishPrompt: 'coffee',
+      spanishPrompt: '___',
+      correctAnswer: 'café',
+      strictGrammaticalAccent: false,
+      explanation: 'café',
+      inputMode: 'CLOZE' as const,
+      answerLanguage: 'es' as const,
+    };
+    const cafeRes = validateSpanishAnswer('cafe', cafeQ);
+    expect(cafeRes.isCorrect).toBe(true);
+    expect(cafeRes.softAccentWarning).toBeTruthy();
+
+    const strictSiQ = {
+      ...cafeQ,
+      id: 'acc_si',
+      correctAnswer: 'sí',
+      strictGrammaticalAccent: true,
+    };
+    expect(validateSpanishAnswer('si', strictSiQ).isCorrect).toBe(false);
+    expect(validateSpanishAnswer('sí', strictSiQ).isCorrect).toBe(true);
+  });
 });

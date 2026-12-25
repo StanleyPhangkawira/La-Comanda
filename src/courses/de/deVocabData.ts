@@ -1,4 +1,14 @@
 import { VocabItem } from '../../types/game';
+import { getWorldForLevel } from '../../data/curriculum/worldScale';
+import { computeRealLifeWordShifts, ResortableWord } from '../../engine/curriculum/wordFrequencyResort';
+import { DE_PRIORITY_BY_HEADWORD, DE_PRIORITY_BY_ID } from '../../engine/curriculum/deCorePriority';
+import { DE_LEVELS } from './deCurriculum';
+import {
+  DE_CORE_EVERYDAY_ADJECTIVES,
+  DE_CORE_EVERYDAY_NOUNS,
+  DE_CORE_EVERYDAY_PHRASES,
+  DE_CORE_EVERYDAY_VERBS,
+} from './vocab/deCoreEverydayAdditions';
 import { DE_W01_04_ADJECTIVES, DE_W01_04_NOUNS, DE_W01_04_PHRASES, DE_W01_04_VERBS } from './vocab/w01_04';
 import { DE_W05_08_ADJECTIVES, DE_W05_08_NOUNS, DE_W05_08_PHRASES, DE_W05_08_VERBS } from './vocab/w05_08';
 import { DE_W09_12_ADJECTIVES, DE_W09_12_NOUNS, DE_W09_12_PHRASES, DE_W09_12_VERBS } from './vocab/w09_12';
@@ -26,29 +36,103 @@ export function deDatArt(gender: 'm' | 'f' | 'n', plural = false): string {
   return gender === 'f' ? 'der' : 'dem';
 }
 
-export const DE_NOUNS: DeNounEntry[] = [
+const RAW_DE_NOUNS: DeNounEntry[] = [
+  ...DE_CORE_EVERYDAY_NOUNS,
   ...DE_W01_04_NOUNS,
   ...DE_W05_08_NOUNS,
   ...DE_W09_12_NOUNS,
 ];
 
-export const DE_ADJECTIVES: DeAdjEntry[] = [
+const RAW_DE_ADJECTIVES: DeAdjEntry[] = [
+  ...DE_CORE_EVERYDAY_ADJECTIVES,
   ...DE_W01_04_ADJECTIVES,
   ...DE_W05_08_ADJECTIVES,
   ...DE_W09_12_ADJECTIVES,
 ];
 
-export const DE_VERBS: DeVerbEntry[] = [
+const RAW_DE_VERBS: DeVerbEntry[] = [
+  ...DE_CORE_EVERYDAY_VERBS,
   ...DE_W01_04_VERBS,
   ...DE_W05_08_VERBS,
   ...DE_W09_12_VERBS,
 ];
 
-export const DE_PHRASES: DePhraseEntry[] = [
+const RAW_DE_PHRASES: DePhraseEntry[] = [
+  ...DE_CORE_EVERYDAY_PHRASES,
   ...DE_W01_04_PHRASES,
   ...DE_W05_08_PHRASES,
   ...DE_W09_12_PHRASES,
 ];
+
+const DE_RESORT_INPUT: ResortableWord[] = [
+  ...RAW_DE_NOUNS.map((n) => ({
+    id: n.id,
+    headword: n.singular,
+    english: n.english,
+    wordType: 'noun',
+    domain: n.domain,
+    originalShift: n.unlockShift,
+    originalWorld: n.world,
+  })),
+  ...RAW_DE_ADJECTIVES.map((a) => ({
+    id: a.id,
+    headword: a.base,
+    english: a.english,
+    wordType: 'adjective',
+    domain: a.domain,
+    originalShift: a.unlockShift,
+    originalWorld: a.world,
+  })),
+  ...RAW_DE_VERBS.map((v) => ({
+    id: v.id,
+    headword: v.infinitive,
+    english: v.english,
+    wordType: 'verb',
+    domain: v.domain,
+    originalShift: v.unlockShift,
+    originalWorld: v.world,
+  })),
+  ...RAW_DE_PHRASES.map((p) => ({
+    id: p.id,
+    headword: p.german,
+    english: p.english,
+    wordType: 'phrase',
+    domain: p.domain,
+    originalShift: p.unlockShift,
+    originalWorld: p.world,
+  })),
+];
+
+const DE_RESORT_MAP = computeRealLifeWordShifts(DE_RESORT_INPUT, {
+  levels: DE_LEVELS,
+  byId: DE_PRIORITY_BY_ID,
+  byHeadword: DE_PRIORITY_BY_HEADWORD,
+  getShiftTargetCount: (_levelNumber, tour, world) => {
+    if (tour === 1 && world === 1) return 10;
+    if (tour === 1 && world <= 3) return 12;
+    if (tour === 1) return 12;
+    return 14;
+  },
+  getShiftMaxCount: (_levelNumber, tour, world) => {
+    if (tour === 1 && world === 1) return 10;
+    if (tour === 1 && world <= 3) return 12;
+    return 16;
+  },
+  minPerVocabShift: 8,
+});
+
+function applyDeResort<T extends { id: string; world: number; unlockShift: number }>(items: T[]): T[] {
+  return items.map((item) => {
+    const mapped = DE_RESORT_MAP.get(item.id);
+    if (!mapped) return { ...item, world: getWorldForLevel(item.unlockShift) };
+    return { ...item, unlockShift: mapped.unlockShift, world: mapped.world };
+  });
+}
+
+export const DE_NOUNS: DeNounEntry[] = applyDeResort(RAW_DE_NOUNS);
+export const DE_ADJECTIVES: DeAdjEntry[] = applyDeResort(RAW_DE_ADJECTIVES);
+export const DE_VERBS: DeVerbEntry[] = applyDeResort(RAW_DE_VERBS);
+export const DE_PHRASES: DePhraseEntry[] = applyDeResort(RAW_DE_PHRASES);
 
 function buildNounExample(n: DeNounEntry): { exampleEs: string; exampleEn: string } {
   const art = deDefArt(n.gender);

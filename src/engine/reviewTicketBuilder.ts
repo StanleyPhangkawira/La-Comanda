@@ -58,20 +58,23 @@ export function buildReviewShiftQuestion(args: ReviewTicketBuilderArgs): TicketQ
   const unlockedCatalog = ALMANAC_CATALOG.filter((item) => item.unlockShift <= currentShift);
   const safeCatalog = unlockedCatalog.length >= 6 ? unlockedCatalog : ALMANAC_CATALOG.slice(0, 12);
 
-  const pickReviewTarget = () =>
-    selectSrsReviewWord(
-      safeCatalog,
-      currentShift,
-      wordSrsById,
-      tracker?.usedConceptIds
-    ) || safeCatalog[0];
+  const pickReviewTarget = (extraExclude?: Set<string>) => {
+    let exclude = tracker?.usedConceptIds;
+    if (extraExclude && extraExclude.size > 0) {
+      exclude = new Set(tracker?.usedConceptIds ? Array.from(tracker.usedConceptIds) : []);
+      for (const id of extraExclude) exclude.add(id);
+    }
+    return selectSrsReviewWord(safeCatalog, currentShift, wordSrsById, exclude) || safeCatalog[0];
+  };
 
   // Weight-1 SRS review ticket: brisk 1-word translation anchored on SRS word
   if (requestedWeight === 1) {
+    const attemptedIds = new Set<string>();
     return pickNonRepeatingQuestion(
       `review_w1_${currentShift}`,
       () => {
-        const target = pickReviewTarget();
+        const target = pickReviewTarget(attemptedIds);
+        attemptedIds.add(target.id);
         const built = buildWordTranslationForTarget(
           target,
           safeCatalog,
@@ -97,11 +100,11 @@ export function buildReviewShiftQuestion(args: ReviewTicketBuilderArgs): TicketQ
   const levelInWorld = getLevelInWorld(currentShift);
   const grammarCarrierShare = levelInWorld === 15 ? 0.34 : levelInWorld >= 24 ? 0.25 : 0.15;
 
-  const targetForGrammarCheck = pickReviewTarget();
+  const initialTarget = pickReviewTarget();
   const isGrammarSeedable =
-    targetForGrammarCheck.wordType === 'noun' ||
-    targetForGrammarCheck.wordType === 'adjective' ||
-    targetForGrammarCheck.wordType === 'verb';
+    initialTarget.wordType === 'noun' ||
+    initialTarget.wordType === 'adjective' ||
+    initialTarget.wordType === 'verb';
 
   if (isGrammarSeedable && currentShift >= 4 && Math.random() < grammarCarrierShare) {
     const legacyNonNote = level.legacySteps.filter((s) => s !== 40);
@@ -113,8 +116,8 @@ export function buildReviewShiftQuestion(args: ReviewTicketBuilderArgs): TicketQ
         : getUnlockedGrammarStepsForLevel(level.levelNumber, level.sector);
     if (stepCandidates.length > 0) {
       const chosenStep = pickRandom(stepCandidates);
-      const stepQuestion = generateStepTicket(chosenStep, targetForGrammarCheck.id);
-      return attachWordMetadata(stepQuestion, [targetForGrammarCheck]);
+      const stepQuestion = generateStepTicket(chosenStep, initialTarget.id);
+      return attachWordMetadata(stepQuestion, [initialTarget]);
     }
   }
 
@@ -125,10 +128,14 @@ export function buildReviewShiftQuestion(args: ReviewTicketBuilderArgs): TicketQ
       ? 'Global Recall · Context'
       : 'SRS Review · Context';
 
+  let usedInitial = false;
+  const attemptedIds = new Set<string>();
   return pickNonRepeatingQuestion(
     `review_w3_${currentShift}`,
     () => {
-      const target = pickReviewTarget();
+      const target = !usedInitial ? initialTarget : pickReviewTarget(attemptedIds);
+      usedInitial = true;
+      attemptedIds.add(target.id);
       const built = buildContextualVocabForTarget(
         target,
         currentShift,

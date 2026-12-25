@@ -3,6 +3,7 @@ import { TicketQuestion } from '../types/game';
 import { drawNextScenarioId, ShiftSessionTracker } from './shiftSession';
 import { buildProceduralNarrativeScenario } from './narrativeEngine';
 import { ModularMessageResult, ScenarioBlueprint, pick } from './scenarios/types';
+import { WORLD_1_SCENARIOS } from './scenarios/world1Scenarios';
 import { WORLD_2_SCENARIOS } from './scenarios/world2Scenarios';
 import { WORLDS_3_TO_12_SCENARIOS } from './scenarios/worlds3To12Scenarios';
 import { WORLDS_8_TO_12_B2_SCENARIOS } from './scenarios/worlds8To12B2Scenarios';
@@ -10,13 +11,14 @@ import { WORLDS_8_TO_12_B2_SCENARIOS } from './scenarios/worlds8To12B2Scenarios'
 export type { ModularMessageResult, ScenarioBlueprint };
 
 export const SCENARIO_BLUEPRINTS: ScenarioBlueprint[] = [
+  ...WORLD_1_SCENARIOS,
   ...WORLD_2_SCENARIOS,
   ...WORLDS_3_TO_12_SCENARIOS,
   ...WORLDS_8_TO_12_B2_SCENARIOS,
 ];
 
 export function getEligibleScenarioIdsForWorld(worldNumber: number): string[] {
-  const targetWorld = Math.max(2, Math.min(WORLDS.length, worldNumber));
+  const targetWorld = Math.max(1, Math.min(WORLDS.length, worldNumber));
   return SCENARIO_BLUEPRINTS.filter(
     (s) => s.minWorld <= targetWorld && (s.maxWorld === undefined || s.maxWorld >= targetWorld)
   ).map((s) => s.id);
@@ -33,7 +35,7 @@ export function buildModularMessageCloze(
   frameId: string;
   question: Omit<TicketQuestion, 'featuredWordIds'>;
 } {
-  const targetWorld = Math.max(2, Math.min(WORLDS.length, worldNumber));
+  const targetWorld = Math.max(1, Math.min(WORLDS.length, worldNumber));
   const eligible = SCENARIO_BLUEPRINTS.filter(
     (s) => s.minWorld <= targetWorld && (s.maxWorld === undefined || s.maxWorld >= targetWorld)
   );
@@ -42,9 +44,12 @@ export function buildModularMessageCloze(
     ? eligible.filter((s) => !tracker.usedFrameIds.has(s.id))
     : eligible;
 
-  // Blend procedural NarrativeContext scenarios (~38% of draws or whenever static blueprints for this shift are exhausted)
+  // Blend procedural NarrativeContext scenarios on World 2+ (~38% of draws or when static blueprints are exhausted).
+  // World 1 (Tour 1, Shifts 1..16) strictly stays on beginner-safe WORLD_1_SCENARIOS so untaught estar/hay never leak!
+  const canUseProcedural = targetWorld >= 2 || shiftNumber > 16;
   const useProcedural =
-    unusedEligible.length === 0 || (!evenAcrossWorlds && Math.random() < 0.38);
+    canUseProcedural &&
+    (unusedEligible.length === 0 || (!evenAcrossWorlds && Math.random() < 0.38));
 
   if (useProcedural) {
     const proc = buildProceduralNarrativeScenario(

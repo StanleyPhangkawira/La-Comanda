@@ -1,4 +1,5 @@
-import { CAMPAIGN_LEVELS } from '../../data/curriculum';
+import { getActiveCourseId } from '../../courses/activeCourse';
+import { getCourseCampaignLevels } from '../../courses/courseRegistry';
 import { getCurriculumTierForLevel } from '../../data/curriculum/worldScale';
 
 const FALLBACK_STEP_UNLOCK_SHIFTS: Record<number, number> = {
@@ -13,16 +14,19 @@ const FALLBACK_STEP_UNLOCK_SHIFTS: Record<number, number> = {
   10: 24,
 };
 
+let cachedCourseKey = '';
 let cachedLevelCount = -1;
 let cachedFirstShiftByStep = new Map<number, number>();
 
 function getStepUnlockMap(): Map<number, number> {
-  if (cachedLevelCount === CAMPAIGN_LEVELS.length) {
+  const courseId = getActiveCourseId();
+  const levels = getCourseCampaignLevels(courseId);
+  if (cachedCourseKey === courseId && cachedLevelCount === levels.length) {
     return cachedFirstShiftByStep;
   }
 
   const map = new Map<number, number>();
-  for (const level of CAMPAIGN_LEVELS) {
+  for (const level of levels) {
     const candidates: number[] = [];
     if (typeof level.primaryStep === 'number') candidates.push(level.primaryStep);
     for (const s of level.legacySteps) candidates.push(s);
@@ -35,14 +39,15 @@ function getStepUnlockMap(): Map<number, number> {
     }
   }
 
-  cachedLevelCount = CAMPAIGN_LEVELS.length;
+  cachedCourseKey = courseId;
+  cachedLevelCount = levels.length;
   cachedFirstShiftByStep = map;
   return map;
 }
 
 /**
  * Returns the earliest campaign shift that introduces `stepNumber`,
- * derived dynamically from `CAMPAIGN_LEVELS` with a safe fallback.
+ * derived dynamically from the active course's levels with a safe fallback.
  */
 export function getFirstShiftForStep(stepNumber: number): number {
   const found = getStepUnlockMap().get(stepNumber);
@@ -52,20 +57,19 @@ export function getFirstShiftForStep(stepNumber: number): number {
 
 /**
  * Semantic unlock check replacing hardcoded `shiftNumber > 12 / >= 14 / >= 16` thresholds.
- * Examples: `isStepUnlocked(6, shiftNumber)` for `ser`, `isStepUnlocked(7, shiftNumber)` for `estar`.
  */
 export function isStepUnlocked(stepNumber: number, shiftNumber: number): boolean {
   return shiftNumber >= getFirstShiftForStep(stepNumber);
 }
 
-/** True from World 2 onward — activates harder scramble distractors cleanly across 120 or 384 levels. */
+/** True from Tour 1 Tier 2 onward — activates harder scramble distractors cleanly. */
 export function hasHarderDistractors(shiftNumber: number): boolean {
   return getCurriculumTierForLevel(shiftNumber) >= 2;
 }
 
-/** True once `ser` (Step 6) is unlocked or the player has reached World 2. */
+/** True once `ser` (Step 6) is unlocked. */
 export function hasSerFrameUnlocked(shiftNumber: number): boolean {
-  return isStepUnlocked(6, shiftNumber) || getCurriculumTierForLevel(shiftNumber) >= 2;
+  return isStepUnlocked(6, shiftNumber);
 }
 
 /** True once `estar` (Step 7) is unlocked. */
@@ -73,9 +77,24 @@ export function hasEstarFrameUnlocked(shiftNumber: number): boolean {
   return isStepUnlocked(7, shiftNumber);
 }
 
-/** True once regular present-tense conjugation (Step 9) is unlocked or the player is in World 2+. */
+/** True once `gustar` (Step 14) is unlocked. */
+export function hasGustarFrameUnlocked(shiftNumber: number): boolean {
+  return isStepUnlocked(14, shiftNumber);
+}
+
+/** True once possessives `mi/tu/su` (Step 33) are unlocked. */
+export function hasPossessiveFrameUnlocked(shiftNumber: number): boolean {
+  return isStepUnlocked(33, shiftNumber);
+}
+
+/** True once contractions `al/del` (Step 5) are unlocked. */
+export function hasContractionsFrameUnlocked(shiftNumber: number): boolean {
+  return isStepUnlocked(5, shiftNumber);
+}
+
+/** True once regular present-tense conjugation (Step 9) is unlocked. */
 export function hasPresentConjugationUnlocked(shiftNumber: number): boolean {
-  return isStepUnlocked(9, shiftNumber) || getCurriculumTierForLevel(shiftNumber) >= 2;
+  return isStepUnlocked(9, shiftNumber);
 }
 
 export function escapeRegExp(str: string): string {

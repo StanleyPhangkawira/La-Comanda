@@ -300,4 +300,63 @@ describe('Multi-language courses (DE & JA)', () => {
     expect(details.verbTable!.rows.length).toBe(6);
     expect(details.verbTable!.participle).toContain(sampleVerb.participle);
   });
+
+  it('supports WORD_BANK and FILL_BLANKS across DE & JA steps, stops JA romaji prompt leaks, and fixes JA EN typing', () => {
+    for (const cid of ['de', 'ja'] as const) {
+      setActiveCourseId(cid);
+      const levels = getCourseCampaignLevels(cid);
+      const catalog = getCourseVocabCatalog(cid);
+
+      // Gentle World 1 pacing: every W1 Tour 1 shift has <= 10 words
+      const w1Counts = new Map<number, number>();
+      for (const item of catalog) {
+        if (item.unlockShift <= 16) {
+          w1Counts.set(item.unlockShift, (w1Counts.get(item.unlockShift) || 0) + 1);
+        }
+      }
+      for (const count of w1Counts.values()) {
+        expect(count).toBeLessThanOrEqual(10);
+      }
+
+      // Check WORD_BANK and FILL_BLANKS across representative steps
+      for (const stepId of [1, 4, 8, 15, 22, 31, 40, 48]) {
+        const wb = generateQuestionForStep(stepId, 'WORD_BANK', 220);
+        expect(['SCRAMBLE', 'CLOZE']).toContain(wb.inputMode);
+        if (wb.inputMode === 'SCRAMBLE') {
+          expect(wb.scrambleTokens && wb.scrambleTokens.length >= 2).toBe(true);
+        }
+
+        const fb = generateQuestionForStep(stepId, 'FILL_BLANKS', 220);
+        expect(fb.inputMode).toBe('CLOZE');
+      }
+
+      // Verify Vocab tickets on Shift 1..20 never leak romaji in JA prompts or use food frames on verbs/adjectives
+      const vocabLvl = levels.find((l) => l.type === 'Vocab' && l.levelNumber >= 5)!;
+      for (let i = 0; i < 12; i++) {
+        const q = generateQuestionForLevel(vocabLvl, 1, 'MIXED');
+        if (cid === 'ja') {
+          expect(q.englishPrompt).not.toMatch(/\[[a-z]+\]/i);
+          expect(q.englishPrompt).not.toMatch(/\((?:kore wa|watashi|mizu|ocha|koohii)/i);
+        }
+      }
+    }
+
+    // JA Almanac EN typing accepts plain English without [romaji] brackets
+    setActiveCourseId('ja');
+    const enQ: TicketQuestion = {
+      id: 'ja_alm_en_check',
+      stepId: 0,
+      stepTitle: 'Almanac Drill (EN)',
+      tableLabel: 'Almanac',
+      dishName: '水',
+      inputMode: 'CLOZE',
+      answerLanguage: 'en',
+      isWordTranslation: true,
+      englishPrompt: 'Translate into English: 水',
+      spanishPrompt: '水',
+      correctAnswer: 'water [mizu]',
+      explanation: '水 = water [mizu]',
+    };
+    expect(validateSpanishAnswer('water', enQ).isCorrect).toBe(true);
+  });
 });

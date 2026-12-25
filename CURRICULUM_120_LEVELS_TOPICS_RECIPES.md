@@ -7,7 +7,7 @@
 ## 1. Runtime Engine Architecture & Key Rules
 
 ### 1.1 Campaign Scale, 4-Act Cadence & Difficulty Profiles
-- **Scale (`worldScale.ts`):** **12 Worlds × 32 Levels = 384 Campaign Shifts** (CEFR **A1 → A2 → B1 → B2**), **72 Grammar Steps**, **70 Conversational Topics**, and **4,619 Almanac Items** (2,453 nouns, 797 adjectives, 677 verbs + 7 core special verbs, 685 phrases).
+- **Scale (`worldScale.ts`):** **12 Worlds × 32 Levels = 384 Campaign Shifts** (2 Tours × 16 Shifts/World; CEFR **A1 → A2 → B1 → B2**), **72 Grammar Steps** (ES) / **48 Grammar Steps** (DE & JA), **70 Conversational Topics**, and real-life frequency-sorted Almanac catalogs (**4,626 Spanish** · **2,343 German** · **2,320 Japanese**, with gentle 10-word/shift World 1 openings).
 - **4-Act World Structure:** Every world runs 4 Acts of 8 shifts (`16 Vocab · 6 Grammar · 4 Review · 3 Message · 1 Rush · 2 Boss`):
   - **Act 1 (`x1–x8`):** `V, V, G, V, V, G, V, Review`
   - **Act 2 (`x9–x16`):** `V, V, G, Message, V, V, Review, Mid-Boss` (`x16`)
@@ -22,7 +22,7 @@
   - **W4–W6:** `24–26%` (W4) → `23–25%` (W5) → `22–24%` (W6)
   - **W7–W9:** `17–18%` (W7) → `16–17%` (W8) → `15–16%` (W9)
   - **W10–W12:** `13–14%` (W10) → `11–13%` (W11) → `10–12%` (W12)
-- **Weight-5 Mini-Notes (`MESSAGE_CLOZE`):** `1–4` on `Message` shifts; `0–1` on W2+ Mid-Boss (`x16`); `0–2` on W2+ World Boss (`x32`); `0` on `Review` shifts. Draws from `SCENARIO_BLUEPRINTS` (94 authored 3-blank scenarios, including 45 B1/B2 scenarios across W8–W12) + procedural `narrativeEngine.ts` + `narrativeTemplatesB2.ts`.
+- **Weight-5 Mini-Notes (`MESSAGE_CLOZE`):** `1–4` on `Message` shifts; `0–1` on Mid-Boss (`x16`); `0–2` on World Boss (`x32`); `0` on `Review` shifts. Draws from `SCENARIO_BLUEPRINTS` (98 authored scenarios, including 4 beginner-safe World 1 scenarios and 45 B1/B2 scenarios across W8–W12) + procedural `narrativeEngine.ts` + `narrativeTemplatesB2.ts`.
 - **Weight-3 Sentence/Grammar Tickets:**
   - **Vocab Shifts (`Lv.2+`):** `32%` (or `42%` when `primaryStep !== null`) runs word-seeded grammar (`resolveVocabSeededGrammarStep`); `68%`/`58%` runs `buildContextualVocabTicket` (`getSafeUnlockedVerbs` keeps ≥6-verb floor early).
   - **Message Shifts (non-W5 tickets):** `resolveMessageNonNoteStep` respects `primaryStep` (`58%` when `legacySteps` also exist) alongside `legacySteps` (excluding Step 40).

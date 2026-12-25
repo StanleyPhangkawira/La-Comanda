@@ -1,9 +1,76 @@
-import { TicketQuestion, WordSrsRecord } from '../types/game';
+import { TicketQuestion, VocabItem, WordSrsRecord } from '../types/game';
 import { pickFreshId, ShiftSessionTracker, TableGenerationContext } from '../engine/shiftSession';
 import { pickRandom, shuffleArray } from '../engine/spanishHelpers';
+import { selectSrsReviewWord } from '../engine/srsSelector';
 
 export interface CourseVocabLike {
   id: string;
+  headword?: string;
+  singular?: string;
+  kanji?: string;
+  kana?: string;
+  romaji?: string;
+  english?: string;
+  wordType?: string;
+  kind?: string;
+  unlockShift?: number;
+}
+
+/**
+ * Removes bracketed pronunciation hints like "[mizu]" or "[koohii]" from English glosses
+ * so prompts, multiple-choice labels, and typed English answers never leak or require romaji.
+ */
+export function stripBracketedHints(raw: string): string {
+  return raw.replace(/\s*\[[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function normalizeGlossTokens(raw?: string): Set<string> {
+  const tokens = new Set<string>();
+  if (!raw) return tokens;
+  const cleaned = stripBracketedHints(raw)
+    .replace(/\([^)]*\)/g, ' ')
+    .toLowerCase();
+  for (const part of cleaned.split(/[\/,;]+/)) {
+    const trimmed = part
+      .replace(/^to\s+/i, '')
+      .replace(/^(a|an|the)\s+/i, '')
+      .trim();
+    if (trimmed.length >= 2) tokens.add(trimmed);
+  }
+  return tokens;
+}
+
+function normalizedForm(raw?: string): string {
+  return (raw || '').trim().toLowerCase();
+}
+
+/**
+ * Returns true if two course vocabulary items could confuse a learner as simultaneous
+ * choices (same headword case-insensitively, same kana/romaji homophone, or shared
+ * primary English meaning).
+ */
+export function areCourseVocabEquivalent(a: CourseVocabLike, b: CourseVocabLike): boolean {
+  if (a.id === b.id) return true;
+
+  const headA = normalizedForm(a.headword ?? a.singular ?? a.kanji);
+  const headB = normalizedForm(b.headword ?? b.singular ?? b.kanji);
+  if (headA && headB && headA === headB) return true;
+
+  const kanaA = normalizedForm(a.kana);
+  const kanaB = normalizedForm(b.kana);
+  if (kanaA && kanaB && kanaA === kanaB) return true;
+
+  const romA = normalizedForm(a.romaji);
+  const romB = normalizedForm(b.romaji);
+  if (romA && romB && romA === romB) return true;
+
+  const glossA = normalizeGlossTokens(a.english);
+  const glossB = normalizeGlossTokens(b.english);
+  for (const tok of glossA) {
+    if (glossB.has(tok)) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -22,7 +89,8 @@ export function selectDueCourseVocab<T extends CourseVocabLike>(
 ): T {
   const byId = new Map<string, T>(pool.map((item) => [item.id, item]));
   const used = tracker?.usedConceptIds;
-  const effectiveShift = currentShift ?? tracker?.levelNumber ?? 9999;
+  const maxPoolShift = pool.reduce((acc, item) => Math.max(acc, item.unlockShift ?? 1), 1);
+  const effectiveShift = currentShift ?? tracker?.levelNumber ?? maxPoolShift;
 
   if (wordSrsById) {
     const dueIds: Array<{ id: string; nextDueShift: number; mistakeCount: number }> = [];
@@ -62,6 +130,88 @@ export function selectDueCourseVocab<T extends CourseVocabLike>(
   }
 
   return pickRandom(pool);
+}
+
+/**
+ * Selects a review word for non-Spanish Review shifts using the unified SRS
+ * world-bucket mix policy (50/50 on x8/x15, 70/30 on x24/x30, 60/40 otherwise).
+ */
+export function selectCourseReviewTarget(
+  unlockedCatalog: VocabItem[],
+  currentShift: number,
+  wordSrsById?: Record<string, WordSrsRecord>,
+  tracker?: ShiftSessionTracker,
+  extraExcludeIds?: Set<string>
+): VocabItem | null {
+  if (unlockedCatalog.length === 0) return null;
+  const excludeIds = new Set<string>();
+  if (tracker) {
+    for (const id of tracker.usedConceptIds) excludeIds.add(id);
+  }
+  if (extraExcludeIds) {
+    for (const id of extraExcludeIds) excludeIds.add(id);
+  }
+  return selectSrsReviewWord(unlockedCatalog, currentShift, wordSrsById, excludeIds);
+}
+
+/**
+ * Picks same-POS, non-equivalent distractors before falling back to the broader pool.
+ */
+export function pickNonEquivalentDistractors<T extends CourseVocabLike>(
+  target: T,
+  sameTypePool: T[],
+  fallbackPool: T[],
+  formatChoice: (item: T) => string,
+  count: number = 3
+): string[] {
+  const chosen: T[] = [];
+  const tryAdd = (source: T[]) => {
+    for (const item of shuffleArray(source)) {
+      if (chosen.length >= count) break;
+      if (areCourseVocabEquivalent(target, item)) continue;
+      if (chosen.some((prev) => areCourseVocabEquivalent(prev, item))) continue;
+      chosen.push(item);
+    }
+  };
+  tryAdd(sameTypePool);
+  if (chosen.length < count) {
+    tryAdd(fallbackPool);
+  }
+  return chosen.map(formatChoice);
+}
+
+/**
+ * Extracts up to 2 unlocked vocab IDs genuinely present in a grammar sentence so
+ * grammar tickets also award Almanac discovery & SRS progress.
+ */
+export function extractCourseFeaturedWordIds(
+  sentence: string,
+  catalog: VocabItem[],
+  maxShift: number,
+  limit: number = 2
+): string[] {
+  if (!sentence || catalog.length === 0) return [];
+  const lower = sentence.toLowerCase();
+  const matched: Array<{ id: string; len: number }> = [];
+  const seen = new Set<string>();
+
+  for (const item of catalog) {
+    if (item.unlockShift > maxShift) continue;
+    const head = item.headword.trim();
+    if (head.length < 2) continue;
+    const headLower = head.toLowerCase();
+    const isLatin = /^[a-zäöüß\s'-]+$/i.test(head);
+    const hit = isLatin
+      ? new RegExp(`(^|[^a-zäöüß])${headLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-zäöüß]|$)`, 'i').test(lower)
+      : sentence.includes(head);
+    if (hit && !seen.has(item.id)) {
+      seen.add(item.id);
+      matched.push({ id: item.id, len: head.length });
+    }
+  }
+
+  matched.sort((a, b) => b.len - a.len);
+  return matched.slice(0, limit).map((m) => m.id);
 }
 
 /**
@@ -128,13 +278,11 @@ export function segmentJapaneseSentence(sentence: string): string[] {
   const clean = sentence.trim().replace(/[。？！?!]+$/g, '');
   if (!clean) return [];
 
-  // Split after punctuation or common Japanese particles/conjunctions while keeping them attached
   const rawParts = clean
     .split(/(?<=、|から|まで|ので|けど|ながら|は|が|を|に|で|へ|と|も|の)/)
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // Merge tiny 1-char fragments with their neighbor so tokens feel natural
   const merged: string[] = [];
   for (const part of rawParts) {
     if (merged.length > 0 && part.length === 1 && !/[はがをにでへとも]/.test(part)) {
@@ -146,7 +294,6 @@ export function segmentJapaneseSentence(sentence: string): string[] {
     }
   }
 
-  // Cap at 5 chunks by merging trailing segments if overly granular
   while (merged.length > 5) {
     const last = merged.pop()!;
     merged[merged.length - 1] += last;
